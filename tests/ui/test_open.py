@@ -234,8 +234,8 @@ class OpenFileTest(DashboardCase):
                 self.browser.view("tree")
                 self.browser.view("timeline")
             else:
-                self.page.fill("#tl-filter", "x")
-                self.page.fill("#tl-filter", "")
+                self.browser.search("x")
+                self.browser.search("")
             self.page.click("#tr-play")
             self.page.wait_for_function(
                 "document.getElementById('tr-play').getAttribute('aria-label') === 'Pause'",

@@ -67,18 +67,13 @@
     </aside>
 
     <!-- The Timeline view (body[data-view=timeline]), over the canvas right
-         of the rail and above the bar: its header (the filter the Timeline
-         and the Log share, the window's zoom), the Timeline (timeline.js)
+         of the rail and above the bar: its header (the window's zoom; the
+         search field filters it), the Timeline (timeline.js)
          over the Log (log.js), split by a dragged edge. Each scrolls on its
          own. -->
     <main id="timeline-view" aria-label="Timeline">
         <header id="tl-header" class="panel-header">
             <span class="panel-title">Timeline</span>
-            <!-- One filter for the Log and the Timeline: node and subtree names. -->
-            <label id="tl-filter-field"><span class="sr-only">Filter</span>
-                <input id="tl-filter" type="search" placeholder="Filter"
-                       title="Node or subtree name" autocomplete="off" spellcheck="false">
-            </label>
             <span class="panel-space"></span>
             <!-- The window's length (timeline.js): − shortens it (zooms in),
                  + lengthens it (zooms out), fit shows everything kept. -->
@@ -218,6 +213,24 @@
                     aria-label="Next change" title="Next change ]"></button>
         </section>
     </aside>
+
+    <!-- The search field (find.js), top right in both views and never
+         moved: Search in the Tree view, with its ranked list under it while
+         focused; Filter in the Timeline view (the Timeline's and the Log's
+         rows). -->
+    <div id="find" role="search">
+        <div id="find-field">
+            <span id="find-icon" aria-hidden="true"></span>
+            <input id="find-input" type="text" placeholder="Search" aria-label="Search"
+                   role="combobox" aria-controls="find-list" aria-expanded="false"
+                   aria-autocomplete="list" autocomplete="off" spellcheck="false">
+            <span id="find-count"></span>
+            <button id="find-clear" class="icon-button" type="button" aria-label="Clear"
+                    title="Clear Esc" hidden></button>
+            <kbd id="find-chip" aria-hidden="true">/</kbd>
+        </div>
+        <div id="find-list" role="listbox" aria-label="Results" hidden></div>
+    </div>
 
     <svg id="canvas"></svg>
     <!-- Until a tree is drawn: one muted line over the canvas (app.js). -->

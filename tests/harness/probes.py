@@ -469,6 +469,19 @@ _READ_NODES = """
 })
 """
 
+# The search on each card: data-match, the card's opacity, its underlined
+# characters, its +N's mark for hidden matches, the preview's outline.
+_READ_CARD_SEARCH = """
+() => [...document.querySelectorAll("#canvas g.node")].map((g) => {
+  const hits = g.querySelector(".fold-toggle.folded .fold-hits");
+  return { uid: g.__data__.data.uid, match: g.dataset.match ?? null,
+           opacity: Number(getComputedStyle(g).opacity),
+           underlined: Number(g.querySelector(".hit-u").dataset.chars || 0),
+           hidesMatches: Boolean(hits) && getComputedStyle(hits).display !== "none",
+           preview: g.hasAttribute("data-preview") };
+})
+"""
+
 # The inspector as shown, or null while it is closed: what it shows
 # (data-kind "node" or "key"), its name (a node's, or a key's), ◀ and ▶
 # enabled, the other view's button ([view, tooltip]) and its box. A node:
@@ -988,14 +1001,16 @@ class BrowserProbe:
     # work, or the control keeps them, wherever the focus is. Each is a
     # selector to focus or click as a person does, the popover it is in
     # (opened first), if any, and the view it is in (shown first), if only
-    # one. The setting is the theme's chosen segment; the filter is in the
-    # Timeline view's header.
+    # one. The setting is the theme's chosen segment; the filter is the
+    # search field in the Timeline view, the search the same field in the
+    # Tree view.
     CONTROLS = {
         "transport button": ("#tr-play", None, None),
         "rail button": ("#rail-tree", None, None),
         "setting": ('#popover [data-setting="theme"] [aria-checked="true"]', "settings", None),
         "board disclosure": ("#bb-groups button[aria-expanded]", None, None),
-        "filter": ("#tl-filter", None, "timeline"),
+        "filter": ("#find-input", None, "timeline"),
+        "search": ("#find-input", None, "tree"),
     }
 
     def _reach(self, name):
@@ -1021,6 +1036,30 @@ class BrowserProbe:
         return self.page.evaluate(
             "() => { const w = document.getElementById('canvas-waiting');"
             " return w.hidden ? null : w.textContent; }")
+
+    # -- the search field --------------------------------------------------- #
+    def search(self, text):
+        """Type ``text`` into the search field (the view shown's Search or
+        Filter), replacing what it held, as a person does, and wait for the
+        frame that paints it."""
+        self.page.fill("#find-input", text)
+        self.next_frame()
+
+    def find(self):
+        """The search field as shown (``KleinFind.debug``): the query, the
+        list (open, its rows by uid or board and key, the active one), the
+        count, whether a search is committed, the key chip, the placeholder,
+        whether it has the focus; and its box."""
+        return self.page.evaluate(
+            "() => ({ ...KleinFind.debug(),"
+            " box: document.getElementById('find-field').getBoundingClientRect().toJSON() })")
+
+    def card_search(self):
+        """Per drawn card's uid, the search on it: whether it matches
+        (data-match: "yes", "no" or None), its opacity, how many characters
+        its name underlines, whether its +N says it hides matches, and
+        whether it is the previewed match."""
+        return {c["uid"]: c for c in self.page.evaluate(_READ_CARD_SEARCH)}
 
     # -- views and the rail ------------------------------------------------ #
     def shown_view(self):

@@ -128,7 +128,7 @@ class LogView:
         self.browser.view("timeline")
         self.page.evaluate("() => document.activeElement && document.activeElement.blur()")
         self.browser.go_live()
-        self.page.fill("#tl-filter", "")
+        self.browser.search("")
         self.frame()
 
     def view(self, painted=False):
@@ -446,8 +446,10 @@ class LogTest(LogView, DashboardCase):
 
     def test_the_filter_across_trees(self):
         subs = sorted({sub for table in self.model.names.values() for _n, sub in table.values()})
-        for needle in ["door", subs[-1], subs[0][:4].upper(), "zzz"]:
-            self.page.fill("#tl-filter", needle)
+        # The search field's matcher: case ignored in lower case, matched
+        # with an upper-case letter (smart case); "dr" a subsequence.
+        for needle in ["door", "dr", subs[-1], subs[0][:4].lower(), "zzz"]:
+            self.browser.search(needle)
             self.frame()
             rows = self.model.rows(needle)
             exp = [k for k, *_ in rows]
@@ -459,7 +461,7 @@ class LogTest(LogView, DashboardCase):
             else:
                 self.assertTrue(self.page.is_visible("#log-empty"), needle)
         # A subtree name click fills the filter, and only filters.
-        self.page.fill("#tl-filter", "")
+        self.browser.search("")
         self.frame()
         key = next(k for k, c, *_ in self.model.rows() if c[2] not in subs[:1])
         self.scroll_to(self.listed().index(key))
@@ -467,7 +469,7 @@ class LogTest(LogView, DashboardCase):
         sub = self.page.text_content(cell)
         self.page.click(cell)
         self.frame()
-        self.assertEqual(self.page.input_value("#tl-filter"), sub)
+        self.assertEqual(self.browser.find()["query"], sub)
         self.assertEqual(self.listed(), [k for k, *_ in self.model.rows(sub)])
         self.assertFalse(self.view()["past"], "a subtree click only filters")
         self.browser.screenshot(SHOTS, "filtered")
@@ -528,7 +530,8 @@ class LogTest(LogView, DashboardCase):
         self.assert_at(rows[b])
         self.page.keyboard.press("ArrowUp")
         self.assert_at(rows[b - 1])
-        # The keys work with a rail button focused; the filter keeps them.
+        # The keys work with a rail button focused; the filter keeps them
+        # (Esc leaves it first).
         self.browser.focus_control("rail button")
         self.page.keyboard.press("ArrowDown")
         self.assert_at(rows[b])
@@ -552,7 +555,7 @@ class LogTest(LogView, DashboardCase):
                       if picks[i + 1][0] != (picks[i][0][0], picks[i][0][1] + 1)), None)
             if i is not None:
                 break
-        self.page.fill("#tl-filter", needle)
+        self.browser.search(needle)
         self.frame()
         self.assertEqual(self.listed(), [k for k, *_ in picks], needle)
         self.click(picks[i][0])
@@ -597,10 +600,10 @@ class LogTest(LogView, DashboardCase):
         j, mid = next((j, k) for j in range(len(picks) - 1) for k in keys
                       if picks[j][0] < k < picks[j + 1][0])
         for button, want in (("#tr-next", picks[j + 1]), ("#tr-prev", picks[j])):
-            self.page.fill("#tl-filter", "")
+            self.browser.search("")
             self.frame()
             self.click(mid)
-            self.page.fill("#tl-filter", needle)
+            self.browser.search(needle)
             self.frame()
             self.page.click(button)
             self.assert_at(want)
@@ -610,7 +613,7 @@ class LogTest(LogView, DashboardCase):
         # Space plays and pauses as ▶ does, twice in a row too. A focused
         # button keeps it: ▶ toggles once, not twice; |◀ steps, not plays.
         # Live it pauses at the head.
-        self.page.fill("#tl-filter", "")
+        self.browser.search("")
         self.frame()
         mode = lambda: self.page.evaluate("clock.mode")
         for on in ("body", "#tr-play", "#tr-prev"):
@@ -699,7 +702,7 @@ class LogTest(LogView, DashboardCase):
         self.browser.toggle_panel()
         self.browser.toggle_popover("settings")
         self.browser.view("timeline")
-        self.page.fill("#tl-filter", "")
+        self.browser.search("")
 
 
 
@@ -721,8 +724,8 @@ class BackToLiveTest(LogView, DashboardCase):
             " return s[0].id > 0 && s.at(-1).headSeq - s.at(-1).startSeq > 3; }",
             timeout=30000)
         # Esc goes live once nothing else is open (no popover, search or
-        # selection), with the focus in the rail too; the filter keeps it, and
-        # live it is left to the browser.
+        # selection), with the focus in the rail too; in the filter it first
+        # clears it and leaves it, and live it is left to the browser.
         for how in ("button", "Escape", "Escape in the rail"):
             self.click(self.listed()[-4])
             self.assertTrue(self.view()["past"])
@@ -731,7 +734,7 @@ class BackToLiveTest(LogView, DashboardCase):
             elif how == "Escape":
                 self.browser.focus_control("filter")
                 self.page.keyboard.press("Escape")
-                self.assertTrue(self.view()["past"], "the filter keeps Esc")
+                self.assertTrue(self.view()["past"], "Esc in the filter leaves it first")
                 self.page.evaluate("() => document.activeElement.blur()")
                 self.assertTrue(self.browser.key_acted("Escape"), "Esc acted: prevented")
             else:

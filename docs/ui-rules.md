@@ -145,7 +145,7 @@ Rules:
 2. **Selecting reveals, once.** It unfolds the target's ancestors. Those unfolds stay; nothing re-folds them later, including Esc after a search.
 3. **The camera moves only if the target is off-screen**: 300 ms ease, panning and zooming only as much as needed. Lists scroll only if the row is out of view. A key's target is its row: selecting a key unfolds nothing and moves no camera (its writers and readers are outlined where shown, a folded one on its `+N` card), and the cards the opening inspector covers stay covered, for a key as for a node; R fits beside the inspector.
 4. **Selection survives time.** Scrubbing, playing and going live keep it. A node that no longer exists (new tree) drops the selection silently.
-5. **Hover previews, click commits.** A hover outline disappears on leave; a selection outline stays until replaced or cleared.
+5. **Hover previews, click commits.** A hover outline disappears on leave; a selection outline stays until replaced or cleared. The search list's ↑ / ↓ preview the same way: the match is outlined (on the `+N` card that hides it, if folded) and brought into view if off-screen, but nothing is selected and nothing unfolds; Enter or a row's click commits it, which selects and so reveals it.
 6. **Esc, in this fixed order, one step per press:**
    1. close the open popover, sheet or search list;
    2. clear the search query and leave the field;
@@ -157,7 +157,7 @@ Rules:
 
 ## 6. Keyboard
 
-**When keys work:** everywhere except text fields and an open segmented control, including the side panel and inspector. Match on `event.key`, so `/ ? [ ] \` work on AltGr and Shift layouts. Ctrl/Cmd+key belongs to the browser except Ctrl/Cmd+F.
+**When keys work:** everywhere except text fields and an open segmented control, including the side panel and inspector. The search field is a text field with an exception: Esc (the chain in §5.6, so Esc clears it), and Enter, Shift+Enter, ↑ and ↓ (its own, below) reach the app; a second Ctrl/Cmd+F in it is the browser's find. Match on `event.key`, so `/ ? [ ] \` work on AltGr and Shift layouts. Ctrl/Cmd+key belongs to the browser except Ctrl/Cmd+F.
 
 **Modifiers:** plain = next event; **Shift = next failure**; `[` `]` = next change of the selection. No Alt with arrows (Alt+← is browser Back).
 
@@ -172,7 +172,7 @@ Rules:
 | F | follow the action (camera to the running node) |
 | R | show everything in the current view (Tree: fit; Timeline: the whole recording) |
 | V | "What ran": fold the tree down to what ran in the zoomed-in strip's window (live: the last window; past/file: the window around the cursor). Ran = any status but Idle inside the window. Ran nodes and their ancestors stay open; every other container folds; the camera refits once. A second press with the same window changes nothing |
-| `/`, Ctrl/Cmd+F | focus search (Ctrl+F again in the field goes to the browser) |
+| `/`, Ctrl/Cmd+F | focus search (Ctrl+F again in the field goes to the browser). One field, one query in both views: Search (ranked results) in the Tree view, Filter (the Timeline's and the Log's rows, by node or subtree name, with the same fuzzy matcher and smart case; `is:` filters nothing there) in the Timeline view |
 | Enter / Shift+Enter (in search) | next / previous match |
 | ↑ / ↓ (in search) | move through the list and preview |
 | n / N | next / previous match while a search is committed |

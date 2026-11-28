@@ -31,13 +31,27 @@ const KEYS = [
     { press: "1", action: "treeView", group: "Tree", label: "Tree" },
     { press: "2", action: "timelineView", group: "Tree", label: "Timeline" },
     { press: "?", action: "keySheet", group: "Tree", label: "Keys" },
+    { press: "/", action: "search", group: "Search", label: "Search" },
+    { press: "Ctrl+f", action: "search", group: "Search", label: "Search" },
+    { press: "Enter", action: "commitNext", group: "Search", label: "Next match", field: true },
+    { press: "Shift+Enter", action: "commitPrevious", group: "Search", label: "Previous match",
+      field: true },
+    { press: "ArrowUp", action: "previewPrevious", group: "Search", label: "Preview", field: true },
+    { press: "ArrowDown", action: "previewNext", group: "Search", label: "Preview", field: true },
+    { press: "n", action: "nextMatch", group: "Search", label: "Next, previous" },
+    { press: "Shift+n", action: "previousMatch", group: "Search", label: "Next, previous" },
 ];
-const BY_PRESS = new Map(KEYS.map((row) => [row.press, row]));
+// The rows for presses in the search field (field: true), and the rest.
+const IN_FIELD = new Map(KEYS.filter((row) => row.field).map((row) => [row.press, row]));
+const BY_PRESS = new Map(KEYS.filter((row) => !row.field).map((row) => [row.press, row]));
 
-// What the focus keeps for itself: a text field every key, a choice (a
-// radio or checkbox) its arrows and Space, a button (or a disclosure) Space.
+// What the focus keeps for itself: a text field every key, the search
+// field every key but its own (IN_FIELD) and Esc (a second Ctrl+F is the
+// browser's), a choice (a radio or checkbox) its arrows and Space, a
+// button (or a disclosure) Space.
 const KEPT = {
     text: () => true,
+    search: (press) => !IN_FIELD.has(press) && press !== "Escape",
     choice: (press) => press === " " || press.startsWith("Arrow"),
     button: (press) => press === " ",
 };
@@ -46,12 +60,14 @@ const KEPT = {
 // symbol (a printed character that is not a letter: \ / ? [ ]) counts as
 // typed, whatever Shift or AltGr the layout types it with; Windows reports
 // AltGr as Ctrl+Alt. Otherwise Ctrl/Cmd and Alt leave the press to the
-// browser (Ctrl+R reloads, Alt+← goes Back), and on a letter (either case:
-// caps lock) or a named key Shift makes a press of its own ("Shift+r").
+// browser (Ctrl+R reloads, Alt+← goes Back) except Ctrl/Cmd+F ("Ctrl+f",
+// search), and on a letter (either case: caps lock) or a named key Shift
+// makes a press of its own ("Shift+r").
 function chord(event) {
     const { key, shift, ctrl, meta, alt } = event;
     if (!key) return null;
     if (isSymbol(key)) return symbolTyped(event) ? key : null;
+    if ((ctrl || meta) && !alt && !shift && key.toLowerCase() === "f") return "Ctrl+f";
     if (ctrl || meta || alt) return null;
     const name = key.length === 1 ? key.toLowerCase() : key;
     return shift ? `Shift+${name}` : name;
@@ -70,13 +86,14 @@ function symbolTyped({ ctrl, meta, alt, altGraph }) {
 }
 
 // The action a press names, or null: none bound, the browser's, or the
-// focus keeps it. ctx.focus is where the focus is: "text", "choice",
-// "button" or null (see KEPT).
+// focus keeps it. ctx.focus is where the focus is: "text", "search" (the
+// search field, whose own presses name its actions), "choice", "button"
+// or null (see KEPT).
 function resolve(event, ctx = {}) {
     const press = chord(event);
-    const row = press && BY_PRESS.get(press);
-    if (!row || KEPT[ctx.focus]?.(press)) return null;
-    return row.action;
+    if (!press || KEPT[ctx.focus]?.(press)) return null;
+    const row = (ctx.focus === "search" && IN_FIELD.get(press)) || BY_PRESS.get(press);
+    return row ? row.action : null;
 }
 
 // A press as its key chip shows it: an arrow, "Space", "Esc", a letter in
@@ -84,7 +101,9 @@ function resolve(event, ctx = {}) {
 const NAMES = { ArrowLeft: "←", ArrowRight: "→", ArrowUp: "↑", ArrowDown: "↓", " ": "Space",
                 Escape: "Esc" };
 function keyName(press) {
-    if (press.startsWith("Shift+")) return `Shift+${keyName(press.slice(6))}`;
+    for (const mod of ["Shift+", "Ctrl+"]) {
+        if (press.startsWith(mod)) return mod + keyName(press.slice(mod.length));
+    }
     return NAMES[press] || (press.length === 1 ? press.toUpperCase() : press);
 }
 

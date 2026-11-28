@@ -66,6 +66,9 @@ class ReplayVectorsTest(unittest.TestCase):
     def test_a_press_names_the_action_the_rules_bind(self):
         assert_vectors_pass(self, make_vectors.key_vectors())
 
+    def test_search_ranks_fuzzy_matches_and_filters_names(self):
+        assert_vectors_pass(self, make_vectors.search_vectors())
+
     def test_times_lengths_and_counts_read_as_the_rules_write_them(self):
         assert_vectors_pass(self, make_vectors.format_vectors())
 

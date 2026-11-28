@@ -16,7 +16,7 @@ reference:
   camera stays where it was), and opening the view on
   a selection (the inspector's button, 2) keeps it and the cursor and
   scrolls its row into view;
-* the filter keeps the rows the Log keeps;
+* the search field's filter (its fuzzy matcher, smart case) keeps the rows the Log keeps;
 * zoomed out past the recording, live or paused, the window ends at the
   head, the time before the oldest record empty and its start edge marked
   "Recording starts" (live, the playhead is the axis's right end);
@@ -49,7 +49,7 @@ import time
 import unittest
 from pathlib import Path
 
-from tests.harness.model import Model, fmt_abs, names
+from tests.harness.model import Model, fmt_abs, name_filter, names
 from tests.harness.probes import BACK_TO_LIVE, NEXT_FRAME
 from tests.harness.targets import ReplayTarget
 from tests.ui import CARD_LABELS, LAYOUTS, DashboardCase, mid, overview_t, overview_x
@@ -161,7 +161,7 @@ class TimelineTest(DashboardCase):
         self.browser.go_live()
         self.browser.clear_selection()
         self.browser.view("timeline")
-        self.page.fill("#tl-filter", "")
+        self.browser.search("")
         self.frame()
 
     # -- helpers ---------------------------------------------------------- #
@@ -463,13 +463,14 @@ class TimelineTest(DashboardCase):
 
     def test_the_filter_keeps_the_logs_rows(self):
         table = names(self.layout)
-        for needle in ("pick", "DoorClosed", "door", "zzz"):
-            self.page.fill("#tl-filter", needle)
+        # The search field's matcher: "dc" a subsequence, "Door" smart case.
+        for needle in ("pick", "DoorClosed", "door", "dc", "Door", "zzz"):
+            self.browser.search(needle)
             self.frame()
             rows = self.rows()
             kept = {uid for _id, uid, _h, context, _c in rows if not context}
-            expected = {uid for uid, (name, subtree) in table.items()
-                        if needle.lower() in name.lower() or needle.lower() in subtree.lower()}
+            keep = name_filter(needle)
+            expected = {uid for uid, (name, subtree) in table.items() if keep(name, subtree)}
             self.assertEqual(kept, expected, needle)
             if needle == "pick":
                 self.assertEqual([(uid, context) for _id, uid, _h, context, _c in rows],

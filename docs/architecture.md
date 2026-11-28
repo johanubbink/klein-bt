@@ -61,7 +61,9 @@ The code:
   which the Timeline and the overview both show and move; `view.js` decides
   what each render shows (see [Rendering](#rendering)); `keys.js` is the
   key table, what a press means and the `?` sheet's rows (see
-  [Keys](#keys)); `rail.js` is the rail: the view shown and its popovers,
+  [Keys](#keys)); `search.js` what a query finds (the fuzzy matcher, the
+  ranked results, the Timeline's filter; pure) and `find.js` the search
+  field that shows it (see [Search](#search)); `rail.js` is the rail: the view shown and its popovers,
   `keysheet.js` and `settings.js` (see [The rail](#the-rail)), and
   `recorder.js` its recorder and Save. `bar.js` is the bar (its buttons,
   stepper, mode, clock and the cursor keys' actions) and `overview.js` the
@@ -933,7 +935,7 @@ are `aria-pressed` for the view shown.
 
 **The Timeline view** (`#timeline-view`) covers the canvas right of the
 rail, above the bar and left of the open inspector: under its header
-(`#tl-header`: the filter and the window's zoom), the Timeline
+(`#tl-header`: the window's zoom; the search field filters the view), the Timeline
 (`#tl-panel`, see [The Timeline view](#the-timeline-view)) takes what
 the Log leaves, each scrolling on its own. The Log (`#log-panel`, log.js)
 is a panel under it with a header (`Log`, its row count, a fold button):
@@ -1207,8 +1209,9 @@ Fallback trying its next child) is no failure.
 ## The Timeline view
 
 The Timeline view (see [Views](#views)) is the Timeline over the Log, under
-a header with the view's name, the filter they share and the window's zoom
-(`−`, its length, `+`) and fit.
+a header with the view's name and the window's zoom (`−`, its length, `+`)
+and fit, left of the search field (see [Search](#search)), which filters
+them both.
 
 - **The Log** (the bottom of the Timeline view) lists one row per retained transition, oldest first:
   time, Δ, subtree, node, from → to. Time is the robot's time of day to the
@@ -1243,10 +1246,12 @@ a header with the view's name, the filter they share and the window's zoom
   beside the axis, `⇤ Recording starts` (an opened file too), or once
   eviction dropped some, the Log's note (`⇤ Transitions older…`, cut to
   fit, the whole text its tooltip).
-- **The filter** (the view's header, shared by the Log and the Timeline) keeps the
-  rows whose node name or subtree name contains its text, ignoring case:
-  `door` matches the `DoorClosed` subtree's rows and `IsDoorClosed`. Clicking
-  a row's subtree name fills it in.
+- **The filter** (the search field, placeholder `Filter` in this view,
+  shared by the Log and the Timeline) keeps the rows whose node name or
+  subtree name matches the query by the search's own fuzzy matcher
+  (`KleinSearch.nameFilter`, see [Search](#search)): `door` matches the
+  `DoorClosed` subtree's rows and `IsDoorClosed`, `dc` both too, `Door`
+  only names with that capital. Clicking a row's subtree name fills it in.
 - **The shared cursor.** Clicking a row pauses the cursor just after that
   transition, at `(seg, seq + 1)`: the tree shows `stateAtSeq`, and the
   blackboard `bbAt` at the row's time, nothing fading but the keys fresh at
@@ -1289,7 +1294,7 @@ a header with the view's name, the filter they share and the window's zoom
     rows, and a row's chevron folds or unfolds the card (every node with
     children has one). A folded row carries small grey marks where a hidden
     node changed.
-  - **Filter.** The shared filter keeps the rows the Log keeps (node or
+  - **Filter.** The search field's filter keeps the rows the Log keeps (node or
     subtree name), folded away or not; sections around them stay as dimmed
     context headers. The fold is still shown, and applies again when the
     filter is cleared.
@@ -1382,15 +1387,20 @@ acted. The cursor's handlers are `KleinBar.actions`, the canvas's
 | `[` / `]` | the selected node's or key's previous / next change (see [Selection](#selection)) | ◀ / ▶ in the inspector |
 | F | follow the action (see [The camera](#the-camera)) | — |
 | R | show everything in the view shown: fit the tree, or zoom the Timeline's window to everything kept | the Timeline view's fit |
+| `/`, Ctrl/Cmd+F | focus the search field, its text selected (Ctrl+F again in it is the browser's) | the field |
+| Enter / Shift+Enter (in the field) | commit the next / previous match (Tree view) | a result's row |
+| ↑ / ↓ (in the field) | move through the results and preview (Tree view) | — |
+| n / N | the next / previous match while a search is committed (Tree view) | — |
 | V | fold the tree down to what ran in the zoomed-in strip's window, refitting once | — |
 | 1 / 2 | the Tree view / the Timeline view (see [Views](#views)) | the rail's icons |
 | ? | the key sheet (see [The rail](#the-rail)) | the rail's `?` |
 
 **Esc** runs an ordered list of steps in `app.js` and stops at the first
 that acts: close the open popover (the key sheet, the settings;
-`KleinRail.closePopover`); clear the search; clear the selection; go
-live. The search step is a placeholder that never acts until the search
-exists.
+`KleinRail.closePopover`) or the search list (`KleinFind.closeList`);
+clear the search query and leave its field (`KleinFind.clear`; also when
+the field holds the focus with nothing typed); clear the selection; go
+live.
 
 **The key sheet** (`?`) is built from the same table: each row also names
 its group and its words (`group`, `label`), and `sheet()` gathers the
@@ -1403,11 +1413,15 @@ letter), which counts as typed whatever Shift or AltGr the layout needs
 (Windows reports AltGr as Ctrl+Alt). On a letter (either case, so caps
 lock doesn't matter) or a named key, Shift makes a press of its own
 (Shift+← and Shift+→ step failures; the sheet writes them `Shift+←`). `\` is no
-longer bound: it merged into R.
+longer bound: it merged into R. Ctrl/Cmd+F (no Alt, no Shift) is the one
+modified letter the page takes: `Ctrl+f`, search.
 
 **Where the focus is** (`focus`): keys work in every pane, the sidebar,
-the rail and the bar included. A text field (the filter) keeps every
-key; a choice (a settings segment, `role="radio"`) keeps its arrows and
+the rail and the bar included. A text field keeps every key. The search
+field (`focus: "search"`) keeps every key but its own presses (Enter,
+Shift+Enter, ↑, ↓: rows marked `field` in the table, which name its
+actions there) and Esc, which runs the steps above, so Esc clears it; a
+second Ctrl+F in it is the browser's find. A choice (a settings segment, `role="radio"`) keeps its arrows and
 Space; a focused button or disclosure keeps Space. A mouse click on any
 button, disclosure or choice in the sidebar, the rail, a popover, the bar
 or the Timeline view's header releases the focus (`blurOnClick` in
@@ -1416,6 +1430,73 @@ or the Timeline view's header releases the focus (`blurOnClick` in
 A press that acted is `preventDefault`ed, so the Log doesn't scroll;
 one with nothing to do (no recording or tree, → or ↓ from live, End or
 Esc while live) is left to the browser.
+
+## Search
+
+One field, top right in both views (`#find`, [`klein/static/find.js`](../klein/static/find.js);
+rules §3 row 6): 276 px (`--find-width`) wide, 12 px from the right edge
+and centred in the top 32 px, in the same place in either view, with or
+without the inspector (which opens below it, at 40 px). A leading search
+icon, the input, the match count inside it, ✕ while filled, and a `/` key
+chip only while it is empty and unfocused. One query, shared by the views;
+what it finds is [`klein/static/search.js`](../klein/static/search.js)
+(pure, checked by gjs vectors), with no runtime library.
+
+- **The matcher** (`fuzzy(query, text)` → `{score, pos}` or null): fzy's
+  model. A match is a subsequence of the text; each matched character
+  earns a bonus at the text's start (0.9), after a separator (space `_ - :
+  / { } = . >`, 0.8) or on a lower-to-upper hump (0.7), each one right
+  after the last matched earns 1.0, a gap costs 0.02 a character and a late
+  start 0.005. Two tables (best ending here, best so far) and a backtrack
+  give the score and the matched positions. **Smart case:** an upper-case
+  letter in the query matches case for case, else case is ignored. A score
+  below 0.3 per typed character is no match (junk such as `suc` in
+  `Sequence`); a text equal to the query scores 2 a character. Several
+  words must each match (their scores summed, their positions merged).
+- **The prefix** (`parse`): `is:<status>`, any case, a status's first
+  letters (`is:fail`), keeps the nodes whose status at the cursor (or the
+  "was X" an idled one shows) starts so. It is the only prefix.
+- **Tree view** (`searchAll(nodes, keys, query, state)`, placeholder
+  `Search`): the drawn tree's nodes by name (else by type, at 0.85 of the
+  score, nothing underlined), ranked by score with ties in tree order,
+  then a `Keys` group of the keys shown in the Blackboard panel (none with
+  a status prefix). While the field has the focus a list hangs under it
+  (rules §3 rows 11 and 15): per node its status mark, category glyph,
+  name with the matched characters underlined, owning subtree (muted) and
+  `#uid` (faint); per key its name and board; at most 50 rows a group (the
+  count says how many match); `No matches` for none. The count reads `1/5`,
+  the active result of five. **↑ / ↓** move the active row and preview it:
+  its card (or the folded card that hides it) is outlined in the accent
+  and brought into view if it is off-screen, a key's writers and readers
+  outlined as a hovered row does; nothing is selected and nothing unfolds.
+  **Enter** commits the active result, then the next one; **Shift+Enter**
+  the previous; so does a row's click. Committing selects it, which for a
+  node reveals it (its folded ancestors unfold, the camera moves only if
+  it is off-screen; see [Selection](#selection)) even when it was
+  selected already, and closes the list. Once committed, **n / N** step on
+  and back with the focus elsewhere; otherwise they are the browser's.
+  On the canvas (`KleinTree.paintSearch`, on every render and relayout) a
+  card that doesn't match, and the edge into it, drops to 35 %; a matching
+  card underlines its matched characters (those its truncated label still
+  shows) in the accent; **typing never unfolds**: a folded card hiding
+  matches keeps full strength and its `+N` gets an accent underline (the
+  count stays in the list). The Blackboard panel dims the key rows that
+  don't match.
+- **Timeline view** (placeholder `Filter`): the same query filters the
+  Timeline's rows and the Log's (`KleinSearch.nameFilter`, read by
+  `recording.js`'s `timelineSections` and `logRows`): a node is kept when
+  its name or its subtree's name matches every word. The same matcher in
+  both views, so one query means one thing; a status prefix filters
+  nothing here (a list that changed with the cursor would move under the
+  reader). No list; the count is the nodes kept. A Log row's subtree name
+  fills the field.
+
+The query, the list, the active row and whether a search is committed are
+find.js's; app.js hands it what it searches on each render
+(`KleinFind.update`: the nodes, the keys shown, the state), paints its hits
+on the cards and the key rows, and connects its hooks: a preview, a commit
+(the selection), a new query (a render). The Timeline and the Log hear of a
+new query through `KleinFind.onChange`.
 
 ## Banners
 

@@ -2,6 +2,7 @@
 import functools
 import unittest
 
+from tests.harness.model import fuzzy_score
 from tests.harness.probes import BrowserProbe, GatewayProbe
 from tests.harness.targets import MockTarget
 
@@ -212,6 +213,25 @@ def fold_summary(layout, displayed, uid):
     parts += [f"{what}: {names(xs)}" for what, xs in (("running", running), ("failed", failed)) if xs]
     return {"count": count, "running": running, "title": " · ".join(parts),
             "worst": next((s for s in FOLD_ORDER if s in seen), "IDLE")}
+
+
+def search_ranking(layout, query):
+    """The uids the Tree view's search lists for a one-word ``query``, in
+    its order (docs/architecture.md, "Search"): by score, best first, ties
+    in tree order; a node scores by its name, else 0.85 of its type's."""
+    found = []
+
+    def walk(node):
+        score = fuzzy_score(query, node["name"])
+        if score is None and node.get("type") and node["type"] != node["name"]:
+            by_type = fuzzy_score(query, node["type"])
+            score = None if by_type is None else by_type * 0.85
+        if score is not None and node.get("uid") is not None:
+            found.append((-score, len(found), node["uid"]))
+        for child in node["children"]:
+            walk(child)
+    walk(layout)
+    return [uid for *_, uid in sorted(found)]
 
 
 def running_path(layout, displayed, folded):

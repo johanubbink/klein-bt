@@ -639,6 +639,10 @@ def _chord_cases():
         ("Ctrl+R is the browser's", {"key": "r", "ctrl": True}, None),
         ("Cmd+R is the browser's", {"key": "r", "meta": True}, None),
         ("Alt+← is the browser's Back", {"key": "ArrowLeft", "alt": True}, None),
+        ("Ctrl+F is search's", {"key": "f", "ctrl": True}, "Ctrl+f"),
+        ("Cmd+F too", {"key": "f", "meta": True}, "Ctrl+f"),
+        ("Ctrl+Shift+F is the browser's", {"key": "F", "ctrl": True, "shift": True}, None),
+        ("Ctrl+Alt+F is the browser's", {"key": "f", "ctrl": True, "alt": True}, None),
         ("no key", {"key": ""}, None),
     ]
     return [{"name": f"chord: {what}", "call": "KleinKeys.chord", "args": [_press(press)],
@@ -653,14 +657,24 @@ def _press(press):
 def _resolve_cases():
     """``resolve``: the action a press names (docs/ui-rules.md, "Keyboard"),
     or null for a key with nothing bound, a press the browser keeps, or the
-    focus keeping it (``ctx.focus``: a text field keeps every key, a choice
-    its arrows and Space, a button its Space)."""
+    focus keeping it (``ctx.focus``: a text field keeps every key, the
+    search field every key but Esc and its own, which name its actions, a
+    choice its arrows and Space, a button its Space)."""
     bound = [("ArrowLeft", "stepBack"), ("ArrowUp", "stepBack"), ("ArrowRight", "stepForward"),
              ("ArrowDown", "stepForward"), (" ", "playPause"), ("Home", "oldest"),
              ("End", "live"), ("Escape", "back"), ("f", "followAction"), ("r", "fit"),
              ("v", "whatRan"), ("[", "previousChange"), ("]", "nextChange"),
-             ("1", "treeView"), ("2", "timelineView"), ("?", "keySheet")]
+             ("1", "treeView"), ("2", "timelineView"), ("?", "keySheet"), ("/", "search"),
+             ("n", "nextMatch")]
     table = [(f"{key!r} is {action}", {"key": key}, None, action) for key, action in bound]
+    in_field = [("Enter", False, "commitNext"), ("Enter", True, "commitPrevious"),
+                ("ArrowDown", False, "previewNext"), ("ArrowUp", False, "previewPrevious"),
+                ("Escape", False, "back"), ("Shift+ArrowUp", True, None), ("/", False, None),
+                ("n", False, None), ("r", False, None), ("ArrowLeft", False, None),
+                ("?", True, None), ("1", False, None)]
+    table += [(f"the search field: {'Shift+' if shift else ''}{key!r} is {action}",
+               {"key": key.removeprefix("Shift+"), "shift": shift}, "search", action)
+              for key, shift, action in in_field]
     table += [
         ("AltGr [ is the previous change", {"key": "[", "altGraph": True}, None, "previousChange"),
         ("Ctrl+Alt ] (AltGr on Windows) is the next change",
@@ -670,7 +684,12 @@ def _resolve_cases():
         ("\\ is merged into R", {"key": "\\"}, None, None),
         ("AltGr \\ too", {"key": "\\", "altGraph": True}, None, None),
         ("Ctrl+R reloads the page", {"key": "r", "ctrl": True}, None, None),
-        ("Ctrl+F is the browser's until there is a search", {"key": "f", "ctrl": True}, None, None),
+        ("Ctrl+F is search", {"key": "f", "ctrl": True}, None, "search"),
+        ("Ctrl+F again in the field is the browser's", {"key": "f", "ctrl": True}, "search", None),
+        ("a text field keeps Ctrl+F", {"key": "f", "ctrl": True}, "text", None),
+        ("Shift+N is the previous match", {"key": "N", "shift": True}, None, "previousMatch"),
+        ("Enter is unbound outside the search field", {"key": "Enter"}, None, None),
+        ("a text field keeps Enter", {"key": "Enter"}, "text", None),
         ("Shift+← is the previous failure", {"key": "ArrowLeft", "shift": True}, None,
          "previousFailure"),
         ("Shift+→ is the next failure", {"key": "ArrowRight", "shift": True}, None, "nextFailure"),
@@ -705,7 +724,7 @@ def _sheet_cases():
     that share it as their chips (``keyName``)."""
     names = [("ArrowLeft", "←"), ("ArrowDown", "↓"), (" ", "Space"), ("Escape", "Esc"),
              ("Home", "Home"), ("f", "F"), ("?", "?"), ("[", "["), ("1", "1"),
-             ("Shift+ArrowRight", "Shift+→")]
+             ("Shift+ArrowRight", "Shift+→"), ("Ctrl+f", "Ctrl+F"), ("Shift+Enter", "Shift+Enter")]
     rows = {
         "Time": [(["←", "→", "↑", "↓"], "Transition"), (["Shift+←", "Shift+→"], "Failure"),
                  (["[", "]"], "Change"),
@@ -713,6 +732,9 @@ def _sheet_cases():
                  (["Esc"], "Close, clear, live")],
         "Tree": [(["F"], "Follow"), (["R"], "Show all"), (["V"], "What ran"),
                  (["1"], "Tree"), (["2"], "Timeline"), (["?"], "Keys")],
+        "Search": [(["/", "Ctrl+F"], "Search"), (["Enter"], "Next match"),
+                   (["Shift+Enter"], "Previous match"), (["↑", "↓"], "Preview"),
+                   (["N", "Shift+N"], "Next, previous")],
     }
     sheet = [{"group": group, "rows": [{"keys": keys, "label": label} for keys, label in table]}
              for group, table in rows.items()]
@@ -727,6 +749,90 @@ def key_vectors():
     by behaviour."""
     return {"modules": {"KleinKeys": str(STATIC / "keys.js")},
             "cases": _chord_cases() + _resolve_cases() + _sheet_cases()}
+
+
+# The nested mock's names, in tree order (MoveTo's type differs from its
+# name), and two keys: what search.js ranks.
+SEARCH_NODES = [
+    (1, "fetch"), (2, "BatteryOk"), (3, "getItem"), (4, "FetchItem"), (5, "fetchSteps"),
+    (6, "MoveTo"), (7, "pickUp"), (8, "GraspItem"), (9, "grasp"), (10, "OpenGripper"),
+    (11, "grip"), (12, "CloseGripper"), (13, "regripTimeout"), (14, "Regrip"),
+    (15, "retrySuction"), (16, "SuctionPick"), (17, "Sequence")]
+SEARCH_KEYS = [{"board": "FetchMission", "key": "held"},
+               {"board": "GraspItem", "key": "grip_force"}]
+
+
+def _fuzzy_cases():
+    """``fuzzy``: where a match lands (word starts, humps), smart case, and
+    what finds nothing."""
+    found = [("cg", "CloseGripper", [0, 5]), ("fs", "fetchSteps", [0, 5]),
+             ("grip", "OpenGripper", [4, 5, 6, 7]), ("suc", "retrySuction", [5, 6, 7]),
+             ("ok", "BatteryOk", [7, 8]), ("Grip", "OpenGripper", [4, 5, 6, 7]),
+             ("grip", "GRIP", [0, 1, 2, 3])]
+    cases = []
+    for i, (q, text, pos) in enumerate(found):
+        cases += [{"name": f"fuzzy {q!r} in {text!r}", "call": "KleinSearch.fuzzy",
+                   "args": [q, text], "save": f"f{i}"},
+                  {"name": f"fuzzy {q!r} in {text!r}: positions", "get": f"$f{i}.pos",
+                   "expect": pos}]
+    misses = [("Grip", "grip", "an upper case letter matches case"),
+              ("zzz", "fetch", "no subsequence"), ("suc", "Sequence", "below the cut-off"),
+              ("gripper", "grip", "longer than the text"), ("", "grip", "an empty query")]
+    cases += [{"name": f"fuzzy {q!r} in {text!r}: {why}", "call": "KleinSearch.fuzzy",
+               "args": [q, text], "expect": None} for q, text, why in misses]
+    return cases + [{"name": "fuzzy: equal text scores 2 a character", "call": "KleinSearch.fuzzy",
+                     "args": ["grip", "grip"], "expect": {"score": 8, "pos": [0, 1, 2, 3]}}]
+
+
+def _ranked_cases(name, query, uids, keys=()):
+    """``searchAll`` for one query: its total, then each node's and key's
+    place in the ranking."""
+    nodes = [{"uid": uid, "name": n, "type": "Inverter" if uid == 6 else n} for uid, n in SEARCH_NODES]
+    state = {"11": {"status": "FAILURE"}, "13": {"status": "FAILURE"},
+             "14": {"status": "IDLE", "from": "FAILURE"}, "9": {"status": "RUNNING"}}
+    out = [{"name": f"searchAll {name}", "call": "KleinSearch.searchAll",
+            "args": [nodes, SEARCH_KEYS, query, state], "save": name},
+           {"name": f"searchAll {name}: total", "get": f"${name}.total",
+            "expect": len(uids) + len(keys)}]
+    out += [{"name": f"searchAll {name}: node {i}", "get": f"${name}.nodes.{i}.uid", "expect": uid}
+            for i, uid in enumerate(uids)]
+    return out + [{"name": f"searchAll {name}: key {i}", "get": f"${name}.keys.{i}.key", "expect": key}
+                  for i, key in enumerate(keys)]
+
+
+def search_vectors():
+    """``search.js`` by hand: ``fuzzy`` (above); ``parse``; ``searchAll``
+    ranks nodes by score (ties in tree order) then keys, ``is:<status>``
+    keeps the nodes with that status at the cursor (a "was X" too) and no
+    key, a type matches when the name doesn't; ``nameFilter`` keeps a node
+    whose name or subtree name matches, and filters nothing without a term."""
+    cases = _fuzzy_cases()
+    cases.append({"name": "parse: one prefix, any case, and the terms", "call": "KleinSearch.parse",
+                  "args": [" is:Fail  open grip "],
+                  "expect": {"terms": ["open", "grip"], "status": "FAIL"}})
+    for name, query, uids, keys in [
+            ("grip", "grip", [11, 10, 12, 14, 13], ["grip_force"]),
+            ("g: word starts first", "g", [11, 9, 3, 8, 10, 12], ["grip_force"]),
+            ("two terms", "open grip", [10], []), ("is:failure", "is:failure", [11, 13, 14], []),
+            ("is:FAIL with a term", "is:FAIL grip", [11, 14, 13], []), ("is:run", "IS:run", [9], []),
+            ("by type", "inverter", [6], []), ("nothing", "zzz", [], []), ("empty", "  ", [], [])]:
+        cases += _ranked_cases(name, query, uids, keys)
+    cases += [{"name": "searchAll: two terms underline both", "get": "$two terms.nodes.0.pos",
+               "expect": [0, 1, 2, 3, 4, 5, 6, 7]},
+              {"name": "searchAll: a type match underlines nothing", "get": "$by type.nodes.0.pos",
+               "expect": []}]
+    for query, name, subtree, want in [("door", "OpenDoor", "Main", True),
+                                       ("door", "Unlock", "DoorClosed", True),
+                                       ("Door", "opendoor", "Main", False),
+                                       ("pick lock", "PickLock", "Unlock", True),
+                                       ("zzz", "PickLock", "Unlock", False)]:
+        cases += [{"name": f"nameFilter {query!r}", "call": "KleinSearch.nameFilter",
+                   "args": [query], "save": f"filter {query}"},
+                  {"name": f"nameFilter {query!r} on {name}/{subtree}", "call": f"$filter {query}",
+                   "args": [name, subtree], "expect": want}]
+    cases += [{"name": f"nameFilter {q!r} filters nothing", "call": "KleinSearch.nameFilter",
+               "args": [q], "expect": None} for q in ("", "is:failure")]
+    return {"modules": {"KleinSearch": str(STATIC / "search.js")}, "cases": cases}
 
 
 # The dashboard's words for times, lengths and counts (format.js), by hand

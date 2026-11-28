@@ -187,7 +187,11 @@ Groot2 request on its own socket, for driving a target without klein.
   `focus_control(name)`, `click_control(name)` and `focus_released()` (the
   panes' controls by what they are, `CONTROLS`, to put the focus where the
   keys must still work; a setting opens the settings first, the filter
-  shows the Timeline view),
+  shows the Timeline view, the search the Tree view),
+  `search(text)` (the search field filled), `find()` (the field as shown:
+  query, list rows, active row, count, committed, chip, placeholder,
+  focus, box) and `card_search()` (per card: matched or not, opacity,
+  underlined characters, a +N hiding matches, the preview's outline),
   `view(name)` and `shown_view()` (the Tree or the Timeline view, by its
   rail icon), `rail_icon(view)` (its tooltip, aria-label and pressed
   state), `toggle_panel(panel)` (the Tree view's side panel by its rail
@@ -230,6 +234,8 @@ reads them from the layout's `bindings` on its own. `CARD_LABELS` reads what
 every card's cap says, `FOLD` folds or unfolds a card as its toggle and its
 double-click do (`fold(uid)` waits for the cards), `FOLD_MARKERS` the fold toggles as drawn (shown, and
 a +N's count, ring, pulse and tooltip, checked against `fold_summary`),
+`search_ranking(layout, query)` the Tree view's results in order (from
+`fuzzy_score`),
 `TOGGLE_BOX` the boxes of a card and of its `−` knob, and
 `RUNNING_PATH` the lit edges and stubs, checked against `running_path`, an
 independent reading of docs/ui-rules.md §3 ("Edge").
@@ -241,7 +247,8 @@ one block at its end ("Page globals"): the modules as app.js imports them
 `KleinFormat`, `KleinTree`, `KleinBlackboard`, `KleinLog` (its `debugRows`),
 `KleinBar` (the bar: its `goLive`), `KleinTimeline`, `KleinRail` (its
 `view`), `KleinSettings` (its `treeLayout`), `KleinRecorder` (its
-`summary`, `show`), `KleinRenderers`), `kleinDebug`, the two overview
+`summary`, `show`), `KleinRenderers`, `KleinFind` (the search field: its
+`debug`, `clear`)), `kleinDebug`, the two overview
 strips (`strips.bar` and `strips.zoomed`, each with `debug()` and
 `range()`), app.js's own state and functions (`clock`, `selection`,
 `selectNode`, `clearSelection`, `seek`, `render`, `recordingStore`, …),
@@ -285,11 +292,12 @@ and later changes don't break them for nothing:
 `Model(dump)` reads a gateway's `GET /debug/state` independently: each
 segment's records, `state_at_seq`, `seq_at(t)`, the cards' `labels`,
 `bb_at(seg, t)`, a node's `intervals` and `changes` (where `[` and `]` stop), the tree `runs`, the transitions in
-a span (`count_in`), and (given each segment's layout) the Log's `rows`.
-With it, the dashboard's wording
+a span (`count_in`), and (given each segment's layout) the Log's `rows`
+(filtered as the search field filters). With it, the dashboard's wording
 written out again (`fmt_time`, `fmt_delta`, `fmt_span`, the bar's
 `fmt_rel`, `fmt_file`, `fmt_abs` and the recorder's `fmt_hms`,
-`card_label`, `names`). The UI tests compare the browser with it, the
+`card_label`, `names`), and the search field's matcher (`fuzzy_score`,
+`name_filter`), from docs/architecture.md, "Search". The UI tests compare the browser with it, the
 integration tests a saved file.
 
 **Screenshots and kept files.** With `KLEIN_SHOTS=1`, `screenshot()` saves a
@@ -377,7 +385,16 @@ from the harness `Model`. `keys.js`'s `chord` and `resolve` get a table
 written out by hand from docs/ui-rules.md, "Keyboard" (`key_vectors`):
 each bound key, AltGr and Shift on a symbol, Ctrl/Cmd and Alt left to the
 browser, Shift on a letter or arrow its own press, `[` and `]` (also on
-AltGr), and what a focused text field, choice or button keeps. The
+AltGr), Ctrl/Cmd+F, and what a focused text field, the search field
+(Enter, Shift+Enter, ↑, ↓ and Esc its actions, a second Ctrl+F the
+browser's), a choice or a button keeps. `search.js` (`search_vectors`) is
+a hand table: where a match lands (word starts, humps, a run), smart case,
+what finds nothing (no subsequence, below the cut-off, too long, empty), an
+equal text's score, `parse`, `searchAll`'s ranking (nodes by score, ties in
+tree order, then keys; two words; `is:<status>` with "was X"; a type match)
+and `nameFilter`. The filter the Log's and the Timeline's vectors use is
+the harness's own reading of the matcher (`model.fuzzy_score`,
+`name_filter`), which the UI tests use too. The
 selection (`selection.js`) and the inspector's ports
 (`KleinView.portValues`) are hand tables too (`inspector_vectors`): a
 click, its double-click putting back what it replaced, other selecting

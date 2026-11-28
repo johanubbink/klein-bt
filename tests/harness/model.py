@@ -64,6 +64,65 @@ def names(tree):
 
 
 # --------------------------------------------------------------------------- #
+# The search field's filter (search.js), written out from its rules
+# --------------------------------------------------------------------------- #
+_SEPARATORS = set(" \t_-:/{}=.>")
+
+
+def _bonus(text, j):
+    if j == 0:
+        return 0.9
+    p, c = text[j - 1], text[j]
+    if p in _SEPARATORS:
+        return 0.8
+    return 0.7 if p == p.lower() and c != c.lower() else 0
+
+
+def fuzzy_score(query, text):
+    """The best score of ``query`` as a subsequence of ``text`` (fzy's model:
+    bonuses at word starts, separators and humps, 1.0 for each consecutive
+    match, -0.02 a gap, -0.005 a character before the first match), or
+    ``None`` when it is no match: not a subsequence, or below 0.3 per
+    character. Smart case: an upper-case letter in the query matches case."""
+    n, m = len(query), len(text)
+    if not n or n > m:
+        return None
+    s = text if query != query.lower() else text.lower()
+    if s == query:
+        return 2.0 * n
+    best = ends = [None] * m    # q[:i] matched within s[:j+1]; q[i-1] matched at s[j]
+    for i in range(n):
+        new_best, new_ends, run = [None] * m, [None] * m, None
+        for j in range(i, m):
+            if s[j] == query[i]:
+                new_ends[j] = _match_score(i, j, text, best, ends)
+            options = [x for x in (new_ends[j], None if run is None else run - 0.02) if x is not None]
+            run = new_best[j] = max(options) if options else None
+        best, ends = new_best, new_ends
+    score = best[m - 1]
+    return score if score is not None and score >= 0.3 * n else None
+
+
+def _match_score(i, j, text, best, ends):
+    if i == 0:
+        return j * -0.005 + _bonus(text, j)
+    options = [x for x in (best[j - 1] is not None and best[j - 1] + _bonus(text, j),
+                           ends[j - 1] is not None and ends[j - 1] + 1.0) if x is not False]
+    return max(options) if options else None
+
+
+def name_filter(query):
+    """The Timeline view's filter: ``(name, subtree) -> kept`` when every
+    word of ``query`` (``is:`` words aside) matches the name, or every one
+    the subtree name; ``None`` with no word (nothing filtered)."""
+    terms = [w for w in query.split() if not w.lower().startswith("is:")]
+    if not terms:
+        return None
+    return lambda name, subtree: any(all(fuzzy_score(t, text) is not None for t in terms)
+                                     for text in (name, subtree))
+
+
+# --------------------------------------------------------------------------- #
 # The dashboard's wording
 # --------------------------------------------------------------------------- #
 def fmt_time(t):
@@ -231,9 +290,10 @@ class Model:
 
     def rows(self, needle=""):
         """((seg, seq), [time, Δ, subtree, node, from, to], t, uid) of each Log
-        row whose node or subtree name holds ``needle``; Δ is to the row above
-        as listed, or "new tree" / "resumed" at a segment's first."""
-        needle = needle.lower()
+        row the search field's filter keeps for ``needle`` (``name_filter``:
+        its node or subtree name matches); Δ is to the row above as listed,
+        or "new tree" / "resumed" at a segment's first."""
+        keep = name_filter(needle)
         out, prev = [], None
         for seg, (s, records) in self.segments.items():
             table = self.names[seg]
@@ -242,7 +302,7 @@ class Model:
                 before = decode(st[uid])["status"]
                 apply(st, uid, status)
                 name, sub = table[uid]
-                if needle and needle not in name.lower() and needle not in sub.lower():
+                if keep and not keep(name, sub):
                     continue
                 if prev is None:
                     delta = ""

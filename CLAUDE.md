@@ -56,7 +56,8 @@ browser dashboard.
   `keysheet.js` (the rail's theme/layout and `?` popovers), `recorder.js`
   (the rail's recorder and Save), `connection.js` (the WebSocket, the two
   links, the waiting line), `banners.js`, `frames.js` (the latest frames),
-  `blackboard.js` (the Blackboard panel: boards, key rows, key-card links), `renderers.js`, `ui.js`
+  `blackboard.js` (the Blackboard panel: boards, key rows, key-card links),
+  `find.js` (the search field, top right: its list and keys), `renderers.js`, `ui.js`
   (toolkit: drag, panes, writes, storage), `log.js` (the Log, in the Timeline view),
   `bar.js` (the bottom bar: buttons, failure stepper, mode slot, clock, the
   cursor keys' actions), `timeline.js` (the Timeline view's Timeline),
@@ -67,7 +68,9 @@ browser dashboard.
   window contents, the Log's anchor, card widths, first folds, the running
   path, a node's ports with their values), `keys.js` (the key table, what a
   press means and the `?` sheet: `chord`, `resolve`, `sheet`), `format.js`
-  (the words for relative times, durations, lengths and counts), `words.js`
+  (the words for relative times, durations, lengths and counts), `search.js`
+  (what a query finds: the fuzzy matcher, ranked results, the Timeline's
+  filter), `words.js`
   (what is kept, the strips' tooltip),
   `selection.js` (the one selection: a
   click, the double-click that undoes it). `styles.css` (the Dim and Crisp theme blocks: all

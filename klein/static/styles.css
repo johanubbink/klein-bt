@@ -50,6 +50,8 @@
     /* The inspector's width, which the camera keeps clear while it is open
        (inspector.js). */
     --inspector-width: 300px;
+    /* The search field's width (find.js), the same in both views. */
+    --find-width: 276px;
 }
 
 /* Dim: the default, a soft dark grey. */
@@ -499,6 +501,7 @@ kbd {
 }
 .bb-row:hover { background: var(--hover); }
 .bb-row[aria-current] { background: var(--selected); }
+.bb-row[data-match="no"] { opacity: 0.35; }        /* a search's non-match (find.js) */
 /* A hovered card's keys: an accent ring, no fill (a fill is the selection's). */
 .bb-row.linked { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent); }
 
@@ -801,7 +804,117 @@ body.viewing-past .fold-toggle.running .fold-pill { animation: none; }
    the edges into Running cards and the stub into a +N hiding one) 2 px in
    the Running colour, static (rules §3, "Edge"). */
 .link { fill: none; stroke: var(--link-color); stroke-width: 1.5px; }
+/* A search (find.js, tree.js paintSearch; rules §3, "Node" and "Fold
+   toggle"): a card that doesn't match, and the edge into it, at 35 %; a
+   card's matched characters underlined in the accent; a +N hiding matches
+   underlined too (the card it is on stays at full strength); the match
+   previewed from the list outlined in the accent. */
+.node[data-match="no"], .link.dim { opacity: 0.35; }
+.hit-u { fill: var(--accent); }
+.fold-hits { display: none; fill: var(--accent); }
+.fold-toggle.folded[data-hits] .fold-hits { display: inline; }
+.node[data-preview] .node-rect { stroke: var(--accent); }
 .link.run, .fold-toggle.run .fold-stub { stroke: var(--color-RUNNING); stroke-width: 2px; }
+
+/* ------------------------------------------------------------------ */
+/* The search field — top right in both views (find.js; rules §3, rows */
+/* 6, 8, 11 and 15)                                                    */
+/* ------------------------------------------------------------------ */
+/* --find-width wide, 12 px from the right and centred in the top 32 px, in
+   the same place in both views and whatever is selected: the inspector
+   opens below it. A text field: the search icon, the input, the count, ✕
+   while filled, the / chip while empty and unfocused. */
+#find {
+    position: absolute;
+    top: var(--sp-1);
+    right: var(--sp-3);
+    width: var(--find-width);
+    z-index: 40;
+    font: 400 var(--fs-2)/16px var(--font-ui);
+}
+#find-field {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-1);
+    height: var(--ctl);
+    box-sizing: border-box;
+    padding: 0 var(--sp-1) 0 var(--sp-2);
+    background: var(--bg-color);
+    border: 1px solid var(--border-color);
+    border-radius: var(--r-1);
+    color: var(--text-muted);
+    transition: border-color var(--t-fast);
+}
+#find-field:hover { border-color: var(--text-faint); }
+#find-field:focus-within { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+#find-icon { display: inline-flex; flex: none; color: var(--text-faint); }
+#find-icon .icon { width: 14px; height: 14px; }
+#find-input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    font: inherit;
+    color: var(--text-main);
+}
+#find-input::placeholder { color: var(--text-faint); }
+#find-count {
+    flex: none;
+    font-size: var(--fs-1);
+    font-variant-numeric: tabular-nums;
+    color: var(--text-faint);
+}
+#find-count:empty { display: none; }
+#find-clear { width: 18px; height: 18px; }
+#find-clear .icon { width: 14px; height: 14px; }
+#find-chip { flex: none; margin-right: var(--sp-1); }
+/* The Tree view's results, a click popover under the field: "Nodes" then
+   "Keys", a list row per result (the active one selected, with the
+   keyboard's accent inset), matched characters underlined in the accent. */
+#find-list {
+    margin-top: var(--sp-1);
+    max-height: min(60vh, 440px);
+    overflow-y: auto;
+    padding: var(--sp-1) 0;
+    background: var(--panel-bg);
+    border: 1px solid var(--border-color);
+    border-radius: var(--r-2);
+    box-shadow: 0 4px 16px var(--shadow);
+    animation: popover-in var(--t-move) ease-out;
+    scrollbar-width: thin;
+}
+.find-group, .find-empty {
+    padding: var(--sp-1) var(--sp-2) 2px;
+    font-size: var(--fs-1);
+    color: var(--text-faint);
+}
+.find-empty { padding: var(--sp-1) var(--sp-2); font-size: var(--fs-2); color: var(--text-muted); }
+.find-row {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    height: var(--row);
+    padding: 0 var(--sp-2);
+    color: var(--text-main);
+    white-space: nowrap;
+    cursor: pointer;
+}
+.find-row:hover { background: var(--hover); }
+.find-row[aria-selected="true"] { background: var(--selected); box-shadow: inset 0 0 0 1px var(--accent); }
+.find-blank { width: 14px; flex: none; }
+.find-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.find-key { font-family: var(--font-mono); }
+.find-name mark {
+    color: inherit;
+    background: none;
+    text-decoration: underline 2px var(--accent);
+    text-underline-offset: 3px;
+}
+.find-owner { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-muted); }
+.find-uid { flex: none; font-size: var(--fs-1); font-variant-numeric: tabular-nums; color: var(--text-faint); }
 
 /* ------------------------------------------------------------------ */
 /* Inspector — the selected node (inspector.js; rules §3, rows 1, 13)   */
@@ -1199,24 +1312,11 @@ body[data-view="timeline"] #zoomed { visibility: hidden; }
     background: var(--panel-bg);
 }
 body[data-view="timeline"] #timeline-view { visibility: visible; }
-/* The view's header (rules §3, row 13): its name, the filter the Timeline
-   and the Log share, and the window's zoom and fit. */
+/* The view's header (rules §3, row 13): its name, and the window's zoom
+   and fit, left of the search field (#find) while nothing is inspected
+   (inspected, the field is above the inspector). */
 #tl-header .panel-title { flex: none; }
-#tl-filter-field { display: flex; flex: none; }
-/* A text field (rules §3, row 6). */
-#tl-filter {
-    width: 160px;
-    height: var(--ctl);
-    box-sizing: border-box;
-    padding: 0 var(--sp-2);
-    font: 400 var(--fs-2)/16px var(--font-ui);
-    color: var(--text-main);
-    background: var(--bg-color);
-    border: 1px solid var(--border-color);
-    border-radius: var(--r-1);
-}
-#tl-filter:hover { border-color: var(--text-faint); }
-#tl-filter:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+body:not(.inspecting) #tl-header { padding-right: calc(var(--find-width) + var(--sp-3) + var(--sp-2)); }
 #tl-window {
     min-width: 4.5em;
     text-align: center;

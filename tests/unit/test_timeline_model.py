@@ -25,7 +25,7 @@ from unittest import mock
 
 from klein import recording
 from tests.harness.js import assert_vectors_pass
-from tests.harness.model import Model
+from tests.harness.model import Model, name_filter
 from tests.make_vectors import STATIC, build_named, dump, intervals, store_cases
 
 RUNNING, SUCCESS, FAILURE, SKIPPED = 1, 2, 3, 4
@@ -73,15 +73,17 @@ TREE = {**node("a", 1, "Sequence", "Control", [
                     subtree=True)])], subtree=True)]),
     node("l", 11, "PassThroughDoor", "Action")]), "root_tree_id": "MainTree"}
 
+# Filters as the search field matches (search.js's nameFilter): "pl" a
+# subsequence, "Unlock" and "UNLOCK" smart case, "open door" two words.
 CASES = [((), ""), (("d",), ""), (("f",), ""), (("c",), ""), (("a",), ""), (("d", "i"), ""),
-         ((), "door"), ((), "pick"), (("f",), "pick"), ((), "UNLOCK"), ((), "zzz"),
-         ((), "maintree"), (("c",), "script")]
+         ((), "door"), ((), "pick"), (("f",), "pick"), ((), "Unlock"), ((), "UNLOCK"), ((), "zzz"),
+         ((), "maintree"), (("c",), "script"), ((), "pl"), ((), "open door")]
 
 
 def sections(tree, folded, needle):
     """``timelineSections``, from its definition: walk the whole tree once,
     decide which nodes are listed, then group them under their sections."""
-    needle = needle.strip().lower()
+    keep = name_filter(needle)
     flat = []
 
     def walk(n, depth, tint, subtree, shown, owner):
@@ -102,8 +104,7 @@ def sections(tree, folded, needle):
 
     by_id = {i["n"]["id"]: i for i in flat}
     listed = {i["n"]["id"] for i in flat
-              if (i["shown"] or needle)
-              and (not needle or needle in i["n"]["name"].lower() or needle in i["subtree"].lower())}
+              if (i["shown"] or keep) and (not keep or keep(i["n"]["name"], i["subtree"]))}
     context = set()
     for nid in list(listed):
         owner = by_id[nid]["owner"]

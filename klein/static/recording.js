@@ -12,6 +12,8 @@
 // No DOM and no d3: plain functions over plain data, so it runs under gjs.
 // See docs/architecture.md, "Browser model".
 
+import { nameFilter } from "./search.js";
+
 // Groot2 status bytes, as in klein/groot2_protocol.py.
 const IDLE = 0, RUNNING = 1, SUCCESS = 2, FAILURE = 3, SKIPPED = 4;
 const IDLE_TRANSITION = 10;
@@ -472,14 +474,14 @@ function timelineMarks(ivs) {
 // depth is the tree depth, tint the subtree nesting (0 main tree, as the
 // canvas fills); count the nodes below it; inner the uids below it; hidden
 // how many of those a fold hides. Folded nodes (ids in `folded`) hide
-// what is below them. A filter (`needle`) keeps the nodes whose name or
-// subtree name contains it, ignoring case, as the Log does, folded or not;
-// a section kept only for what it holds is `context`. Null when nothing matches.
-function timelineSections(tree, folded, needle = "") {
+// what is below them. A filter (`query`, the search field's) keeps the
+// nodes whose name or subtree name matches it (search.js's nameFilter), as
+// the Log does, folded or not; a section kept only for what it holds is
+// `context`. Null when nothing matches.
+function timelineSections(tree, folded, query = "") {
     folded = new Set(folded);           // the ids, as any iterable
-    needle = needle.trim().toLowerCase();
-    const matches = (name, subtree) => !needle || name.toLowerCase().includes(needle)
-                                                || subtree.toLowerCase().includes(needle);
+    const filter = nameFilter(query);
+    const matches = (name, subtree) => !filter || filter(name, subtree);
     function walk(node, depth, tint, subtree, shown) {
         if (node.is_subtree_root) {
             subtree = node.name;
@@ -497,10 +499,10 @@ function timelineSections(tree, folded, needle = "") {
             label: depth === 0 ? treeName(tree) : node.name,
             count, expandable: children.length > 0, folded: isFolded,
             hidden: isFolded ? count : 0, inner, context: false, items: [],
-            keep: matches(node.name, subtree) && (shown || Boolean(needle)),
+            keep: matches(node.name, subtree) && (shown || Boolean(filter)),
             // What follows this node's row: the rows below it, unless a
             // fold hides them (a filter lists them anyway).
-            flat: needle || open ? flatten(kids) : [],
+            flat: filter || open ? flatten(kids) : [],
         };
         return item.section ? closeSection(item) : item;
     }
@@ -619,12 +621,12 @@ function namesOf(seg, uid) {
     return nodeNames(seg.layout).get(uid) || { name: `uid ${uid}`, subtree: "" };
 }
 
-// The seqs of seg's kept records whose node or subtree name contains needle
-// (lower case).
-function seqsMatching(seg, needle) {
+// The seqs of seg's kept records whose node the filter keeps (by its name
+// and subtree name).
+function seqsMatching(seg, filter) {
     const match = new Set();
     for (const [uid, { name, subtree }] of nodeNames(seg.layout)) {
-        if (name.toLowerCase().includes(needle) || subtree.toLowerCase().includes(needle)) match.add(uid);
+        if (filter(name, subtree)) match.add(uid);
     }
     const seqs = [];
     for (const chunk of seg.chunks) {
@@ -718,8 +720,9 @@ function rowIndex(parts, count, segId, seq) {
 }
 
 // The Log's rows: every retained record of rec (none without one), oldest
-// first, or with a filter only those whose node or subtree name contains it
-// (ignoring case). Listed once, read by index:
+// first, or with a filter (the search field's query) only those whose node
+// or subtree name matches it (search.js's nameFilter). Listed once, read by
+// index:
 //   count               how many rows
 //   at(i)               row i, {seg, seq, t, uid, name, subtree, from, to},
 //                       or null past the ends; from and to are status names
@@ -727,12 +730,12 @@ function rowIndex(parts, count, segId, seq) {
 //   indexOf(segId, seq) the index of the first row at or after record
 //                       (segId, seq): the row for it when it is one, count
 //                       when nothing follows
-function logRows(rec, filter = "") {
-    const needle = filter.trim().toLowerCase();
+function logRows(rec, query = "") {
+    const filter = nameFilter(query);
     const parts = [];
     let count = 0;
     for (const seg of rec ? rec.segments : []) {
-        const seqs = needle ? seqsMatching(seg, needle) : null;
+        const seqs = filter ? seqsMatching(seg, filter) : null;
         const n = seqs ? seqs.length : seg.headSeq - seg.startSeq;
         if (n) parts.push({ seg, first: count, seqs });
         count += n;

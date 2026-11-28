@@ -1,5 +1,5 @@
 // log.js — the Log, under the Timeline in the Timeline view: a virtual list
-// of the recording's transitions under the shared filter (below), in a
+// of the recording's transitions under the search field's filter (find.js), in a
 // panel whose top edge drags to size and folds it to its header (its pane,
 // "klein.log"). It follows the newest row while live, keeps the row at its
 // top across a new listing, and keeps the shared cursor's row selected and
@@ -14,6 +14,7 @@ import * as V from "./view.js";
 import { droppedNote } from "./words.js";
 import * as KleinRail from "./rail.js";
 import * as KleinIcons from "./icons.js";
+import * as KleinFind from "./find.js";
 import { pane, setText } from "./ui.js";
 import { formatTime, formatDelta, formatCount } from "./format.js";
 
@@ -47,7 +48,6 @@ const collapseButton = document.getElementById("log-collapse");
 const logRowsEl = document.getElementById("log-rows");
 const logEmpty = document.getElementById("log-empty");
 const logDropped = document.getElementById("log-dropped");
-const filterInput = document.getElementById("tl-filter");
 
 let rec = null;                     // the recording and position last shown
 let pos = null;
@@ -240,7 +240,7 @@ function topAnchor() {
 
 // What the Log says when it lists no row.
 function paintEmpty() {
-    const filter = filterInput.value.trim();
+    const filter = KleinFind.query().trim();
     setText(logEmpty, filter ? `No transitions match “${filter}”.`
                              : rec ? "No transitions recorded yet." : "Nothing recorded.");
     logEmpty.hidden = rows.count > 0;
@@ -252,14 +252,14 @@ function paintEmpty() {
 // shows its top when that row went (KleinView.anchorAfter).
 function refreshRows() {
     const dropped = droppedNote(rec);
-    const key = filterInput.value + "|" + dropped + "|"
+    const key = KleinFind.query() + "|" + dropped + "|"
         + (rec ? rec.segments.map((s) => `${s.id}:${s.startSeq}:${s.headSeq}`).join(",") : "");
     if (rec === rowsRec && key === rowsKey) return;
     const anchor = topAnchor();
     topRow = null;
     rowsRec = rec;
     rowsKey = key;
-    rows = R.logRows(rec, filterInput.value);
+    rows = R.logRows(rec, KleinFind.query());
     lead = dropped && rows.count ? 1 : 0;
     logDropped.hidden = !lead;
     if (lead) setText(logDropped, dropped);
@@ -314,14 +314,11 @@ function setFollow(on) {
     follow = on;
 }
 
-function setFilter(text) {
-    filterInput.value = text;
-    filterChanged();
-}
-
-// Keep the cursor's row in view, or the newest row while live.
+// A new query in the search field: keep the cursor's row in view, or the
+// newest row while live.
 function filterChanged() {
     update(rec, pos);
+    if (!logShown()) return;            // listed again once shown
     refreshRows();
     if (!pos) return;
     if (pos.live) {
@@ -339,7 +336,7 @@ logRowsEl.addEventListener("click", (event) => {
     const el = event.target.closest(".log-row");
     if (!el) return;
     if (event.target.closest(".log-subtree")) {
-        if (el.cells.subtree.textContent) setFilter(el.cells.subtree.textContent);
+        if (el.cells.subtree.textContent) KleinFind.setQuery(el.cells.subtree.textContent);
         return;
     }
     pick(Number(el.dataset.seg), Number(el.dataset.seq));
@@ -349,7 +346,7 @@ logBody.addEventListener("scroll", () => {
     follow = logBody.scrollTop + logBody.clientHeight >= logBody.scrollHeight - ROW_HEIGHT / 2;
     paint();
 });
-filterInput.addEventListener("input", filterChanged);
+KleinFind.onChange(filterChanged);
 
 // Shown again (its view, or the panel unfolded): the rows were not kept
 // current while hidden, and the cursor may have moved meanwhile.
@@ -384,7 +381,7 @@ function debugRows() {
         const row = rows.at(i);
         keys.push([row.seg, row.seq]);
     }
-    return { count: rows.count, keys, filter: filterInput.value };
+    return { count: rows.count, keys, filter: KleinFind.query() };
 }
 
 // bar.js gives the move a row's click makes: fn(segId, seq) pauses the

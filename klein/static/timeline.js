@@ -4,7 +4,7 @@
 // cursor is its playhead.
 //
 // The rows follow the tree's own fold (a chevron folds the node on the canvas
-// too) and the view's filter, in its header. What the
+// too) and the search field's filter (find.js). What the
 // window shows (bars, bands, the start edge) is decided from the browser's
 // recording mirror by KleinView.timelineWindow (view.js), so dragging the
 // playhead, stepping and playing only move the cursor (app.js seek hook) and
@@ -20,6 +20,7 @@ import * as V from "./view.js";
 import { catMark, icon } from "./icons.js";
 import { droppedNote } from "./words.js";
 import * as KleinRail from "./rail.js";
+import * as KleinFind from "./find.js";
 import { drag, blurOnClick } from "./ui.js";
 import { formatClock, formatWindow } from "./format.js";
 
@@ -36,7 +37,6 @@ const MAX_WINDOW_RECORDS = 20_000;
 
 // The panel scrolls its rows under the axis.
 const panel = document.getElementById("tl-panel");
-const filterInput = document.getElementById("tl-filter");
 // The window's length, its zoom and fit, in the view's header.
 const windowLabel = document.getElementById("tl-window");
 const zoomGroup = document.getElementById("tl-zoom");
@@ -160,13 +160,13 @@ function buildSection(item, parent) {
 // every paint; it rebuilds only when one of those changed.
 function refreshRows() {
     const folded = root ? foldedIds() : new Set();
-    const key = (root ? root.data.id : "") + "|" + [...folded].join(",") + "|" + filterInput.value;
+    const key = (root ? root.data.id : "") + "|" + [...folded].join(",") + "|" + KleinFind.query();
     if (key === rowsKey) return;
     rowsKey = key;
     barsKey = null;
     rowEls = [];
     rowsEl.textContent = "";
-    const sections = root ? R.timelineSections(root.data, folded, filterInput.value) : null;
+    const sections = root ? R.timelineSections(root.data, folded, KleinFind.query()) : null;
     if (sections) buildSection(sections, rowsEl);
 }
 
@@ -333,7 +333,7 @@ function paint() {
     lanes.hidden = !ready;
     empty.hidden = ready;
     if (!ready) {
-        const filter = filterInput.value.trim();
+        const filter = KleinFind.query().trim();
         empty.textContent = filter && pos ? `No nodes match “${filter}”.`
                                           : rec ? "No transitions recorded yet." : "Nothing recorded.";
         return;
@@ -439,7 +439,7 @@ W.onMove(() => {
     paintZoom();
     paint();
 });
-filterInput.addEventListener("input", paint);
+KleinFind.onChange(paint);
 // The axis changed width (the window, the inspector opening beside the
 // view): its bars and ticks again, after the render that caused it.
 new ResizeObserver(() => {

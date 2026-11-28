@@ -129,6 +129,7 @@ function createBBRow(group, key) {
     const row = document.createElement("div");
     row.className = "bb-row";
     row.dataset.key = key;
+    markMatch(row, group.board, key);
     if (selectedRef === linkRef(group.board, key)) row.setAttribute("aria-current", "true");
 
     const keyEl = document.createElement("span");
@@ -337,14 +338,6 @@ function keyInfo(board, key) {
              readers: nodes(link?.readers) };
 }
 
-// The card that stands for a node: the node's own, or the outermost folded
-// ancestor's when a fold hides it.
-function shownCard(node) {
-    let card = node;
-    for (let a = node.parent; a; a = a.parent) if (a._children) card = a;
-    return card;
-}
-
 let linkedRef = null;           // the key row hovered, as a linkRef
 let selectedRef = null;         // the key selected, as a linkRef
 
@@ -382,8 +375,8 @@ function paintKeyLink() {
     const link = ref && bbLinks.get(ref);
     const roles = new Map();
     if (link) {
-        for (const node of link.readers) roles.set(shownCard(node), "read");
-        for (const node of link.writers) roles.set(shownCard(node), "write");   // wins
+        for (const node of link.readers) roles.set(KleinTree.shownCard(node), "read");
+        for (const node of link.writers) roles.set(KleinTree.shownCard(node), "write");   // wins
     }
     KleinTree.cards().each(function(d) {
         const role = roles.get(d) || null;
@@ -393,6 +386,30 @@ function paintKeyLink() {
         outline.classList.toggle("write", role === "write");
         outline.classList.toggle("read", role === "read");
     });
+}
+
+// The search list's previewed key ({board, key}, or null for none),
+// outlined as a hovered row is (find.js, through app.js).
+function previewKey(key) {
+    linkedRef = key ? linkRef(key.board, key.key) : null;
+    paintKeyLink();
+}
+
+// The search's keys (linkRefs, or null without a query): a row that
+// doesn't match at 35 % (docs/ui-rules.md §3, "List row").
+let searchRefs = null;
+
+function paintSearch(refs) {
+    if (refs === searchRefs) return;
+    searchRefs = refs;
+    for (const group of Object.values(bbGroupEls)) {
+        for (const [key, entry] of Object.entries(group.rows)) markMatch(entry.row, group.board, key);
+    }
+}
+
+function markMatch(row, board, key) {
+    if (searchRefs) row.dataset.match = searchRefs.has(linkRef(board, key)) ? "yes" : "no";
+    else delete row.dataset.match;
 }
 
 let linkedRows = [];            // the rows a hovered card marked
@@ -433,5 +450,6 @@ function connect(h) {
     hooks = { ...hooks, ...h };
 }
 
-export { show, render, reset, linkCardRows, cardsMoved, paintSelection, keyInfo, connect,
+export { show, render, reset, linkCardRows, cardsMoved, paintSelection, keyInfo, previewKey,
+         paintSearch, connect,
          bbGroupEls, bbGroupOpen };

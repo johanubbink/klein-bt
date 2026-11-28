@@ -217,6 +217,7 @@ function updateTreeLayout(sourceNode) {
     // now rather than IDLE until the next frame; and a fold moves an outline
     // to the card that now stands for its node.
     paintCards(lastStatusMap);
+    paintSearchMarks();
     hooks.cardsMoved();
 }
 
@@ -349,6 +350,7 @@ function appendCard(nodeEnter) {
         .attr("x", d => -d.w / 2 + KleinView.CARD.nameX)
         .attr("y", 0)
         .text(d => d.label);
+    nodeEnter.append("path").attr("class", "hit-u");       // paintSearch
 }
 
 // A finished status fills the cap: the card's left end, inside its outline.
@@ -388,6 +390,7 @@ function appendFoldToggles(cards) {
         .attr("height", PILL_H)
         .attr("rx", PILL_H / 2);
     toggle.append("text").attr("class", "fold-count").text(d => KleinView.foldCount(d.below));
+    toggle.append("rect").attr("class", "fold-hits").attr("height", 2);    // paintSearch
 }
 
 // A +N pill as wide as its count (11 px, 600) and 7 px a side.
@@ -412,6 +415,9 @@ function placeFoldToggles(cards) {
         t.select(".fold-stub").attr("d", vertical ? `M0 ${edge}V${py}` : `M${edge} 0H${px}`);
         t.select(".fold-pill").attr("x", px).attr("y", py);
         t.select(".fold-count").attr("x", px + pw / 2).attr("y", 0.5 + (vertical ? y : 0));
+        const tw = pw - PILL_PAD;
+        t.select(".fold-hits").attr("x", px + PILL_PAD / 2).attr("y", (vertical ? y : 0) + 5.5)
+            .attr("width", tw);
     });
 }
 
@@ -548,6 +554,8 @@ function show(treeData) {
     litKey = null;
     selectedUid = null;
     clickedCard = null;
+    searchHits = null;
+    previewed = null;
     return rootNodeSnapshot;
 }
 
@@ -734,6 +742,103 @@ function reveal(uid) {
 }
 
 // ------------------------------------------------------------------ //
+// A search on the cards (find.js)
+// ------------------------------------------------------------------ //
+// The search's hits (uid -> the matched positions in its name), or null
+// without a query: a card that doesn't match, and the edge into it, at
+// 35 %; a matching card's matched characters underlined (those its
+// truncated label still shows); a folded card hiding matches keeps full
+// strength and underlines its +N (docs/ui-rules.md §3). Typing never
+// unfolds: only committing a match reveals it (app.js). Painted again
+// after every relayout, onto the cards there are.
+let searchHits = null;
+// The match previewed from the search list (its uid), outlined on the
+// card that stands for it.
+let previewed = null;
+
+function paintSearch(hits) {
+    if (hits === searchHits || (!hits && !searchHits)) return;
+    searchHits = hits;
+    paintSearchMarks();
+}
+
+function paintSearchMarks() {
+    const hits = searchHits;
+    gLinks.selectAll("path.link").classed("dim", d => Boolean(hits) && !hits.has(d.target.data.uid));
+    gNodes.selectAll("g.node").each(function(d) {
+        const own = hits ? hits.get(d.data.uid) : undefined;
+        const hidden = Boolean(hits && d._children && hidesHit(d, hits));
+        const key = !hits ? "" : `${own ? own.join(",") : "-"}|${hidden}`;
+        if (this._hitKey === key) return;
+        this._hitKey = key;
+        const card = d3.select(this)
+            .attr("data-match", !hits ? null : own || hidden ? "yes" : "no");
+        card.select(".fold-toggle").attr("data-hits", hidden ? "" : null);
+        const shown = own ? own.filter((p) => p < (d.truncated ? d.label.length - 1 : d.data.name.length)) : [];
+        card.select(".hit-u").attr("d", underlines(d, shown) || null)
+            .attr("data-chars", shown.length || null);
+    });
+    paintPreview();
+}
+
+// Whether a match is among the nodes a folded card hides.
+function hidesHit(d, hits) {
+    let found = false;
+    KleinRecording.eachNode(d, (node) => {
+        if (node !== d && hits.has(node.data.uid)) found = true;
+    });
+    return found;
+}
+
+// A 2 px accent bar under each run of matched characters (positions in
+// the name, ascending, all shown by its label), as one path. The name's
+// prefix widths are measured once per card (d._widths).
+function underlines(d, pos) {
+    if (!pos.length) return "";
+    const widths = d._widths || (d._widths = prefixWidths(d.data.name));
+    const left = -d.w / 2 + KleinView.CARD.nameX;
+    let path = "";
+    for (let i = 0; i < pos.length; i++) {
+        const start = pos[i];
+        while (pos[i + 1] === pos[i] + 1) i++;
+        const x = left + widths[start], w = widths[pos[i] + 1] - widths[start];
+        path += `M${x.toFixed(1)} 7h${w.toFixed(1)}v2h${(-w).toFixed(1)}Z`;
+    }
+    return path;
+}
+
+// widths[i]: how wide the name's first i characters are on a card.
+function prefixWidths(name) {
+    const widths = [0];
+    for (let i = 1; i <= name.length; i++) widths.push(measureText(name.slice(0, i)));
+    return widths;
+}
+
+// The search list's previewed match (uid, or null for none): outlined on
+// its card, or on the folded card that hides it; with `camera`, that card
+// is brought into view if it is off-screen, and nothing unfolds.
+function preview(uid, camera = false) {
+    previewed = uid;
+    paintPreview();
+    const node = nodeByUid(uid);
+    if (camera && node && hooks.canvasShown()) KleinCamera.bringIntoView(cardBox(shownCard(node)));
+}
+
+function paintPreview() {
+    const node = nodeByUid(previewed);
+    const card = node && shownCard(node);
+    gNodes.selectAll("g.node").attr("data-preview", d => (d === card ? "" : null));
+}
+
+// The card that stands for a node: its own, or the outermost folded
+// ancestor's when a fold hides it.
+function shownCard(node) {
+    let card = node;
+    for (let a = node.parent; a; a = a.parent) if (a._children) card = a;
+    return card;
+}
+
+// ------------------------------------------------------------------ //
 // What the camera is shown (camera.js)
 // ------------------------------------------------------------------ //
 // A node's place on screen axes (x across, y down, layout units): layout
@@ -872,7 +977,7 @@ function connect(h) {
 }
 
 export {
-    show, draw, hierarchy, paintStatus, paintSelection, reveal, displayed, nodeById, nodeByUid,
-    toggleFold, unfoldAll, cards, runningFrontier, actions, setOrientation,
-    connect,
+    show, draw, hierarchy, paintStatus, paintSelection, paintSearch, preview, reveal, displayed,
+    nodeById, nodeByUid, shownCard, toggleFold, unfoldAll, cards, runningFrontier, actions,
+    setOrientation, connect,
 };

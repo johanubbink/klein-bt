@@ -6,7 +6,8 @@ Python model says.
 A seeded Python ``Recording`` (``make_vectors.build_named``: a same-tree
 restart, a tree swap, then a new run of the first tree after an outage, small
 chunks with the oldest evicted, a subtree in each tree) is streamed through
-``klein.streaming`` into the browser store; for several filters every row
+``klein.streaming`` into the browser store; for several filters (the search
+field's matcher, smart case) every row
 must equal the Python record it stands for, with the node and subtree names
 taken from the layout and ``from`` from Python's ``state_at_seq``; a record
 kept, evicted, filtered out, past the head or of a segment that is gone,
@@ -19,20 +20,22 @@ from unittest import mock
 from klein import recording
 from klein.groot2_protocol import NodeStatus, decode_status
 from tests.harness.js import assert_vectors_pass
-from tests.harness.model import names
+from tests.harness.model import name_filter, names
 from tests.make_vectors import STATIC, build_named, store_cases
 
-FILTERS = ["", "door", "PICK", "visit", "patrol", "zzz"]
+# Lower case ignores case, an upper-case letter matches it (smart case);
+# "dr" is a subsequence, "Pick" a name in one tree, "patrol" a subtree.
+FILTERS = ["", "door", "dr", "Pick", "PICK", "visit", "patrol", "zzz"]
 
 
 def expected_rows(rec, needle):
-    needle = needle.lower()
+    keep = name_filter(needle)
     rows = []
     for seg in rec.segments:
         table = names(seg.layout.tree)
         for seq, ts, uid, status in seg.iter_records(seg.start_seq, seg.head_seq):
             name, subtree = table[uid]
-            if needle and needle not in name.lower() and needle not in subtree.lower():
+            if keep and not keep(name, subtree):
                 continue
             rows.append({"seg": seg.id, "seq": seq, "t": ts, "uid": uid, "name": name,
                          "subtree": subtree, "to": NodeStatus(status).name,

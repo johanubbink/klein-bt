@@ -27,9 +27,10 @@ from tests.harness.model import BB_STREAMING, Model
 from tests.harness.probes import BOARDS, MODE, SHOTS as SHOTS_ON, GatewayProbe
 from tests.harness.targets import PYTHON, MockTarget, _ready_robot, launch
 from klein import mock_robot
+from tests.harness.model import fuzzy_score
 from tests.ui import (CARD_EVENT, FOLD, FOLD_MARKERS, LINKS, RUNNING_PATH, TOGGLE_BOX,
                       DashboardCase, fold_summary, links, opened_folds, running_path,
-                      ran_folds)
+                      ran_folds, search_ranking)
 
 
 SHOTS = "render"                    # screenshot group (KLEIN_SHOTS=1)
@@ -431,6 +432,112 @@ class RenderTest(DashboardCase):
                 b.screenshot(SHOTS, f"folded_{layout}")
             for uid in (10, 5):
                 self.fold(uid)
+
+    def test_search_previews_commits_and_reveals_without_unfolding_while_typing(self):
+        """/ focuses the search field (its / chip gone); typing lists the
+        nodes in search.js's ranking, then the keys that match, dims the
+        cards that don't match, underlines the matched characters and
+        never unfolds: a fold hiding matches underlines its +N. ↓ previews
+        a match hidden in a fold (its folded card outlined, nothing
+        selected or unfolded); Enter commits it: selected and revealed.
+        Enter and Shift+Enter step on and back, and so do n and N with the
+        focus elsewhere (left to the browser before a commit). Esc closes
+        the list, then clears the query and leaves the field, then clears
+        the selection. Ctrl+F focuses the field too. The field never moves:
+        typing, selecting, or in the Timeline view."""
+        with self.shared() as gw:
+            b = self._open(gw, "recording")
+            try:
+                ranking, hidden, box = self._search_types_and_previews(b)
+                self._search_commits_and_steps(b, ranking, hidden, box)
+                self._search_esc_chain(b)
+            finally:
+                b.page.evaluate("() => KleinFind.clear()")
+                b.clear_selection()
+                b.view("tree")
+                b.unfold_all()
+                b.key("r")
+
+    def _search_types_and_previews(self, b):
+        b.page.evaluate("() => document.activeElement?.blur()")
+        self.fold(7)                                    # DoorClosed, holding OpenDoor and SmashDoor
+        rest = b.find()
+        self.assertTrue(rest["chip"] and not rest["focused"], rest)
+        self.assertFalse(b.key_acted("n"), "n with no search is the browser's")
+        b.key("/")
+        self.assertTrue(b.find()["focused"] and not b.find()["chip"], "/ focuses the field")
+        cards = {n["uid"] for n in b.nodes()}
+        b.page.keyboard.type("door")
+        b.next_frame()
+        layout = b.page.evaluate("() => rootNodeSnapshot.data")
+        ranking = search_ranking(layout, "door")
+        self.assertEqual(ranking[:2], [7, 9], "word starts and runs rank first")
+        got = b.find()
+        nodes = [r["uid"] for r in got["rows"] if "uid" in r]
+        keys = [r["key"] for r in got["rows"] if "key" in r]
+        self.assertEqual(nodes, ranking)
+        self.assertIn("door_open", keys)
+        self.assertTrue(all(fuzzy_score("door", k) is not None for k in keys), keys)
+        total = len(nodes) + len(keys)
+        self.assertEqual((got["count"], got["active"], got["box"]), (f"1/{total}", 0, rest["box"]))
+        self.assertEqual({n["uid"] for n in b.nodes()}, cards, "typing never unfolds")
+        self.assertIsNone(b.selection())
+        on_cards = b.card_search()
+        for uid, card in on_cards.items():
+            match = uid in ranking
+            self.assertEqual(card["match"], "yes" if match or uid == 7 else "no", uid)
+            self.assertEqual(card["opacity"], 1 if match or uid == 7 else 0.35, uid)
+            self.assertEqual(card["underlined"], 4 if match else 0, uid)
+        self.assertTrue(on_cards[7]["hidesMatches"], "the +N hiding OpenDoor and SmashDoor")
+        b.screenshot(SHOTS, "search_typed")
+        # ↓ to the first match the fold hides: previewed on the folded card.
+        hidden = next(i for i, uid in enumerate(ranking) if uid not in cards)
+        for _ in range(hidden):
+            b.key("ArrowDown")
+        b.next_frame()
+        self.assertEqual(b.find()["active"], hidden)
+        self.assertEqual([u for u, c in b.card_search().items() if c["preview"]], [7])
+        self.assertIsNone(b.selection(), "a preview selects nothing")
+        self.assertEqual({n["uid"] for n in b.nodes()}, cards, "nor unfolds")
+        return ranking, hidden, rest["box"]
+
+    def _search_commits_and_steps(self, b, ranking, i, box):
+        b.key("Enter")                                  # commit: select and reveal
+        b.settle()
+        self.assertEqual(b.selection(), {"kind": "node", "uid": ranking[i]})
+        self.assertIn(ranking[i], {n["uid"] for n in b.nodes()}, "committing reveals")
+        self.assertFalse(b.find()["open"])
+        b.key("Enter")
+        self.assertEqual(b.selection()["uid"], ranking[i + 1], "Enter steps on")
+        b.key("Shift+Enter")
+        self.assertEqual(b.selection()["uid"], ranking[i], "Shift+Enter steps back")
+        b.page.evaluate("() => document.activeElement?.blur()")
+        b.key("n")
+        self.assertEqual(b.selection()["uid"], ranking[i + 1], "n steps on")
+        b.key("Shift+N")
+        self.assertEqual(b.selection()["uid"], ranking[i], "N steps back")
+        self.assertEqual(b.find()["box"], box, "the inspector open, the field stays")
+        b.screenshot(SHOTS, "search_committed")
+        b.view("timeline")
+        self.assertEqual((b.find()["box"], b.find()["placeholder"]), (box, "Filter"))
+        b.view("tree")
+
+    def _search_esc_chain(self, b):
+        sel = b.selection()
+        b.key("Control+f")
+        self.assertTrue(b.find()["focused"], "Ctrl+F focuses the field")
+        self.assertTrue(b.find()["open"], "the list opens with the focus")
+        b.key("Escape")
+        self.assertEqual((b.find()["open"], b.find()["query"], b.find()["focused"]),
+                         (False, "door", True), "Esc closes the list")
+        b.key("Escape")
+        self.assertEqual((b.find()["query"], b.find()["focused"], b.selection()),
+                         ("", False, sel), "Esc clears the query and leaves the field")
+        b.next_frame()
+        self.assertTrue(all(c["match"] is None and c["opacity"] == 1
+                            for c in b.card_search().values()), "nothing dimmed")
+        b.key("Escape")
+        self.assertIsNone(b.selection(), "then Esc clears the selection")
 
     def test_click_selects_and_double_click_folds_keeping_the_selection(self):
         """A card's click selects its node and never folds: the card wears

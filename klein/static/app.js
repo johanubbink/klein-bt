@@ -35,6 +35,7 @@ import * as KleinConnection from "./connection.js";
 import * as KleinBanners from "./banners.js";
 import * as KleinFrames from "./frames.js";
 import * as KleinIcons from "./icons.js";
+import * as KleinFind from "./find.js";
 
 // Whether klein records this robot ("on", "off", "unsupported"), or shows an
 // opened file with no robot ("file"), from the `robot`
@@ -161,7 +162,19 @@ KleinTree.connect({
     restoreSelection: () => selected(selection.restore()),
     backgroundClicked: () => clearSelection(),
 });
-KleinBlackboard.connect({ selectKey: (board, key) => selected(selection.select({ kind: "key", board, key })) });
+KleinBlackboard.connect({ selectKey: (board, key) => selectKey(board, key) });
+// The search field: a match previewed from its list is outlined (a card
+// brought into view on ↑ / ↓, nothing unfolded); a committed one is
+// selected, a node revealed; a new query renders (the canvas's dimming).
+KleinFind.connect({
+    preview: (item, { camera }) => {
+        KleinTree.preview(item?.kind === "node" ? item.uid : null, camera);
+        KleinBlackboard.previewKey(item?.kind === "key" ? item : null);
+    },
+    commit: (item) => (item.kind === "node" ? selectNode(item.uid, { reveal: true })
+                                            : selectKey(item.board, item.key)),
+    changed: () => requestRender(),
+});
 KleinInspector.connect({
     select: (uid) => selectNode(uid),
     close: () => clearSelection(), step: (dir) => stepChange(dir),
@@ -205,10 +218,15 @@ function revealSelection(v) {
 }
 
 // Select a node and, if that changed the selection, reveal it, once. A
-// card's click (`click`) remembers what it replaced, for its double-click.
-function selectNode(uid, { click = false } = {}) {
+// card's click (`click`) remembers what it replaced, for its double-click;
+// a search's commit (`reveal`) reveals it even when it was selected.
+function selectNode(uid, { click = false, reveal = false } = {}) {
     const sel = nodeSelection(uid);
-    if (selected(click ? selection.click(sel) : selection.select(sel))) KleinTree.reveal(uid);
+    if (selected(click ? selection.click(sel) : selection.select(sel)) || reveal) KleinTree.reveal(uid);
+}
+
+function selectKey(board, key) {
+    return selected(selection.select({ kind: "key", board, key }));
 }
 
 function clearSelection() {
@@ -265,11 +283,11 @@ function changeSteps(sel, pos) {
 // is left to the browser. See docs/architecture.md, "Keys".
 //
 // Esc steps back one thing a press, the first step that acts: close the open
-// popover or sheet (rail.js); clear the search (none yet); clear the
-// selection; go live.
+// popover or sheet (rail.js) or the search list; clear the search and leave
+// its field (find.js); clear the selection; go live.
 const escapeSteps = [
-    KleinRail.closePopover,
-    () => false,                    // search
+    () => KleinRail.closePopover() || KleinFind.closeList(),
+    KleinFind.clear,
     clearSelection,
     KleinBar.actions.live,
 ];
@@ -281,18 +299,20 @@ function fitAll() {
 }
 
 const keyActions = {
-    ...KleinBar.actions, ...KleinTree.actions, fit: fitAll,
+    ...KleinBar.actions, ...KleinTree.actions, ...KleinFind.actions, fit: fitAll,
     back: () => escapeSteps.some((step) => step()),
     previousChange: () => stepChange(-1), nextChange: () => stepChange(1),
     treeView: () => KleinRail.setView("tree"), timelineView: () => KleinRail.setView("timeline"),
     keySheet: () => KleinRail.togglePopover("keys"),
 };
 
-// Where the focus is, as keys.js reads it: a text field keeps every key, a
-// choice (a radio, a settings segment, a checkbox) its arrows and Space, a
-// button or disclosure its Space.
+// Where the focus is, as keys.js reads it: a text field keeps every key
+// (the search field all but its own and Esc), a choice (a radio, a
+// settings segment, a checkbox) its arrows and Space, a button or
+// disclosure its Space.
 function focusKind(target) {
     if (!target.closest) return null;           // the window, for a dispatched event
+    if (target.id === "find-input") return "search";
     if (target.closest("textarea, select, [contenteditable]")) return "text";
     if (target.closest('[role="radio"]')) return "choice";
     const input = target.closest("input");
@@ -350,6 +370,21 @@ function requestRender({ boards = false } = {}) {
     });
 }
 
+// What the search field searches of the drawn tree: its nodes in tree
+// order, each {uid, name, type, category, subtree} (find.js).
+let searchNodes = [];
+
+function listNodes(root) {
+    const names = KleinRecording.nodeNames(root.data);
+    const nodes = [];
+    KleinRecording.eachNode(root, ({ data }) => {
+        if (data.uid == null) return;
+        nodes.push({ uid: data.uid, name: data.name, type: data.type, category: data.category,
+                     subtree: names.get(data.uid).subtree });
+    });
+    return nodes;
+}
+
 // A new tree: rebuild the hierarchy, then the board list and the key links
 // on it, then the cards and the camera. The selection goes: its node
 // belonged to the old tree.
@@ -357,7 +392,9 @@ function showTree(treeData) {
     drawnTree = treeData;
     drawnTreeJson = JSON.stringify(treeData);
     selection.clear();
-    KleinBlackboard.show(KleinTree.show(treeData));
+    const root = KleinTree.show(treeData);
+    searchNodes = listNodes(root);
+    KleinBlackboard.show(root);
     KleinTree.draw();
     boardsDirty = true;
     boardsPainted = null;       // its rows are gone, and their marks with them
@@ -409,6 +446,7 @@ function render() {
     if (!KleinTree.hierarchy()) return;
 
     paintStatus(view.status);
+    paintSearch(view);
     paintSelection(view);
     if (boardsDirty || KleinView.marksAgeOut(boardsPainted, view.t)) paintBoards(view);
 }
@@ -442,6 +480,19 @@ function paintSelection(view) {
     KleinTree.paintSelection(selectedUid());
     KleinBlackboard.paintSelection(sel);
     KleinInspector.show(inspected(sel, view));
+}
+
+// The search at a frame: what it searches (the drawn tree's nodes, the
+// keys shown, the state), then its matches on the cards and the key rows.
+function paintSearch(view) {
+    const keys = [];
+    for (const [board, entries] of Object.entries(KleinView.boardsAt(view, frames) || {})) {
+        const { label } = KleinBlackboard.keyInfo(board, "");
+        for (const key of Object.keys(entries).sort()) keys.push({ board, key, label });
+    }
+    KleinFind.update({ nodes: searchNodes, keys, state: view.status });
+    KleinTree.paintSearch(KleinFind.hits());
+    KleinBlackboard.paintSearch(KleinFind.keyHits());
 }
 
 // What the inspector shows of the selection at a frame, or null.
@@ -550,7 +601,7 @@ KleinConnection.open({
 Object.assign(window, {
     KleinRenderers, KleinRecording, KleinCursor, KleinWindow, KleinView, KleinUI, KleinTree,
     KleinBlackboard, KleinLog, KleinBar, KleinTimeline, KleinRail, KleinSettings,
-    KleinRecorder, KleinFormat,
+    KleinRecorder, KleinFormat, KleinFind,
     kleinDebug, recordingStore, shownRecording, seek, frames, frameTrack: KleinFrames.track,
     onGatewayMessage, strips,
     selectNode: (uid) => selectNode(uid), clearSelection,

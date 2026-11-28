@@ -67,8 +67,8 @@ The first run that needs t11 builds it (~4 s, cached in `tests/harness/.build/`)
 ## Lint and complexity — `scripts/check.py`
 
 ```bash
-python scripts/check.py               # ruff, then a list of complexity hotspots
-python scripts/check.py --diff main   # ruff, then the complexity ratchet vs main
+python scripts/check.py               # ruff, complexity hotspots, colour literals
+python scripts/check.py --diff main   # ruff, the complexity and colour ratchets vs main
 ```
 
 - **ruff** lints `klein/`, `tests/` and `scripts/` with the rules in
@@ -82,6 +82,14 @@ python scripts/check.py --diff main   # ruff, then the complexity ratchet vs mai
   over its limit fails if it is new or more complex than at the merge base.
   So the existing hotspots don't block anything, but nothing gets worse; a
   change that touches one is a good moment to split it.
+- **Colour literals**: a hex, `rgb(a)(` or `hsl(a)(` colour in
+  `klein/static/` (CSS, JS, HTML; vendored D3 excluded) belongs only in the
+  theme blocks of `styles.css` (`:root` and `:root[data-theme=…]`;
+  `docs/ui-rules.md` §2). CSS comments and selectors don't count, and a hex
+  run followed by a name character (`#add-key`, `#bb-groups`) isn't a colour.
+  Without `--diff` the ones outside are listed; with `--diff REF` one on a
+  line added since the merge base fails, so the existing ones don't block
+  anything but no new one gets in.
 - CI runs the ratchet against a PR's base branch, and the plain check on
   pushes to main.
 

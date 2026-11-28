@@ -185,4 +185,4 @@ function connect(h) {
     hooks = { ...hooks, ...h };
 }
 
-export { svg, stage, zoomBehavior, viewport, fitScale, fit, centre, frame, bringIntoView, nudge, connect };
+export { svg, stage, zoomBehavior, viewport, fitScale, fit, frame, bringIntoView, nudge, connect };

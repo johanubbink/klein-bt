@@ -481,7 +481,8 @@ def _bb_change_cases(name, evict_before=None):
     """The BB_SAMPLES recording streamed into a store, then (with
     ``evict_before``, seconds) evicted up to that time; each key's
     ``bbChange`` around every sample, at the 3 s boundaries and at live t
-    (the newest change), expected from ``Model.bb_change``."""
+    (the newest change), and its previous and next change (``keyChange``,
+    the ``[`` and ``]`` keys' step), expected from ``Model.bb_change``."""
     keep = 10 * SEC
     rec = Recording(keep_us=keep)
     frames = []
@@ -513,6 +514,12 @@ def _bb_change_cases(name, evict_before=None):
             cases.append({"name": f"{name}: bbChange {board}/{key} at {(t - T0) / SEC:+}",
                           "call": "KleinRecording.bbChange",
                           "args": [{"$ref": f"{name}_track"}, board, key, t], "expect": expect})
+            for direction in (-1, 1):
+                cases.append({"name": f"{name}: keyChange {board}/{key} at {(t - T0) / SEC:+}"
+                                      f" {direction:+}",
+                              "call": "KleinRecording.keyChange",
+                              "args": [{"$ref": f"{name}_track"}, board, key, t, direction],
+                              "expect": model.key_change(seg, board, key, t, direction)})
     return cases + _row_mark_sweep(name, model, seg, times)
 
 
@@ -1257,7 +1264,7 @@ NONE_TEXT = "This robot reports no blackboards."
 EARLY_TEXT = "No blackboard sample yet at this moment."
 DROPPED_TEXT = "Blackboard history from this moment was dropped."
 FILE_TEXT = "No blackboard in this file."
-WAITING_TEXT = "Waiting for values…"
+WAITING_TEXT = "No values"
 
 
 def _frames(boards=FRAMES_BOARDS):

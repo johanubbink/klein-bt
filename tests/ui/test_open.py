@@ -33,7 +33,7 @@ from pathlib import Path
 from klein.recording import decode_state
 from tests.harness import btlog_ref
 from tests.harness.model import BB_SAMPLE, Model, fmt_file, transitions
-from tests.harness.probes import GatewayProbe
+from tests.harness.probes import BOARDS, GatewayProbe
 from tests.helpers import T11_BOARDS, T11_SIDECAR, opened, sidecar_at, t11_sidecar
 from tests.ui import LAYOUTS, DashboardCase, mid, overview_span, overview_t
 
@@ -42,21 +42,10 @@ FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
 T11 = FIXTURES / "t11_filelogger2.btlog"
 PICKLOCK = 11
 
-# The cursor and the blackboard panel at it, in one task.
+# The cursor and the blackboard panel at it (BOARDS), in one task.
 _READ_VIEW = """() => {
-  const rec = shownRecording();
-  const pos = KleinCursor.cursorPos(clock, performance.now(), rec);
-  const boards = {}, counts = {}, marked = [];
-  for (const [name, g] of Object.entries(bbGroupEls)) {
-    boards[name] = {};
-    for (const [key, row] of Object.entries(g.rows)) {
-      boards[name][key] = row.value.textContent;
-      if (row.row.classList.contains('bb-mark')) marked.push([name, key]);
-    }
-    counts[name] = g.count.textContent;
-  }
-  const empty = document.getElementById('bb-empty');
-  return { pos, boards, counts, empty: empty.hidden ? null : empty.textContent, marked };
+  const pos = KleinCursor.cursorPos(clock, performance.now(), shownRecording());
+  return { pos, ...(""" + BOARDS + """)() };
 }"""
 
 # Every Log row, as the Log computes it (the DOM holds only the rows in view).

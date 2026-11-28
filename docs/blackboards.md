@@ -5,12 +5,12 @@ while the tree runs.
 
 ## The list
 
-The **Blackboards** section follows the tree. Boards appear in tree order,
-nested ones indented under their parent, each labelled with its subtree name
-and node UID. The root board opens on load; click the others to open them.
-
-Hover a board to highlight its node in the tree. Click the `uid NN` badge to
-jump to it; any collapsed subtree on the way opens up.
+The **Blackboard** panel follows the tree. Its header counts the keys; the
+button at its right folds the panel away (the Tree icon in the rail brings it
+back). Boards appear in tree order, nested ones indented under their parent,
+each labelled with its subtree name (the full path in the tooltip) and its
+number of keys. The root board opens on load; click the others to open them.
+Hover a board to highlight its node in the tree.
 
 A value that just changed gets a soft mark: a thin blue (accent) edge at the
 row's left and the value tinted blue. While live or playing, the mark fades out
@@ -35,9 +35,12 @@ writes what comes from the robot's port directions and BT.CPP's remapping
 rules (scripts best-effort); a key in an autoremapped subtree is linked to
 that subtree's own board (a robot's tree XML doesn't carry `_autoremap`).
 
-Click a row to see a long value in full, or a field-by-field breakdown for
-message types klein knows. A subtree whose ports are all remapped to its
-parent has no values of its own; it stays in the list, dimmed.
+Click a row to select the key: the inspector on the right shows its value in
+full (a field-by-field breakdown for message types klein knows), its board,
+and the nodes that write and read it, each a button that selects the node;
+`[` and `]` step to its previous and next change. Its writers and readers stay
+outlined on the canvas while it is selected. A subtree whose ports are all
+remapped to its parent has no values of its own; it stays in the list, dimmed.
 
 ## How values are shown
 

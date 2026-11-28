@@ -46,15 +46,22 @@
                 aria-expanded="false"></button>
     </nav>
 
-    <!-- The Tree view's side panel, right of the rail. Width and collapse in
-         app.js ("Sidebar"): the active Tree icon in the rail folds it to
-         0 px. -->
-    <aside id="sidebar">
+    <!-- The Tree view's side panel, right of the rail: the Blackboard
+         panel (blackboard.js). Width and collapse in app.js ("Sidebar"):
+         the active Tree icon in the rail, or the header's button, folds it
+         to 0 px. -->
+    <aside id="sidebar" aria-label="Blackboard">
         <div id="sidebar-handle" role="separator" aria-orientation="vertical"
              aria-label="Resize the panel" title="Drag to resize · double-click to collapse"></div>
-        <h2 id="bb-heading">Blackboards<span id="bb-count"></span></h2>
+        <header class="panel-header">
+            <span class="panel-title">Blackboard</span>
+            <span id="bb-count" class="badge" title="Keys"></span>
+            <span class="panel-space"></span>
+            <button id="bb-collapse" class="icon-button" type="button"
+                    aria-label="Collapse Blackboard" title="Collapse Blackboard"></button>
+        </header>
         <div id="bb-panel">
-            <p id="bb-empty">Waiting for values…</p>
+            <p id="bb-empty">No values</p>
             <div id="bb-groups"></div>
         </div>
     </aside>
@@ -171,9 +178,11 @@
          panel (--side). -->
     <div id="banner-stack" role="status" aria-live="polite"></div>
 
-    <!-- The inspector (inspector.js): the selected node, on the right below
-         the top strip and above the bar; open only while a node is
-         selected. Its first button opens the other view. -->
+    <!-- The inspector (inspector.js): the selected node or key, on the
+         right below the top strip and above the bar; open only while
+         something is selected (data-kind). Its first button opens the
+         other view. A node's sections, then a key's (hidden for the
+         other), then ◀ Change ▶. -->
     <aside id="inspector" aria-label="Inspector" hidden>
         <header class="panel-header">
             <span id="insp-cap"></span>
@@ -189,6 +198,17 @@
         </section>
         <section id="insp-ports">
             <dl id="insp-port-list"></dl>
+        </section>
+        <section id="insp-key">
+            <div id="insp-value"></div>
+            <dl id="insp-detail"></dl>
+            <div id="insp-board"></div>
+        </section>
+        <section id="insp-links">
+            <span class="insp-label">Writers</span>
+            <div id="insp-writers"></div>
+            <span class="insp-label">Readers</span>
+            <div id="insp-readers"></div>
         </section>
         <section id="insp-change">
             <button id="insp-prev" class="icon-button" type="button"

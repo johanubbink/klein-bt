@@ -34,9 +34,10 @@ class ReplayVectorsTest(unittest.TestCase):
         self.assertGreater(len(data["cases"]), 1000)
         assert_vectors_pass(self, data)
 
-    def test_bb_change_and_row_marks_answer_as_the_harness_model(self):
+    def test_bb_change_key_steps_and_row_marks_answer_as_the_harness_model(self):
         data = make_vectors.bb_change_vectors()
-        got = {c["name"]: c["expect"] for c in data["cases"] if "bbChange" in c["name"]}
+        got = {c["name"]: c["expect"] for c in data["cases"]
+               if "bbChange" in c["name"] or "keyChange" in c["name"]}
         marks = [c["expect"] for c in data["cases"] if ": rowMarks " in c["name"]]
         # The sweeps hold marks, streaming keys and restarted fades.
         for field in ("marked", "streaming"):
@@ -49,6 +50,14 @@ class ReplayVectorsTest(unittest.TestCase):
         self.assertEqual(got["bb: bbChange Main/n at +4.499999"]["recent"], 5)
         self.assertEqual(got["bb: bbChange Main/phase at +6.0"],
                          {"tChange": make_vectors.T0 + 6_000_000, "recent": 1})
+        # [ and ] for a key: the first sample is no change to step to, a
+        # change exactly at t is neither before nor after it, and a
+        # removal is a change.
+        T0, SEC = make_vectors.T0, make_vectors.SEC
+        self.assertEqual(got["bb: keyChange Main/phase at +1.0 -1"], None)
+        self.assertEqual(got["bb: keyChange Main/phase at +1.0 +1"], T0 + 6 * SEC)
+        self.assertEqual(got["bb: keyChange Main/phase at +1.000001 -1"], T0 + SEC)
+        self.assertEqual(got["bb: keyChange Main/k at +4.0 +1"], T0 + int(4.5 * SEC))
         # Status frames through addBoards: after a 2.5 s gap, one change.
         self.assertEqual(got["frames: bbChange Main/phase at +9.5"],
                          {"tChange": make_vectors.T0 + 9_500_000, "recent": 1})

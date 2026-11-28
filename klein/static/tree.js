@@ -301,15 +301,18 @@ function ring(sel, cls, out) {
 
 // The rings outside the card, behind it, so the status outline stays
 // readable: a SubTree card's pink ring; the selection's 2 px accent ring, a
-// 2 px gap out (outside the pink ring on a SubTree card), shown on the
-// selected card (data-selected); and a hovered key row's writers (solid)
-// and readers (dashed) in the accent, hidden until a row is hovered.
+// 2 px gap out, shown on the selected card (data-selected); and a hovered
+// or selected key's writers (solid) and readers (dashed) in the accent,
+// hidden until then. Each in its own band, so none overlaps another: on a
+// card, the link just outside the selection; on a SubTree card, the link
+// between the pink ring and the selection, which goes outside both.
 function appendRings(nodeEnter) {
     const subtree = (d) => d.data.is_subtree_root;
     ring(nodeEnter.filter(subtree), "node-subtree-ring", 2.75);
     ring(nodeEnter.filter(d => !subtree(d)), "node-selected", 3.75);
-    ring(nodeEnter.filter(subtree), "node-selected", 6.5);
-    ring(nodeEnter, "node-link", 5.5);
+    ring(nodeEnter.filter(d => !subtree(d)), "node-link", 5.75);
+    ring(nodeEnter.filter(subtree), "node-link", 4.75);
+    ring(nodeEnter.filter(subtree), "node-selected", 7);
 }
 
 // The card: its body (outlined in the status colour, styles.css; the tests
@@ -781,17 +784,6 @@ function revealAncestors(nodes) {
     return reopened;
 }
 
-// Fly the camera to one node, at 0.9, and pulse its card — the blackboard
-// panel's answer to "where is this subtree?". Collapsed ancestors are
-// reopened first, since a board can belong to a subtree the reader has folded
-// away.
-function focusNode(node) {
-    if (!node || !rootNodeSnapshot) return;
-    if (revealAncestors([node])) updateTreeLayout(rootNodeSnapshot);   // sets node.x/y
-    KleinCamera.centre(screenPoint(node), 0.9);
-    pulseNodes([node]);
-}
-
 // The tick's leading edge: every RUNNING node with no RUNNING node beneath it.
 // A Sequence is RUNNING for as long as the child it is waiting on is, so the
 // whole spine from the root down reads RUNNING — the leaves are the only part
@@ -881,6 +873,6 @@ function connect(h) {
 
 export {
     show, draw, hierarchy, paintStatus, paintSelection, reveal, displayed, nodeById, nodeByUid,
-    toggleFold, unfoldAll, cards, focusNode, runningFrontier, actions, setOrientation,
+    toggleFold, unfoldAll, cards, runningFrontier, actions, setOrientation,
     connect,
 };

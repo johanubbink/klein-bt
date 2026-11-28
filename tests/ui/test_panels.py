@@ -237,7 +237,8 @@ class PanelsTest(_PanelsCase):
 
     def test_the_size_survives_a_reload_and_collapse_toggles(self):
         """Each panel's size and fold, the view it is in, and the settings
-        survive a reload."""
+        survive a reload. The Blackboard panel folds to 0 px by its rail
+        icon, its edge and its header's button."""
         b = self.browser
         for panel, p in PANELS.items():
             with self.subTest(panel):
@@ -273,6 +274,11 @@ class PanelsTest(_PanelsCase):
                 self.assert_size(panel, p["collapsed"])
                 self.toggle(panel)
                 self.assert_size(panel, p["kept"])
+                if panel == "sidebar":              # and so does its header's button
+                    b.page.click("#bb-collapse")
+                    self.assert_size(panel, 0)
+                    self.toggle(panel)
+                    self.assert_size(panel, p["kept"])
                 self.assertTrue(b.focus_released(),
                                 "a mouse click lets go of the focus, so R/F work right away")
                 b.page.locator(p["handle"]).dblclick()      # and so does its edge

@@ -67,7 +67,9 @@ you trust, or use an SSH tunnel instead
   edges to the running nodes light up.
 - Click a node to select it: the inspector on the right shows its path,
   type, uid and ports, with the blackboard value each `{key}` holds at the
-  moment shown. `[` and `]` step to its previous and next change. Click the
+  moment shown. Click a blackboard key to select it instead: the inspector
+  shows its value, its board and the nodes that write and read it. `[` and
+  `]` step to the selection's previous and next change. Click the
   background, or press Esc, to clear the selection.
 - Press `R` to see the whole tree again, or `F` to jump to whatever is running.
   `V` folds the tree down to the part that has run.
@@ -75,16 +77,16 @@ you trust, or use an SSH tunnel instead
   (or press `1` and `2`); the selection and the moment you look at stay.
   Its `?` lists every key, and its settings choose the theme (Auto, Light,
   Dark) and a vertical or horizontal tree.
-- The **Blackboards** list shows every subtree's values. A value that just
+- The **Blackboard** panel shows every subtree's values. A value that just
   changed gets a thin blue edge that fades; a key that changes all the time
-  (a position, a counter) gets a steady dim edge instead. Click a
-  row to expand it, or hover a board to find its node in the tree. See
+  (a position, a counter) gets a steady dim edge instead. Hover a board to
+  find its node in the tree. See
   [docs/blackboards.md](https://github.com/johanubbink/klein-bt/blob/main/docs/blackboards.md) for how values are shown.
 - Hover a key to see which nodes use it: writers outlined solid, readers
   dashed. Hover a node to ring its keys.
 - Drag the side panel's right edge to make it wider or narrower, or fold it
-  away by clicking the Tree icon in the rail again (or double-clicking the
-  edge) for more room. klein remembers both.
+  away by clicking the Tree icon in the rail again (or its header's button, or
+  double-clicking the edge) for more room. klein remembers both.
 
 If the robot loads a different tree, the dashboard switches to it by itself.
 

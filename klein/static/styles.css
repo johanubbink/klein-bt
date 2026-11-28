@@ -409,220 +409,137 @@ kbd {
 .segmented button:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
 
 /* ------------------------------------------------------------------ */
-/* Blackboards — a heading, then every subtree's board beneath it       */
+/* The Blackboard panel (blackboard.js; rules §3, rows 11 and 13)       */
 /* ------------------------------------------------------------------ */
-/* The heading sits outside the scroll container so it stays put while boards
-   scroll under it, and so the boards read as its contents rather than as its
-   siblings. */
-#bb-heading {
-    flex-shrink: 0;
-    display: flex;
-    align-items: baseline;
-    margin: 0;
-    padding: 12px 18px 8px;
-    font-size: 10px;
-    font-weight: bold;
-    color: var(--text-muted);
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-}
-#bb-count { margin-left: auto; font-family: monospace; font-weight: normal; color: var(--text-faint); }
+/* One header (title, the keys' count, the collapse button) above the
+   boards, which scroll under it: a group per board, its header a list row
+   that folds it, then a 22 px list row per key, indented 14 px a level. */
+#sidebar .panel-header { color: var(--text-main); }
+#sidebar .panel-title { flex: none; }
 
 #bb-panel {
     flex: 1;
     min-height: 0;              /* let the flex child actually shrink and scroll */
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 0 12px 16px;
+    padding: var(--sp-1) 0 var(--sp-4);
     scrollbar-width: thin;
     scrollbar-color: var(--border-color) transparent;
 }
 
 #bb-empty {
-    margin: 2px 6px;
-    font-size: 0.75rem;
+    margin: 0;
+    padding: 0 var(--sp-3);
+    font: 400 var(--fs-2)/var(--row) var(--font-ui);
     color: var(--text-muted);
-    font-style: italic;
 }
 
-/* Nesting mirrors the tree: a board owned by a subtree of a subtree is indented
-   under it, with a hairline guide so the relationship survives long names. */
-.bb-group { padding-left: calc(var(--depth, 0) * 12px); }
-.bb-group[data-nested="1"] { border-left: 1px solid var(--border-color); margin-left: 5px; }
+.bb-group { --indent: calc(var(--sp-2) + var(--depth, 0) * 14px); }
 
-/* Two actions live here, so the header is a plain row holding two buttons:
-   the wide one opens the board, the uid badge finds it on the canvas. */
-.bb-group-header {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding-right: 4px;
-}
-
+/* A board's header: chevron, the SubTree glyph (its category ink is the
+   glyph's alone, rules §2), the name, the key count at the end. */
 .bb-group-toggle {
     display: flex;
     align-items: center;
-    gap: 7px;
-    flex: 1;
-    min-width: 0;
-    padding: 4px 5px;
-    font-family: inherit;
+    gap: var(--sp-1);
+    width: 100%;
+    height: var(--row);
+    padding: 0 var(--sp-2) 0 var(--indent);
+    font: 500 var(--fs-2)/16px var(--font-ui);
     text-align: left;
+    color: var(--text-main);
     background: none;
     border: 0;
-    border-radius: 4px;
     cursor: pointer;
 }
 .bb-group-toggle:hover:not(:disabled) { background: var(--hover); }
-.bb-group-toggle:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+.bb-group-toggle:active:not(:disabled) { background: var(--pressed); }
+.bb-group-toggle:focus { outline: none; }
+.bb-group-toggle:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
 
-/* Pink because it is the colour the canvas gives a subtree: its SubTree card's
-   glyph and caption, and the frame drawn around it. (--accent blue is not a
-   type colour anywhere — it means "the UI is pointing at this".)
-   TODO(redesign step 11): subtree colour on text breaks docs/ui-rules.md §2;
-   the panel's one header gives board names the text colour. */
 .bb-group-name {
     flex: 1;
     min-width: 0;
-    font-size: 0.78rem;
-    font-weight: 500;
-    color: var(--type-SubTree);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-/* The board's locate badge: muted monospace, like the uid it names. */
-.bb-group-locate {
-    flex-shrink: 0;
-    padding: 2px 4px;
-    font-size: 9px;
-    font-family: monospace;
-    color: var(--text-faint);
-    background: none;
-    border: 1px solid transparent;
-    border-radius: 3px;
-    cursor: pointer;
-}
-.bb-group-locate:hover { color: var(--accent); border-color: var(--border-color); }
-.bb-group-locate:focus-visible { outline: 1px solid var(--accent); outline-offset: 0; }
-
 .bb-group-count {
-    flex-shrink: 0;
-    min-width: 1.1rem;
-    text-align: right;
-    font-size: 9px;
-    font-family: monospace;
+    flex: none;
+    font: 400 var(--fs-1)/16px var(--font-ui);
+    font-variant-numeric: tabular-nums;
     color: var(--text-faint);
 }
 
-/* Shared disclosure arrow: points right when closed, down when open. */
-.bb-chevron {
-    flex-shrink: 0;
-    width: 0;
-    height: 0;
-    border-left: 4px solid currentColor;
-    border-top: 3.5px solid transparent;
-    border-bottom: 3.5px solid transparent;
-    color: var(--text-muted);
-    transition: transform var(--t-move) ease;
-}
-.open > .bb-chevron { transform: rotate(90deg) translateX(1px); }
+/* The fold chevron: points right when closed, down when open. */
+.bb-chevron { display: flex; flex: none; color: var(--text-muted); }
+.bb-chevron .icon { width: 12px; height: 12px; transition: transform var(--t-move) ease-out; }
+.bb-group-toggle[aria-expanded="true"] .bb-chevron .icon { transform: rotate(90deg); }
 
 /* A subtree whose ports are all remapped to its parent owns nothing. It keeps
-   its row so the list still mirrors the tree, but there is nothing to open —
-   the locate badge stays live, since the subtree itself is still findable. */
-.bb-group.is-empty .bb-group-toggle { cursor: default; opacity: 0.5; }
+   its header so the list still mirrors the tree, but there is nothing to
+   open. */
+.bb-group.is-empty .bb-group-toggle { cursor: default; opacity: 0.4; }
 .bb-group.is-empty .bb-chevron { visibility: hidden; }
 
-.bb-group-body { padding: 1px 0 5px 16px; }
-
+/* A key's row: the key, then its value right-aligned, both mono. Its click
+   selects the key (aria-current: the --selected fill). */
 .bb-row {
     position: relative;     /* for the change edge */
     display: flex;
-    gap: 10px;
-    width: 100%;
-    padding: 2px 4px;
-    font-family: monospace;
-    font-size: 0.72rem;
-    line-height: 1.45;
-    text-align: left;
+    align-items: center;
+    gap: var(--sp-2);
+    height: var(--row);
+    padding: 0 var(--sp-2) 0 calc(var(--indent) + 28px);   /* under the board's name */
+    font: 400 var(--fs-2)/16px var(--font-mono);
+    font-variant-numeric: tabular-nums;
     color: var(--text-main);
-    background: none;
-    border: 0;
-    border-radius: 3px;
     cursor: pointer;
 }
 .bb-row:hover { background: var(--hover); }
-/* A hovered card's keys: an accent ring, no fill (a fill is a change mark's). */
+.bb-row[aria-current] { background: var(--selected); }
+/* A hovered card's keys: an accent ring, no fill (a fill is the selection's). */
 .bb-row.linked { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent); }
-.bb-row:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
 
-/* A shared minimum lines the values up into a scannable column, while an
-   unusually long key is still allowed to push its own value right. The cap is
-   generous because real keys get long and similar (`distance_to_end_of_path`
-   vs `..._route` must not truncate to the same thing); hover shows the rest. */
+/* The key keeps at most 60 % so a value always shows; hover shows the rest. */
 .bb-key {
-    flex-shrink: 0;
-    min-width: 6.5rem;
-    max-width: 62%;
-    color: var(--text-muted);
+    flex: 0 1 auto;
+    max-width: 60%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
 .bb-value {
-    flex: 1;
+    flex: 1 1 0;
     min-width: 0;
+    text-align: right;
+    color: var(--text-muted);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-.bb-value.bb-unset { color: var(--text-faint); font-style: italic; }
+.bb-value.bb-unset { color: var(--text-faint); }
 
-/* Clicked open: let a long value wrap instead of being cut off. */
-.bb-row.expanded .bb-value { white-space: pre-wrap; overflow-wrap: anywhere; }
-
-/* The breakdown a renderer produces for a struct: the fields worth naming,
-   in full precision, rather than the JSON they arrived as. */
-.bb-detail {
-    display: grid;
-    grid-template-columns: auto 1fr;
-    gap: 1px 10px;
-    margin: 1px 0 4px 20px;
-    padding-left: 8px;
-    border-left: 1px solid var(--border-color);
-    font-family: monospace;
-    font-size: 0.7rem;
-    line-height: 1.5;
-}
-.bb-detail dt { color: var(--text-muted); }
-.bb-detail dd { margin: 0; color: var(--text-main); overflow-wrap: anywhere; }
-/* A value with no renderer falls back to pretty JSON, which spans both columns. */
-.bb-detail dd.bb-detail-block {
-    grid-column: 1 / -1;
-    white-space: pre-wrap;
-    color: var(--text-muted);
-}
-
-/* A value that just changed: a 2 px edge left of the row and the value
-   tinted --changed, the accent. Live or playing, both
-   fade out once (bb-fresh); paused on a moment, they hold while the change is
-   under one sample old (bb-mark). A key that changes at nearly every sample
-   (bb-stream) is not news each time: a steady dim edge instead. */
+/* A value that just changed: a 2 px edge left of the key and the value
+   in --changed, the accent. Live or playing, both fade out once over
+   --fade (bb-fresh); paused on a moment, they hold while the change is
+   under one sample old (data-mark="changed"). A key that changes at nearly
+   every sample (data-mark="streaming") is not news each time: a steady dim
+   edge instead. */
 .bb-row::before {
     content: "";
     position: absolute;
-    left: -5px; top: 3px; bottom: 3px;     /* in the group's indent, clear of the key */
+    left: calc(var(--indent) + 22px); top: 4px; bottom: 4px;
     width: 2px;
     border-radius: 1px;
     background: var(--changed);
     opacity: 0;
 }
-.bb-row.bb-mark::before { opacity: 1; }
-.bb-row.bb-mark .bb-value { color: var(--changed); }
-.bb-row.bb-stream::before { opacity: 0.35; }
+.bb-row[data-mark="changed"]::before { opacity: 1; }
+.bb-row[data-mark="changed"] .bb-value { color: var(--changed); }
+.bb-row[data-mark="streaming"]::before { opacity: 0.35; }
 @keyframes fade-out {
     from { opacity: 1; }
     to   { opacity: 0; }
@@ -813,15 +730,15 @@ body.telemetry-stale:not(.viewing-file) :is(.node, .link) {
     opacity: 0.7;
 }
 
-/* Picked from the blackboard panel: say which card the camera just flew to,
-   without permanently recoloring a node whose status outline means something. */
+/* F: say which cards the camera just flew to, without permanently
+   recoloring a node whose status outline means something. */
 @keyframes klein-focus {
     0%, 100% { stroke: var(--accent); stroke-width: 2px; }
     50%      { stroke: var(--accent); stroke-width: 5px; }
 }
 .node-rect.focused { animation: klein-focus 0.5s ease-in-out 2; }
 
-/* Hovering a board row in the panel: say which card it belongs to, in the
+/* Hovering a board's header in the panel: say which card it belongs to, in the
    accent at the canvas's 1.5 px (2 px is for focus, selection and the
    running path, rules §2). */
 .node-rect.highlight { stroke: var(--accent); }
@@ -829,8 +746,8 @@ body.telemetry-stale:not(.viewing-file) :is(.node, .link) {
 /* A SubTree card's pink ring (subtree pink: the ring only, §2). */
 .node-subtree-ring { fill: none; stroke: var(--type-SubTree); stroke-width: 1.5px; }
 
-/* Hovering a key row in the panel: its writers' outline is solid, its
-   readers' dashed, just outside the card so the status outline still shows. */
+/* A key hovered or selected in the panel: its writers' outline is solid, its
+   readers' dashed, outside the card so the status outline still shows. */
 .node-link { fill: none; stroke: var(--accent); stroke-width: 1.5px; opacity: 0; pointer-events: none; }
 .node-link.write { opacity: 1; }
 .node-link.read { opacity: 1; stroke-dasharray: 4 3; }
@@ -954,6 +871,49 @@ body.viewing-past .fold-toggle.running .fold-pill { animation: none; }
 #insp-port-list dt { color: var(--text-faint); }
 #insp-port-list dd { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .insp-via { color: var(--text-faint); }
+/* A key: its name and value mono, the value's fields as the ports are,
+   the board muted (the full path in its tooltip); its writers and readers
+   each a button with the node's glyph and name. */
+#insp-name.insp-mono { font-family: var(--font-mono); }
+#insp-value { font-family: var(--font-mono); overflow-wrap: anywhere; }
+#insp-value.insp-unset { color: var(--text-faint); }
+#insp-detail {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 2px var(--sp-3);
+    margin: 0;
+    font-family: var(--font-mono);
+}
+#insp-detail dt { color: var(--text-faint); }
+#insp-detail dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+#insp-detail .insp-block { grid-column: 1 / -1; white-space: pre-wrap; color: var(--text-muted); }
+#insp-board { color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.insp-label { font-size: var(--fs-1); color: var(--text-muted); }
+#insp-writers, #insp-readers { display: flex; flex-direction: column; align-items: flex-start; }
+#insp-writers + .insp-label { margin-top: var(--sp-1); }
+#insp-links button {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-1);
+    max-width: 100%;
+    height: var(--ctl);
+    padding: 0 var(--sp-2);
+    margin-left: calc(-1 * var(--sp-2));
+    border: 0;
+    border-radius: var(--r-1);
+    background: none;
+    font: inherit;
+    color: var(--text-main);
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+#insp-links button:hover { background: var(--hover); }
+#insp-links button:active { background: var(--pressed); }
+#insp-links button:focus { outline: none; }
+#insp-links button:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+.insp-none { color: var(--text-faint); }
 #inspector #insp-change { flex-direction: row; align-items: center; }
 #insp-change span { min-width: 52px; text-align: center; color: var(--text-muted); }
 
@@ -1662,7 +1622,7 @@ span.tl-chevron { cursor: default; }
    transition above at equal specificity. */
 @media (prefers-reduced-motion: reduce) {
     .bb-row.bb-fresh::before, .bb-row.bb-fresh .bb-value { animation: none; }
-    .bb-chevron, #log-collapse .icon { transition: none; }
+    .bb-chevron .icon, #log-collapse .icon { transition: none; }
     .node-rect { transition: none; }
     .node .mk-arc, .fold-toggle.running .fold-pill { animation: none; }
     .fold-toggle { transition: none; }

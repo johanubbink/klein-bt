@@ -50,8 +50,8 @@ The code:
   it; see [The camera](#the-camera)) and `icons.js` the
   marks it draws (status and category, as SVG) and the buttons' icons;
   `selection.js` is the selection's store and `inspector.js` the panel that
-  shows the selected node (see [Selection](#selection));
-  `blackboard.js` the sidebar's blackboard panel and its links to the cards; `ui.js` the toolkit the views share (drags,
+  shows the selected node or key (see [Selection](#selection));
+  `blackboard.js` the sidebar's Blackboard panel and its links to the cards; `ui.js` the toolkit the views share (drags,
   panels, stored choices, writes); `format.js` the words times, lengths and
   counts are written in, and `words.js` the sentences about a recording
   (what is kept, a strip's tooltip; both pure); `renderers.js` formats
@@ -604,9 +604,10 @@ board panel's input is `KleinView.panel`'s:
   before the blackboard's start is not a change) and the count of changes in
   `(t − KleinRecording.BB_RECENT, t]` (3 s). A key is *fresh* when it changed
   within 0.5 s (one sample) and *streaming* with 4+ changes in 3 s; streaming
-  wins (`bb-stream`: a steady dim edge). A fresh key fades once
-  (`bb-fresh`, `--fade` in `styles.css`, 1.8 s) live or playing, and is
-  marked statically (`bb-mark`) when paused or with reduced motion.
+  wins (`data-mark="streaming"`: a steady dim edge). A fresh key fades once
+  (`bb-fresh`, `--changed` over `--fade` in `styles.css`, 1.8 s) live or
+  playing, and is marked statically (`data-mark="changed"`) when paused or
+  with reduced motion.
   Switching mode only primes the rows, so a jump never animates; closed or
   hidden rows never start a fade. `KleinView.rowMarks` decides each row's
   marks from its `bbChange`, the paint's mode, whether the panel was last
@@ -621,7 +622,7 @@ board panel's input is `KleinView.panel`'s:
   answer. The board panel is re-rendered when a blackboard input changed
   (an empty `blackboard_changes` frame changes none) or the cursor moved,
   not on every `head`; besides, a render repaints it while its last paint
-  left a mark that time ends (`bb-stream`, `bb-mark`) and the time shown
+  left a mark that time ends (either `data-mark`) and the time shown
   has moved a sample (0.5 s) past that paint's (`KleinView.marksAgeOut`),
   so a mark clears once its key goes quiet, live with or without a
   recording (the `head` frames, or the empty `blackboard_changes` frames,
@@ -695,11 +696,13 @@ board panel's input is `KleinView.panel`'s:
   with one relayout (no key or button: the test harness's `unfold=True`).
 - **Keys and nodes.** `KleinBlackboard.show` indexes a new tree's
   `bindings` once: `(board, key)` to its writers (`out`, `inout`) and readers (`in`), a node
-  that does both counting as a writer. Hovering a key row outlines the
-  writers' cards solid and the readers' dashed (`rect.node-link`, outside
-  the card, so the status outline stays readable). A node hidden by a fold
-  is outlined on its outermost folded ancestor's card, and a fold or unfold
-  while hovering moves the outline there. Hovering a card rings its keys'
+  that does both counting as a writer. Hovering a key row, or else the
+  selected key, outlines the writers' cards solid and the readers' dashed
+  (`rect.node-link`, outside the card, so the status outline stays
+  readable; on a SubTree card between its pink ring and the selection's,
+  so no two rings overlap). A node hidden by a fold is outlined on its
+  outermost folded ancestor's card, and a fold or unfold moves the outline
+  there. Hovering a card rings its keys'
   rows (`.linked`; a folded card's include the nodes it hides, and folding
   the hovered card by its toggle re-rings them). The canvas knows nothing of
   the panel: the panel paints its outlines on `KleinTree.cards()`, and the
@@ -781,11 +784,13 @@ deficiency. If a node's name is just its type (BT.CPP writes
 ### Selection
 
 One selection for the whole page (`docs/ui-rules.md` §5): nothing, a node
-(`{kind: "node", uid}`) or, later, a key (`{kind: "key", board, key}`). The
+(`{kind: "node", uid}`) or a key (`{kind: "key", board, key}`). The
 store is [`klein/static/selection.js`](../klein/static/selection.js) (pure,
 checked by gjs vectors); app.js holds the one instance and paints what it
 holds on every render, as it does the clock (`paintSelection`): the
-canvas's ring (`KleinTree.paintSelection`) and the inspector.
+canvas's ring (`KleinTree.paintSelection`), the Blackboard panel's row
+and the key's outlines (`KleinBlackboard.paintSelection`) and the
+inspector.
 
 - **Gestures** (tree.js; rules §4). A card's click selects its node
   (`selection.click`, which remembers what it replaced). A click on the
@@ -796,7 +801,10 @@ canvas's ring (`KleinTree.paintSelection`) and the inspector.
   moved the camera off it since. On a leaf it is just its click. The fold
   toggle's clicks stop there, so they never select. A press that moves
   more than 3 px is a drag (d3's `clickDistance`), which pans and makes no
-  click.
+  click. A key row's click selects its key (`selection.select`) and never
+  expands the row: the row is `aria-current` (the `--selected` fill), its
+  writers and readers stay outlined on the canvas, and the inspector shows
+  it. A board's header folds the board.
 - **Revealing, once.** Selecting a node (a card's click, a path button in
   the inspector, `selectNode` from the tests; not a double-click's
   restore) reveals it (`KleinTree.reveal`): its folded ancestors unfold,
@@ -823,16 +831,31 @@ canvas's ring (`KleinTree.paintSelection`) and the inspector.
   script shows as written); and ◀ Change ▶, each disabled when the node has
   no change that way (`KleinRecording.nodeChanges(seg, uid, seq)`, both
   ways of the same `nodeChange` as `[` and `]`, kept per segment for the
-  position it was asked at, since it is asked on every render). It is rewritten only when what
-  it says changed. Data hooks: `#inspector[data-uid]`, `#insp-open[data-view]`, each path button's
-  `data-uid`, each port's `data-port` and, with a value, `data-value`.
+  position it was asked at, since it is asked on every render). For a key
+  its header is the key's name (mono, no cap); then its value at the
+  moment shown (`KleinView.boardsAt`) as `renderers.js` prints it, with the
+  renderer's detail (the fields of a struct, or pretty JSON); its board as
+  the Blackboard panel names it (the last path segment without `::uid`),
+  the full path in the tooltip; its writers and readers
+  (`KleinBlackboard.keyInfo`, from the bindings), each a button with the
+  node's glyph and name that selects the node; and ◀ Change ▶
+  (`KleinRecording.keyChange`, as `[` and `]`). It is rewritten only when
+  what it says changed. Data hooks: `#inspector[data-kind]` (`node`,
+  `key`), `#inspector[data-uid]` (a node), `#insp-open[data-view]`, each
+  path, writer and reader button's `data-uid`, each port's `data-port`
+  and, with a value, `data-value`.
 - **Esc** clears the selection before it goes live (the third step of its
   chain, see [Keys](#keys)); ✕ does the same.
-- **`[` and `]`** step the cursor, paused, to the selected node's previous
-  or next change in the shown segment: `KleinRecording.nodeChange(seg, uid,
+- **`[` and `]`** step the cursor, paused, to the selection's previous
+  or next change in the shown segment. A node's: `KleinRecording.nodeChange(seg, uid,
   seq, dir)` is the cursor seq just past the record that changed its state
-  (an IDLE on an idle node changes nothing), or null. They do nothing
-  without a selected node or a recording shown, or with no change that
+  (an IDLE on an idle node changes nothing), or null. A key's:
+  `KleinRecording.keyChange(track, board, key, t, dir)` is the time of its
+  last change before the time shown, or its first after it, in the
+  segment's blackboard track (a value at or before the track's start is no
+  change, as for `bbChange`), or null; the cursor pauses at that time
+  (`KleinCursor.pauseAt`). They do nothing
+  without a selection or a recording shown, or with no change that
   way, and stop at the segment's ends (a restart's segment boundary
   included). The inspector's ◀ ▶ are the same.
 - **Time and trees.** Scrubbing, playing and going live keep the
@@ -990,15 +1013,23 @@ dropped-history line the Log and the Timeline show, `droppedNote`) is
 
 ## The sidebar
 
-The sidebar is the Tree view's side panel, the blackboards: a pane right of
-the rail over the canvas's left edge, from the top down to the bar (`app.js`,
-"Sidebar"):
+The sidebar is the Tree view's side panel, the Blackboard panel: a pane
+right of the rail over the canvas's left edge, from the top down to the bar
+(`app.js`, "Sidebar"). Its one header (rules §3, row 13) says "Blackboard",
+counts the keys shown and holds the collapse button; under it a group per
+board, in tree order, its header a list row that folds it (chevron, the
+SubTree glyph, the board's name, its key count), then a 22 px list row per
+key (key and value, mono; rules §3, row 11). One Tab stop for the list: the
+first board header that opens (the arrows are the dashboard's keys, so the
+list has no focus to move within). With no board it says **No values**
+until the first sample (or why there is none).
 
 - **Width.** Drag the right edge; the width is clamped between 200 px and
   half the window, and re-clamped when the window resizes. The Tree icon in
-  the rail, clicked while the Tree view is shown, or a double-click on the
-  edge, folds it to nothing (0 px, no strip: rules §6.5) and back to the
-  chosen width; folded, only the rail's icon brings it back. Width and
+  the rail, clicked while the Tree view is shown, the header's collapse
+  button or a double-click on the edge folds it to nothing (0 px, no
+  strip: rules §6.5), and the icon or the edge back to the chosen width;
+  folded, only the rail's icon brings it back. Width and
   folded state are kept in `localStorage` (`klein.sidebar`); without storage
   it starts at 320 px every time. In the Timeline view it is hidden.
 - **Who follows.** The shown width (0 folded) is the `--sidebar-width`
@@ -1344,7 +1375,7 @@ acted. The cursor's handlers are `KleinBar.actions`, the canvas's
 | Home | pause at the oldest kept moment: `rec.tMin`, the records of that µs applied (an opened file: its first moment) | oldest |
 | End | go live (an opened file: its end) | Go live |
 | Esc | step back one thing (below) | — |
-| `[` / `]` | the selected node's previous / next change (see [Selection](#selection)) | ◀ / ▶ in the inspector |
+| `[` / `]` | the selected node's or key's previous / next change (see [Selection](#selection)) | ◀ / ▶ in the inspector |
 | F | follow the action (see [The camera](#the-camera)) | — |
 | R | show everything in the view shown: fit the tree, or zoom the Timeline's window to everything kept | the Timeline view's fit |
 | V | fold the tree down to what ran in the zoomed-in strip's window, refitting once | — |
@@ -1422,8 +1453,7 @@ child is, so only the frontier tells you what the robot is actually doing. A
 The camera is [`klein/static/camera.js`](../klein/static/camera.js). It
 knows boxes, not cards: tree.js hands it the screen-oriented box of the cards
 to show (`cardBounds`, a folded card's +N included) and draws into the group
-it moves (`stage`). Its moves are `fit` (R), `frame` (F), `centre` (a
-board's locate), `bringIntoView` (the selection) and `nudge` (the sidebar
+it moves (`stage`). Its moves are `fit` (R), `frame` (F), `bringIntoView` (the selection) and `nudge` (the sidebar
 folding). Every move aims at `viewport()` (the page global
 `visibleViewport()`), the part of the canvas you can see: right of the
 rail and the sidebar (`sidebarWidth()`, which app.js hands it), left of the inspector

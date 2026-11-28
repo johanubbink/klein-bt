@@ -164,15 +164,23 @@ Groot2 request on its own socket, for driving a target without klein.
   latest 50, for checks that allow a poll of lag), `selection()` (the one
   selection, the page global), `select(uid)` and `clear_selection()`,
   `inspector()` (the inspector as shown, from
-  its data hooks: the uid, name, cap's words, path, type-and-uid line,
-  ports, the other-view button's view and tooltip, and box; `None` while
-  closed), `card_box(uid)` (the card's body,
+  its data hooks: what it shows (`kind`), the name, ◀ ▶ enabled, the
+  other-view button's view and tooltip, and box; for a node the uid, cap's
+  words, path, type-and-uid line and ports; for a key its board as shown
+  and in the tooltip, value, detail and the uids of its writers and
+  readers; `None` while closed), `blackboard()` (the Blackboard panel
+  from its data hooks, `BOARDS`: the header's title and count, each
+  board's count and each key's value, the keys marked, the rows fading,
+  the selected key and the empty line; `BOARDS` is also a part of other
+  one-task reads), `board_row(board, key)`, `card_box(uid)` (the card's body,
   `data-part="card"`), `camera()` (the zoom transform `{x, y, k}`),
   `on_canvas_background(at)`, `settle()` (no card, link or camera
   transition left: `SETTLED`, the one copy of that check, also for a test
   that waits for it together with something else), `klein_debug()`
   (`window.kleinDebug()`), `click`, `click_card(uid, double=False)` (the
-  mouse on a card's middle), `click_inspector_path(uid)`,
+  mouse on a card's middle), `click_key(board, key)` (a key row, then
+  the frame that paints it), `click_inspector_path(uid)`,
+  `click_inspector_link(uid)` (a key's writer or reader),
   `click_inspector_open()`, `wheel(at, dx, dy, modifier)`, `drag`, `key`,
   `key_acted(key)` (whether
   the dashboard acted on a press: `preventDefault`ed it),
@@ -352,7 +360,9 @@ state, boards and failures (and the one the cursor is on) from the Python
 model and the harness `Model`. Its `rowMarks` gets a table of behaviours written out by hand
 (the fade matrix: moving or paused, primed, shown, first paint, streaming,
 reduced motion, the 0.5 s and 1.8 s edges), and, beside the `bbChange`
-vectors, every key at every time against the harness `Model`: paused, the
+and `keyChange` vectors (a key's previous and next change, the stops of
+`[` and `]` for a key, against `Model.key_change`, which asks
+`Model.bb_change`), every key at every time against the harness `Model`: paused, the
 static marks are its fresh keys; painted live in turn, each fresh change
 restarts a shown row's fade;
 `test_log_rows.py` and `test_timeline_model.py` do the same for the Log's rows

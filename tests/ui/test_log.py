@@ -52,7 +52,7 @@ import unittest
 from klein.recording import Recording
 from klein.streaming import backfill_frames
 from tests.harness.model import (STATUS, Model, card_label, fmt_abs, fmt_range, fmt_rel, names, transitions)
-from tests.harness.probes import BACK_TO_LIVE, NEXT_FRAME, SETTLED
+from tests.harness.probes import BACK_TO_LIVE, BOARDS, NEXT_FRAME, SETTLED
 from tests.helpers import layout
 from tests.ui import CARD_LABELS, DashboardCase, mid, overview_span, overview_t, overview_x
 
@@ -82,17 +82,10 @@ _ALL_ROW_TEXT = """async () => {
 
 # The cursor as the page shows it, read in one task: the selected row, the
 # transport's clock and Live / Go live button, the cards and the
-# blackboard panel (each row's text by board/key).
+# blackboard panel (BOARDS: each row's text by board/key).
 _VIEW = """() => {
   const sel = document.querySelector('#log-rows .log-row.selected:not([hidden])');
-  const boards = {}, marked = [];
-  for (const [name, g] of Object.entries(bbGroupEls)) {
-    boards[name] = {};
-    for (const [key, row] of Object.entries(g.rows)) {
-      boards[name][key] = row.value.textContent;
-      if (row.row.classList.contains('bb-mark')) marked.push([name, key]);
-    }
-  }
+  const { boards, marked, fading } = (""" + BOARDS + """)();
   const body = document.getElementById('log-body');
   return {
     selected: sel ? [Number(sel.dataset.seg), Number(sel.dataset.seq)] : null,
@@ -102,7 +95,7 @@ _VIEW = """() => {
     state: [document.getElementById('tr-mode').dataset.mode,
             document.getElementById('tr-jump').getClientRects().length > 0],
     edge: getComputedStyle(document.getElementById('past-edge')).display !== 'none',
-    fading: document.querySelectorAll('#bb-panel .bb-fresh').length, marked,
+    fading, marked,
     atEnd: body.scrollTop + body.clientHeight >= body.scrollHeight - 1,
     cards: """ + CARD_LABELS + """,
     boards, segments: kleinDebug().segments,

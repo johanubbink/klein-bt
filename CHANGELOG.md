@@ -13,6 +13,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   previous and next change; Esc or a click on the background clears the
   selection. Selecting a node folded away unfolds the way to it, and the
   camera moves only if the node is out of view, never under the inspector.
+- **Blackboard keys select**: the inspector shows a key's value, board, writers and readers.
 - **V shows what ran** in the zoomed-in strip's window, folding every
   branch where nothing ran.
 - **Overview strips**: activity, failure pins and run numbers in the bar,
@@ -75,6 +76,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   jump to their places.
 
 ### Removed
+- **A board's locate button** and a key row's expand-in-place.
 - **Alt+click on a fold to fold the others**, on the canvas and on a
   Timeline chevron: a click folds or unfolds just that node, Alt or not.
 - **The writer dot**: a card no longer gets a dot when a key it writes

@@ -34,6 +34,7 @@ import * as KleinSettings from "./settings.js";
 import * as KleinConnection from "./connection.js";
 import * as KleinBanners from "./banners.js";
 import * as KleinFrames from "./frames.js";
+import * as KleinIcons from "./icons.js";
 
 // Whether klein records this robot ("on", "off", "unsupported"), or shows an
 // opened file with no robot ("file"), from the `robot`
@@ -50,8 +51,8 @@ let recordingSupport = null;
 // edge follow it in CSS alone (--side); the camera reads sidebarWidth()
 // (KleinCamera.viewport).
 // The active Tree icon in the rail folds it to nothing and back (rules
-// §6.5), as does a double-click on its edge. See docs/architecture.md,
-// "The sidebar".
+// §6.5), as do the Blackboard panel's header button and a double-click on
+// its edge. See docs/architecture.md, "The sidebar".
 const sidebar = document.getElementById("sidebar");
 const SIDEBAR_DEFAULT = 320;                // px
 const SIDEBAR_MIN = 200;                    // px; at most half the window
@@ -73,6 +74,10 @@ const sidebarPane = KleinUI.pane({
         if (KleinTree.hierarchy()) KleinCamera.nudge((sidebarPane.shown() - before) / 2);
     },
 });
+
+const collapseButton = document.getElementById("bb-collapse");
+collapseButton.innerHTML = KleinIcons.icon("panelLeft");
+collapseButton.addEventListener("click", () => sidebarPane.toggle());
 
 // How much of the viewport's left edge the rail and the pane cover. The
 // canvas spans the whole window, so this is what keeps the tree out from
@@ -154,6 +159,7 @@ KleinTree.connect({
     restoreSelection: () => selected(selection.restore()),
     backgroundClicked: () => clearSelection(),
 });
+KleinBlackboard.connect({ selectKey: (board, key) => selected(selection.select({ kind: "key", board, key })) });
 KleinInspector.connect({
     select: (uid) => selectNode(uid),
     close: () => clearSelection(), step: (dir) => stepChange(dir),
@@ -163,13 +169,13 @@ KleinInspector.connect({
 // ------------------------------------------------------------------ //
 // The selection — one, shared by every view (selection.js)
 // ------------------------------------------------------------------ //
-// Nothing, a node or (later) a key. A card's click selects its node, a
-// click on the background, ✕ or Esc clears it, a double-click puts back
-// what its first click replaced; a new tree drops it (showTree). Selecting
-// a node reveals it: its folded ancestors unfold and the camera moves only
-// if its card is out of view (KleinTree.reveal), with the inspector's inset
-// already counted. Every change asks for a render, which paints it
-// (paintSelection). See docs/architecture.md, "Selection".
+// Nothing, a node or a key. A card's click selects its node, a key row's
+// its key; a click on the background, ✕ or Esc clears it, a double-click
+// puts back what its first click replaced; a new tree drops it (showTree).
+// Selecting a node reveals it: its folded ancestors unfold and the camera
+// moves only if its card is out of view (KleinTree.reveal), with the
+// inspector's inset already counted. Every change asks for a render, which
+// paints it (paintSelection). See docs/architecture.md, "Selection".
 const selection = KleinSelection.create();
 
 function nodeSelection(uid) {
@@ -216,25 +222,37 @@ function selectFailing(f) {
     else selectNode(f.uid);
 }
 
-// [ and ]: the cursor to the selected node's previous (dir -1) or next (+1)
+// [ and ]: the cursor to the selection's previous (dir -1) or next (+1)
 // change in the shown segment, paused there. Nothing to do without a
-// selected node or a recording shown, or with no change that way.
+// selection or a recording shown, or with no change that way.
 function stepChange(dir) {
     const rec = shownRecording();
     const pos = rec && displaySource === "recording"
         && KleinCursor.cursorPos(clock, performance.now(), rec);
-    const seq = changeSteps(selectedUid(), pos)[dir < 0 ? 0 : 1];
-    if (seq === null) return false;
-    seek(KleinCursor.pause(pos.seg, seq));
+    const target = changeSteps(selection.get(), pos)[dir < 0 ? 0 : 1];
+    if (!target) return false;
+    seek(target);
     return true;
 }
 
-// The seqs of node uid's previous and next change from pos in its segment
-// (KleinRecording.nodeChanges), each null with no change that way; both
-// null without a node or a position.
-function changeSteps(uid, pos) {
-    if (uid === null || !pos) return [null, null];
-    return KleinRecording.nodeChanges(shownRecording().segment(pos.seg), uid, pos.seq);
+// The paused clocks at the selection's previous and next change from pos
+// in its segment, each null with no change that way; both null without a
+// selection or a position. A node's change is a record
+// (KleinRecording.nodeChanges), a key's a blackboard sample
+// (KleinRecording.keyChange, from the time shown).
+function changeSteps(sel, pos) {
+    if (!sel || !pos) return [null, null];
+    const rec = shownRecording();
+    const seg = rec.segment(pos.seg);
+    if (sel.kind === "node") {
+        return KleinRecording.nodeChanges(seg, sel.uid, pos.seq)
+            .map((seq) => (seq === null ? null : KleinCursor.pause(pos.seg, seq)));
+    }
+    const t = KleinCursor.shownTime(pos, rec);
+    return [-1, 1].map((dir) => {
+        const at = KleinRecording.keyChange(seg.bb, sel.board, sel.key, t, dir);
+        return at === null ? null : KleinCursor.pauseAt(rec, at);
+    });
 }
 
 // ------------------------------------------------------------------ //
@@ -414,16 +432,26 @@ function drawTree(tree) {
     if (deferred) selectNode(deferred.uid);
 }
 
-// The selection on the canvas and in the inspector, at the frame's state and
-// boards, with whether its ◀ and ▶ have a change to step to.
+// The selection on the canvas, in the Blackboard panel and in the
+// inspector, at the frame's state and boards, with whether its ◀ and ▶
+// have a change to step to.
 function paintSelection(view) {
-    const uid = selectedUid();
-    KleinTree.paintSelection(uid);
-    const node = KleinTree.nodeByUid(uid);
+    const sel = selection.get();
+    KleinTree.paintSelection(selectedUid());
+    KleinBlackboard.paintSelection(sel);
+    KleinInspector.show(inspected(sel, view));
+}
+
+// What the inspector shows of the selection at a frame, or null.
+function inspected(sel, view) {
+    const node = sel?.kind === "node" && KleinTree.nodeByUid(sel.uid);
+    if (!node && sel?.kind !== "key") return null;
     const pos = view.source === "recording" ? view.pos : null;
-    KleinInspector.show(node && { node, entry: view.status[uid],
-                                  boards: KleinView.boardsAt(view, frames),
-                                  steps: changeSteps(uid, pos).map((seq) => seq !== null) });
+    const subject = { boards: KleinView.boardsAt(view, frames),
+                      steps: changeSteps(sel, pos).map((target) => target !== null) };
+    if (node) return { ...subject, kind: "node", node, entry: view.status[sel.uid] };
+    return { ...subject, kind: "key", board: sel.board, key: sel.key,
+             ...KleinBlackboard.keyInfo(sel.board, sel.key) };
 }
 
 // The board panel, for a new input, or for its marks to age out.

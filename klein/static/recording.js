@@ -577,6 +577,22 @@ function bbChange(track, board, key, t) {
     return out;
 }
 
+// The time of one key's previous (dir < 0) or next (dir > 0) change in a
+// BlackboardTrack from time t: its last change before t, or its first
+// after it, as bbChange counts changes (the track's start is none); null
+// with none that way. The [ and ] keys' step for a selected key.
+function keyChange(track, board, key, t, dir) {
+    const entry = track.keys.get(board + "\0" + key);
+    if (!entry || track.tStart === null) return null;
+    const { ts } = entry;
+    if (dir < 0) {
+        const i = bisectRight(ts.length, t - 1, (j) => ts[j]) - 1;      // whole µs
+        return i >= 0 && ts[i] > track.tStart ? ts[i] : null;
+    }
+    const i = bisectRight(ts.length, Math.max(t, track.tStart), (j) => ts[j]);
+    return i < ts.length ? ts[i] : null;
+}
+
 // ------------------------------------------------------------------ //
 // Log rows: one per retained record, optionally filtered by name
 // ------------------------------------------------------------------ //
@@ -989,7 +1005,7 @@ function createTrack() {
 
 export {
     decodeState, stateAtSeq, seqAtTime, stateAt, timeAtSeq, recordsRange, intervals,
-    bbAt, bbChange, BB_RECENT, describe, logRows, intervalsAll, timelineMarks,
+    bbAt, bbChange, keyChange, BB_RECENT, describe, logRows, intervalsAll, timelineMarks,
     timelineSections, historyDropped, gapsIn, treeName, eachNode, sameTree, treeRuns,
     visitedUids, nodeChange, nodeChanges, countIn, busiestColumn, createStore, createTrack, ranIn,
     ranInTree, failures, nodeNames,

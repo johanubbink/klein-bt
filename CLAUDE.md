@@ -51,12 +51,12 @@ browser dashboard.
   `tree.js` (the canvas: cards, gestures, folds), `camera.js` (its pan, zoom and
   camera moves, aimed at the visible part of the canvas), `icons.js` (its
   status and category marks and the buttons' icons as SVG strings, Lucide
-  geometry, ISC header), `inspector.js` (the selected node's panel),
+  geometry, ISC header), `inspector.js` (the selected node's or key's panel),
   `rail.js` (the rail: Tree and Timeline views), `settings.js` and
   `keysheet.js` (the rail's theme/layout and `?` popovers), `recorder.js`
   (the rail's recorder and Save), `connection.js` (the WebSocket, the two
   links, the waiting line), `banners.js`, `frames.js` (the latest frames),
-  `blackboard.js` (the panel), `renderers.js`, `ui.js`
+  `blackboard.js` (the Blackboard panel: boards, key rows, key-card links), `renderers.js`, `ui.js`
   (toolkit: drag, panes, writes, storage), `log.js` (the Log, in the Timeline view),
   `bar.js` (the bottom bar: buttons, failure stepper, mode slot, clock, the
   cursor keys' actions), `timeline.js` (the Timeline view's Timeline),

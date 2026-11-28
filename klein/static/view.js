@@ -120,7 +120,7 @@ const NO_BOARDS = {
     file: "No blackboard in this file.",
     dropped: "Blackboard history from this moment was dropped.",
     early: "No blackboard sample yet at this moment.",
-    waiting: "Waiting for values…",
+    waiting: "No values",
 };
 
 // Why a frame without boards shows none, or null to leave the panel as it
@@ -190,8 +190,8 @@ function paintRule(mode, primed, reducedMotion) {
 // whether the row is `shown` (its board open, the sidebar expanded), and
 // `seen`, the change the row was last painted for (undefined until its first
 // paint, which is not a change: the key is just being seen). Returns
-//   streaming   the steady streaming mark (bb-stream, a dim edge)
-//   marked      the static mark (bb-mark)
+//   streaming   the steady streaming mark (data-mark="streaming", a dim edge)
+//   marked      the static mark (data-mark="changed")
 //   fade        the row's one-shot fade (bb-fresh): "restart" it for a
 //               change seen as it passes in a shown row, "clear" it
 //               (also one a hidden row never played: an animation doesn't

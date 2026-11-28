@@ -284,6 +284,16 @@ class Model:
         recent = sum(1 for ts in mine if ts > max(t - BB_RECENT, e["t_start"]))
         return mine[-1], recent
 
+    def key_change(self, seg, board, key, t, direction):
+        """``keyChange``: the time of one key's last change before t
+        (``direction`` < 0) or its first after t (> 0), by ``bb_change``;
+        None with no change that way."""
+        if direction < 0:
+            return self.bb_change(seg, board, key, t - 1)[0]
+        e = next(b for b in self.state["blackboard"] if b["seg"] == seg)
+        later = sorted({ts for ts, b, k, _text in e["changes"] if (b, k) == (board, key) and ts > t})
+        return next((ts for ts in later if self.bb_change(seg, board, key, ts)[0] == ts), None)
+
     def bb_fresh(self, seg, t):
         """The ``(board, key)``s the panel marks at t: changed within one
         sample (0.5 s) and not streaming (4+ changes in 3 s). A key unset

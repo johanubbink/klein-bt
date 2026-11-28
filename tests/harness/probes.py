@@ -469,29 +469,71 @@ _READ_NODES = """
 })
 """
 
-# The inspector as shown, or null while it is closed: the uid it shows
-# (data-uid), its name, the words its status cap says, its path ([uid,
-# name] per ancestor button), the line under it (type and uid), each port
-# ([name, the value shown for it or null, the row's text]) and its box.
+# The inspector as shown, or null while it is closed: what it shows
+# (data-kind "node" or "key"), its name (a node's, or a key's), ◀ and ▶
+# enabled, the other view's button ([view, tooltip]) and its box. A node:
+# its uid (data-uid), the words its status cap says, its path ([uid, name]
+# per ancestor button), the line under it (type and uid) and each port
+# ([name, the value shown for it or null, the row's text]). A key: its
+# board ([as shown, the full path in its tooltip]), its value as shown, the
+# value's detail ([label or null, text] per entry) and the uids of its
+# writers and readers, each a button.
 _READ_INSPECTOR = """
 () => {
   const p = document.getElementById("inspector");
   if (p.hidden) return null;
-  return {
-    uid: Number(p.dataset.uid),
-    name: document.getElementById("insp-name").textContent,
+  const id = (i) => document.getElementById(i);
+  const uids = (i) => [...id(i).querySelectorAll("button[data-uid]")].map((b) => Number(b.dataset.uid));
+  const shown = {
+    kind: p.dataset.kind, name: id("insp-name").textContent,
+    steps: [!id("insp-prev").disabled, !id("insp-next").disabled],
+    open: [id("insp-open").dataset.view, id("insp-open").title],
+    box: p.getBoundingClientRect().toJSON(),
+  };
+  if (p.dataset.kind === "key") {
+    return { ...shown, board: [id("insp-board").textContent, id("insp-board").title],
+      value: id("insp-value").textContent,
+      detail: [...id("insp-detail").querySelectorAll("dd")].map((d) =>
+        [d.previousElementSibling?.tagName === "DT" ? d.previousElementSibling.textContent : null,
+         d.textContent]),
+      writers: uids("insp-writers"), readers: uids("insp-readers") };
+  }
+  return { ...shown, uid: Number(p.dataset.uid),
     status: p.querySelector("#insp-cap [aria-label]").getAttribute("aria-label"),
     path: [...p.querySelectorAll("#insp-path button[data-uid]")]
       .map((b) => [Number(b.dataset.uid), b.textContent]),
-    meta: document.getElementById("insp-meta").textContent,
+    meta: id("insp-meta").textContent,
     ports: [...p.querySelectorAll("#insp-port-list [data-port]")]
-      .map((d) => [d.dataset.port, d.dataset.value ?? null, d.textContent]),
-    open: [document.getElementById("insp-open").dataset.view,
-           document.getElementById("insp-open").title],
-    box: p.getBoundingClientRect().toJSON(),
-  };
+      .map((d) => [d.dataset.port, d.dataset.value ?? null, d.textContent]) };
 }
 """
+
+# The Blackboard panel as shown, from its data hooks, in one task: its
+# header's title and count; per board (data-board) its count and per key
+# (data-key) the value shown; the keys marked as just changed (data-mark
+# "changed"), the rows fading (.bb-fresh), the selected key ([board, key],
+# aria-current) and the empty line (null while hidden). Also a part of
+# other one-task reads.
+BOARDS = """() => {
+  const boards = {}, counts = {}, marked = [];
+  let selected = null;
+  for (const g of document.querySelectorAll("#bb-groups [data-board]")) {
+    const name = g.dataset.board;
+    boards[name] = {};
+    counts[name] = g.querySelector('[data-part="count"]').textContent;
+    for (const r of g.querySelectorAll("[data-key]")) {
+      boards[name][r.dataset.key] = r.querySelector('[data-part="value"]').textContent;
+      if (r.dataset.mark === "changed") marked.push([name, r.dataset.key]);
+      if (r.hasAttribute("aria-current")) selected = [name, r.dataset.key];
+    }
+  }
+  const empty = document.getElementById("bb-empty");
+  return { title: document.querySelector("#sidebar .panel-title").textContent,
+           count: document.getElementById("bb-count").textContent,
+           boards, counts, marked, selected,
+           fading: document.querySelectorAll("#bb-groups .bb-fresh").length,
+           empty: empty.hidden ? null : empty.textContent };
+}"""
 
 # The screen box of a uid's card (its body, data-part="card").
 _CARD_BOX = """(u) => [...document.querySelectorAll("#canvas g.node")]
@@ -838,6 +880,20 @@ class BrowserProbe:
         """The inspector as shown (``_READ_INSPECTOR``), or ``None`` while closed."""
         return self.page.evaluate(_READ_INSPECTOR)
 
+    def blackboard(self):
+        """The Blackboard panel as shown (``BOARDS``)."""
+        return self.page.evaluate(BOARDS)
+
+    def board_row(self, board, key):
+        """A locator for the Blackboard panel's row of ``key`` on ``board``."""
+        return self.page.locator(f'#bb-groups [data-board="{board}"] [data-key="{key}"]')
+
+    def click_key(self, board, key):
+        """Click the row of ``key`` on ``board`` with the mouse, its board
+        open, and wait for the frame that paints the selection."""
+        self.board_row(board, key).click()
+        self.next_frame()
+
     def on_canvas_background(self, at):
         """Whether the point ``at`` (``(x, y)``) is on the canvas's bare
         background: no card, edge or panel over it."""
@@ -882,6 +938,12 @@ class BrowserProbe:
     def click_inspector_path(self, uid):
         """Click the ancestor ``uid`` in the inspector's path."""
         self.page.click(f'#insp-path button[data-uid="{int(uid)}"]')
+
+    def click_inspector_link(self, uid):
+        """Click the writer or reader ``uid`` in a key's inspector, and wait
+        for the frame that paints the selection."""
+        self.page.click(f'#insp-links button[data-uid="{int(uid)}"]')
+        self.next_frame()
 
     def click_inspector_open(self):
         """Click the inspector's other-view button (``inspector()["open"]``:

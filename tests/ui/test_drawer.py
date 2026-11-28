@@ -10,11 +10,14 @@ the whole summary), its size-limit notes, and keeps its numbers in a narrow
 window. Skipped when Playwright is missing.
 """
 import re
+import tempfile
 import unittest
+from pathlib import Path
 
 from tests.harness.model import fmt_span
 from tests.harness.probes import PARSED_THEME, RECORD_PARSED_THEME, THEME, GatewayProbe
 from tests.harness.targets import MockTarget
+from tests.helpers import write_large_tree
 from tests.ui import DashboardCase
 
 
@@ -434,6 +437,33 @@ class CameraTest(_PanelsCase):
             self.assertAlmostEqual(g["k"], 1.0, places=6)
             self.assert_visible(g, [c["uid"] for c in g["cards"]], "R, patrol")
             b.screenshot(SHOTS, "patrol_r_one_to_one")
+
+    def test_r_fits_a_large_tree(self):
+        """409 cards fit only well below the usual 0.1 zoom floor: R lowers the
+        floor to the tree. And with that many cards a relayout jumps, unanimated."""
+        b = self.browser
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "large.btlog"
+            write_large_tree(path)
+            with GatewayProbe(1, extra_args=["--open-log", str(path)]) as gw:
+                b.base_url = gw.url
+                b.open(wait_nodes=1, fresh=True)
+                self.settle()
+                with self.subTest("unfolding hundreds of cards doesn't animate"):
+                    got = b.page.evaluate(
+                        "() => ({ opened: KleinTree.unfoldAll(),"
+                        " animated: [...document.querySelectorAll('#canvas g.node, #canvas path.link')]"
+                        ".filter(el => el.__transition).length })")
+                    self.assertEqual(got, {"opened": 2, "animated": 0})
+                b.page.evaluate(_PRESS_R)
+                self.settle()
+                g = self.geometry()
+                self.assertEqual(len(g["cards"]), 409)
+                self.assert_visible(g, [c["uid"] for c in g["cards"]], "R, 409 cards")
+                self.assertLess(g["k"], 0.1)
+                self.assertLessEqual(b.page.evaluate("() => zoomBehavior.scaleExtent()[0]"),
+                                     g["k"])
+                b.screenshot(SHOTS, "large_tree_r")
 
     def test_camera_keys_pressed_in_the_drawer_belong_to_the_drawer(self):
         b = self.browser

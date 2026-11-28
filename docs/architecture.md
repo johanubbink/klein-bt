@@ -284,10 +284,13 @@ key as `Blackboard::getEntry` does (`src/blackboard.cpp`):
   entry, merged; `"inout"` if none of them touches it.
 
 Node `id`s include the generation `parse_layout` is given, which the gateway
-bumps per tree it parses, so two different trees never share ids. The
-dashboard's D3 join is keyed on `id`, so without this a new tree's nodes could
-reuse the old tree's cards and labels. A reconnect gets the kept layout with
-the same ids, so nothing is redrawn.
+bumps per tree it parses, so two different trees in one gateway never share
+ids, and an equal root id is the same tree. A restarted gateway counts from 1
+again, so across processes the ids say nothing: the dashboard also compares
+the tree's JSON on a reconnect, and drops the old tree's cards before
+drawing a new one, so its D3 join (keyed on `id`) never reuses an old card
+and its labels. A reconnect gets the kept layout, the same tree, so nothing
+is redrawn.
 
 ## Node categories
 
@@ -561,12 +564,16 @@ board panel's input is `KleinView.panel`'s:
   [The drawer](#the-drawer)). While it plays, every render asks for the next
   frame, and once `cursorPos` says live the clock becomes live.
 - **Layout.** The canvas shows the source's tree: the cursor's segment's
-  layout, or the latest `layout` frame. It is redrawn only when the tree's
-  root id changes. Node ids are generation-prefixed, so equal ids are the
-  same tree: a swap's `segment` and `layout` frames draw it once, and a
+  layout, or the latest `layout` frame. It is redrawn only for another tree
+  (`sameTree` in app.js). Node ids are generation-prefixed, so equal ids are
+  the same tree: a swap's `segment` and `layout` frames draw it once, and a
   same-tree restart or re-arm (a new segment sharing the layout) doesn't
-  redraw. A WebSocket reconnect forgets the drawn id, so the first tree
-  klein names redraws the canvas and resets the camera.
+  redraw. A WebSocket reconnect re-sends everything, maybe from a restarted
+  klein whose generations start at 1 again, so a tree object that isn't the
+  drawn one is the same tree only with the same root id *and* the same JSON.
+  A reconnect to klein running the same tree so keeps the reader's folds and
+  camera; one to another tree redraws (`KleinTree.show` drops the old cards,
+  whose ids may match) and resets them.
 - **Painting.** The same `KleinTree.paintStatus` (tree.js: strokes and
   pills, skipping cards whose status is unchanged) and
   `KleinBlackboard.render` (blackboard.js) draw either source. A relayout
@@ -605,8 +612,8 @@ board panel's input is `KleinView.panel`'s:
   unfolds it. A new tree opens with every SubTree card folded, nested ones
   included (`KleinTree.show`), each keeping its own fold: unfolding one shows
   the ones inside it still folded. A redraw (a reconnect to another tree, a
-  tree swap) folds them again; a same-tree restart doesn't redraw, so it
-  keeps the reader's folds. **V** folds the tree down to the part that has
+  tree swap) folds them again; a same-tree restart or reconnect doesn't
+  redraw, so it keeps the reader's folds. **V** folds the tree down to the part that has
   run, in one walk over the hierarchy: a node with a visited node below it is
   unfolded, every other node with children folded (the root too, when
   nothing ran). So every visited node and its ancestors have a card, no
@@ -635,6 +642,11 @@ board panel's input is `KleinView.panel`'s:
   is rewritten only when what it says changed (`_foldKey`: the counts and
   the tooltip; null while hidden and on a card that (re)appears). Its place
   is set on every relayout, since the layout selector moves the same cards.
+- **Relayout.** `updateTreeLayout` moves the links and cards to their new
+  places over 250 ms (d3 transitions), or at once when more than
+  `MANY_CARDS` (300) cards are shown: hundreds of moving cards cost more
+  frames than the motion is worth. `KleinTree.unfoldAll()` opens every fold
+  with one relayout (no key or button: the test harness's `unfold=True`).
 - **Keys and nodes.** `KleinBlackboard.show` indexes a new tree's
   `bindings` once: `(board, key)` to its writers (`out`, `inout`) and readers (`in`), a node
   that does both counting as a writer. Hovering a key row outlines the
@@ -1125,7 +1137,11 @@ a moment), and above the drawer (precisely, above the hint line that
 rides on the drawer). `R` scales the whole unfolded tree to fit it, never
 past 1:1, with the tree's top edge at the top and centred across (vertical
 layout), or its left edge at the left and centred down (horizontal). It is
-also what a new tree and a layout change do.
+also what a new tree and a layout change do. The wheel zooms out to 0.1
+(`MIN_ZOOM`), or as far as `R` last needed: `R` sets the zoom floor to the
+smaller of 0.1 and the tree's fit, so any tree, however big, fits. The floor
+moves only on `R`, a new tree or a layout change, so after unfolding more
+the wheel stops at the old floor until the next `R`; `F` keeps to it too.
 
 The frontier is computed from the displayed state (see [Rendering](#rendering),
 so it follows the cursor) over the full hierarchy (`children` and

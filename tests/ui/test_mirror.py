@@ -50,9 +50,11 @@ class BrowserMirrorTest(DashboardCase):
         # the page has painted every frame it received: at a 10 ms poll an
         # animation frame can span several. The tree swaps about every
         # second, so read between swaps: no card in its exit transition, and
-        # all three frames from the displayed tree.
+        # all three frames from the displayed tree. A swapped-in tree opens
+        # with its subtrees folded, so every fold is opened first: a card for
+        # every node.
         for _ in range(5):
-            browser.wait_for_nodes(1)
+            browser.wait_for_nodes(1, unfold=True)
             snap = browser.snapshot(painted=True)
             n = snap["statusCount"]
             frames = browser.status_frames(n - 1, n + 1)

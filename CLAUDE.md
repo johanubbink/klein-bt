@@ -46,18 +46,20 @@ browser dashboard.
 - `klein/mock_robot.py` — fake publisher (`klein-bt-mock`) for robot-free runs:
   `ScriptedPublisher` / `ReplayPublisher` and a socket-free `handle()`.
 - `klein/static/` — dashboard, native ES modules, no build step: `index.html`
-  sets the theme and loads D3, then `app.js` (the root: WebSocket, `render`, banners, the one key listener, the one
+  sets the theme and loads D3, then `app.js` (the root: the hooks, `render`, the one key listener, the one
   selection, and the one "Page globals" block the tests and scripts use), which imports the rest:
   `tree.js` (the canvas: cards, gestures, folds), `camera.js` (its pan, zoom and
   camera moves, aimed at the visible part of the canvas), `icons.js` (its
   status and category marks and the buttons' icons as SVG strings, Lucide
   geometry, ISC header), `inspector.js` (the selected node's panel),
-  `rail.js` (the rail: Tree and Timeline views, the `?` key sheet, the
-  theme and layout settings), `recorder.js` (the rail's recorder and Save),
+  `rail.js` (the rail: Tree and Timeline views), `settings.js` and
+  `keysheet.js` (the rail's theme/layout and `?` popovers), `recorder.js`
+  (the rail's recorder and Save), `connection.js` (the WebSocket, the two
+  links, the waiting line), `banners.js`, `frames.js` (the latest frames),
   `blackboard.js` (the panel), `renderers.js`, `ui.js`
-  (toolkit: drag, panes, writes), `log.js` (the Log, in the Timeline view),
-  `transport.js` (the bottom bar: buttons, mode slot, clock, the cursor
-  keys' actions), `timeline.js` (the Timeline view's Timeline),
+  (toolkit: drag, panes, writes, storage), `log.js` (the Log, in the Timeline view),
+  `bar.js` (the bottom bar: buttons, failure stepper, mode slot, clock, the
+  cursor keys' actions), `timeline.js` (the Timeline view's Timeline),
   `overview.js` (the overview strips: the bar's and the zoomed-in one). Pure,
   DOM-free and checked by gjs vectors: `recording.js` + `cursor.js` (browser
   mirror of the recording and the shared cursor), `window.js` (the Timeline's
@@ -65,7 +67,8 @@ browser dashboard.
   window contents, the Log's anchor, card widths, first folds, the running
   path, a node's ports with their values), `keys.js` (the key table, what a
   press means and the `?` sheet: `chord`, `resolve`, `sheet`), `format.js`
-  (the words for relative times, durations, lengths and counts),
+  (the words for relative times, durations, lengths and counts), `words.js`
+  (what is kept, the strips' tooltip),
   `selection.js` (the one selection: a
   click, the double-click that undoes it). `styles.css` (the Dim and Crisp theme blocks: all
   UI colours come from them), vendored D3.

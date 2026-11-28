@@ -67,12 +67,12 @@ you trust, or use an SSH tunnel instead
 - Hover a node to see its ports.
 - **Layout** switches between a vertical and a horizontal tree.
 - The **Blackboards** list shows every subtree's values. A value that just
-  changed gets a thin amber edge that fades; a key that changes all the time
+  changed gets a thin blue edge that fades; a key that changes all the time
   (a position, a counter) gets a steady dim edge instead. Click a
   row to expand it, or hover a board to find its node in the tree. See
   [docs/blackboards.md](https://github.com/johanubbink/klein-bt/blob/main/docs/blackboards.md) for how values are shown.
 - Hover a key to see which nodes use it: writers outlined solid, readers
-  dashed. Hover a node to ring its keys. Writers get a small amber dot when
+  dashed. Hover a node to ring its keys. Writers get a small blue dot when
   the key changes.
 - Drag the side panel's right edge to make it wider or narrower, or fold it
   away with its `◂` button (or a double-click on the edge) for more room.

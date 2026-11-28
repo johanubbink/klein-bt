@@ -1,54 +1,40 @@
+/* ------------------------------------------------------------------ */
+/* Tokens — docs/ui-rules.md §2                                         */
+/* ------------------------------------------------------------------ */
+/* Two themes from one set of names: Dim, the default (:root), and Crisp
+   (light). The theme setting (ui.js applyTheme, localStorage "klein.theme")
+   puts data-theme="light" or "dark" on <html>; Auto leaves it off and
+   follows the system's prefers-color-scheme, so Crisp is written twice:
+   once for the attribute, once for Auto in a light system (tests/unit/
+   test_tokens.py keeps the two equal and checks every pair's contrast).
+   Only the theme blocks hold colour literals (scripts/check.py); every
+   other rule names a token. */
+
+/* Sizes, type and motion: the same in both themes. */
 :root {
-    --bg-color: #111115;
-    --panel-bg: #1a1a22;
-    --border-color: #2d3748;
-    --text-main: #f1f5f9;
-    --text-muted: #94a3b8;
-    --accent: #38bdf8;
-    --link-color: #334155;          /* the tree's edges, and a fold marker's stub */
-
-    /* Behavior Tree Status Colors */
-    --color-IDLE: #64748b;
-    --color-RUNNING: #d97706;
-    --color-SUCCESS: #16a34a;
-    --color-FAILURE: #dc2626;
-    --color-SKIPPED: #2563eb;
-    --color-TRANSITION: #475569;
-
-    /* A blackboard value that just changed: the RUNNING amber, softened toward
-       the text so a tinted value stays as readable as its neighbours. */
-    --changed: color-mix(in srgb, var(--color-RUNNING) 60%, var(--text-main));
-
-    /* Node type ink — the *category* channel. Deliberately pale (L .50-.68)
-       where every status colour above is mid-tone (L .06-.28), so a type colour
-       and a status colour can never be read as each other even side by side.
-       Every one clears 5.7:1 against the deepest card tint below. */
-    --type-Control: #c4b5fd;        /* violet */
-    --type-Decorator: #fcd34d;      /* amber  */
-    --type-Condition: #5eead4;      /* teal   */
-    --type-Action: #cbd5e1;         /* slate — the commonest leaf stays quiet */
-    --type-SubTree: #f9a8d4;        /* pink   */
-
-    /* Subtree nesting — the *region* channel. Each step is both lighter *and*
-       tinted further toward --type-SubTree, because a ~1.13:1 step of lightness
-       alone is too quiet to answer "where does this subtree start?" across a
-       wide tree. Carrying the subtree's own hue also ties the region to the
-       pink glyph, caption and frame on the card that opens it. The lightness
-       component is what survives a colour vision deficiency; the hue is what
-       makes it obvious to everyone else. Three steps is the ceiling — a fourth
-       starts reading as a highlight. */
-    --subtree-fill-0: #23232f;      /* main tree */
-    --subtree-fill-1: #35293f;
-    --subtree-fill-2: #46324f;
-    --subtree-fill-3: #573b60;      /* depth 3 and deeper, clamped */
-
+    --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", "DejaVu Sans Mono", monospace;
     /* No system stack guarantees symbol coverage; name the symbol fonts. */
     --font-symbol: "DejaVu Sans", "Noto Sans Symbols 2", "Segoe UI Symbol", sans-serif;
-
-    /* Not recorded: the hatch of the Timeline's gap bands and the Log's
-       "dropped" line, so "nothing here" reads the same in both tabs. */
-    --hatch: repeating-linear-gradient(135deg,
-        color-mix(in srgb, var(--color-IDLE) 22%, transparent) 0 4px, transparent 4px 9px);
+    --fs-1: 11px;                   /* meta: uid, ticks, counts, tooltips */
+    --fs-2: 12px;                   /* default: controls, rows, values */
+    --fs-3: 14px;                   /* emphasis: node names, the clock */
+    --sp-1: 4px;
+    --sp-2: 8px;
+    --sp-3: 12px;
+    --sp-4: 16px;
+    --sp-6: 24px;
+    --ctl: 24px;                    /* every button, field and segmented control */
+    --row: 22px;                    /* list, table and Timeline rows */
+    --bar: 32px;                    /* panel headers and the bottom bar */
+    --r-1: 4px;                     /* controls */
+    --r-2: 6px;                     /* nodes, popovers, panels */
+    --t-fast: 100ms;                /* a colour or state change */
+    --t-move: 200ms;                /* a fold, a layout change, a popover */
+    --t-camera: 300ms;              /* the camera */
+    /* A change's fade: the blackboard row's and the writer pulse's
+       (view.js BB_FADE). */
+    --fade: 1.8s;
 
     /* Set by app.js: the sidebar's shown width (the 49 px strip when
        collapsed), which the drawer and the banner stack sit right of. */
@@ -56,9 +42,138 @@
     /* Set by drawer.js: the drawer's height, which the hint line
        (#watermark) rises by. Initially the collapsed height. */
     --drawer-height: 49px;
-    /* A change's fade: the blackboard row's and the writer pulse's
-       (view.js BB_FADE). */
-    --fade: 1.8s;
+}
+
+/* Dim: the default, a soft dark grey. */
+:root {
+    color-scheme: dark;
+    --bg-color: #22272e;            /* canvas, page */
+    --panel-bg: #2b3139;            /* panels, popovers */
+    --border-color: #444c56;        /* around controls */
+    --rule: #38404a;                /* between regions */
+    --link-color: #6e7a88;          /* the tree's edges, and a fold marker's stub */
+    --text-main: #d5dee8;
+    --text-muted: #aab5c1;
+    --text-faint: #909ca8;
+    --accent: #5aa5f5;
+
+    /* Behavior Tree status colours */
+    --color-IDLE: #949fac;
+    --color-RUNNING: #e0913a;
+    --color-SUCCESS: #4cb865;
+    --color-FAILURE: #f47a72;
+    --color-SKIPPED: #74a2f2;
+    --color-TRANSITION: #56606b;    /* a "was X" outline */
+    --on-status: #16191d;           /* a glyph or word on a filled status mark */
+
+    /* Node type ink, the *category* channel: on the glyph only. */
+    --type-Control: #c4b5fd;
+    --type-Decorator: #f6d06a;
+    --type-Condition: #6ce0cc;
+    --type-Action: #cbd5e1;
+    --type-SubTree: #f4a6d0;
+
+    /* Subtree nesting, the *region* channel: each step tinted further toward
+       the SubTree pink, three steps at most; 0 is every other node's body. */
+    --subtree-fill-0: #323943;
+    --subtree-fill-1: #41394a;
+    --subtree-fill-2: #4f3f57;
+    --subtree-fill-3: #5c4563;
+
+    --shadow: rgba(0, 0, 0, 0.35);
+}
+
+/* Crisp: light, chosen in the settings... */
+:root[data-theme=light] {
+    color-scheme: light;
+    --bg-color: #eef1f5;
+    --panel-bg: #ffffff;
+    --border-color: #d0d7de;
+    --rule: #e4e8ee;
+    --link-color: #7d8590;
+    --text-main: #1f2328;
+    --text-muted: #59636e;
+    --text-faint: #656e78;
+    --accent: #0969da;
+    --color-IDLE: #6e7781;
+    --color-RUNNING: #b35900;
+    --color-SUCCESS: #1a7f37;
+    --color-FAILURE: #cf222e;
+    --color-SKIPPED: #0550ae;
+    --color-TRANSITION: #afb8c1;
+    --on-status: #ffffff;
+    --type-Control: #6639ba;
+    --type-Decorator: #7d4e00;
+    --type-Condition: #0b6e66;
+    --type-Action: #424a53;
+    --type-SubTree: #a3306f;
+    --subtree-fill-0: #ffffff;
+    --subtree-fill-1: #fbf0f6;
+    --subtree-fill-2: #f6e1ee;
+    --subtree-fill-3: #f0d2e5;
+    --shadow: rgba(31, 35, 40, 0.12);
+}
+
+/* ...or by Auto in a light system: the same values. */
+@media (prefers-color-scheme: light) {
+    :root:not([data-theme=dark]) {
+        color-scheme: light;
+        --bg-color: #eef1f5;
+        --panel-bg: #ffffff;
+        --border-color: #d0d7de;
+        --rule: #e4e8ee;
+        --link-color: #7d8590;
+        --text-main: #1f2328;
+        --text-muted: #59636e;
+        --text-faint: #656e78;
+        --accent: #0969da;
+        --color-IDLE: #6e7781;
+        --color-RUNNING: #b35900;
+        --color-SUCCESS: #1a7f37;
+        --color-FAILURE: #cf222e;
+        --color-SKIPPED: #0550ae;
+        --color-TRANSITION: #afb8c1;
+        --on-status: #ffffff;
+        --type-Control: #6639ba;
+        --type-Decorator: #7d4e00;
+        --type-Condition: #0b6e66;
+        --type-Action: #424a53;
+        --type-SubTree: #a3306f;
+        --subtree-fill-0: #ffffff;
+        --subtree-fill-1: #fbf0f6;
+        --subtree-fill-2: #f6e1ee;
+        --subtree-fill-3: #f0d2e5;
+        --shadow: rgba(31, 35, 40, 0.12);
+    }
+}
+
+/* Derived from the theme's colours, so the same in both. */
+:root {
+    --hover: color-mix(in srgb, var(--text-main) 7%, transparent);
+    --pressed: color-mix(in srgb, var(--text-main) 12%, transparent);
+    --selected: color-mix(in srgb, var(--accent) 16%, transparent);
+    /* A blackboard value that just changed. */
+    --changed: var(--accent);
+    --node-fill: var(--subtree-fill-0);
+    /* A finished Success cap, toned down so Running and Failure dominate. */
+    --cap-SUCCESS: color-mix(in srgb, var(--color-SUCCESS) 60%, var(--node-fill));
+    /* The overview's activity: an area and its line. */
+    --density: color-mix(in srgb, var(--text-faint) 30%, transparent);
+    --density-line: color-mix(in srgb, var(--text-faint) 85%, transparent);
+    /* Not recorded: the hatch of the Timeline's gap bands and the Log's
+       "dropped" line, so "nothing here" reads the same in both tabs. */
+    --hatch: repeating-linear-gradient(135deg,
+        color-mix(in srgb, var(--color-IDLE) 22%, transparent) 0 4px, transparent 4px 9px);
+}
+
+/* Reduced motion: every duration 0 and the change fade off. */
+@media (prefers-reduced-motion: reduce) {
+    :root {
+        --t-fast: 0ms;
+        --t-move: 0ms;
+        --t-camera: 0ms;
+        --fade: 0s;
+    }
 }
 
 body, html {
@@ -106,10 +221,10 @@ body, html {
     z-index: 11;
     display: flex;
     flex-direction: column;
-    background: rgba(26, 26, 34, 0.85);
+    background: color-mix(in srgb, var(--panel-bg) 85%, transparent);
     backdrop-filter: blur(8px);
     border-right: 1px solid var(--border-color);
-    box-shadow: 4px 0 15px -3px rgba(0, 0, 0, 0.5);
+    box-shadow: 4px 0 15px -3px var(--shadow);
 }
 #sidebar.collapsed > :not(#sidebar-collapse, #sidebar-handle) { display: none; }
 
@@ -161,12 +276,12 @@ h1 {
     flex-shrink: 0;
     width: 8px;
     height: 8px;
-    background-color: #ef4444;
+    background-color: var(--color-FAILURE);
     border-radius: 50%;
     margin-right: 8px;
     display: inline-block;
 }
-.dot.online { background-color: #22c55e; box-shadow: 0 0 8px #22c55e; }
+.dot.online { background-color: var(--color-SUCCESS); box-shadow: 0 0 8px var(--color-SUCCESS); }
 .dot.warn { background-color: var(--color-RUNNING); box-shadow: 0 0 8px var(--color-RUNNING); }
 .dot.file { background-color: var(--accent); }      /* an opened file: no robot, by design */
 
@@ -194,7 +309,7 @@ h1 {
     border: 1px solid var(--border-color);
     border-radius: 6px;
     overflow: hidden;
-    background: #1c1c26;
+    background: var(--bg-color);
 }
 
 .segmented label { display: block; }
@@ -214,7 +329,7 @@ h1 {
     font-size: 0.78rem;
     color: var(--text-muted);
     cursor: pointer;
-    transition: background-color 0.12s ease, color 0.12s ease;
+    transition: background-color var(--t-fast) ease, color var(--t-fast) ease;
 }
 .segmented span:hover { color: var(--text-main); }
 .segmented input:checked + span {
@@ -248,9 +363,9 @@ h1 {
     font-weight: bold;
     letter-spacing: 0.06em;
     text-transform: uppercase;
-    color: #64748b;
+    color: var(--text-faint);
 }
-.legend-title em, .legend-list em { font-style: normal; color: #64748b; }
+.legend-title em, .legend-list em { font-style: normal; color: var(--text-faint); }
 
 .legend-list { margin: 0; padding: 0; list-style: none; }
 .legend-list li {
@@ -280,7 +395,7 @@ h1 {
     flex-shrink: 0;
     width: 16px;
     height: 11px;
-    border: 1px solid rgba(255, 255, 255, 0.10);
+    border: 1px solid var(--rule);
     border-radius: 2px;
 }
 .legend-chip { background: var(--sub-fill, var(--subtree-fill-0)); }
@@ -331,7 +446,7 @@ h1 {
     text-transform: uppercase;
     letter-spacing: 0.06em;
 }
-#bb-count { margin-left: auto; font-family: monospace; font-weight: normal; color: #64748b; }
+#bb-count { margin-left: auto; font-family: monospace; font-weight: normal; color: var(--text-faint); }
 
 #bb-panel {
     flex: 1;
@@ -389,7 +504,7 @@ body.no-blackboard #bb-past-note { display: none; }     /* an opened file withou
     border-radius: 4px;
     cursor: pointer;
 }
-.bb-group-toggle:hover:not(:disabled) { background: rgba(255, 255, 255, 0.05); }
+.bb-group-toggle:hover:not(:disabled) { background: var(--hover); }
 .bb-group-toggle:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
 
 /* Pink because it is the colour the canvas gives a subtree: its SubTree card's
@@ -413,7 +528,7 @@ body.no-blackboard #bb-past-note { display: none; }     /* an opened file withou
     padding: 2px 4px;
     font-size: 9px;
     font-family: monospace;
-    color: #64748b;
+    color: var(--text-faint);
     background: none;
     border: 1px solid transparent;
     border-radius: 3px;
@@ -428,7 +543,7 @@ body.no-blackboard #bb-past-note { display: none; }     /* an opened file withou
     text-align: right;
     font-size: 9px;
     font-family: monospace;
-    color: #64748b;
+    color: var(--text-faint);
 }
 
 /* Shared disclosure arrow: points right when closed, down when open. */
@@ -440,7 +555,7 @@ body.no-blackboard #bb-past-note { display: none; }     /* an opened file withou
     border-top: 3.5px solid transparent;
     border-bottom: 3.5px solid transparent;
     color: var(--text-muted);
-    transition: transform 0.15s ease;
+    transition: transform var(--t-move) ease;
 }
 .open > .bb-chevron,
 #legend[open] > summary .bb-chevron { transform: rotate(90deg) translateX(1px); }
@@ -469,7 +584,7 @@ body.no-blackboard #bb-past-note { display: none; }     /* an opened file withou
     border-radius: 3px;
     cursor: pointer;
 }
-.bb-row:hover { background: rgba(255, 255, 255, 0.05); }
+.bb-row:hover { background: var(--hover); }
 /* A hovered card's keys: an accent ring, no fill (a fill is a change mark's). */
 .bb-row.linked { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent); }
 .bb-row:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
@@ -495,7 +610,7 @@ body.no-blackboard #bb-past-note { display: none; }     /* an opened file withou
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-.bb-value.bb-unset { color: #64748b; font-style: italic; }
+.bb-value.bb-unset { color: var(--text-faint); font-style: italic; }
 
 /* Clicked open: let a long value wrap instead of being cut off. */
 .bb-row.expanded .bb-value { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -523,7 +638,7 @@ body.no-blackboard #bb-past-note { display: none; }     /* an opened file withou
 }
 
 /* A value that just changed: a 2 px edge left of the row and the value
-   tinted --changed, the amber the tree uses for RUNNING. Live or playing, both
+   tinted --changed, the accent. Live or playing, both
    fade out once (bb-fresh); paused on a moment, they hold while the change is
    under one sample old (bb-mark). A key that changes at nearly every sample
    (bb-stream) is not news each time: a steady dim edge instead. */
@@ -586,7 +701,7 @@ body.no-blackboard #bb-past-note { display: none; }     /* an opened file withou
     background: var(--panel-bg);
     border: 1px solid var(--border-color);
     box-shadow: 0 2px 10px -4px var(--bg-color);
-    animation: banner-in 0.18s ease-out;
+    animation: banner-in var(--t-move) ease-out;
 }
 .banner::before {
     content: "";
@@ -645,7 +760,7 @@ svg:active { cursor: grabbing; }
 .node-rect {
     fill: var(--sub-fill, var(--subtree-fill-0));
     stroke-width: 2px;
-    transition: stroke 0.1s ease, fill 0.2s ease;
+    transition: stroke var(--t-fast) ease, fill var(--t-move) ease;
 }
 
 /* RUNNING nodes pulse (task spec: "Yellow/Pulse") */
@@ -695,7 +810,7 @@ body.viewing-past .fold-pill.running { animation: none; }
 /* The writer pulse: a --changed dot at the card's corner when a key the node
    writes just changed. It fades like the row's mark while live or playing and
    holds while paused (blackboard.js, setPulses). A dot, never a stroke: on
-   the canvas amber already means RUNNING. */
+   the canvas an accent outline already means a hovered key's writer. */
 .node-pulse { fill: var(--changed); opacity: 0; pointer-events: none; }
 .node-pulse.mark { opacity: 1; }
 .node-pulse.fire { animation: fade-out var(--fade) ease-in; }
@@ -716,13 +831,13 @@ body.viewing-past .fold-pill.running { animation: none; }
 }
 
 /* Node Text Elements */
-.node-name { font-size: 13px; font-weight: 500; fill: #ffffff; }
+.node-name { font-size: 13px; font-weight: 500; fill: var(--text-main); }
 .node-type { font-size: 10px; font-weight: bold; fill: var(--cat-ink, var(--accent)); text-transform: uppercase; letter-spacing: 0.05em; }
 .node-uid { font-size: 9px; font-family: monospace; fill: var(--sub-muted, var(--text-muted)); }
 /* The node's ports, along the bottom of the card. Same muted monospace as
    .node-uid: supporting detail, never competing with the name above it. */
 .node-ports { font-size: 9px; font-family: monospace; fill: var(--sub-muted, var(--text-muted)); }
-.node-status-text { font-size: 10px; font-weight: bold; fill: #ffffff; }
+.node-status-text { font-size: 10px; font-weight: bold; fill: var(--on-status); }
 
 /* ---- Type channel -------------------------------------------------------
    A glyph in the card's left gutter and the caption beside it share one colour
@@ -746,18 +861,18 @@ body.viewing-past .fold-pill.running { animation: none; }
 .cat-SubTree   { --cat-ink: var(--type-SubTree); }
 
 /* "unnamed": the author never named this instance, so the big row is showing
-   the type and takes the type's ink. A card with a real name keeps it white. */
+   the type and takes the type's ink. A card with a real name keeps the text's. */
 .node.unnamed .node-name { fill: var(--cat-ink, var(--text-main)); }
 
 /* ---- Region channel -----------------------------------------------------
    How deep in subtree nesting this card sits. The fill is the only cue painted
    with the card's whole area, so it is the only one still readable zoomed out.
    The one depth -> fill mapping, read by the cards and the legend chips alike;
-   each level owns its muted ink too, because --text-muted lands at 3.7:1 on the
-   deepest tint, under the 4.5:1 it clears on every shallower card. */
+   each level owns its muted ink too, because --text-muted lands near 4:1 on
+   the deepest tint, under the 4.5:1 it clears on every shallower card. */
 .sub-1 { --sub-fill: var(--subtree-fill-1); }
 .sub-2 { --sub-fill: var(--subtree-fill-2); }
-.sub-3 { --sub-fill: var(--subtree-fill-3); --sub-muted: #aab6c6; }
+.sub-3 { --sub-fill: var(--subtree-fill-3); --sub-muted: color-mix(in srgb, var(--text-muted) 50%, var(--text-main)); }
 
 /* Subtree membership: a ring 3px outside every card in the region. A separate
    element rather than a second stroke, because the card's stroke is the status
@@ -776,7 +891,7 @@ body.viewing-past .fold-pill.running { animation: none; }
     fill: none;
     stroke: var(--link-color);
     stroke-width: 2px;
-    transition: stroke 0.2s ease;
+    transition: stroke var(--t-move) ease;
 }
 
 /* The two camera keys, named in the watermark. Sized down from the surrounding
@@ -786,8 +901,8 @@ body.viewing-past .fold-pill.running { animation: none; }
     font-size: 0.72rem;
     font-weight: 600;
     color: var(--text-main);
-    background: rgba(255,255,255,0.12);
-    border: 1px solid rgba(255,255,255,0.22);
+    background: var(--pressed);
+    border: 1px solid var(--border-color);
     border-radius: 3px;
     padding: 1px 5px;
 }
@@ -801,7 +916,7 @@ body.viewing-past .fold-pill.running { animation: none; }
     font-size: 0.8rem;
     color: var(--text-muted);
     pointer-events: none;
-    background: rgba(0,0,0,0.3);
+    background: color-mix(in srgb, var(--panel-bg) 70%, transparent);
     padding: 5px 10px;
     border-radius: 4px;
 }
@@ -824,7 +939,7 @@ body.viewing-past .fold-pill.running { animation: none; }
     flex-direction: column;
     background: var(--panel-bg);
     border-top: 1px solid var(--border-color);
-    box-shadow: 0 -4px 15px -3px rgba(0, 0, 0, 0.5);
+    box-shadow: 0 -4px 15px -3px var(--shadow);
 }
 
 /* The whole top edge is the grip, straddling the border so it is easy to hit;
@@ -925,7 +1040,7 @@ body.viewing-past .fold-pill.running { animation: none; }
 }
 #tr-jump[data-state="past"] {
     cursor: pointer;
-    color: var(--changed);
+    color: color-mix(in srgb, var(--color-RUNNING) 60%, var(--text-main));
     background: color-mix(in srgb, var(--color-RUNNING) 18%, var(--panel-bg));
     border-color: color-mix(in srgb, var(--color-RUNNING) 45%, var(--panel-bg));
 }
@@ -1003,7 +1118,7 @@ body.viewing-past .fold-pill.running { animation: none; }
 #ov-cursor, #ov-tick {
     position: absolute;
     width: 2px;
-    background: var(--changed);
+    background: color-mix(in srgb, var(--color-RUNNING) 60%, var(--text-main));
     pointer-events: none;
 }
 #ov-cursor.live, #ov-tick.live { background: var(--accent); }
@@ -1101,7 +1216,7 @@ body.viewing-past .fold-pill.running { animation: none; }
     outline: 2px solid var(--accent);
     outline-offset: 1px;
 }
-.fold-chevron { display: inline-block; transition: transform 0.15s ease; }
+.fold-chevron { display: inline-block; transition: transform var(--t-move) ease; }
 #drawer.collapsed .fold-chevron, #sidebar.collapsed .fold-chevron { transform: rotate(180deg); }
 
 .drawer-tabs { display: flex; flex-shrink: 0; gap: 2px; }

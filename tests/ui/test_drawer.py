@@ -13,7 +13,7 @@ import re
 import unittest
 
 from tests.harness.model import fmt_span
-from tests.harness.probes import GatewayProbe
+from tests.harness.probes import THEME, GatewayProbe
 from tests.harness.targets import MockTarget
 from tests.ui import DashboardCase
 
@@ -264,7 +264,10 @@ class PanelsTest(_PanelsCase):
                 self.assert_size(panel, p["dragged"], "the dragged size after a reload")
 
     def test_storage_that_throws_leaves_the_default_panels(self):
-        page = self.browser.browser.new_page(viewport={"width": WIDTH, "height": HEIGHT})
+        """Blocked storage: the panels at their defaults, and the theme Auto,
+        so a dark system shows Dim."""
+        page = self.browser.browser.new_page(viewport={"width": WIDTH, "height": HEIGHT},
+                                             color_scheme="dark")
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         try:
@@ -273,6 +276,7 @@ class PanelsTest(_PanelsCase):
             page.goto(self.gw.url)
             # CrossDoor as it opens, DoorClosed folded.
             page.wait_for_function("document.querySelectorAll('#canvas g.node').length === 8")
+            self.assertEqual(page.evaluate(THEME), "dark")
             for panel, p in PANELS.items():
                 with self.subTest(panel):
                     size = (f"() => document.getElementById('{panel}')"

@@ -11,9 +11,8 @@ Without ``--diff`` it fails only on ruff and lists the functions over the
 limits (hotspots: candidates for a refactor, not failures). With ``--diff
 REF`` the complexity limits are a ratchet on the changed files: a function
 over its limit fails if it is new or got more complex than at the merge base
-with REF. Functions that got simpler are listed too. Colour literals work the
-same way: listed without ``--diff``, a failure on a line added since the merge
-base with it.
+with REF. Functions that got simpler are listed too. A colour literal outside
+the theme blocks fails in both modes.
 """
 import argparse
 import csv
@@ -135,35 +134,16 @@ def colour_literals(path, text):
             for start, piece in pieces for m in COLOUR.finditer(piece)]
 
 
-def added_lines(base, path):
-    """Line numbers of path added since base (all of an untracked file's)."""
-    if not git("ls-files", path).strip():
-        return None
-    diff = git("diff", "--no-color", "--no-ext-diff", "-U0", base, "--", path)
-    lines = set()
-    for m in re.finditer(r"^@@ -\S+ \+(\d+)(?:,(\d+))? @@", diff, re.M):
-        start, count = int(m.group(1)), int(m.group(2) or 1)
-        lines.update(range(start, start + count))
-    return lines
-
-
-def colours(ref=None):
-    """List the colour literals outside the theme blocks; with ref, fail on
-    the ones in lines added since the merge base with ref."""
-    base = ref and git("merge-base", ref, "HEAD").strip()
+def colours():
+    """Fail on any colour literal outside the theme blocks, listing each."""
     paths = [p for p in git("ls-files", "--cached", "--others", "--exclude-standard",
                             JS_DIR).split() if is_static(p) and (ROOT / p).exists()]
     found = [(p, line, lit) for p in paths
              for line, lit in colour_literals(p, (ROOT / p).read_text())]
-    if base:
-        added = {p: added_lines(base, p) for p in {f[0] for f in found}}
-        found = [f for f in found if added[f[0]] is None or f[1] in added[f[0]]]
-        print(f"\nColour literals outside the theme blocks, added since {ref}: {len(found)}")
-    else:
-        print(f"\nColour literals outside the theme blocks: {len(found)}")
+    print(f"\nColour literals outside the theme blocks: {len(found)}")
     for path, line, lit in found:
-        print(f"  {'FAIL ' if base else ''}{path}:{line}  {lit}")
-    return not (base and found)
+        print(f"  FAIL {path}:{line}  {lit}")
+    return not found
 
 
 def limit(path):
@@ -230,15 +210,14 @@ def ratchet(ref):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--diff", metavar="REF",
-                        help="gate the complexity of files changed, and colour literals added, "
-                             "since the merge base with REF")
+                        help="gate the complexity of files changed since the merge base with REF")
     args = parser.parse_args()
     ok = ruff()
     if args.diff:
         ok = ratchet(args.diff) and ok
     else:
         hotspots()
-    ok = colours(args.diff) and ok
+    ok = colours() and ok
     sys.exit(0 if ok else 1)
 
 

@@ -1,8 +1,8 @@
 // ui.js — the dashboard's toolkit: the DOM helpers every view uses (a
 // pointer drag, a panel dragged to size and folded to a strip, writes that
 // skip what is unchanged, keyed reconciliation of a list, a restarted
-// animation, the reader's reduced-motion preference) and the words times,
-// spans, counts and sizes are written in. Generic: it knows no view and
+// animation, the reader's reduced-motion preference and theme) and the words
+// times, spans, counts and sizes are written in. Generic: it knows no view and
 // keeps no state of its own. The drawer, its Log and transport, the
 // Timeline, the overview, the tree, the blackboard panel and app.js import
 // it; it imports nothing.
@@ -179,6 +179,20 @@ function reducedMotion() {
     return motion.matches;
 }
 
+// The reader's theme, from localStorage "klein.theme": "light" (Crisp) or
+// "dark" (Dim) on <html> as data-theme; "auto", anything else, or storage
+// that throws leaves it off, and the stylesheet follows the system's
+// prefers-color-scheme. app.js calls it as it loads, before the first render.
+const THEMES = ["light", "dark"];
+function applyTheme() {
+    let theme = null;
+    try {
+        theme = localStorage.getItem("klein.theme");
+    } catch (e) { /* Auto */ }
+    if (THEMES.includes(theme)) document.documentElement.dataset.theme = theme;
+    else delete document.documentElement.dataset.theme;
+}
+
 // ------------------------------------------------------------------ //
 // Words
 // ------------------------------------------------------------------ //
@@ -243,6 +257,6 @@ function formatBytes(bytes) {
 
 export {
     drag, dragEdge, blurOnClick, pane, setText, setAttr, setStyle, restartClass, syncKeyed,
-    reducedMotion, formatClock, formatTime, formatDelta, formatWindow, formatKept, formatCount,
+    reducedMotion, applyTheme, formatClock, formatTime, formatDelta, formatWindow, formatKept, formatCount,
     formatBytes,
 };

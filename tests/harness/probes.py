@@ -23,6 +23,11 @@ from tests.harness.targets import PYTHON, REPO_ROOT, Process, free_port, launch
 
 ARTIFACTS_DIR = REPO_ROOT / "tests" / "ui" / "artifacts"      # gitignored
 SHOTS = bool(os.environ.get("KLEIN_SHOTS"))     # BrowserProbe.screenshot saves PNGs
+# The system colour scheme the browser reports, which the dashboard's Auto
+# theme follows: dark (Dim) unless KLEIN_COLOR_SCHEME=light (Crisp).
+COLOR_SCHEME = os.environ.get("KLEIN_COLOR_SCHEME", "dark")
+# The theme a page shows, "dark" (Dim) or "light" (Crisp): its color-scheme.
+THEME = "() => getComputedStyle(document.documentElement).colorScheme"
 
 
 # --------------------------------------------------------------------------- #
@@ -546,7 +551,7 @@ class BrowserProbe:
         if self.browser is None:
             self._pw.stop()
             raise unittest.SkipTest("no browser Playwright can launch: " + "; ".join(errors))
-        self.page = self.browser.new_page(viewport=self.viewport)
+        self.page = self.browser.new_page(viewport=self.viewport, color_scheme=COLOR_SCHEME)
         self.page.add_init_script(_CAPTURE_WS)
         self.page.on("console", lambda m: self.console.append(f"{m.type}: {m.text}"))
         self.page.on("pageerror", lambda e: self.console.append(f"pageerror: {e}"))
@@ -737,12 +742,14 @@ class BrowserProbe:
     def screenshot(self, group, name):
         """With ``KLEIN_SHOTS=1``, save a full-page PNG to
         ``tests/ui/artifacts/<group>/<name>.png`` once the camera has settled and
-        return the path; otherwise do nothing and return ``None``. The shots are
-        for looking at a change (a person or an agent), never for an assertion."""
+        return the path (``<name>-light.png`` under ``KLEIN_COLOR_SCHEME=light``);
+        otherwise do nothing and return ``None``. The shots are for looking at
+        a change (a person or an agent), never for an assertion."""
         if not SHOTS:
             return None
         self.wait_settled()
-        path = ARTIFACTS_DIR / group / f"{name}.png"
+        suffix = "-light" if COLOR_SCHEME == "light" else ""
+        path = ARTIFACTS_DIR / group / f"{name}{suffix}.png"
         path.parent.mkdir(parents=True, exist_ok=True)
         self.page.screenshot(path=str(path), full_page=True)
         return path

@@ -716,6 +716,28 @@ colour, so cards read fine with colour vision deficiency. If a node's name is
 just its type (BT.CPP writes `name="Inverter"` on an unnamed `<Inverter>`), the
 card shows it once.
 
+### Theming
+
+Two themes, Dim (dark, the default) and Crisp (light), share one set of
+CSS custom properties in `styles.css` (`docs/ui-rules.md` §2): the sizes,
+type and motion tokens, then Dim's colours in `:root`, Crisp's in
+`:root[data-theme=light]` and again for Auto as
+`:root:not([data-theme=dark])` under `@media (prefers-color-scheme: light)`,
+then the colours derived from them (`--hover`, `--selected`, `--changed`,
+`--cap-SUCCESS`, …) with `color-mix`, which follow whichever theme is on.
+Every other rule names a token, so a theme is just those blocks;
+`scripts/check.py` fails on a colour literal anywhere else, and
+`tests/unit/test_tokens.py` checks every text and mark pair's contrast in
+both themes.
+
+The choice is `localStorage["klein.theme"]` (`auto`, `light` or `dark`;
+Auto when unset or unreadable). `ui.js` `applyTheme()` writes it to
+`<html data-theme>`, leaving the attribute off for Auto, so the stylesheet
+alone follows the system, also when it changes while the page is open.
+`app.js` calls it as it loads, before its first render. Reduced motion
+zeroes the duration tokens (`--t-fast`, `--t-move`, `--t-camera`) and the
+change fade.
+
 ## The sidebar
 
 The sidebar (title, connection, layout, legend and the blackboards) is a

@@ -15,7 +15,7 @@ and you say so in your report.
   uncommitted work counts too.
 - `python scripts/check.py --diff main`: ruff findings, the complexity
   ratchet (changed functions over a limit that are new or got worse) and the
-  colour check (a colour literal added outside the theme blocks).
+  colour check (any colour literal outside the theme blocks).
 - `wc -l` of every touched file, at the base and now: module sizes go in the
   report.
 - `python scripts/check.py`: the repo's hotspots. Only the ones in files this

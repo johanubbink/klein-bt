@@ -17,6 +17,7 @@ python tests/run.py tests/ui                    # one tier
 python tests/run.py tests.ui.test_log tests.unit.test_save.LogRoutesTest   # modules or classes
 python -m unittest discover -s tests/unit -t .  # CI's own command (then tests/smoke)
 KLEIN_SHOTS=1 python tests/run.py tests/ui      # also save screenshots, see below
+KLEIN_COLOR_SCHEME=light python tests/run.py tests/ui   # the browser in a light system: Crisp
 ```
 
 CI runs the unit and smoke tiers on every supported Python, with gjs on one of
@@ -68,7 +69,7 @@ The first run that needs t11 builds it (~4 s, cached in `tests/harness/.build/`)
 
 ```bash
 python scripts/check.py               # ruff, complexity hotspots, colour literals
-python scripts/check.py --diff main   # ruff, the complexity and colour ratchets vs main
+python scripts/check.py --diff main   # ruff, the complexity ratchet vs main, colour literals
 ```
 
 - **ruff** lints `klein/`, `tests/` and `scripts/` with the rules in
@@ -90,9 +91,9 @@ python scripts/check.py --diff main   # ruff, the complexity and colour ratchets
   run followed by a name character (`#add-key`, `#bb-groups`) isn't a colour.
   In JS and HTML every other match counts, strings too: an id that reads as
   hex (`"#face"`) gets another name.
-  Without `--diff` the ones outside are listed; with `--diff REF` one on a
-  line added since the merge base fails, so the existing ones don't block
-  anything but no new one gets in.
+  One outside fails the check, with or without `--diff`.
+  `tests/unit/test_tokens.py` checks the theme blocks themselves: every
+  text and mark pair meets its WCAG contrast in Dim and in Crisp.
 - CI runs the ratchet against a PR's base branch, and the plain check on
   pushes to main.
 
@@ -162,7 +163,10 @@ Groot2 request on its own socket, for driving a target without klein.
   painted), `go_live()`, `feed(frames)` (recording frames, as
   `klein.streaming` makes them, straight into the page's store),
   `value_summaries(boards)` (how the blackboard panel prints each value) and
-  `page_errors()`.
+  `page_errors()`. The browser reports a dark system (the theme's Auto shows
+  Dim) unless `KLEIN_COLOR_SCHEME=light`, which runs the UI tests in Crisp
+  and saves their screenshots as `<name>-light.png`; `probes.THEME` reads the
+  theme a page shows (`"dark"` or `"light"`).
 
 `tests/ui/__init__.py`'s **`DashboardCase`** is the UI tests' base: class
 options `ROBOT` (`MockTarget` options, or another `ROBOT_CLASS`; `None` for

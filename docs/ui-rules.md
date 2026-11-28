@@ -16,8 +16,13 @@ if a rule has to move.
 ## 2. Visual tokens
 
 All tokens live in `klein/static/styles.css`. Dim is the default `:root`
-block; Crisp is the light block (`:root[data-theme=light]`). **Only the theme
-blocks contain colour literals**; `scripts/check.py` enforces it (§10.2).
+block; Crisp is the light block (`:root[data-theme=light]`), repeated for Auto
+under `@media (prefers-color-scheme: light)` as
+`:root:not([data-theme=dark])`. The theme setting (`klein.theme`: `auto`,
+`light`, `dark`; Auto by default) sets `data-theme` on `<html>`, or leaves it
+off for Auto. **Only the theme blocks contain colour literals**;
+`scripts/check.py` enforces it (§10.2), and `tests/unit/test_tokens.py`
+checks the contrast below and that the two Crisp blocks agree.
 
 **Type** (one size per role, no uppercase tracking):
 1. `--font-ui`: `system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`. No web fonts.
@@ -62,6 +67,7 @@ Derived (shared by both themes, `color-mix` of the above): `--hover` = text
 `--text-faint` 30 %, `--density-line` = `--text-faint` 85 %; `--hatch` as today.
 
 - **Dropped:** `--font-symbol` (glyphs are SVG); `--drawer-height` goes with the drawer.
+- **Not tokens:** the node's 28 px height is a layout constant in `tree.js`, which places the cards, so there is no `--node`; gaps are hatched with `--hatch` alone (no separate `--hatch-ink` until something draws a hatch in SVG).
 - **Kept as is:** `--fade`, `--sidebar-width`. Existing token names stay; no renames.
 - **Retired:** the Classic theme (the old dark palette).
 - **Contrast:** every text and mark pair above meets 4.5:1 (text) or 3:1 (marks, density line) on its background in both themes.
@@ -237,7 +243,7 @@ Rules:
 ## 10. Don'ts
 
 1. A filled colour pill or chip for a normal state (Live, Running, Recording).
-2. A hex, rgb or hsl literal outside the theme blocks of `styles.css`. `python scripts/check.py` lists them; `--diff` fails on a new one.
+2. A hex, rgb or hsl literal outside the theme blocks of `styles.css`. `python scripts/check.py` fails on one, with or without `--diff`.
 3. A new hue or colour family, a gradient, or category/subtree colour on text.
 4. Text or hover that changes a control's width.
 5. The same gesture meaning different things on different surfaces, or a click that folds a data item.

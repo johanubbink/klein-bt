@@ -55,7 +55,7 @@ browser dashboard.
   DOM-free and checked by gjs vectors: `recording.js` + `cursor.js` (browser
   mirror of the recording and the shared cursor), `window.js` (the Timeline's
   window), `view.js` (what a render shows, blackboard marks, the Timeline's
-  window contents, the Log's anchor). `styles.css` (the `:root` palette: all
+  window contents, the Log's anchor). `styles.css` (the Dim and Crisp theme blocks: all
   UI colours come from it), vendored D3.
 - `scripts/` — dev tools: `check.py` (lint + complexity gate), and the opt-in
   `measure_worst_case.py`, `make_gifs.py`.

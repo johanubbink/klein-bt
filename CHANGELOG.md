@@ -13,10 +13,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`klein-bt-mock --tree nested`**: a third mock tree, with a subtree
   inside a subtree and branches that never run.
 - **Development**: the dashboard's UI rules in `docs/ui-rules.md`, and
-  `scripts/check.py` lists colour literals outside the theme blocks
-  (`--diff` fails on a new one).
+  `scripts/check.py` fails on a colour literal outside the theme blocks.
 
 ### Changed
+- **A lighter, softer dark theme (Dim) and a light theme (Crisp)**, following
+  the system setting. A value that just changed is now marked in blue.
 - **`--open` is now `--open-log`**, to say what it opens. `--open` still
   works.
 - **A tree opens with its subtrees folded**, nested ones too: click a

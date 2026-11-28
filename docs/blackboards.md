@@ -12,8 +12,8 @@ and node UID. The root board opens on load; click the others to open them.
 Hover a board to highlight its node in the tree. Click the `uid NN` badge to
 jump to it; any collapsed subtree on the way opens up.
 
-A value that just changed gets a soft mark: a thin amber edge at the row's
-left and the value tinted amber. While live or playing, the mark fades out
+A value that just changed gets a soft mark: a thin blue (accent) edge at the
+row's left and the value tinted blue. While live or playing, the mark fades out
 over about two seconds; paused on a moment (a Log row, the Timeline's
 playhead), the keys that changed within the last sample (0.5 s) keep a steady
 mark. A key that changes at nearly every sample (4 or more changes in 3 s,
@@ -28,10 +28,10 @@ With reduced motion turned on, nothing fades: a fresh change keeps the
 steady mark.
 
 Hover a key to see which nodes use it: the cards that write it get a solid
-cyan outline, the ones that read it a dashed one, and the key is picked out
+blue outline, the ones that read it a dashed one, and the key is picked out
 on their port lines. A node folded away is outlined on the folded card that
 hides it. Hover a card to ring the rows of the keys it reads and writes.
-When a key changes, the cards that write it get a small amber dot at their
+When a key changes, the cards that write it get a small blue dot at their
 corner, with the same rules as the row's mark: it fades while live or
 playing, holds while paused, and stays off for a streaming key. Which node
 writes what comes from the robot's port directions and BT.CPP's remapping

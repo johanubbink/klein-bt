@@ -323,6 +323,11 @@ body[data-view="timeline"] #sidebar { visibility: hidden; }
     box-shadow: 0 4px 16px var(--shadow);
     font: 400 var(--fs-2)/16px var(--font-ui);
     color: var(--text-main);
+    animation: popover-in var(--t-move) ease-out;   /* rules §8.5; replayed on each opening */
+}
+@keyframes popover-in {
+    from { opacity: 0; }
+    to   { opacity: 1; }
 }
 
 /* A key chip (rules §3, row 8). */
@@ -1662,6 +1667,6 @@ span.tl-chevron { cursor: default; }
     .node .mk-arc, .fold-toggle.running .fold-pill { animation: none; }
     .fold-toggle { transition: none; }
     .node-rect.focused { animation: none; stroke: var(--accent); }
-    .banner { animation: none; }
+    .banner, #popover { animation: none; }
     .banner.leaving { transition: none; }
 }

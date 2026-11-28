@@ -598,7 +598,14 @@ class RenderTest(DashboardCase):
         for close in ("its button", "a press outside"):
             b.toggle_popover("settings")
             self.assertEqual(b.popover(), "settings", close)
-            if close == "its button":
+            if close == "its button":               # beside its button, after a resize too
+                size = b.page.viewport_size
+                b.page.set_viewport_size({"width": size["width"], "height": size["height"] - 120})
+                b.next_frame()
+                boxes = b.popover_boxes()
+                b.page.set_viewport_size(size)
+                self.assertAlmostEqual(boxes["popover"]["bottom"], boxes["button"]["bottom"], delta=1)
+                self.assertAlmostEqual(boxes["popover"]["left"], boxes["button"]["right"] + 8, delta=1)
                 b.toggle_popover("settings")
             else:                                   # (the background: it clears too)
                 b.page.mouse.click(*self._empty_spot(b))

@@ -99,10 +99,18 @@ function open(name) {
     popover.replaceChildren(BUILD[name]());
     popover.hidden = false;
     button.setAttribute("aria-expanded", "true");
-    const b = button.getBoundingClientRect();
+    place();
+}
+
+// Beside the open popover's button, its bottom level with the button's (or
+// GAP below the window's top): on opening and whenever the window resizes.
+function place() {
+    if (!openName) return;
+    const b = trigger(openName).getBoundingClientRect();
     popover.style.left = `${b.right + GAP}px`;
     popover.style.top = `${Math.max(GAP, b.bottom - popover.offsetHeight)}px`;
 }
+window.addEventListener("resize", place);
 
 // Close the open popover; says whether one was open (Esc's first step).
 // The focus inside it goes back to its button.

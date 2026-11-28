@@ -899,6 +899,16 @@ class BrowserProbe:
         """Open or close the rail popover ``name`` by its rail button."""
         self.page.click(f'#rail [data-popover="{name}"]')
 
+    def popover_boxes(self):
+        """The open popover's box and its rail button's, ``{"popover",
+        "button"}``, or ``None`` with none open."""
+        return self.page.evaluate("""() => {
+          const p = document.getElementById('popover');
+          if (p.hidden) return null;
+          const b = document.querySelector(`#rail [data-popover="${p.dataset.popover}"]`);
+          return { popover: p.getBoundingClientRect().toJSON(),
+                   button: b.getBoundingClientRect().toJSON() }; }""")
+
     def banners(self):
         """The banners shown, in order: ``[{"key", "text", "fades"}]``,
         ``fades`` whether it will clear itself."""

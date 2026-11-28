@@ -317,8 +317,8 @@ class RenderTest(DashboardCase):
             b = self._open(gw, "recording")
             segments = len(b.klein_debug()["segments"])
             # Mark every card and blackboard group, and move the camera off its
-            # reset position: a redraw would replace the board groups and reset
-            # the camera (the cards' ids match, so d3 keeps them either way).
+            # reset position: a redraw would replace the cards and the board
+            # groups, and reset the camera.
             b.page.evaluate("() => { document.querySelectorAll('#canvas g.node, .bb-group')"
                             ".forEach(el => { el.__kept = true; });"
                             " svg.call(zoomBehavior.transform,"
@@ -800,6 +800,7 @@ class RenderTest(DashboardCase):
                 MockTarget(tree="patrol") as patrol:
             b = self._open(gw, "recording")         # DoorClosed unfolded: 13 cards
             moved = self._mark_cards_and_move_camera(b)
+            statuses = b.page.evaluate("() => __kleinProbe.types.status || 0")
             with self._requests(b) as (sockets, pings):
                 self._stop_until_pinged(b, gw, pings)
                 self.assertEqual(sockets, [], "a WebSocket while klein is down")
@@ -808,8 +809,8 @@ class RenderTest(DashboardCase):
                 self.assertEqual(len(sockets), 1, sockets)
                 self.assertTrue(b.page.evaluate("window.__sameDocument === true"),
                                 "the page reloaded for the same dashboard")
-            b.wait_for_status_frames(1)
-            b.page.wait_for_timeout(300)            # a redraw would have rendered by now
+            b.wait_for_status_frames(statuses + 1)  # the tree comes before it
+            b.next_frame()                          # and a render after both
             self.assertEqual(b.page.evaluate(_KEPT_CARDS), [True] * 13,
                              "a reconnect to the same tree redrew or refolded it")
             self.assertEqual(b.page.evaluate(_TRANSFORM), moved,

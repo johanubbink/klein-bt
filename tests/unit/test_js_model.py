@@ -38,9 +38,10 @@ class ReplayVectorsTest(unittest.TestCase):
         data = make_vectors.bb_change_vectors()
         got = {c["name"]: c["expect"] for c in data["cases"] if "bbChange" in c["name"]}
         marks = [c["expect"] for c in data["cases"] if ": rowMarks " in c["name"]]
-        # The sweeps hold marks, streaming keys and fired writers.
-        for field in ("marked", "streaming", "fire"):
+        # The sweeps hold marks, streaming keys and restarted fades.
+        for field in ("marked", "streaming"):
             self.assertTrue(any(m[field] for m in marks), field)
+        self.assertTrue(any(m["fade"] == "restart" for m in marks), "restart")
         # The first sample (not a change), the 3 s edge exactly and just
         # inside, and live t.
         self.assertEqual(got["bb: bbChange Main/phase at +0.0"]["tChange"], None)

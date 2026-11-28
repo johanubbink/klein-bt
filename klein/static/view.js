@@ -167,20 +167,19 @@ function paintRule(mode, primed, reducedMotion) {
 // paint, which is not a change: the key is just being seen). Returns
 //   streaming   the steady streaming mark (bb-stream, a dim edge)
 //   marked      the static mark (bb-mark)
-//   fire        a change seen as it passes, shown or not (a shown row's
-//               fade restarts for it)
-//   fade        the row's one-shot fade (bb-fresh): "restart" it, "clear" it
+//   fade        the row's one-shot fade (bb-fresh): "restart" it for a
+//               change seen as it passes in a shown row, "clear" it
 //               (also one a hidden row never played: an animation doesn't
 //               run under display: none, and would play on showing, long
 //               after the change), or "keep" whatever runs
 function rowMarks({ change, t, mode, primed, reducedMotion, shown, seen }) {
     const rule = paintRule(mode, primed, reducedMotion);
     const { streaming, news, over } = changeKind(change, t);
-    const fire = rule.animate && news && seen !== undefined && change.tChange !== seen;
+    const passing = rule.animate && news && seen !== undefined && change.tChange !== seen;
     let fade = "keep";
-    if (fire && shown) fade = "restart";
+    if (passing && shown) fade = "restart";
     else if (rule.still || !shown || streaming || over) fade = "clear";
-    return { streaming, marked: rule.still && news, fire, fade };
+    return { streaming, marked: rule.still && news, fade };
 }
 
 // Whether a render that has no new blackboard input repaints the panel

@@ -534,7 +534,7 @@ here as app.js imports it (`import * as KleinRecording from
   (`opts.empty` the panel's words when it lists no board), or null to leave
   the panel as it is. `rowMarks({change, t, mode, primed, reducedMotion,
   shown, seen})` is one blackboard row's marks at a paint, `{streaming,
-  marked, fire, fade}`, `fade` being `"restart"`, `"clear"` or `"keep"`.
+  marked, fade}`, `fade` being `"restart"`, `"clear"` or `"keep"`.
   `timelineWindow(rec, seg, t0, t1, maxRecords)` is what the Timeline's
   window shows for segment `seg`'s tree (see [The drawer](#the-drawer)):
   `{count, tooMany, per, bands, edge}`, the transitions in it, whether

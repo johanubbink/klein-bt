@@ -516,7 +516,7 @@ def _row_mark_sweep(name, model, seg, times):
     """``rowMarks`` for every key shown at each of ``times``, given its
     ``bbChange`` from the Model: paused, the static marks are exactly the
     keys the Model calls fresh; painted live at each time in turn, a key's
-    writers fire exactly when it is fresh and changed since the last paint
+    fade restarts exactly when it is fresh and changed since the last paint
     (not at its first)."""
     cases, seen = [], {}
     for t in times:
@@ -531,26 +531,25 @@ def _row_mark_sweep(name, model, seg, times):
                 cases.append({"name": f"{name}: rowMarks paused {at}", "call": "KleinView.rowMarks",
                               "args": [paused], "expect": {
                                   "streaming": streaming, "marked": (board, key) in fresh,
-                                  "fire": False, "fade": "clear"}})
+                                  "fade": "clear"}})
                 live = {**paused, "mode": "live"}
                 if (board, key) in seen:
                     live["seen"] = seen[(board, key)]
                 else:
                     del live["seen"]                    # the row's first paint
-                fire = (board, key) in fresh and "seen" in live and t_change != live["seen"]
+                restart = (board, key) in fresh and "seen" in live and t_change != live["seen"]
                 over = t_change is None or t - t_change >= FADE
-                fade = "restart" if fire else "clear" if streaming or over else "keep"
+                fade = "restart" if restart else "clear" if streaming or over else "keep"
                 cases.append({"name": f"{name}: rowMarks live {at}", "call": "KleinView.rowMarks",
                               "args": [live], "expect": {
-                                  "streaming": streaming, "marked": False, "fire": fire,
-                                  "fade": fade}})
+                                  "streaming": streaming, "marked": False, "fade": fade}})
                 seen[(board, key)] = t_change
     return cases
 
 
 def _row_mark_cases():
     """``rowMarks``, behaviour by behaviour (docs/architecture.md,
-    "Rendering"), each written out as ``(streaming, marked, fire, fade)``."""
+    "Rendering"), each written out as ``(streaming, marked, fade)``."""
     t = 10 * SEC
     news = {"tChange": t - 100_000, "recent": 1}            # a change 0.1 s ago
     painted = t - 600_000                                   # the change painted before it
@@ -559,48 +558,48 @@ def _row_mark_cases():
     paused = {**live, "mode": "paused"}
     ago = lambda us, recent=1: {"tChange": t - us, "recent": recent}
     table = [
-        ("live, a change as it passes fades, and its writers fire", live,
-         (False, False, True, "restart")),
-        ("playing, alike", {**live, "mode": "playing"}, (False, False, True, "restart")),
+        ("live, a change as it passes fades", live,
+         (False, False, "restart")),
+        ("playing, alike", {**live, "mode": "playing"}, (False, False, "restart")),
         ("just under a sample old is still news", {**live, "change": ago(499_999)},
-         (False, False, True, "restart")),
+         (False, False, "restart")),
         ("a change painted already: its fade runs on", {**live, "seen": news["tChange"]},
-         (False, False, False, "keep")),
+         (False, False, "keep")),
         ("a row's first paint is not a change", {k: v for k, v in live.items() if k != "seen"},
-         (False, False, False, "keep")),
+         (False, False, "keep")),
         ("a row painted before any change", {**live, "seen": None},
-         (False, False, True, "restart")),
+         (False, False, "restart")),
         ("after a mode or source switch the rows are only primed", {**live, "primed": False},
-         (False, False, False, "keep")),
-        ("a hidden row (a closed board) never starts a fade, its writers still fire",
-         {**live, "shown": False}, (False, False, True, "clear")),
-        ("BB_STREAMING changes in 3 s stream: no fade, no pulse",
-         {**live, "change": ago(100_000, BB_STREAMING)}, (True, False, False, "clear")),
+         (False, False, "keep")),
+        ("a hidden row (a closed board) never starts a fade",
+         {**live, "shown": False}, (False, False, "clear")),
+        ("BB_STREAMING changes in 3 s stream: no fade",
+         {**live, "change": ago(100_000, BB_STREAMING)}, (True, False, "clear")),
         ("one fewer is not streaming", {**live, "change": ago(100_000, BB_STREAMING - 1)},
-         (False, False, True, "restart")),
+         (False, False, "restart")),
         ("a change first painted a sample late is not news", {**live, "change": ago(500_000)},
-         (False, False, False, "keep")),
+         (False, False, "keep")),
         ("a fade still running is kept", {**live, "change": ago(FADE - 1), "seen": t - FADE + 1},
-         (False, False, False, "keep")),
+         (False, False, "keep")),
         ("a fade run out is cleared", {**live, "change": ago(FADE), "seen": t - FADE},
-         (False, False, False, "clear")),
+         (False, False, "clear")),
         ("a key that never changed", {**live, "change": {"tChange": None, "recent": 0},
-                                      "seen": None}, (False, False, False, "clear")),
-        ("paused, news is marked and nothing fades", paused, (False, True, False, "clear")),
+                                      "seen": None}, (False, False, "clear")),
+        ("paused, news is marked and nothing fades", paused, (False, True, "clear")),
         ("paused, a hidden row's key is marked too", {**paused, "shown": False},
-         (False, True, False, "clear")),
+         (False, True, "clear")),
         ("paused, streaming is not marked", {**paused, "change": ago(100_000, BB_STREAMING)},
-         (True, False, False, "clear")),
+         (True, False, "clear")),
         ("paused, an old change is not marked", {**paused, "change": ago(500_000)},
-         (False, False, False, "clear")),
+         (False, False, "clear")),
         ("reduced motion, news is marked instead of fading", {**live, "reducedMotion": True},
-         (False, True, False, "clear")),
+         (False, True, "clear")),
         ("reduced motion, streaming is not marked",
          {**live, "reducedMotion": True, "change": ago(100_000, BB_STREAMING)},
-         (True, False, False, "clear")),
+         (True, False, "clear")),
     ]
     return [{"name": f"rowMarks: {what}", "call": "KleinView.rowMarks", "args": [args],
-             "expect": dict(zip(("streaming", "marked", "fire", "fade"), want))}
+             "expect": dict(zip(("streaming", "marked", "fade"), want))}
             for what, args, want in table]
 
 

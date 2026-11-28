@@ -323,7 +323,7 @@ Python model. Its `rowMarks` gets a table of behaviours written out by hand
 reduced motion, the 0.5 s and 1.8 s edges), and, beside the `bbChange`
 vectors, every key at every time against the harness `Model`: paused, the
 static marks are its fresh keys; painted live in turn, each fresh change
-fires (a shown row restarts its fade);
+restarts a shown row's fade;
 `test_log_rows.py` and `test_timeline_model.py` do the same for the Log's rows
 (and, for a table of records kept, evicted, filtered out and gone, the row
 the Log keeps at its top, `anchorAfter`) and the Timeline's helpers, on

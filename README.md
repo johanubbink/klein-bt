@@ -124,7 +124,7 @@ The bar along the bottom shows the recording, in both views:
 - The keys work wherever the focus is (except in the filter): ←/→ step,
   Space plays or pauses, Home goes to the oldest moment kept, End or Esc
   goes live, and R fits the tree or, in the Timeline view, zooms the
-  Timeline to fit everything kept (also its fit button).
+  Timeline to fit everything kept.
 
 The recorder sits in the rail, above `?`: a dot and how much is kept
 (`2:27`, `1.0 h`; hover it for the rest), and **Save**, which downloads one
@@ -134,12 +134,13 @@ in a `.bb.jsonl` beside it.
 The **Timeline** view (`2`) shows the recording in full:
 
 - **Timeline**: each node's running time as bars, so every retry shows. Drag
-  the playhead to go back in time; − and + in its header change the window.
+  the playhead to go back in time; − and + beside its axis change the window.
   The inspector's Timeline button opens it on the selected node.
-- **Log**, under it: every transition. Click a row to see the tree and
-  blackboard at that moment. Drag its top edge to share the room.
-- The **Filter** in its header narrows both, and stepping, to the nodes and
-  subtrees you name.
+- **Log**, under it: every transition. Click a row to select its node and
+  see the tree and blackboard at that moment. Drag its top edge to share the room.
+- The **tree map**, top right under the **Filter**: every node's status at
+  that moment; click a dot to select it. The Filter narrows the rows, the
+  Log and stepping to the nodes and subtrees you name.
 
 `klein-bt --open-log FILE.btlog` shows a saved recording without a robot, in the
 same Log and Timeline. It opens paused at its start, ready to play; the

@@ -51,7 +51,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Timeline rows fold on their own**, apart from the canvas; a folded row shows its ringed `+N`.
 - **Timeline rows select**: a label selects, a bar selects and seeks; soft bars capped in their outcome.
 - **The Timeline's axis and the Log's times are relative to now** (`−9.603`, `−30 s`).
-- **A quieter Log**: `s`, status mark, Node, Change ("Idle → Running"); a row's click selects its node too.
+- **A quieter Log**: `s`, status mark, Node, Change ("Idle → Running"); a row's click selects its node, its hover outlines it.
 - **The Timeline's fit button is gone** (R fits); its zoom moves beside the axis.
 - **"Save failed" stays until dismissed**; news that asks for nothing still fades.
 - **Popovers fade in and stay beside their button when the window resizes.**
@@ -86,6 +86,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Removed
 - **A board's locate button** and a key row's expand-in-place.
+- **The Log's Δ and Subtree columns**, and filtering by a click on a subtree name; a row's tooltip names its subtree.
 - **Alt+click on a fold to fold the others**, on the canvas and on a
   Timeline chevron: a click folds or unfolds just that node, Alt or not.
 - **The writer dot**: a card no longer gets a dot when a key it writes

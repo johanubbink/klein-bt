@@ -196,11 +196,10 @@ class OpenFileTest(DashboardCase):
         # The rows in view say their time from the file's start (rules §7.5).
         self.browser.view("timeline")
         self.addCleanup(self.browser.view, "tree")
-        shown = self.page.evaluate("""() => [...document.querySelectorAll('#log-rows .log-row:not([hidden])')]
-          .map(r => [Number(r.dataset.seq), r.querySelector('.log-time').textContent])""")
+        shown = self.browser.rows_in_view()["log"]
         self.assertTrue(shown)
-        for seq, text in shown:
-            self.assertEqual(text, fmt_log(self.records[seq][0] - self.first), seq)
+        for row in shown:
+            self.assertEqual(row["time"], fmt_log(self.records[row["seq"]][0] - self.first), row)
 
     # -- a stepped cursor ------------------------------------------------ #
     def test_a_stepped_cursor_shows_python_state_at_every_position(self):

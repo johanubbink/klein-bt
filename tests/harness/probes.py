@@ -586,8 +586,31 @@ _TIMELINE_ROWS = """() => [...document.querySelectorAll('#tl-rows .tl-row')].map
            header: r.classList.contains('tl-header'), context: r.hasAttribute('data-context'),
            folded: r.hasAttribute('data-folded'), expandable: !!r.querySelector('[data-part=chevron]'),
            fold: fold ? fold.textContent : null, worst: fold ? fold.dataset.worst : null,
-           selected: r.hasAttribute('data-selected'), link: r.dataset.link ?? null };
+           selected: r.hasAttribute('data-selected'), link: r.dataset.link ?? null,
+           hover: r.hasAttribute('data-hover') };
 })"""
+
+# The Log's rows in view, top to bottom, from their data hooks: record (seg,
+# seq), node uid, time text, the selected node's fill, the cursor's bar, and
+# whether the row shows whole below the sticky head; and how many Timeline
+# rows show whole below the axis.
+_ROWS_IN_VIEW = """() => {
+  const whole = (b, box) => b.top >= box.top - 0.5 && b.bottom <= box.bottom + 0.5;
+  const body = document.getElementById('log-body').getBoundingClientRect();
+  const logBox = { top: document.querySelector('.log-head').getBoundingClientRect().bottom,
+                   bottom: body.bottom };
+  const log = [...document.querySelectorAll('#log-rows .log-row:not([hidden])')].map(r => {
+    const b = r.getBoundingClientRect();
+    return { seg: Number(r.dataset.seg), seq: Number(r.dataset.seq), uid: Number(r.dataset.uid),
+             time: r.querySelector('.log-time').textContent, selected: r.hasAttribute('data-selected'),
+             cursor: r.hasAttribute('data-cursor'), top: b.top, whole: whole(b, logBox) };
+  }).filter(r => r.top < body.bottom && r.top + 1 > body.top).sort((a, b) => a.top - b.top);
+  const tlBox = { top: document.querySelector('.tl-head').getBoundingClientRect().bottom,
+                  bottom: document.getElementById('tl-panel').getBoundingClientRect().bottom };
+  const timeline = [...document.querySelectorAll('#tl-rows .tl-row')]
+    .filter(r => whole(r.getBoundingClientRect(), tlBox)).length;
+  return { log, timeline };
+}"""
 
 # The two overview strips as drawn, in one task, and the Timeline's debug
 # (its window, the cursor): per strip ("bar", the bar's; "zoomed", the
@@ -941,10 +964,23 @@ class BrowserProbe:
         (target.dblclick if double else target.click)()
         self.next_frame()
 
+    def rows_in_view(self):
+        """What the Timeline view shows of its rows (``_ROWS_IN_VIEW``):
+        ``{"log": [the Log's rows in view, top to bottom], "timeline": how
+        many Timeline rows show whole}``."""
+        return self.page.evaluate(_ROWS_IN_VIEW)
+
+    def hover_log_row(self, seg, seq):
+        """Put the mouse on the Log's row of record ``(seg, seq)`` (in
+        view), then wait for the next frame."""
+        self.page.hover(f'#log-rows .log-row[data-seg="{seg}"][data-seq="{seq}"]')
+        self.next_frame()
+
     def treemap(self):
         """The tree map as drawn (``KleinTreemap.debug``): every dot with its
-        uid, place, status, "was" status, selected, link and dim flags and
-        the name shown beside it; the lit edges; its box. ``None`` without one."""
+        uid, place, status, "was" status, selected, link, hover and dim flags
+        and the name shown beside it; the lit edges; its box. ``None``
+        without one."""
         return self.page.evaluate("() => KleinTreemap.debug()")
 
     def click_map(self, uid):

@@ -752,7 +752,8 @@ board panel's input is `KleinView.panel`'s:
   the tree map and the Log select through app.js (`KleinTimeline.connect`'s
   `select`, `KleinTreemap.connect`, `KleinLog.onSelect`: a Log row's node
   in its segment's tree, deferred like a failure's until that tree is
-  drawn); the rows fold only themselves. The
+  drawn) and outline on hover (`KleinTreemap.hover`, `KleinTimeline.hover`);
+  the rows fold only themselves. The
   Timeline, the tree map and the Log are painted only while the Timeline view is shown
   (`KleinRail.view()`), the Log only while its panel is open, so a change of
   view renders at once (`KleinRail.onView`, then app.js brings the
@@ -1317,7 +1318,9 @@ sits in the corner left of the axis.
   selected node is ringed and its name bold; a name with no clear place
   is shown while selected, over the names it would cover. A selected key's
   writers and readers are outlined (solid, dashed). A dot's click selects
-  its node; a row hovered in the Timeline outlines its dot.
+  its node; a row hovered, in the Timeline or the Log, outlines its dot
+  (and a Log row's, its Timeline row too: `KleinLog.onHover`, nothing for
+  a row of another tree's segment).
 - **The Timeline** (`klein/static/timeline.js`, the top of the left side)
   has a row per node of the tree on the canvas (the cursor's segment's
   tree), in tree order, under a time axis that stays at the top (its zoom

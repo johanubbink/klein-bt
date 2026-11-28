@@ -259,11 +259,6 @@ function linkOf(item) {
     return links.writers.has(item.uid) ? "writer" : links.readers.has(item.uid) ? "reader" : null;
 }
 
-function setFlag(el, name, on) {
-    if (on) el.setAttribute(name, "");
-    else el.removeAttribute(name);
-}
-
 // The selected row, the outlined ones and each folded row's ring, when
 // the selection, the links or the status changed.
 function paintRowState() {
@@ -273,7 +268,7 @@ function paintRowState() {
     if (key === stateKey) return;
     stateKey = key;
     for (const { el, item, badge } of rowEls) {
-        setFlag(el, "data-selected", isSelected(item));
+        el.toggleAttribute("data-selected", isSelected(item));
         const link = linkOf(item);
         if (link) el.dataset.link = link;
         else delete el.dataset.link;
@@ -769,6 +764,12 @@ rowsEl.addEventListener("dblclick", (event) => {
     toggleFold(row.item.id);
 });
 
+// A node hovered elsewhere (a Log row, a row here; its uid, or null): its
+// row outlined (data-hover), as a selected key's writers are.
+function hover(uid) {
+    for (const { el, item } of rowEls) el.toggleAttribute("data-hover", uid !== null && item.uid === uid);
+}
+
 // A row hovered outlines its node on the tree map.
 rowsEl.addEventListener("mouseover", (event) => {
     const row = rowOf(event.target);
@@ -823,4 +824,4 @@ function connect(h) {
     hooks = { ...hooks, ...h };
 }
 
-export { update, revealRows, reveal, whatRan, debug, connect };
+export { update, revealRows, reveal, whatRan, hover, debug, connect };

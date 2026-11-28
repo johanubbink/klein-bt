@@ -74,9 +74,6 @@ const PILL_PAD = 14;
 const STUB_GAP = KleinView.COLUMN.stub;
 // How far a folded card's pill reaches past its outgoing edge, for framing.
 const FOLD_REACH = { vertical: TOGGLE_OUT + PILL_H / 2, horizontal: STUB_GAP + 44 };
-// The fold's ring: its most urgent hidden status first (an all-idle fold is
-// ringed like an idle card).
-const FOLD_ORDER = ["FAILURE", "RUNNING", "SUCCESS", "SKIPPED"];
 const foldNamesShown = 4;       // names per list in the fold's tooltip
 
 // "vertical" is the standard BT convention: root at the top, children below,
@@ -614,16 +611,16 @@ function displayed() {
 }
 
 // What a folded node hides, by statusMap: every node under it (nested folds
-// included), the most urgent status among them (FOLD_ORDER, else IDLE: a
-// "was X" counts as IDLE), whether one runs, the running frontier among them
+// included), the most urgent status among them (KleinView.foldWorst, the
+// Timeline rows' ring too), whether one runs, the running frontier among them
 // (runningFrontier's rule) and the failed ones, by name in tree order.
 function foldSummary(d, statusMap) {
-    const seen = new Set();
+    const inner = [];
     const summary = { worst: "IDLE", running: [], failed: [] };
     // Whether node, or a node under it, is RUNNING.
     function walk(node) {
         const status = statusMap[node.data.uid]?.status || "IDLE";
-        seen.add(status);
+        inner.push(node.data.uid);
         if (status === "FAILURE") summary.failed.push(node.data.name);
         let below = false;
         for (const child of node.children || node._children || []) below = walk(child) || below;
@@ -631,7 +628,7 @@ function foldSummary(d, statusMap) {
         return below || status === "RUNNING";
     }
     for (const child of d._children || []) walk(child);
-    summary.worst = FOLD_ORDER.find(s => seen.has(s)) || "IDLE";
+    summary.worst = KleinView.foldWorst(inner, statusMap);
     return summary;
 }
 

@@ -282,7 +282,8 @@ function update(root, { status, selected, links, query, orientation }) {
     paintFilter(root.data, query);
 }
 
-// A row hovered in the Timeline (its uid, or null): its dot outlined.
+// A row hovered, the Timeline's or the Log's (its uid, or null): its dot
+// outlined.
 function hover(uid) {
     if (!geometry) return;
     for (const n of geometry.nodes) n.el.classList.toggle("hov", uid !== null && n.uid === uid);
@@ -294,7 +295,7 @@ el.addEventListener("click", (event) => {
 });
 
 // For the tests: every dot as drawn ({uid, x, y, status, from, selected,
-// link, dim, label: its name shown or null}), the lit edges' child ids and
+// link, hover, dim, label: its name shown or null}), the lit edges' child ids and
 // the drawing's box.
 function debug() {
     if (!geometry) return null;
@@ -305,7 +306,8 @@ function debug() {
         return { uid: n.uid, id: n.id, x: b.left + n.x, y: b.top + n.y,
                  status: n.mark.getAttribute("data-status"), from: n.mark.getAttribute("data-from"),
                  selected: n.el.hasAttribute("data-selected"), link: n.el.getAttribute("data-link"),
-                 dim: n.el.classList.contains("dim"), label: text ? text.textContent : null };
+                 hover: n.el.classList.contains("hov"), dim: n.el.classList.contains("dim"),
+                 label: text ? text.textContent : null };
     });
     const lit = [...geometry.edges].filter(([, p]) => p.classList.contains("run")).map(([id]) => id);
     return { nodes, lit, box: { left: b.left, top: b.top, width: b.width, height: geometry.height } };

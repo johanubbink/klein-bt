@@ -13,7 +13,8 @@ reference:
   ringed +N; selecting a node a fold hides unfolds its row ancestors;
 * the tree map shows every node's status at the cursor, the running path
   lit, and shares the selection with the rows, the Log and the inspector
-  both ways; a selected key's writers and readers are outlined on both;
+  both ways; a selected key's writers and readers are outlined on both,
+  and a Log row hovered outlines its node on both;
 * at 1280×720 at least 12 rows and 6 Log rows show;
 * a Log row click selects its node and moves the playhead, and dragging the
   playhead scrolls the Log to its row;
@@ -344,7 +345,7 @@ class TimelineTest(DashboardCase):
         Model's), the running path lit (``running_path``), and the one
         selection both ways with the rows, the Log and the inspector; a
         selected key's writers and readers outlined on the map and on the
-        rows alike (``links``)."""
+        rows alike (``links``); a Log row hovered outlines its node on both."""
         b = self.browser
         _model, runs = self.attempts()
         self.click_time((runs[2][0] + runs[2][1]) / 2)          # PickLock running
@@ -367,9 +368,19 @@ class TimelineTest(DashboardCase):
         self.assertEqual((dot["selected"], dot["label"]), (True, "PickLock"))
         self.assertEqual([r["uid"] for r in self.rows() if r["selected"]], [PICKLOCK])
         self.assertEqual(b.inspector()["uid"], PICKLOCK)
-        log = self.page.evaluate("() => [...document.querySelectorAll('#log-rows .log-row:not([hidden])')]"
-                                 ".map(r => [Number(r.dataset.uid), r.hasAttribute('data-selected')])")
-        self.assertTrue(log and all(sel == (uid == PICKLOCK) for uid, sel in log), log)
+        log = b.rows_in_view()["log"]
+        self.assertTrue(log and all(r["selected"] == (r["uid"] == PICKLOCK) for r in log), log)
+        # A Log row hovered outlines its node on the map and on its row
+        # (rules §4, "Hover"), and nothing once the pointer leaves.
+        other = next(r for r in log if r["whole"] and r["uid"] != PICKLOCK)
+        b.hover_log_row(other["seg"], other["seq"])
+        self.assertEqual([n["uid"] for n in b.treemap()["nodes"] if n["hover"]], [other["uid"]])
+        self.assertEqual([r["uid"] for r in self.rows() if r["hover"]], [other["uid"]])
+        self.assertEqual(b.selection(), {"kind": "node", "uid": PICKLOCK}, "a hover selects nothing")
+        self.page.mouse.move(1, 1)
+        self.frame()
+        self.assertFalse(any(n["hover"] for n in b.treemap()["nodes"]))
+        self.assertFalse(any(r["hover"] for r in self.rows()))
         # A row's label selects too, and the map follows.
         b.click_row(DOOR_CLOSED)
         self.assertEqual([n["uid"] for n in b.treemap()["nodes"] if n["selected"]], [DOOR_CLOSED])
@@ -395,19 +406,9 @@ class TimelineTest(DashboardCase):
         self.page.set_viewport_size({"width": 1280, "height": 720})
         self.addCleanup(self.page.set_viewport_size, {"width": WIDTH, "height": HEIGHT})
         self.frame()
-        seen = self.page.evaluate("""() => {
-          const whole = (sel, box) => [...document.querySelectorAll(sel)].filter(r => {
-            const b = r.getBoundingClientRect();
-            return !r.hidden && b.top >= box.top && b.bottom <= box.bottom + 0.5; }).length;
-          const panel = document.getElementById('tl-panel').getBoundingClientRect();
-          const head = document.querySelector('.tl-head').getBoundingClientRect();
-          const body = document.getElementById('log-body').getBoundingClientRect();
-          const logHead = document.querySelector('.log-head').getBoundingClientRect();
-          return [whole('#tl-rows .tl-row', { top: head.bottom, bottom: panel.bottom }),
-                  whole('#log-rows .log-row', { top: logHead.bottom, bottom: body.bottom })];
-        }""")
-        self.assertGreaterEqual(seen[0], 12, seen)
-        self.assertGreaterEqual(seen[1], 6, seen)
+        seen = self.browser.rows_in_view()
+        self.assertGreaterEqual(seen["timeline"], 12, seen)
+        self.assertGreaterEqual(sum(r["whole"] for r in seen["log"]), 6, seen)
         self.browser.screenshot(SHOTS, "live_1280")
 
     def test_log_click_moves_the_playhead_and_dragging_scrolls_the_log(self):

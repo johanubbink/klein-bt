@@ -143,14 +143,21 @@ for (const strip of Object.values(strips)) {
     strip.connect({ seek, failure: (f) => KleinBar.goToFailure(f) });
 }
 KleinBar.connect({ seek, selectFailing: (f) => selectIn(f.segId, f.uid) });
-// The Timeline's rows and the tree map select (a label, a bar, a dot) and
-// hover; a Log row's click selects its node.
+// The Timeline's rows and the tree map select (a label, a bar, a dot); a
+// Log row's click selects its node. A Log row hovered outlines its node on
+// the map and on its row; a Timeline row hovered, on the map.
 KleinTimeline.connect({
     seek, select: (sel, opts) => select(sel, opts),
     restoreSelection: () => selected(selection.restore()), hover: KleinTreemap.hover,
 });
 KleinTreemap.connect({ select: (uid) => selectNode(uid) });
 KleinLog.onSelect((segId, uid) => selectIn(segId, uid));
+KleinLog.onHover((segId, uid) => {
+    const seg = segId === null ? null : shownRecording()?.segment(segId);
+    const shown = seg && seg.layout.id === drawnTree?.id ? uid : null;    // another tree's: none
+    KleinTreemap.hover(shown);
+    KleinTimeline.hover(shown);
+});
 // The canvas asks for a render after a fold, whether it is the view shown
 // (F moves its camera only then), scrolls the Timeline on F, tells
 // the blackboard panel when its cards move or are hovered (the panel's

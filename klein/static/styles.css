@@ -1381,7 +1381,10 @@ body[data-view="timeline"] #past-edge { right: var(--inspector-width); }
 .tm-link.run { stroke: var(--color-RUNNING); stroke-width: 2px; }
 .tm-node { cursor: pointer; }
 .tm-hit { fill: transparent; stroke: none; }
-.tm-node:hover .tm-hit, .tm-node.hov .tm-hit { fill: var(--hover); }
+.tm-node:hover .tm-hit { fill: var(--hover); }
+/* A row hovered (the Timeline's, the Log's) outlines its dot, as a
+   hovered key row outlines its writers (rules §4, "Hover"). */
+.tm-node.hov .tm-hit { stroke: var(--accent); stroke-width: 1.5px; }
 .tm-node[data-link] .tm-hit { stroke: var(--accent); stroke-width: 1.5px; }
 .tm-node[data-link="reader"] .tm-hit { stroke-dasharray: 3 2; }
 .tm-node[data-selected] .tm-hit { stroke: var(--accent); stroke-width: 2px; stroke-dasharray: none; }
@@ -1444,6 +1447,9 @@ body[data-view="timeline"] #past-edge { right: var(--inspector-width); }
 .log-row:hover { background: var(--hover); }
 .log-row[data-selected] { background: var(--selected); }
 .log-row[data-cursor] { box-shadow: inset 2px 0 0 var(--accent); }
+/* In the past the view's own 2 px edge (#past-edge) covers the row's left
+   2 px: the cursor's bar sits just inside it. */
+body[data-mode="past"] .log-row[data-cursor] { box-shadow: inset 4px 0 0 var(--accent); }
 /* The first row of a segment after another: a new tree, or the same tree
    picked up again after an outage or an overflow. Its note says which. */
 .log-row.seg-start { border-top: 1px dashed var(--border-color); }
@@ -1727,6 +1733,8 @@ body[data-view="timeline"] #past-edge { right: var(--inspector-width); }
 .tl-label:hover { background: var(--hover); }
 .tl-row[data-link] .tl-label { outline: 1.5px solid var(--accent); outline-offset: -2px; }
 .tl-row[data-link="reader"] .tl-label { outline-style: dashed; }
+/* A Log row hovered outlines its node's row. */
+.tl-row[data-hover] .tl-label { outline: 1.5px solid var(--accent); outline-offset: -2px; }
 .tl-chevron {
     flex: none;
     width: 16px;

@@ -324,13 +324,20 @@ def vectors():
 
 def run_vectors():
     """``runNumber`` at every kept record of each segment of a store that
-    saw ``build_named`` from its start, its oldest chunks evicted."""
+    saw ``build_named`` from its start, its oldest chunks evicted; and only
+    the kept runs' starts kept (eviction bounds them)."""
     rec, frames, history = build_with_history()
     cases = store_cases("h", frames)
     for k, seg in enumerate(rec.segments):
         cases.append({"name": f"segment {seg.id}", "call": "$h_rec.segments.at", "args": [k],
                       "save": f"seg{seg.id}"})
         root = seg.layout.tree["uid"]
+        kept = [ts for _seq, ts, _uid, _status in seg.iter_records(seg.start_seq, seg.head_seq)]
+        # The evicted runs are counted, not kept: only the kept ones' starts stay.
+        cases.append({"name": f"seg {seg.id} keeps the starts of its kept runs only",
+                      "get": f"$seg{seg.id}.runStarts.length",
+                      "expect": run_number(history[seg.id], root, kept[-1])
+                      - run_number(history[seg.id], root, kept[0] - 1)})
         for _seq, ts, _uid, _status in seg.iter_records(seg.start_seq, seg.head_seq):
             cases.append({"name": f"seg {seg.id} runNumber at {ts}", "call": "KleinRecording.runNumber",
                           "args": [{"$ref": f"seg{seg.id}"}, ts],

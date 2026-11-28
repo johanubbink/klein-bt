@@ -9,7 +9,8 @@
 // and keeps the shared cursor's row (a 2 px accent bar) in view; the
 // selected node's rows are filled. The transport steps through its rows
 // from either view (step, setFollow); a row's click selects its node
-// (onSelect) and moves the cursor to it (onPick). app.js calls
+// (onSelect) and moves the cursor to it (onPick); a row hovered outlines
+// its node (onHover). app.js calls
 // KleinLog.update on every render. It paints only while it is on screen:
 // the Timeline view shown (KleinRail.view) and the panel open.
 // See docs/architecture.md, "The Timeline view".
@@ -59,6 +60,7 @@ let rec = null;                     // the recording and position last shown
 let pos = null;
 let pick = () => {};                // bar.js: pause just after a row (onPick)
 let select = () => {};              // app.js: select a row's node (onSelect)
+let hover = () => {};               // app.js: outline a row's node (onHover)
 let selectedUid = null;             // the node selected (update), its rows filled
 let rows = R.logRows(null);         // KleinRecording.logRows
 let rowsRec = null;
@@ -122,11 +124,6 @@ function makeRow() {
     return el;
 }
 
-function setFlag(el, name, on) {
-    if (on) el.setAttribute(name, "");
-    else el.removeAttribute(name);
-}
-
 // Why the recording starts again at a segment's first row after another:
 // a new tree, or the same one picked up again; null on any other row.
 function boundary(row, prev) {
@@ -151,8 +148,9 @@ function fillChange(cell, row, note) {
 
 // Row `index` into a pooled element, `base` the time its seconds count
 // from; the cursor's record gets the accent bar (data-cursor), the
-// selected node's rows the fill (data-selected).
-function fillRow(el, index, row, prev, { cursor, base, shift }) {
+// selected node's rows the fill (data-selected), those of the tree drawn
+// (`tree`, its layout id: another tree's uid is another node).
+function fillRow(el, index, row, prev, { cursor, base, shift, tree }) {
     const c = el.cells;
     el.hidden = false;
     el.style.transform = `translateY(${(index + lead) * ROW_HEIGHT - shift}px)`;
@@ -170,8 +168,8 @@ function fillRow(el, index, row, prev, { cursor, base, shift }) {
     const note = boundary(row, prev);
     fillChange(c.change, row, note);
     el.classList.toggle("seg-start", note !== null);
-    setFlag(el, "data-cursor", cursor !== null && row.seg === cursor.seg && row.seq === cursor.seq);
-    setFlag(el, "data-selected", row.uid === selectedUid);
+    el.toggleAttribute("data-cursor", cursor !== null && row.seg === cursor.seg && row.seq === cursor.seq);
+    el.toggleAttribute("data-selected", row.uid === selectedUid && rec.segment(row.seg).layoutId === tree);
 }
 
 function logShown() {
@@ -239,11 +237,12 @@ function paint() {
                           Math.ceil((top + logBody.clientHeight) / ROW_HEIGHT) - lead + OVERSCAN);
     const cursor = cursorRecord();
     const base = rec && rows.count ? timeBase() : 0;
+    const tree = pos ? rec.segment(pos.seg)?.layoutId : null;
     const key = [first, last, shift, rowsKey, cursor && `${cursor.seg}:${cursor.seq}`, base,
-                 selectedUid].join(" ");
+                 selectedUid, tree].join(" ");
     if (key === paintKey) return;
     paintKey = key;
-    placeRows(first, last, { cursor, base, shift });
+    placeRows(first, last, { cursor, base, shift, tree });
 }
 
 // Scroll just enough that row `index` is in view, below the sticky head;
@@ -369,6 +368,13 @@ logRowsEl.addEventListener("click", (event) => {
     select(Number(el.dataset.seg), Number(el.dataset.uid));
     pick(Number(el.dataset.seg), Number(el.dataset.seq));
 });
+// A row hovered outlines its node (rules §4, "Hover"), until the pointer
+// leaves the rows.
+logRowsEl.addEventListener("mouseover", (event) => {
+    const el = event.target.closest(".log-row");
+    if (el) hover(Number(el.dataset.seg), Number(el.dataset.uid));
+});
+logRowsEl.addEventListener("mouseleave", () => hover(null, null));
 logBody.addEventListener("scroll", () => {
     if (!logShown()) return;
     follow = logBody.scrollTop + logBody.clientHeight >= logBody.scrollHeight - ROW_HEIGHT / 2;
@@ -424,4 +430,10 @@ function onSelect(fn) {
     select = fn;
 }
 
-export { update, step, setFollow, onPick, onSelect, debugRows };
+// app.js gives the outline a row's hover makes: fn(segId, uid) outlines
+// its node, fn(null, null) none.
+function onHover(fn) {
+    hover = fn;
+}
+
+export { update, step, setFollow, onPick, onSelect, onHover, debugRows };

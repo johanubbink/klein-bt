@@ -192,8 +192,10 @@ Groot2 request on its own socket, for driving a target without klein.
   key's board and key, header, context, folded, its ringed `+N`, selected,
   a selected key's link), `timeline_row(row)` and `click_row(row, part,
   double)` (a row's label, chevron or `+N`), `treemap()` (the tree map's
-  dots: status, selected, link, dim, name shown; its lit edges) and
-  `click_map(uid)`,
+  dots: status, selected, link, hover, dim, name shown; its lit edges) and
+  `click_map(uid)`, `rows_in_view()` (the Log's rows in view: record,
+  node, time, filled, cursor, whole; how many Timeline rows show whole) and
+  `hover_log_row(seg, seq)`,
   `search(text)` (the search field filled), `find()` (the field as shown:
   query, list rows, active row, count, committed, chip, placeholder,
   focus, box) and `card_search()` (per card: matched or not, opacity,

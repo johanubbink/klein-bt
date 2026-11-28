@@ -101,6 +101,13 @@ FOLD_MARKERS = """() => {
   return { cards, displayed: kleinDebug().displayed, layout: rootNodeSnapshot.data };
 }"""
 
+# The screen boxes of a uid's card and of its open fold toggle's "−" knob.
+TOGGLE_BOX = """(u) => {
+  const g = [...document.querySelectorAll('#canvas g.node')].find(n => n.__data__.data.uid === u);
+  return { card: g.querySelector('.node-rect').getBoundingClientRect().toJSON(),
+           knob: g.querySelector('.tog-knob').getBoundingClientRect().toJSON() };
+}"""
+
 # The running path as drawn, in one task: the ids of the cards whose edge in
 # is lit, of the folds whose stub is lit, and the state, layout and folds
 # it was painted from.

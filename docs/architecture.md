@@ -1023,8 +1023,8 @@ sidebar's width (see [The sidebar](#the-sidebar)).
   - **Sections.** One per subtree: the root opens the main tree's (its header
     reads the tree's ID) and every SubTree node its own, nested where it
     occurs; a row back in the parent after a nested section has a rule above
-    it. A section's header is its subtree node's own row, in that region's
-    canvas fill (`--subtree-fill-N`), with the rows below it tinted lighter;
+    it. A section's header is its subtree node's own row, in its nesting
+    depth's region fill (`--subtree-fill-N`), with the rows below it tinted lighter;
     the header of the section you are scrolled into sticks under the axis (a
     nested one covers its parent's). Besides the node's own bar, a header
     carries small red marks for every FAILURE inside its section.

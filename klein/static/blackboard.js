@@ -1,8 +1,8 @@
 // blackboard.js — the sidebar's blackboard panel: a group per board, in tree
 // order, its rows' values and change marks (KleinView.rowMarks); and the keys
 // linked to the cards on the canvas: a hovered key row outlines the cards
-// that write and read it, and a hovered card rings its keys' rows. app.js shows a new tree's boards
-// (show), the boards at each render (render), and fills frameTrack from the
+// that write and read it, and a hovered card rings its keys' rows. app.js
+// shows a new tree's boards (show), the boards at each render (render), and fills frameTrack from the
 // blackboard frames; the tree's card hover and relayout reach here through
 // its hooks (linkCardRows, cardsMoved). The cards are tree.js's
 // (KleinTree.cards).
@@ -369,9 +369,10 @@ function linkKey(board, key, on) {
     paintKeyLink();
 }
 
-// The hovered key's outlines, onto whichever cards stand for its nodes now (also after a fold: cardsMoved). Each card keeps
-// the role last painted on it (`_linkRole`, on the element: a card that
-// (re)appears is a new element, so it is painted afresh).
+// The hovered key's outlines, onto whichever cards stand for its nodes now
+// (also after a fold: cardsMoved). Each card keeps the role last painted on
+// it (`_linkRole`, on the element: a card that (re)appears is a new element,
+// so it is painted afresh).
 function paintKeyLink() {
     const link = linkedRef && bbLinks.get(linkedRef);
     const roles = new Map();

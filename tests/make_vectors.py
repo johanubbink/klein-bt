@@ -1135,6 +1135,8 @@ def _running_path_cases():
          ["n5"], []),
         ("was Running is not lit", {**run(1, 2), 3: {"status": "IDLE", "from": "RUNNING"}},
          [], ["n2"], []),
+        ("a fold hiding a was Running: its edge in lit, its stub dark",
+         {**run(1, 2), 3: {"status": "IDLE", "from": "RUNNING"}}, ["n2"], ["n2"], []),
     ]
     return [{"name": f"runningPath: {what}", "call": "KleinView.runningPath",
              "args": [CANVAS_TREE, status, folded], "expect": {"edges": edges, "stubs": stubs}}
@@ -1153,7 +1155,7 @@ def _card_geometry_cases():
          {"width": 218, "label": "y" * 15 + "…", "truncated": True}),
         ("a long name keeps what fits", "RetryUntilSuccessfulPickLock",
          {"width": 218, "label": "RetryUntilSucce…", "truncated": True}),
-        ("a fraction rounds up", "ab", {"width": 79, "label": "ab", "truncated": False}, 10.5),
+        ("a fraction rounds up", "ab", {"width": 79, "label": "ab", "truncated": False}, 10.25),
     ]
     return [{"name": f"cardGeometry: {what}", "call": "Measure.cardGeometry",
              "args": [name, advance[0] if advance else 10], "expect": want}

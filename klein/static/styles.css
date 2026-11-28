@@ -805,8 +805,10 @@ body.telemetry-stale:not(.viewing-file) :is(.node, .link) {
 }
 .node-rect.focused { animation: klein-focus 0.5s ease-in-out 2; }
 
-/* Hovering a board row in the panel: say which card it belongs to. */
-.node-rect.highlight { stroke: var(--accent); stroke-width: 2px; }
+/* Hovering a board row in the panel: say which card it belongs to, in the
+   accent at the canvas's 1.5 px (2 px is for focus, selection and the
+   running path, rules §2). */
+.node-rect.highlight { stroke: var(--accent); }
 
 /* A SubTree card's pink ring (subtree pink: the ring only, §2). */
 .node-subtree-ring { fill: none; stroke: var(--type-SubTree); stroke-width: 1.5px; }

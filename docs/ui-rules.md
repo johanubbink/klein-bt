@@ -49,7 +49,7 @@ checks the contrast below and that the two Crisp blocks agree.
 | Canvas, page | `--bg-color` | #eef1f5 | #22272e |
 | Panels, popovers | `--panel-bg` | #ffffff | #2b3139 |
 | Node body (neutral, every node) | `--node-fill` = `--subtree-fill-0` | #fff | #323943 |
-| Subtree region fill | `--subtree-fill-1..3` | #fbf0f6 → #f0d2e5 | #41394a → #5c4563 |
+| Subtree region fill (the Timeline's sections; on the canvas a subtree shows by its SubTree card's ring alone) | `--subtree-fill-1..3` | #fbf0f6 → #f0d2e5 | #41394a → #5c4563 |
 | Control border | `--border-color` | #d0d7de | #444c56 |
 | Region divider | `--rule` | #e4e8ee | #38404a |
 | Edges, fold stub | `--link-color` | #7d8590 | #6e7a88 |
@@ -77,7 +77,7 @@ Derived (shared by both themes, `color-mix` of the above): `--hover` = text
 1. Status: marks, node outlines, Timeline bars, failure pins, edges on the running path.
 2. Accent: focus, selection, time cursor and playhead, the past (Go live, the canvas frame), search matches, changed values, the active view, the one primary button.
 3. Category ink: on the 12 px glyph only, never on text or fills.
-4. Subtree pink: region fills and the SubTree ring only. Node bodies are neutral; a Success cap is toned down (`--cap-SUCCESS`) so Running outlines and Failure dominate.
+4. Subtree pink: the Timeline's region fills and the SubTree ring only. Node bodies are neutral; a Success cap is toned down (`--cap-SUCCESS`) so Running outlines and Failure dominate.
 
 Everything else is neutral: run tabs, the recorder dot, chrome. No new hues, no gradients, no tinted chrome.
 

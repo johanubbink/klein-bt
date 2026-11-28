@@ -30,14 +30,20 @@ class BrowserProbeTest(DashboardCase):
         # painted in (its data-status, which styles.css paints its outline
         # and cap by), or only the words its cap says. The probe's state
         # comes from what the user sees, not from the d3 datum, so it no
-        # longer equals what the page says it painted.
+        # longer equals what the page says it painted. Each edit is undone
+        # before the next, since a card is repainted only when its status
+        # changes: a leftover edit would catch the next one's read for it.
         card = ("const g = [...document.querySelectorAll('#canvas g.node')]"
-                ".find(n => n.__data__.data.uid === 13);")
+                ".find(n => n.__data__.data.uid === 13);"
+                "const c = g.querySelector('.node-cap');"
+                "const was = [g.dataset.status, g.dataset.from, c.getAttribute('aria-label')];"
+                "window.__undo = () => { g.dataset.status = was[0];"
+                " if (was[1] === undefined) delete g.dataset.from; else g.dataset.from = was[1];"
+                " c.setAttribute('aria-label', was[2]); };")
         tampers = {
             "painted": card + "g.dataset.status = g.dataset.status === 'FAILURE' ? 'SUCCESS'"
                               " : 'FAILURE'; delete g.dataset.from",
-            "words": card + "const c = g.querySelector('.node-cap');"
-                            "c.setAttribute('aria-label', c.getAttribute('aria-label') === 'Failure'"
+            "words": card + "c.setAttribute('aria-label', c.getAttribute('aria-label') === 'Failure'"
                             " ? 'Success' : 'Failure')",
         }
         with MockTarget() as robot, GatewayProbe(robot.port) as gw:
@@ -45,6 +51,7 @@ class BrowserProbeTest(DashboardCase):
             for what, js in tampers.items():
                 with self.subTest(what):
                     tampered = b.snapshot(js)
+                    b.page.evaluate("() => window.__undo()")
                     self.assertIsNotNone(tampered["displayed"])
                     failed = state_matches(tampered["state"], tampered["displayed"])
                     self.assertFalse(failed)

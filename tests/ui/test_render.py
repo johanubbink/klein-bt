@@ -26,7 +26,7 @@ from tests.harness.model import BB_STREAMING, Model
 from tests.harness.probes import SHOTS as SHOTS_ON, GatewayProbe
 from tests.harness.targets import PYTHON, MockTarget, _ready_robot, launch
 from klein import mock_robot
-from tests.ui import (CARD_EVENT, FOLD_MARKERS, LINKS, RUNNING_PATH, DashboardCase,
+from tests.ui import (CARD_EVENT, FOLD_MARKERS, LINKS, RUNNING_PATH, TOGGLE_BOX, DashboardCase,
                       fold_summary, links, opened_folds, running_path, visited_folds)
 
 
@@ -515,11 +515,7 @@ class RenderTest(DashboardCase):
         it, each exactly once; Alt+click on it folds every other subtree
         (here DoorClosed, 7)."""
         page = self.browser.page
-        box = page.evaluate("(u) => { const g = [...document.querySelectorAll('#canvas g.node')]"
-                            ".find(n => n.__data__.data.uid === u);"
-                            " const r = g.querySelector('.node-rect').getBoundingClientRect(),"
-                            " k = g.querySelector('.tog-knob').getBoundingClientRect();"
-                            " return { card: r.toJSON(), knob: k.toJSON() }; }", uid)
+        box = page.evaluate(TOGGLE_BOX, uid)
         def shown(opacity, what):                   # once its 100 ms fade has run
             page.wait_for_function(
                 "([u, o]) => (" + FOLD_MARKERS + ")().cards.find(c => c.uid === u).toggle === o",

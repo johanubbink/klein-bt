@@ -188,7 +188,8 @@ error. Its `assert_hover_links(layout, folded=(), opened_folded=())` hovers ever
 card and checks the outlines and linked rows against `links(layout)`, which
 reads them from the layout's `bindings` on its own. `CARD_LABELS` reads what
 every card's cap says, `FOLD_MARKERS` the fold toggles as drawn (shown, and
-a +N's count, ring, pulse and tooltip, checked against `fold_summary`), and
+a +N's count, ring, pulse and tooltip, checked against `fold_summary`),
+`TOGGLE_BOX` the boxes of a card and of its `−` knob, and
 `RUNNING_PATH` the lit edges and stubs, checked against `running_path`, an
 independent reading of docs/ui-rules.md §3 ("Edge").
 
@@ -306,8 +307,8 @@ Python model. Its `rowMarks` gets a table of behaviours written out by hand
 (the fade matrix: moving or paused, primed, shown, first paint, streaming,
 reduced motion, the 0.5 s and 1.8 s edges), and, beside the `bbChange`
 vectors, every key at every time against the harness `Model`: paused, the
-static marks are its fresh keys; painted live in turn, the writers fire on
-each fresh change;
+static marks are its fresh keys; painted live in turn, each fresh change
+fires (a shown row restarts its fade);
 `test_log_rows.py` and `test_timeline_model.py` do the same for the Log's rows
 (and, for a table of records kept, evicted, filtered out and gone, the row
 the Log keeps at its top, `anchorAfter`) and the Timeline's helpers, on

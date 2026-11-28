@@ -1,28 +1,34 @@
 // keys.js — the dashboard's keys: one table of what each key does (KEYS),
-// and what a press means (resolve), from event.key, its modifiers and where
-// the focus is. app.js has the one keydown listener: it asks resolve for the
-// action and runs that action's handler, which says whether it acted; only
-// a press that acted is preventDefaulted, so a key with nothing to do is
-// left to the browser. The table will also feed the key sheet and tooltips.
+// what a press means (resolve), from event.key, its modifiers and where the
+// focus is, and the ? sheet the table makes (sheet, keyName). app.js has
+// the one keydown listener: it asks resolve for the action and runs that
+// action's handler, which says whether it acted; only a press that acted is
+// preventDefaulted, so a key with nothing to do is left to the browser. The
+// sheet (rail.js) is the one place that lists the keys (docs/ui-rules.md
+// §6), so it is built from this table and cannot drift from it.
 // Pure: no DOM.
 // See docs/ui-rules.md, "Keyboard", and docs/architecture.md, "Keys".
 
 // Each row: the press (chord's name for it), the action app.js runs, and
-// what it does in words.
+// where the ? sheet lists it: its group and its words, which the presses
+// of one action share (one sheet row, a chip per press).
 const KEYS = [
-    { press: "ArrowLeft", action: "stepBack", does: "Previous transition" },
-    { press: "ArrowRight", action: "stepForward", does: "Next transition" },
-    { press: "ArrowUp", action: "stepBack", does: "Previous transition" },
-    { press: "ArrowDown", action: "stepForward", does: "Next transition" },
-    { press: " ", action: "playPause", does: "Play / pause" },
-    { press: "Home", action: "oldest", does: "Oldest moment kept" },
-    { press: "End", action: "live", does: "Live" },
-    { press: "Escape", action: "back", does: "Step back: close, clear, then live" },
-    { press: "f", action: "followAction", does: "Follow the action" },
-    { press: "r", action: "fit", does: "Show everything" },
-    { press: "v", action: "whatRan", does: "What ran" },
-    { press: "[", action: "previousChange", does: "Previous change of the selection" },
-    { press: "]", action: "nextChange", does: "Next change of the selection" },
+    { press: "ArrowLeft", action: "stepBack", group: "Time", label: "Transition" },
+    { press: "ArrowRight", action: "stepForward", group: "Time", label: "Transition" },
+    { press: "ArrowUp", action: "stepBack", group: "Time", label: "Transition" },
+    { press: "ArrowDown", action: "stepForward", group: "Time", label: "Transition" },
+    { press: "[", action: "previousChange", group: "Time", label: "Change" },
+    { press: "]", action: "nextChange", group: "Time", label: "Change" },
+    { press: " ", action: "playPause", group: "Time", label: "Play, pause" },
+    { press: "Home", action: "oldest", group: "Time", label: "Oldest" },
+    { press: "End", action: "live", group: "Time", label: "Live" },
+    { press: "Escape", action: "back", group: "Time", label: "Close, clear, live" },
+    { press: "f", action: "followAction", group: "Tree", label: "Follow" },
+    { press: "r", action: "fit", group: "Tree", label: "Show all" },
+    { press: "v", action: "whatRan", group: "Tree", label: "What ran" },
+    { press: "1", action: "treeView", group: "Tree", label: "Tree" },
+    { press: "2", action: "timelineView", group: "Tree", label: "Timeline" },
+    { press: "?", action: "keySheet", group: "Tree", label: "Keys" },
 ];
 const BY_PRESS = new Map(KEYS.map((row) => [row.press, row]));
 
@@ -71,4 +77,26 @@ function resolve(event, ctx = {}) {
     return row.action;
 }
 
-export { KEYS, chord, resolve };
+// A press as its key chip shows it: an arrow, "Space", "Esc", a letter in
+// capitals, anything else as typed.
+const NAMES = { ArrowLeft: "←", ArrowRight: "→", ArrowUp: "↑", ArrowDown: "↓", " ": "Space",
+                Escape: "Esc" };
+function keyName(press) {
+    return NAMES[press] || (press.length === 1 ? press.toUpperCase() : press);
+}
+
+// The ? sheet: per group, in the table's order, a row per label with the
+// chips of every press that shares it. [{group, rows: [{keys, label}]}]
+function sheet() {
+    const groups = [];
+    for (const { press, group, label } of KEYS) {
+        let g = groups.find((x) => x.group === group);
+        if (!g) groups.push(g = { group, rows: [] });
+        let row = g.rows.find((r) => r.label === label);
+        if (!row) g.rows.push(row = { keys: [], label });
+        row.keys.push(keyName(press));
+    }
+    return groups;
+}
+
+export { KEYS, chord, resolve, keyName, sheet };

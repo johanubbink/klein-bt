@@ -1,13 +1,15 @@
-"""The two panels around the canvas, the bottom drawer and the left sidebar, and
-the camera that frames the canvas between them; and the drawer's recorder pill.
+"""The two resizable panels, the Tree view's sidebar (the Blackboard panel)
+and the Timeline view's Log, the camera that frames the canvas beside the
+sidebar and above the drawer, the settings, and the drawer's recorder pill.
 
 Checked in a real browser (Playwright) against the mock robot. Each panel
 drags to resize within its clamps, keeps its size and collapsed state across a
-reload, collapses by double-click or its fold button, and falls back to its
-default when storage throws; R and F frame the space the panels leave, and
-banners stay over it. The recorder pill shows the kept recording (its tooltip
-the whole summary), its size-limit notes, and keeps its numbers in a narrow
-window. Skipped when Playwright is missing.
+reload, folds by double-click or its toggle (the sidebar's is the active Tree
+icon in the rail), and falls back to its default when storage throws, as do
+the theme, the layout and the view; R and F frame the space the panels leave,
+and banners stay over it. The recorder pill shows the kept recording (its
+tooltip the whole summary), its size-limit notes, and keeps its numbers in a
+narrow window. Skipped when Playwright is missing.
 """
 import re
 import tempfile
@@ -23,36 +25,39 @@ from tests.ui import FOLD, DashboardCase
 
 SHOTS = "drawer"                    # screenshot group (KLEIN_SHOTS=1)
 WIDTH, HEIGHT = 1400, 900
-MIN_HEIGHT = 49                     # the 48 px transport row plus the drawer's top border: collapsed
-TAB_ROW = 48                        # the tab row under it, shown only expanded
-STRIP = 49                          # the collapsed sidebar: as wide as that row is tall
+DRAWER = 97                         # the drawer: two 48 px rows and its top border
+LOG_STRIP = 33                      # the collapsed Log: its 32 px header and its top border
 
-# Per panel: its default, sizes to drag to, the clamps (and a drag past each),
-# a smaller window and the clamp there, its handle, fold button and collapsed size.
+# Per panel: its view, default, sizes to drag to, the clamps (and a drag past
+# each), a smaller window and the clamp there, its handle, its fold button
+# (None: the rail's Tree icon), its collapsed size, whether a drag opens it
+# collapsed (the folded sidebar takes nothing, so has no edge to drag).
 PANELS = {
-    "drawer": dict(default=300, sizes=(200, 450, 650), min=MIN_HEIGHT + TAB_ROW, under=10,
-                   max=int(HEIGHT * 0.8), over=HEIGHT - 5, small=(WIDTH, 600), small_max=480,
-                   handle="#drawer-handle", button="#drawer-collapse", collapsed=MIN_HEIGHT,
-                   kept=350, dragged=250),
-    "sidebar": dict(default=320, sizes=(450, 250, 600), min=200, under=20,
+    "sidebar": dict(view="tree", default=320, sizes=(450, 250, 600), min=200, under=20,
                     max=WIDTH // 2, over=WIDTH - 20, small=(1000, HEIGHT), small_max=500,
-                    handle="#sidebar-handle", button="#sidebar-collapse", collapsed=STRIP,
-                    kept=420, dragged=300),
+                    handle="#sidebar-handle", button=None, collapsed=0, kept=420, dragged=None),
+    "log": dict(view="timeline", default=280, sizes=(200, 450, 600), min=100, under=10,
+                max=HEIGHT - DRAWER - 120, over=HEIGHT - 5, small=(WIDTH, 600),
+                small_max=600 - DRAWER - 120, handle="#log-handle", button="#log-collapse",
+                collapsed=LOG_STRIP, kept=350, dragged=250),
 }
+ELEMENT = {"sidebar": "sidebar", "log": "log-panel"}
 
-# Everything the panels move, read in one task: the drawer's box, the sidebar's
-# width, the camera's visible viewport, the banner, and every card's box.
+# Everything the panels move, read in one task: the drawer's box, the rail's
+# and the sidebar's width, the Log's height, the camera's visible viewport,
+# the banner, and every card's box.
 _GEOMETRY = """() => {
   const d = document.getElementById('drawer').getBoundingClientRect();
   const b = document.querySelector('#banner-stack .banner');
   return {
     drawerTop: d.top, drawerHeight: d.height, drawerLeft: d.left,
+    rail: document.getElementById('rail').getBoundingClientRect().width,
     sidebar: document.getElementById('sidebar').getBoundingClientRect().width,
+    log: document.getElementById('log-panel').getBoundingClientRect().height,
     left: sidebarWidth(), view: visibleViewport(), width: innerWidth, height: innerHeight,
-    watermark: document.getElementById('watermark').getBoundingClientRect().toJSON(),
     banner: b ? b.getBoundingClientRect().toJSON() : null,
     collapsed: {
-      drawer: document.getElementById('drawer').classList.contains('collapsed'),
+      log: document.getElementById('log-panel').classList.contains('collapsed'),
       sidebar: document.getElementById('sidebar').classList.contains('collapsed'),
     },
     k: d3.zoomTransform(svg.node()).k,
@@ -108,29 +113,40 @@ class _PanelsCase(DashboardCase):
         return self.browser.page.evaluate(_GEOMETRY)
 
     def drag_to(self, panel, size):
-        """Drag the drawer's top edge to ``size`` px above the window's bottom,
-        or the sidebar's right edge to ``size`` px from the window's left."""
+        """Drag the Log's top edge to ``size`` px above the drawer, or the
+        sidebar's right edge to ``size`` px right of the rail."""
         g = self.geometry()
-        if panel == "drawer":
-            x = g["left"] + (g["width"] - g["left"]) / 2
-            self.browser.drag((x, g["drawerTop"]), (x, g["height"] - size))
+        if panel == "log":
+            x = g["rail"] + (g["width"] - g["rail"]) / 2
+            top = g["drawerTop"] - g["log"]
+            self.browser.drag((x, top), (x, g["drawerTop"] - size))
         else:
-            self.browser.drag((g["sidebar"], g["height"] / 3), (size, g["height"] / 3))
+            edge = g["rail"] + g["sidebar"]
+            self.browser.drag((edge, g["height"] / 3), (g["rail"] + size, g["height"] / 3))
+
+    def toggle(self, panel):
+        """Fold or unfold a panel by its toggle: the Log's button, the
+        sidebar's rail icon."""
+        if panel == "log":
+            self.browser.page.click(PANELS[panel]["button"])
+        else:
+            self.browser.toggle_panel()
 
     def assert_size(self, panel, expected, msg=None):
         """The panel's size; for the sidebar, the camera's and the drawer's
-        left edges agree with it."""
+        left edges agree with it (right of the rail)."""
         g = self.geometry()
-        if panel == "drawer":
-            self.assertAlmostEqual(g["drawerHeight"], expected, delta=1, msg=msg)
+        if panel == "log":
+            self.assertAlmostEqual(g["log"], expected, delta=1, msg=msg)
         else:
-            for got in (g["sidebar"], g["left"], g["view"]["left"], g["drawerLeft"]):
-                self.assertAlmostEqual(got, expected, delta=1, msg=msg)
+            self.assertAlmostEqual(g["sidebar"], expected, delta=1, msg=msg)
+            for got in (g["left"], g["view"]["left"], g["drawerLeft"]):
+                self.assertAlmostEqual(got - g["rail"], expected, delta=1, msg=msg)
         return g
 
     def assert_visible(self, g, uids, what):
         """Each card lies wholly in the visible viewport: right of the sidebar,
-        below the banner strip, above the drawer and the hint line riding on it."""
+        below the banner strip, above the drawer."""
         cards = {c["uid"]: c for c in g["cards"]}
         for uid in uids:
             c = cards[uid]
@@ -139,13 +155,11 @@ class _PanelsCase(DashboardCase):
             self.assertGreaterEqual(c["y"], g["view"]["top"] - 1, f"{what}: uid {uid} off the top")
             self.assertLessEqual(c["bottom"], g["drawerTop"] + 1,
                                  f"{what}: uid {uid} under the drawer ({c} vs {g['drawerTop']})")
-            self.assertLessEqual(c["bottom"], g["watermark"]["top"] + 1,
-                                 f"{what}: uid {uid} under the hint line")
 
     def assert_framed(self, what, centred=False):
         """After R the whole tree fits the visible viewport and fills it one
-        way (and, with ``centred``, is centred across it); after F the running
-        frontier lies in it."""
+        way, unless it stops at 1:1 (and, with ``centred``, is centred across
+        it); after F the running frontier lies in it."""
         b = self.browser
         b.page.evaluate(_PRESS_R)
         self.settle()
@@ -156,7 +170,8 @@ class _PanelsCase(DashboardCase):
         ys = [c["y"] for c in g["cards"]] + [c["bottom"] for c in g["cards"]]
         fill = max((max(xs) - min(xs)) / (g["width"] - g["left"]),
                    (max(ys) - min(ys)) / g["view"]["height"])
-        self.assertGreater(fill, 0.6, f"R, {what}: not fitted")
+        if g["k"] < 1:
+            self.assertGreater(fill, 0.6, f"R, {what}: not fitted")
         if centred:
             self.assertAlmostEqual((min(xs) + max(xs)) / 2, (g["left"] + g["width"]) / 2,
                                    delta=2, msg=f"R, {what}: not centred")
@@ -176,19 +191,17 @@ class _PanelsCase(DashboardCase):
                 return frontier
         return []
 
-    def set_layout(self, value):
-        self.browser.page.click(f'input[name="layout"][value="{value}"] + span')
-        self.settle()
 
 
 class PanelsTest(_PanelsCase):
-    """The drawer and the sidebar, each in a subTest of the same checks."""
+    """The sidebar and the Log, each in a subTest of the same checks."""
 
     def test_dragging_resizes_within_the_clamps(self):
         b = self.browser
         for panel, p in PANELS.items():
             with self.subTest(panel):
                 self.fresh()
+                b.view(p["view"])
                 self.assert_size(panel, p["default"], "the default")
                 for size in p["sizes"]:
                     self.drag_to(panel, size)
@@ -204,10 +217,11 @@ class PanelsTest(_PanelsCase):
                 try:
                     self.browser.page.wait_for_function(
                         "(n) => Math.abs(document.getElementById(n[0]).getBoundingClientRect()"
-                        "[n[1]] - n[2]) < 1", arg=[panel, "height" if panel == "drawer"
+                        "[n[1]] - n[2]) < 1", arg=[ELEMENT[panel], "height" if panel == "log"
                                                    else "width", p["small_max"]])
                     if panel == "sidebar":
-                        self.assertAlmostEqual(self.geometry()["drawerLeft"], p["small_max"],
+                        g = self.geometry()
+                        self.assertAlmostEqual(g["drawerLeft"] - g["rail"], p["small_max"],
                                                delta=1)
                 finally:
                     b.page.set_viewport_size({"width": WIDTH, "height": HEIGHT})
@@ -223,48 +237,54 @@ class PanelsTest(_PanelsCase):
         for panel, p in PANELS.items():
             with self.subTest(panel):
                 self.fresh()
+                b.view(p["view"])
                 self.drag_to(panel, p["kept"])
-                b.open(wait_nodes=13, unfold=True)
+                b.open(wait_nodes=13, unfold=True)          # the view is kept too
+                self.assertEqual(b.shown_view(), p["view"])
                 self.assert_size(panel, p["kept"], "after a reload")
 
                 b.page.locator(p["handle"]).dblclick()
                 g = self.assert_size(panel, p["collapsed"], "collapsed")
                 self.assertTrue(g["collapsed"][panel])
-                self.assertEqual(b.page.get_attribute(p["button"], "aria-expanded"), "false")
-                if panel == "drawer":               # the strip is the transport row alone
-                    self.assertTrue(b.page.is_visible("#drawer-transport"))
-                    self.assertFalse(b.page.is_visible("#drawer-toolbar"))
-                if panel == "sidebar":              # the strip keeps only the fold button
-                    self.assertFalse(b.page.is_visible("#sidebar-header"))
-                    self.assertFalse(b.page.is_visible("#bb-panel"))
+                if panel == "log":                  # its header stays, to unfold it
+                    self.assertEqual(b.page.get_attribute(p["button"], "aria-expanded"), "false")
                     self.assertEqual(b.page.get_attribute(p["button"], "aria-label"),
-                                     "Expand panel")
+                                     "Expand Log")
+                    self.assertFalse(b.page.is_visible("#log-rows"))
+                else:                               # nothing left of it, the rail says so
+                    self.assertFalse(b.page.is_visible("#bb-panel"))
+                    self.assertEqual(b.page.get_attribute('#rail [data-view="tree"]', "title"),
+                                     "Blackboard")
                 b.open(wait_nodes=13, unfold=True)
                 self.assertTrue(self.geometry()["collapsed"][panel], "collapsed after a reload")
                 self.assert_size(panel, p["collapsed"])
-                b.page.locator(p["handle"]).dblclick()
+                self.toggle(panel)
                 self.assertFalse(self.geometry()["collapsed"][panel])
                 self.assert_size(panel, p["kept"], "expanding restores the size")
-                self.assertEqual(b.page.get_attribute(p["button"], "aria-expanded"), "true")
+                if p["button"]:
+                    self.assertEqual(b.page.get_attribute(p["button"], "aria-expanded"), "true")
 
-                b.page.click(p["button"])           # the fold button does the same
+                self.toggle(panel)                  # the toggle folds it again
                 self.assert_size(panel, p["collapsed"])
-                b.page.click(p["button"])
+                self.toggle(panel)
                 self.assert_size(panel, p["kept"])
-                self.assertNotEqual(b.page.evaluate("() => document.activeElement.id"),
-                                    p["button"][1:],
-                                    "a mouse click lets go of the focus, so R/F work right away")
-
-                b.page.locator(p["handle"]).dblclick()      # dragging a collapsed panel
-                self.drag_to(panel, p["dragged"])           # opens it at the dragged size
-                self.assertFalse(self.geometry()["collapsed"][panel])
+                self.assertTrue(b.focus_released(),
+                                "a mouse click lets go of the focus, so R/F work right away")
+                b.page.locator(p["handle"]).dblclick()      # and so does its edge
+                self.assert_size(panel, p["collapsed"])
+                if not p["dragged"]:
+                    self.toggle(panel)
+                    continue
+                self.drag_to(panel, p["dragged"])           # dragging a collapsed panel
+                self.assertFalse(self.geometry()["collapsed"][panel])   # opens it at that size
                 self.assert_size(panel, p["dragged"])
                 b.open(wait_nodes=13, unfold=True)
                 self.assert_size(panel, p["dragged"], "the dragged size after a reload")
 
     def test_storage_that_throws_leaves_the_default_panels(self):
-        """Blocked storage: the panels at their defaults, and the theme Auto,
-        so a dark system shows Dim."""
+        """Blocked storage: the panels at their defaults, the Tree view, the
+        vertical layout and the theme Auto, so a dark system shows Dim; each
+        still changes, unsaved."""
         page = self.browser.browser.new_page(viewport={"width": WIDTH, "height": HEIGHT},
                                              color_scheme="dark")
         errors = []
@@ -276,13 +296,24 @@ class PanelsTest(_PanelsCase):
             # CrossDoor as it opens: it fits, so unfolded.
             page.wait_for_function("document.querySelectorAll('#canvas g.node').length === 13")
             self.assertEqual(page.evaluate(THEME), "dark")
+            self.assertEqual(page.evaluate("() => [document.body.dataset.view,"
+                                           " KleinRail.treeLayout()]"), ["tree", "vertical"])
             for panel, p in PANELS.items():
                 with self.subTest(panel):
-                    size = (f"() => document.getElementById('{panel}')"
-                            f".{'offsetHeight' if panel == 'drawer' else 'offsetWidth'}")
+                    if p["view"] != "tree":                             # saving throws too
+                        page.click(f'#rail [data-view="{p["view"]}"]')
+                    self.assertEqual(page.evaluate("() => document.body.dataset.view"), p["view"])
+                    size = (f"() => document.getElementById('{ELEMENT[panel]}')"
+                            f".{'offsetHeight' if panel == 'log' else 'offsetWidth'}")
                     self.assertEqual(page.evaluate(size), p["default"])
-                    page.dblclick(p["handle"])              # saving throws too
+                    page.dblclick(p["handle"])
                     self.assertEqual(page.evaluate(size), p["collapsed"])
+            with self.subTest("settings"):
+                page.click('#rail [data-popover="settings"]')
+                page.click('#popover [data-setting="theme"] [data-value="light"]')
+                page.click('#popover [data-setting="layout"] [data-value="horizontal"]')
+                self.assertEqual(page.evaluate(THEME), "light")
+                self.assertEqual(page.evaluate("() => KleinRail.treeLayout()"), "horizontal")
         finally:
             page.close()
         self.assertEqual(errors, [])
@@ -313,32 +344,34 @@ class PanelsTest(_PanelsCase):
             page.close()
 
     def test_banners_stay_over_the_visible_canvas(self):
-        """At every panel size the banner and the hint line lie above the
-        drawer, and the banner is centred over the canvas right of the sidebar."""
+        """At every panel size the banner lies above the drawer, centred over
+        the view right of the side panel: the sidebar in the Tree view, the
+        rail alone in the Timeline view."""
         b = self.browser
         for panel, p in PANELS.items():
             with self.subTest(panel):
                 self.fresh()
+                b.view(p["view"])
                 b.page.evaluate("() => showBanner('test', 'A banner over the canvas')")
                 b.page.wait_for_function("document.querySelector('#banner-stack .banner')"
                                          ".getAnimations().length === 0")     # its slide in
                 try:
                     for size in (p["min"], *p["sizes"][:2], p["max"], None):
                         if size is None:
-                            b.page.click(p["button"])
+                            self.toggle(panel)
                         else:
                             self.drag_to(panel, size)
                         g = self.geometry()
                         where = f"{panel} at {size or 'collapsed'}"
-                        for name in ("banner", "watermark"):
-                            box = g[name]
-                            self.assertIsNotNone(box, where)
-                            self.assertGreater(box["height"], 0, f"{name}, {where}")
-                            self.assertGreaterEqual(box["top"], 0, f"{name}, {where}")
-                            self.assertLessEqual(box["bottom"], g["drawerTop"],
-                                                 f"{name} under the drawer, {where}")
-                        self.assertAlmostEqual((g["banner"]["left"] + g["banner"]["right"]) / 2,
-                                               (g["left"] + g["width"]) / 2, delta=1, msg=where)
+                        box = g["banner"]
+                        self.assertIsNotNone(box, where)
+                        self.assertGreater(box["height"], 0, where)
+                        self.assertGreaterEqual(box["top"], 0, where)
+                        self.assertLessEqual(box["bottom"], g["drawerTop"],
+                                             f"banner under the drawer, {where}")
+                        side = g["left"] if panel == "sidebar" else g["rail"]
+                        self.assertAlmostEqual((box["left"] + box["right"]) / 2,
+                                               (side + g["width"]) / 2, delta=1, msg=where)
                 finally:
                     b.page.evaluate("() => hideBanner('test')")
 
@@ -379,20 +412,14 @@ class CameraTest(_PanelsCase):
             self.settle()
             self.assertEqual(b.page.evaluate(_TRANSFORM), fitted)
 
-        with self.subTest("drawer"):
+        with self.subTest("both layouts, above the drawer"):
             self.fresh()
             for layout in ("vertical", "horizontal"):
-                self.set_layout(layout)
-                for height in (200, 400, 600):
-                    self.drag_to("drawer", height)
-                    self.assert_size("drawer", height)
-                    self.assert_framed(f"{layout}, drawer {height} px")
-                    b.screenshot(SHOTS, f"{layout}_drawer_{height}")
-            self.set_layout("vertical")
-            b.page.click("#drawer-collapse")
-            self.assertTrue(self.geometry()["collapsed"]["drawer"])
-            self.assert_framed("drawer collapsed")
-            b.screenshot(SHOTS, "drawer_collapsed")
+                b.set_layout(layout)
+                self.assertAlmostEqual(self.geometry()["drawerHeight"], DRAWER, delta=1)
+                self.assert_framed(layout)
+                b.screenshot(SHOTS, f"{layout}_layout")
+            b.set_layout("vertical")
 
         with self.subTest("sidebar"):
             self.fresh()
@@ -409,11 +436,10 @@ class CameraTest(_PanelsCase):
                      ".map(e => e.getBoundingClientRect()); return (Math.min(...c.map(r => r.left))" \
                      " + Math.max(...c.map(r => r.right))) / 2; }"
             before = b.page.evaluate(centre)
-            b.page.click("#sidebar-collapse")
+            b.toggle_panel()
             self.settle()
-            self.assertAlmostEqual(b.page.evaluate(centre) - before, (STRIP - p["max"]) / 2,
-                                   delta=2)
-            self.assert_size("sidebar", STRIP)
+            self.assertAlmostEqual(b.page.evaluate(centre) - before, -p["max"] / 2, delta=2)
+            self.assert_size("sidebar", 0)
             self.assert_framed("sidebar collapsed", centred=True)
             b.screenshot(SHOTS, "sidebar_collapsed")
 
@@ -470,15 +496,14 @@ class CameraTest(_PanelsCase):
         self.assertLessEqual(card["right"], insp["box"]["left"], f"{what}: under the inspector")
 
     def test_r_stops_at_one_to_one(self):
-        """The small patrol tree, with both panels collapsed, would fit at ~1.4:
+        """The small patrol tree, with the sidebar folded, would fit at ~1.4:
         R never zooms in past 1:1."""
         b = self.browser
         with MockTarget(tree="patrol") as robot, GatewayProbe(robot.port) as gw:
             b.base_url = gw.url
             b.open(wait_nodes=1, fresh=True)
             self.settle()
-            b.page.click("#drawer-collapse")
-            b.page.click("#sidebar-collapse")
+            b.toggle_panel()
             self.settle()
             b.page.evaluate(_PRESS_R)
             self.settle()
@@ -515,16 +540,15 @@ class CameraTest(_PanelsCase):
                 b.screenshot(SHOTS, "large_tree_r")
 
     def test_camera_keys_work_with_focus_in_any_pane(self):
-        """R fits the tree wherever the focus is: the drawer's tabs and
-        transport, the sidebar's fold button, legend, layout choice and a
-        board's disclosure. A mouse click on a sidebar control lets go of the
-        focus, so Space and the arrows reach the dashboard too."""
+        """R fits the tree wherever the focus is: the transport, the rail, a
+        setting in the settings popover and a board's disclosure. A mouse
+        click on a setting or a board lets go of the focus, so Space and the
+        arrows reach the dashboard too."""
         b = self.browser
         b.key("r")
         self.settle()
         fitted = b.page.evaluate(_TRANSFORM)
-        for where in ("drawer tab", "transport button", "sidebar fold", "legend",
-                      "layout choice", "board disclosure"):
+        for where in ("transport button", "rail button", "setting", "board disclosure"):
             with self.subTest(focus=where):
                 b.page.evaluate("() => zoomBehavior.translateBy(svg, 120, 80)")
                 self.assertNotEqual(b.page.evaluate(_TRANSFORM), fitted)
@@ -532,7 +556,7 @@ class CameraTest(_PanelsCase):
                 b.key("r")
                 self.settle()
                 self.assertEqual(b.page.evaluate(_TRANSFORM), fitted)
-        for where in ("legend", "layout choice", "board disclosure"):
+        for where in ("setting", "board disclosure"):
             with self.subTest(click=where):
                 b.click_control(where)
                 self.assertTrue(b.focus_released(), where)
@@ -641,15 +665,15 @@ class ChipTest(_PanelsCase):
               };
             }""")
             b.screenshot(SHOTS, "narrow_1000_capped")
-            # At 700 px (a 380 px drawer) both rows still fit, in both tabs,
+            # At 700 px (a 340 px drawer) both rows still fit, in both views,
             # live and in the past: the page never scrolls sideways.
             b.page.set_viewport_size({"width": 700, "height": HEIGHT})
             fits = b.page.evaluate(_FITS)
         finally:
             b.page.reload()
             b.page.set_viewport_size({"width": WIDTH, "height": HEIGHT})
-        for tab, past, page_width, window, rows in fits:
-            with self.subTest(tab=tab, past=past):
+        for view, past, page_width, window, rows in fits:
+            with self.subTest(view=view, past=past):
                 self.assertLessEqual(page_width, window, "the page scrolls sideways")
                 for content, room in rows:
                     self.assertLessEqual(content, room, "a drawer row runs past its edge")
@@ -669,13 +693,13 @@ class ChipTest(_PanelsCase):
                                             "blackboard history: last 3 min (size limit)")
 
 
-# Per tab, live and paused: the page's scroll width, the window's, and each
+# Per view, live and paused: the page's scroll width, the window's, and each
 # drawer row's content width (its last item's right edge too) and room.
 _FITS = """async () => {
   const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
   const out = [];
-  for (const tab of ['timeline', 'log']) {
-    document.getElementById('drawer-tab-' + tab).click();
+  for (const tab of ['timeline', 'tree']) {
+    document.querySelector(`#rail [data-view="${tab}"]`).click();
     for (const past of [false, true]) {
       const s = recordingStore.recording.segments.at(-1);
       seek(past ? KleinCursor.pause(s.id, s.headSeq - 1) : KleinCursor.live());

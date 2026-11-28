@@ -11,8 +11,8 @@
 
 import * as KleinView from "./view.js";
 
-// app.js: the sidebar's width and the inspector's (the viewport's left and
-// right edges).
+// app.js: the rail's and sidebar's width and the inspector's (the
+// viewport's left and right edges).
 let hooks = { sidebarWidth: () => 0, rightInset: () => 0 };
 
 // The canvas, and the group in it that the camera moves.
@@ -70,12 +70,10 @@ svg.on("wheel.pan", (event) => {
 // Where it aims
 // ------------------------------------------------------------------ //
 // The part of the window the canvas can actually be seen in: right of the
-// sidebar, left of the inspector while it is open, below the banner strip
-// and above the drawer. The svg spans the whole window under them, so every
-// camera move aims at this instead. Its bottom is the top of the hint line
-// (#watermark), which rides just above the drawer: a fitted tree would
-// otherwise put its last row under it.
-const watermark = document.getElementById("watermark");
+// rail and the sidebar, left of the inspector while it is open, below the
+// banner strip and above the drawer. The svg spans the whole window under
+// them, so every camera move aims at this instead.
+const drawer = document.getElementById("drawer");
 
 // The top strip is always kept clear for one banner pill (#banner-stack:
 // 12px from the top, a 34px pill, plus a margin), so the camera never puts
@@ -87,7 +85,7 @@ const BANNER_INSET = 12 + 34 + 10;
 function viewport() {
     const left = hooks.sidebarWidth();
     return { left, top: BANNER_INSET, width: window.innerWidth - left - hooks.rightInset(),
-             height: watermark.getBoundingClientRect().top - BANNER_INSET };
+             height: drawer.getBoundingClientRect().top - BANNER_INSET };
 }
 
 // Breathing room around a framed box, in layout units, so the framed cards
@@ -125,7 +123,7 @@ function fly(transform) {
 // horizontal one. Never zooms in past 1:1, so a small tree isn't blown up.
 // A tree too big to fit at MIN_ZOOM lowers the zoom floor to its fit, so the
 // whole tree always fits; the floor moves only here (R, a new tree, the layout
-// selector), so after unfolding more the wheel stops at the old floor until R.
+// setting), so after unfolding more the wheel stops at the old floor until R.
 function fit(box, orientation) {
     const view = viewport();
     const fitted = fitScale(box);

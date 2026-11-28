@@ -7,7 +7,7 @@ klein's tests are stdlib `unittest`, in one directory per tier:
 | `tests/unit/` | in-process: the protocol, gateway logic (a stubbed robot), the recording model, `.btlog` files, streaming, the mock (each request through `handle`), the harness's own oracles, and the dashboard's JS models under gjs | pyzmq; gjs for the JS models | CI, ~3 s |
 | `tests/smoke/` | one end-to-end run: the mock and `klein-bt` as processes, from the page and live frames to a downloaded `.btlog` | — | CI, ~2 s |
 | `tests/integration/` | real processes against ground truth: what the gateway records from the mock and from BT.CPP's real `t11`, the wire tap, the mock target | g++ and a BehaviorTree.CPP build for t11 | locally |
-| `tests/ui/` | the dashboard in a real browser: cards, drawer and sidebar, camera, Log, Timeline, eviction, Save and opening a file | Playwright + Chrome (or Playwright's Chromium) | locally |
+| `tests/ui/` | the dashboard in a real browser: cards, the rail and its views, settings, sidebar and Log panels, camera, Log, Timeline, eviction, Save and opening a file | Playwright + Chrome (or Playwright's Chromium) | locally |
 
 ```bash
 pip install -e '.[dev]'                         # adds playwright (drives installed Chrome)
@@ -177,9 +177,14 @@ Groot2 request on its own socket, for driving a target without klein.
   the dashboard acted on a press: `preventDefault`ed it),
   `focus_control(name)`, `click_control(name)` and `focus_released()` (the
   panes' controls by what they are, `CONTROLS`, to put the focus where the
-  keys must still work), and
+  keys must still work; a setting opens the settings first),
+  `view(name)` and `shown_view()` (the Tree or the Timeline view, by its
+  rail icon), `toggle_panel()` (the Tree view's side panel, by its rail
+  icon again), `popover()` and `toggle_popover(name)` (the key sheet or the
+  settings), `set_setting(setting, value)` and `set_layout(value)` (a
+  choice in the settings, as a person makes it), and
   `screenshot(group, name)`. Also `open(fresh=True)` (localStorage cleared
-  first: the default panels and tab), `next_frame()` (the next frame
+  first: the default panels, view and settings), `next_frame()` (the next frame
   painted), `go_live()`, `feed(frames)` (recording frames, as
   `klein.streaming` makes them, straight into the page's store),
   `value_summaries(boards)` (how the blackboard panel prints each value) and
@@ -211,7 +216,7 @@ the dashboard through globals that `app.js` puts on `window` for them, in
 one block at its end ("Page globals"): the modules as app.js imports them
 (`KleinRecording`, `KleinCursor`, `KleinWindow`, `KleinView`, `KleinUI`,
 `KleinTree`, `KleinBlackboard`, `KleinLog`, `KleinTransport`, `KleinDrawer`,
-`KleinTimeline`, `KleinOverview`, `KleinRenderers`), `kleinDebug`, app.js's
+`KleinTimeline`, `KleinOverview`, `KleinRail`, `KleinRenderers`), `kleinDebug`, app.js's
 own state and functions (`clock`, `selection`, `selectNode`,
 `clearSelection`, `seek`, `render`, `recordingStore`, …),
 and a few names that now live in a module but keep the name the tests know:
@@ -386,8 +391,9 @@ in-process, `KleinGateway.open_file` on it and how long building one
 dashboard's backfill blocks the gateway. `zip` times `GET /log.zip` and
 probes `GET /` every 20 ms meanwhile, whose longest wait is the event loop's
 longest block. `live` replays it through `ReplayTarget` at each rate and
-reports the main thread's busy share (CDP `TaskDuration`) with the Timeline
-(after its 30 s window has filled), the Log and the drawer collapsed. It prints what it measured, with no pass or fail:
+reports the main thread's busy share (CDP `TaskDuration`) in the Timeline
+view (after its 30 s window has filled; the Log under it) and in the Tree
+view. It prints what it measured, with no pass or fail:
 the rule is that nothing crashes or becomes too slow to use (the caps
 themselves stay at 200 MiB, 64 MiB of it blackboard).
 
@@ -408,7 +414,8 @@ Typical results on a 16-core development machine with Chrome:
 Live, the Timeline following the head with its 30 s window full: 10% of the
 main thread at 10 transitions/s, 23% at 500/s (15k records in the window,
 under the 20k limit, rebuilds paced), 5% at 2k/s and 9k/s (past the limit:
-"Zoom in to see bars"). The Log 5–6%, the drawer collapsed 4–6%.
+"Zoom in to see bars"). The Log 5–6%, the Tree view 4–6% (measured before
+the Log and the Timeline shared a view; not yet remeasured).
 
 ## Demo GIFs — `scripts/make_gifs.py`
 

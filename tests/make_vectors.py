@@ -644,7 +644,8 @@ def _resolve_cases():
     bound = [("ArrowLeft", "stepBack"), ("ArrowUp", "stepBack"), ("ArrowRight", "stepForward"),
              ("ArrowDown", "stepForward"), (" ", "playPause"), ("Home", "oldest"),
              ("End", "live"), ("Escape", "back"), ("f", "followAction"), ("r", "fit"),
-             ("v", "whatRan"), ("[", "previousChange"), ("]", "nextChange")]
+             ("v", "whatRan"), ("[", "previousChange"), ("]", "nextChange"),
+             ("1", "treeView"), ("2", "timelineView"), ("?", "keySheet")]
     table = [(f"{key!r} is {action}", {"key": key}, None, action) for key, action in bound]
     table += [
         ("AltGr [ is the previous change", {"key": "[", "altGraph": True}, None, "previousChange"),
@@ -659,6 +660,11 @@ def _resolve_cases():
         ("Shift+← is reserved (next failure)", {"key": "ArrowLeft", "shift": True}, None, None),
         ("Shift+R is unbound", {"key": "R", "shift": True}, None, None),
         ("T is unbound (the theme is a setting)", {"key": "t"}, None, None),
+        ("Shift ? is the key sheet", {"key": "?", "shift": True}, None, "keySheet"),
+        ("Shift 2 on a layout that types 2 with it", {"key": "2", "shift": True}, None,
+         "timelineView"),
+        ("a choice lets 2 through", {"key": "2"}, "choice", "timelineView"),
+        ("a text field keeps ?", {"key": "?", "shift": True}, "text", None),
         ("a focused button keeps Space", {"key": " "}, "button", None),
         ("a focused button lets ← through", {"key": "ArrowLeft"}, "button", "stepBack"),
         ("a focused button lets R through", {"key": "r"}, "button", "fit"),
@@ -675,10 +681,32 @@ def _resolve_cases():
             for what, press, focus, want in table]
 
 
+def _sheet_cases():
+    """``sheet``: the ``?`` sheet, every key of the table and nothing else,
+    under its group (docs/ui-rules.md §6), a row per label with the keys
+    that share it as their chips (``keyName``)."""
+    names = [("ArrowLeft", "←"), ("ArrowDown", "↓"), (" ", "Space"), ("Escape", "Esc"),
+             ("Home", "Home"), ("f", "F"), ("?", "?"), ("[", "["), ("1", "1")]
+    rows = {
+        "Time": [(["←", "→", "↑", "↓"], "Transition"), (["[", "]"], "Change"),
+                 (["Space"], "Play, pause"), (["Home"], "Oldest"), (["End"], "Live"),
+                 (["Esc"], "Close, clear, live")],
+        "Tree": [(["F"], "Follow"), (["R"], "Show all"), (["V"], "What ran"),
+                 (["1"], "Tree"), (["2"], "Timeline"), (["?"], "Keys")],
+    }
+    sheet = [{"group": group, "rows": [{"keys": keys, "label": label} for keys, label in table]}
+             for group, table in rows.items()]
+    return ([{"name": f"keyName: {press!r} is {name}", "call": "KleinKeys.keyName",
+              "args": [press], "expect": name} for press, name in names]
+            + [{"name": "sheet: every key once, by group and label", "call": "KleinKeys.sheet",
+                "args": [], "expect": sheet}])
+
+
 def key_vectors():
-    """The key table: ``chord`` and ``resolve``, behaviour by behaviour."""
+    """The key table: ``chord``, ``resolve`` and the ``?`` sheet, behaviour
+    by behaviour."""
     return {"modules": {"KleinKeys": str(STATIC / "keys.js")},
-            "cases": _chord_cases() + _resolve_cases()}
+            "cases": _chord_cases() + _resolve_cases() + _sheet_cases()}
 
 
 def _marks_age_out_cases():

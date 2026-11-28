@@ -71,7 +71,10 @@ you trust, or use an SSH tunnel instead
   background, or press Esc, to clear the selection.
 - Press `R` to see the whole tree again, or `F` to jump to whatever is running.
   `V` folds the tree down to the part that has run.
-- **Layout** switches between a vertical and a horizontal tree.
+- The rail on the left switches between the **Tree** and the **Timeline**
+  (or press `1` and `2`); the selection and the moment you look at stay.
+  Its `?` lists every key, and its settings choose the theme (Auto, Light,
+  Dark) and a vertical or horizontal tree.
 - The **Blackboards** list shows every subtree's values. A value that just
   changed gets a thin blue edge that fades; a key that changes all the time
   (a position, a counter) gets a steady dim edge instead. Click a
@@ -80,8 +83,8 @@ you trust, or use an SSH tunnel instead
 - Hover a key to see which nodes use it: writers outlined solid, readers
   dashed. Hover a node to ring its keys.
 - Drag the side panel's right edge to make it wider or narrower, or fold it
-  away with its `◂` button (or a double-click on the edge) for more room.
-  klein remembers both.
+  away by clicking the Tree icon in the rail again (or double-clicking the
+  edge) for more room. klein remembers both.
 
 If the robot loads a different tree, the dashboard switches to it by itself.
 
@@ -95,8 +98,8 @@ some of the transitions.
 
 ![klein rewinding a live robot: hover the minimap (its scrollbar shows), drag its box back, click a burst, scrub, step, hover a key, play, back to live](https://raw.githubusercontent.com/johanubbink/klein-bt/main/assets/klein-rewind.gif)
 
-The drawer under the tree shows the recording. Its top row works in every
-tab, even with the drawer folded:
+The drawer at the bottom shows the recording. Its top row works in both
+views:
 
 - |◀ ▶| step to the previous or next transition, and ▶ plays at 1×.
   While live it reads ❚❚: press it to freeze the tree, the blackboard and
@@ -109,22 +112,24 @@ tab, even with the drawer folded:
   long (live, now is its right edge): amber columns show how busy the robot
   was, hatched stretches are outages, and a pink dashed line marks where
   the robot started another tree. Click or drag it to go to that moment;
-  hover it for the time. On the Timeline tab a box on it is the Timeline's
+  hover it for the time. In the Timeline view a box on it is the Timeline's
   window: drag it (or turn the wheel) to pan. While the pointer is over the
   bar, a thin scrollbar for the whole recording shows underneath.
 - The keys work wherever the focus is (except in the filter): ←/→ step,
   Space plays or pauses, Home goes to the oldest moment kept, End or Esc
-  goes live, and R fits the tree and, on the Timeline tab, zooms the
+  goes live, and R fits the tree or, in the Timeline view, zooms the
   Timeline to fit everything kept (also its ⤢ button).
 
-Below it are two tabs, a filter and the recording pill:
+Below it are the connection, a filter and the recording pill. The
+**Timeline** view (`2`) shows the recording in full:
 
-- **Log**: every transition. Click a row to see the tree and blackboard at
-  that moment.
 - **Timeline**: each node's running time as bars, so every retry shows. Drag
-  the playhead to go back in time; − and + change the window.
-- The **Filter** beside the tabs narrows both tabs, and stepping, to the
-  nodes and subtrees you name.
+  the playhead to go back in time; − and + change the window. The
+  inspector's Timeline button opens it on the selected node.
+- **Log**, under it: every transition. Click a row to see the tree and
+  blackboard at that moment. Drag its top edge to share the room.
+- The **Filter** narrows both, and stepping, to the nodes and subtrees you
+  name.
 - **Save**, on the recording pill (`● Recording 10 min · 148 kB`),
   downloads one `.zip` with a `.btlog` per tree run (Groot2 opens these)
   and its blackboard in a `.bb.jsonl` beside it.

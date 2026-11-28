@@ -40,7 +40,7 @@ KEEP_US = 4_000_000                 # a 4 s window: 1 record per ms seals a chun
 # The Log as shown: the dropped line (if any) and every row element in view,
 # top to bottom, with where each sits on screen.
 _LOG_VIEW = """() => {
-  const body = document.getElementById('drawer-body').getBoundingClientRect();
+  const body = document.getElementById('log-body').getBoundingClientRect();
   const head = document.querySelector('.log-head').getBoundingClientRect().bottom;
   const visible = (r) => r.bottom > head + 1 && r.top < body.bottom - 1;
   const dropped = document.getElementById('log-dropped');
@@ -152,7 +152,7 @@ class EvictionTest(DashboardCase):
         cls.page.evaluate("() => { recordingSupport = 'on'; }")
 
     def setUp(self):
-        self.page.click("#drawer-tab-log")
+        self.browser.view("timeline")
         self.browser.go_live()
         self.frame()
 
@@ -192,12 +192,10 @@ class EvictionTest(DashboardCase):
         self.assertEqual(self.page.evaluate(overview), [T0, synth.rec.head])
         # The Timeline at a 5 s window, longer than the 3 s recorded: it ends
         # at the head, and its start edge says where the recording starts.
-        self.page.click("#drawer-tab-timeline")
         self.zoom_to(5_000_000)
         self.assertEqual(self.assert_timeline_starts("Recording starts", "nothing dropped")["tMin"], T0)
-        self.page.click("#drawer-tab-log")
         # Scrolled up: row 1500 at the top.
-        self.page.evaluate(f"() => {{ document.getElementById('drawer-body').scrollTop = {1500 * ROW}; }}")
+        self.page.evaluate(f"() => {{ document.getElementById('log-body').scrollTop = {1500 * ROW}; }}")
         before = self.log_view()["rows"]
         top_key = before[0]["key"]
         self.assertEqual(top_key, [0, 1500])
@@ -214,7 +212,7 @@ class EvictionTest(DashboardCase):
         self.assertAlmostEqual(after["rows"][0]["top"], before[0]["top"], delta=1)
 
         # The Log's first line says what was dropped, with the real kept span.
-        self.page.evaluate("() => { document.getElementById('drawer-body').scrollTop = 0; }")
+        self.page.evaluate("() => { document.getElementById('log-body').scrollTop = 0; }")
         top = self.log_view()
         note = self.expected_note(synth)
         self.assertEqual(top["dropped"], note)
@@ -227,7 +225,6 @@ class EvictionTest(DashboardCase):
         # The Timeline at a 5 s window, longer than the 4 s kept: the window
         # ends at the head, and the start edge at the oldest kept record says
         # what was dropped, its note beside the axis.
-        self.page.click("#drawer-tab-timeline")
         self.zoom_to(5_000_000)
         self.assertEqual(self.assert_timeline_starts(note, "dropped")["tMin"], synth.rec.t_min)
         self.browser.screenshot(SHOTS, "timeline_dropped_marker")
@@ -266,7 +263,6 @@ class EvictionTest(DashboardCase):
         brings the window there, the cursor left live."""
         page, drag, view = self.page, self.browser.drag, self.overview
         follow = "() => KleinWindow.set(KleinCursor.headTime(shownRecording()))"
-        page.click("#drawer-tab-timeline")
         self.addCleanup(page.evaluate, follow)
         self.addCleanup(self.zoom_to, 30_000_000)
         strip, track = (page.locator(s).bounding_box() for s in ("#ov-strip", "#ov-track"))
@@ -347,7 +343,7 @@ class EvictionTest(DashboardCase):
         self.assertEqual([s.id for s in synth.rec.segments], [1])
         self.assertEqual(synth.rec.segments[0].t_start, synth.rec.segments[0].t_begin)
         self.feed(synth)
-        self.page.evaluate("() => { document.getElementById('drawer-body').scrollTop = 0; }")
+        self.page.evaluate("() => { document.getElementById('log-body').scrollTop = 0; }")
         self.assertEqual(self.log_view()["dropped"], self.expected_note(synth))
 
     def test_a_paused_cursor_on_a_dropped_record_is_clamped(self):
@@ -395,7 +391,6 @@ class EvictionTest(DashboardCase):
         uids = sorted(names(self.tree))
         self.page.evaluate("(tree) => { window.__synthTree = tree; }", self.tree)
         self.page.evaluate(_SYNTH_JS, [40_000, uids])       # 4 s at 10k/s
-        self.page.click("#drawer-tab-timeline")
         self.zoom_to(2_000_000)                 # 20k records in the window
         self.frame()
         head = 1_759_300_000_000_000 + 3_000_000           # 3 s in: the window full
@@ -423,7 +418,6 @@ class EvictionTest(DashboardCase):
         uids = sorted(names(self.tree))
         self.page.evaluate("(tree) => { window.__synthTree = tree; }", self.tree)
         self.page.evaluate(_SYNTH_JS, [300_000, uids])      # 30 s at 10k/s
-        self.page.click("#drawer-tab-timeline")
         self.page.evaluate("() => seek(KleinCursor.pause(0, 150001))")
         self.zoom_to(30_000_000)
         self.frame()
@@ -459,21 +453,21 @@ class EvictionTest(DashboardCase):
         self.assertLessEqual(spacer, 10_000_000, "the spacer stays under browser limits")
         self.assertLess(spacer, n * ROW)
         # Bottom: the newest row is the last one in view, flush with the bottom.
-        self.page.evaluate("() => { const b = document.getElementById('drawer-body'); b.scrollTop = b.scrollHeight; }")
+        self.page.evaluate("() => { const b = document.getElementById('log-body'); b.scrollTop = b.scrollHeight; }")
         view = self.log_view()
         self.assertEqual(view["rows"][-1]["key"], [0, n - 1])
-        body_bottom = self.page.evaluate("document.getElementById('drawer-body').getBoundingClientRect().bottom")
+        body_bottom = self.page.evaluate("document.getElementById('log-body').getBoundingClientRect().bottom")
         self.assertAlmostEqual(view["rows"][-1]["bottom"], body_bottom, delta=2)
         # Consecutive rows in view, 20 px apart.
         seqs = [r["key"][1] for r in view["rows"]]
         self.assertEqual(seqs, list(range(seqs[0], seqs[0] + len(seqs))))
         # Halfway down the scrollbar: about halfway down the rows.
-        self.page.evaluate("() => { const b = document.getElementById('drawer-body');"
+        self.page.evaluate("() => { const b = document.getElementById('log-body');"
                            " b.scrollTop = (b.scrollHeight - b.clientHeight) / 2; }")
         middle = self.log_view()["rows"][0]["key"][1]
         self.assertAlmostEqual(middle, n / 2, delta=50)
         # Top: the first row under the head.
-        self.page.evaluate("() => { document.getElementById('drawer-body').scrollTop = 0; }")
+        self.page.evaluate("() => { document.getElementById('log-body').scrollTop = 0; }")
         self.assertEqual(self.log_view()["rows"][0]["key"], [0, 0])
         # A cursor far down (a Timeline seek, say) reveals and selects its row.
         self.page.evaluate("() => seek(KleinCursor.pause(0, 1500001))")
@@ -485,14 +479,14 @@ class EvictionTest(DashboardCase):
         self.assertIn([0, 1499999], [r["key"] for r in view["rows"] if r["selected"]])
         # From the top to a row near the end: the overscan rows below it must
         # not grow the scroll range (that would change the scale).
-        self.page.evaluate("() => { document.getElementById('drawer-body').scrollTop = 0; }")
-        height = self.page.evaluate("document.getElementById('drawer-body').scrollHeight")
+        self.page.evaluate("() => { document.getElementById('log-body').scrollTop = 0; }")
+        height = self.page.evaluate("document.getElementById('log-body').scrollHeight")
         self.page.evaluate(f"() => seek(KleinCursor.pause(0, {n - 5 + 1}))")
         view = self.log_view()
         self.assertIn([0, n - 5], [r["key"] for r in view["rows"] if r["selected"]])
         seqs = [r["key"][1] for r in view["rows"]]
         self.assertEqual(seqs, list(range(seqs[0], seqs[0] + len(seqs))))
-        self.assertEqual(self.page.evaluate("document.getElementById('drawer-body').scrollHeight"),
+        self.assertEqual(self.page.evaluate("document.getElementById('log-body').scrollHeight"),
                          height)
 
 

@@ -36,12 +36,15 @@
     /* A change's fade: the blackboard row's (view.js BB_FADE). */
     --fade: 1.8s;
 
-    /* Set by app.js: the sidebar's shown width (the 49 px strip when
-       collapsed), which the drawer and the banner stack sit right of. */
+    /* The rail down the left edge (rail.js). */
+    --rail: 40px;
+    /* Set by app.js: the sidebar's shown width (0 when folded), which the
+       drawer and the banner stack sit right of (--side). */
     --sidebar-width: 320px;
-    /* Set by drawer.js: the drawer's height, which the hint line
-       (#watermark) rises by. Initially the collapsed height. */
-    --drawer-height: 49px;
+    /* The drawer: its two 48 px rows and its top border. */
+    --drawer-height: 97px;
+    /* Set by log.js: the Log's height in the Timeline view. */
+    --log-height: 280px;
     /* The inspector's width, which the camera keeps clear while it is open
        (inspector.js). */
     --inspector-width: 300px;
@@ -191,6 +194,11 @@ body, html {
     overflow: hidden;
 }
 
+/* What the rail and the side panel cover on the left: the Tree view's
+   sidebar, none in the Timeline view (rail.js sets body[data-view]). */
+body { --side: calc(var(--rail) + var(--sidebar-width)); }
+body[data-view="timeline"] { --side: var(--rail); }
+
 /* The attribute always hides, whatever display a rule gives the element. */
 [hidden] { display: none !important; }
 
@@ -210,15 +218,15 @@ body, html {
 /* ------------------------------------------------------------------ */
 /* Full height because a real robot's blackboards are far taller than any
    floating card: eight boards and seventeen root entries need the screen. It
-   overlays rather than insets so the canvas keeps the whole viewport. It
-   behaves like the drawer: its width is --sidebar-width (app.js), dragged on
-   the right edge, and collapsed it leaves a 49 px strip with its fold button,
-   as the collapsed drawer leaves its transport row. Above the drawer (z-index), so
-   the edge's grip stays whole where they meet. */
+   overlays rather than insets so the canvas keeps the whole viewport. Right
+   of the rail; its width is --sidebar-width (app.js), dragged on the right
+   edge, and folded it takes nothing (the rail's Tree icon brings it back).
+   The Tree view's only: hidden in the Timeline view. Above the drawer
+   (z-index), so the edge's grip stays whole where they meet. */
 #sidebar {
     position: absolute;
     top: 0;
-    left: 0;
+    left: var(--rail);
     bottom: 0;
     width: var(--sidebar-width);
     box-sizing: border-box;     /* the stated width is the width, border included */
@@ -230,9 +238,10 @@ body, html {
     border-right: 1px solid var(--border-color);
     box-shadow: 4px 0 15px -3px var(--shadow);
 }
-#sidebar.collapsed > :not(#sidebar-collapse, #sidebar-handle) { display: none; }
+#sidebar.collapsed { display: none; }
+body[data-view="timeline"] #sidebar { visibility: hidden; }
 
-/* The right edge is the grip, as the drawer's top edge is (shared below). */
+/* The right edge is the grip (shared with the Log's top edge below). */
 #sidebar-handle {
     position: absolute;
     top: 0;
@@ -245,36 +254,17 @@ body, html {
 }
 #sidebar-handle::after { top: 50%; left: 3px; width: 4px; height: 36px; margin-top: -18px; }
 
-/* The drawer's fold button (shared below), as far from the resize edge as the
-   drawer's is from its top edge: centred in the collapsed strip. */
-#sidebar-collapse {
-    position: absolute;
-    top: 9px;
-    right: 9px;
-    z-index: 1;
-}
-
-#sidebar-header {
-    flex-shrink: 0;
-    padding: 16px 18px 14px;
-    border-bottom: 1px solid var(--border-color);
-}
-
-h1 {
-    margin: 0;
-    padding-right: 26px;        /* clear of the fold button */
-    font-size: 1.05rem;
-    font-weight: 600;
-    letter-spacing: -0.015em;
-}
-
+/* The connection line, in the drawer's toolbar: a dot and the two links in
+   words. */
 .status-tracker {
     display: flex;
     align-items: center;
-    font-size: 0.8rem;
+    min-width: 0;
+    flex: 0 1 auto;
+    font-size: var(--fs-2);
     color: var(--text-muted);
-    margin-top: 7px;
 }
+#conn-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 .dot {
     flex-shrink: 0;
@@ -285,122 +275,129 @@ h1 {
     margin-right: 8px;
     display: inline-block;
 }
-.dot.online { background-color: var(--color-SUCCESS); box-shadow: 0 0 8px var(--color-SUCCESS); }
-.dot.warn { background-color: var(--color-RUNNING); box-shadow: 0 0 8px var(--color-RUNNING); }
+.dot.online { background-color: var(--color-SUCCESS); }
+.dot.warn { background-color: var(--color-RUNNING); }
 .dot.file { background-color: var(--accent); }      /* an opened file: no robot, by design */
 
 /* ------------------------------------------------------------------ */
-/* Layout selector — a segmented control, not a mystery button          */
+/* The rail (rail.js; rules §3, §6) and its popovers                    */
 /* ------------------------------------------------------------------ */
-.control-row {
-    display: flex;
-    flex-wrap: wrap;            /* a narrow sidebar puts the control under its label */
-    align-items: center;
-    gap: 10px;
-    margin-top: 14px;
-}
-
-.control-label {
-    font-size: 10px;
-    font-weight: bold;
-    color: var(--text-muted);
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-}
-
-.segmented {
-    display: inline-flex;
-    border: 1px solid var(--border-color);
-    border-radius: 6px;
-    overflow: hidden;
-    background: var(--bg-color);
-}
-
-.segmented label { display: block; }
-.segmented label + label span { border-left: 1px solid var(--border-color); }
-
-/* The input carries state and keyboard focus; the span is what you see. */
-.segmented input {
+/* Down the whole left edge: the views at the top, ? and the settings at the
+   bottom. The shown view's icon is selected (rules §3: --selected fill,
+   accent icon). */
+#rail {
     position: absolute;
-    opacity: 0;
-    width: 0;
-    height: 0;
-}
-
-.segmented span {
-    display: block;
-    padding: 4px 11px;
-    font-size: 0.78rem;
-    color: var(--text-muted);
-    cursor: pointer;
-    transition: background-color var(--t-fast) ease, color var(--t-fast) ease;
-}
-.segmented span:hover { color: var(--text-main); }
-.segmented input:checked + span {
-    color: var(--text-main);
-    background: var(--border-color);
-    font-weight: 500;
-}
-.segmented input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: -2px; }
-
-/* ------------------------------------------------------------------ */
-/* Legend — the three channels a card uses, named once                  */
-/* ------------------------------------------------------------------ */
-/* The swatches carry the same class names the canvas cards do, and read the
-   same custom properties, so the legend and the tree cannot drift apart. */
-#legend { margin-top: 12px; }
-#legend > summary {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    padding: 2px 0;
-    cursor: pointer;
-    list-style: none;
-}
-#legend > summary::-webkit-details-marker { display: none; }
-#legend > summary:hover .control-label { color: var(--text-main); }
-#legend > summary:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
-
-.legend-title {
-    margin: 9px 0 3px;
-    font-size: 9px;
-    font-weight: bold;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--text-faint);
-}
-.legend-title em, .legend-list em { font-style: normal; color: var(--text-faint); }
-
-.legend-list { margin: 0; padding: 0; list-style: none; }
-.legend-list li {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 0.72rem;
-    line-height: 1.75;
-    color: var(--text-muted);
-}
-
-.legend-glyph {
-    display: inline-flex;
-    flex-shrink: 0;
-    width: 16px;
-    justify-content: center;
-}
-
-/* The fold's +N pill in miniature. */
-.legend-fold {
-    flex-shrink: 0;
-    width: 16px;
-    height: 11px;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: var(--rail);
     box-sizing: border-box;
-    border: 1px solid var(--border-color);
-    border-radius: 999px;
+    z-index: 12;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--sp-1);
+    padding: var(--sp-2) 0;
     background: var(--panel-bg);
-    font: 600 7px/9px var(--font-ui);
+    border-right: 1px solid var(--rule);
+}
+.rail-space { flex: 1; }
+#rail [aria-pressed="true"], #rail [aria-expanded="true"] {
+    background: var(--selected);
+    color: var(--accent);
+}
+
+/* A click popover (rules §3, row 15), beside its rail button. */
+#popover {
+    position: fixed;
+    z-index: 60;
+    box-sizing: border-box;
+    padding: var(--sp-2);
+    background: var(--panel-bg);
+    border: 1px solid var(--border-color);
+    border-radius: var(--r-2);
+    box-shadow: 0 4px 16px var(--shadow);
+    font: 400 var(--fs-2)/16px var(--font-ui);
+    color: var(--text-main);
+}
+
+/* A key chip (rules §3, row 8). */
+kbd {
+    display: inline-block;
+    min-width: 8px;
+    height: 14px;
+    box-sizing: border-box;
+    padding: 0 3px;
+    font: 500 var(--fs-1)/12px var(--font-mono);
     text-align: center;
     color: var(--text-muted);
+    border: 1px solid var(--border-color);
+    border-radius: 3px;
 }
+
+/* The key sheet: a column per group, then a row of status marks and one of
+   category marks. */
+.key-sheet {
+    display: grid;
+    grid-template-columns: repeat(2, auto);
+    gap: var(--sp-2) var(--sp-6);
+    padding: var(--sp-1);
+}
+.key-group h3 { margin: 0 0 var(--sp-1); font-size: var(--fs-2); font-weight: 600; }
+.key-rows {
+    display: grid;
+    grid-template-columns: auto auto;
+    gap: var(--sp-1) var(--sp-3);
+    align-items: center;
+}
+.key-chips { display: flex; gap: 2px; justify-content: flex-end; }
+.key-marks {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-1) var(--sp-4);
+    padding-top: var(--sp-2);
+    border-top: 1px solid var(--rule);
+}
+.key-marks + .key-marks { padding-top: 0; border-top: 0; }
+.key-marks span { display: inline-flex; align-items: center; gap: 6px; }
+
+/* The settings: a label and a segmented control (rules §3, row 5) a row. */
+.settings {
+    display: grid;
+    grid-template-columns: auto auto;
+    gap: var(--sp-2) var(--sp-3);
+    align-items: center;
+}
+.settings-label { color: var(--text-muted); }
+.segmented {
+    display: inline-flex;
+    height: var(--ctl);
+    box-sizing: border-box;
+    padding: 2px;
+    gap: 2px;
+    border-radius: var(--r-1);
+    background: var(--bg-color);
+}
+.segmented button {
+    display: flex;
+    align-items: center;
+    padding: 0 var(--sp-2);
+    border: 0;
+    border-radius: 3px;
+    background: transparent;
+    font: 500 var(--fs-2)/16px var(--font-ui);
+    color: var(--text-muted);
+    cursor: pointer;
+}
+.segmented button:hover { background: var(--hover); color: var(--text-main); }
+.segmented button[aria-checked="true"] {
+    background: var(--panel-bg);
+    color: var(--text-main);
+    box-shadow: 0 0 0 1px var(--border-color);
+}
+.segmented button:focus { outline: none; }
+.segmented button:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
 
 /* ------------------------------------------------------------------ */
 /* Blackboards — a heading, then every subtree's board beneath it       */
@@ -532,8 +529,7 @@ body.no-blackboard #bb-past-note { display: none; }     /* an opened file withou
     color: var(--text-muted);
     transition: transform var(--t-move) ease;
 }
-.open > .bb-chevron,
-#legend[open] > summary .bb-chevron { transform: rotate(90deg) translateX(1px); }
+.open > .bb-chevron { transform: rotate(90deg) translateX(1px); }
 
 /* A subtree whose ports are all remapped to its parent owns nothing. It keeps
    its row so the list still mirrors the tree, but there is nothing to open —
@@ -643,12 +639,12 @@ body.no-blackboard #bb-past-note { display: none; }     /* an opened file withou
    ------------------------------------------------------------------
    One stack, one look, addressed from app.js by key rather than by id, so a new
    kind of message needs no markup. Centred over the visible canvas (right of
-   the sidebar at whatever width it is shown, its collapsed strip too). The camera keeps the
+   the rail and the sidebar at whatever width it is shown). The camera keeps the
    first pill's strip clear of the tree (BANNER_INSET in app.js). */
 #banner-stack {
     position: absolute;
     top: 12px;
-    left: calc(var(--sidebar-width) + (100% - var(--sidebar-width)) / 2);
+    left: calc(var(--side) + (100% - var(--side)) / 2);
     transform: translateX(-50%);
     z-index: 20;
     max-width: 80%;
@@ -707,20 +703,23 @@ body.no-blackboard #bb-past-note { display: none; }     /* an opened file withou
 }
 
 /* Viewing the past (body.viewing-past, app.js): a thin amber edge round the
-   visible canvas, right of the sidebar and above the drawer. The drawer's
-   transport row says which moment. */
+   view shown, right of the side panel and above the drawer: the canvas, or
+   the Timeline view. The drawer's transport row says which moment. */
 #past-edge {
     display: none;
     position: absolute;
     top: 0;
-    left: var(--sidebar-width);
+    left: var(--side);
     right: 0;
     bottom: var(--drawer-height);
-    z-index: 5;
+    z-index: 10;
     pointer-events: none;
     box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--color-RUNNING) 70%, transparent);
 }
 body.viewing-past #past-edge { display: block; }
+/* The canvas is the Tree view's: laid out but hidden in the Timeline view, so
+   a tree drawn meanwhile still measures its names. */
+body[data-view="timeline"] #canvas { visibility: hidden; }
 
 /* SVG Graph Component Styling */
 svg {
@@ -873,36 +872,6 @@ body.viewing-past .fold-toggle.running .fold-pill { animation: none; }
 .link { fill: none; stroke: var(--link-color); stroke-width: 1.5px; }
 .link.run, .fold-toggle.run .fold-stub { stroke: var(--color-RUNNING); stroke-width: 2px; }
 
-/* The two camera keys, named in the watermark. Sized down from the surrounding
-   0.8rem so the caps do not outweigh the prose they sit in. */
-#watermark kbd {
-    font-family: inherit;
-    font-size: 0.72rem;
-    font-weight: 600;
-    color: var(--text-main);
-    background: var(--pressed);
-    border: 1px solid var(--border-color);
-    border-radius: 3px;
-    padding: 1px 5px;
-}
-
-/* Helper Instruction Watermark */
-#watermark {
-    position: absolute;
-    white-space: nowrap;      /* one line: the hints read as one row of controls */
-    bottom: calc(var(--drawer-height) + 20px);     /* above the drawer */
-    right: 20px;
-    font-size: 0.8rem;
-    color: var(--text-muted);
-    pointer-events: none;
-    background: color-mix(in srgb, var(--panel-bg) 70%, transparent);
-    padding: 5px 10px;
-    border-radius: 4px;
-}
-/* Hidden while the inspector is open, which it would run into (it still
-   marks the canvas's bottom for the camera). */
-body.inspecting #watermark { visibility: hidden; }
-
 /* ------------------------------------------------------------------ */
 /* Inspector — the selected node (inspector.js; rules §3, rows 1, 13)   */
 /* ------------------------------------------------------------------ */
@@ -1008,11 +977,11 @@ body.inspecting #watermark { visibility: hidden; }
 /* Drawer — Log and Timeline under the canvas                          */
 /* ------------------------------------------------------------------ */
 /* Beside the sidebar rather than under it, so the blackboards keep their full
-   height; its left edge follows --sidebar-width. Its height is
-   --drawer-height (drawer.js): from the transport row alone to 80% of the window. */
+   height; its left edge follows --side. Its height is --drawer-height: the
+   transport row and the toolbar. */
 #drawer {
     position: absolute;
-    left: var(--sidebar-width);
+    left: var(--side);
     right: 0;
     bottom: 0;
     height: var(--drawer-height);
@@ -1025,36 +994,23 @@ body.inspecting #watermark { visibility: hidden; }
     box-shadow: 0 -4px 15px -3px var(--shadow);
 }
 
-/* The whole top edge is the grip, straddling the border so it is easy to hit;
-   the pill in the middle only says so. The sidebar's right edge is the same
-   grip turned upright (#sidebar-handle). */
-#drawer-handle {
-    position: absolute;
-    top: -5px;
-    left: 0;
-    right: 0;
-    height: 10px;
-    z-index: 1;
-    cursor: row-resize;
-    touch-action: none;
-}
-#drawer-handle::after, #sidebar-handle::after {
+/* The grips: the sidebar's right edge and the Log's top edge, a pill in the
+   middle that only says so. */
+#log-handle::after, #sidebar-handle::after {
     content: "";
     position: absolute;
     border-radius: 2px;
     background: var(--color-IDLE);
 }
-#drawer-handle::after { top: 3px; left: 50%; width: 36px; height: 4px; margin-left: -18px; }
-#drawer-handle:hover::after, #sidebar-handle:hover::after { background: var(--text-muted); }
+#log-handle:hover::after, #sidebar-handle:hover::after { background: var(--text-muted); }
 
-/* The drawer's two rows. The transport row, the collapsed strip on its
-   own: fold, |◀ ▶ ▶|, Live or Go live, the overview (overview.js)
-   taking what is left, then the clock. The tab row: the tabs, the filter,
-   the Timeline's zoom and, at the far end, the recorder pill; hidden while
-   the drawer is collapsed. */
+/* The drawer's two rows. The transport row: |◀ ▶ ▶|, Live or Go live,
+   the overview (overview.js) taking what is left, then the clock. The
+   toolbar: the connection, the filter, the Timeline's zoom and, at the far
+   end, the recorder pill. */
 #drawer-transport, #drawer-toolbar {
     flex-shrink: 0;
-    height: 48px;               /* drawer.js TAB_ROW_HEIGHT */
+    height: 48px;               /* half of --drawer-height */
     box-sizing: border-box;
     padding: 0 16px;
     display: flex;
@@ -1063,7 +1019,6 @@ body.inspecting #watermark { visibility: hidden; }
     border-bottom: 1px solid var(--border-color);
     white-space: nowrap;
 }
-#drawer.collapsed #drawer-toolbar { display: none; }
 .transport-buttons { display: flex; flex-shrink: 0; gap: 4px; }
 /* Small square buttons: the transport's and the Timeline's zoom. */
 .transport-buttons button, #tl-zoom button {
@@ -1279,53 +1234,7 @@ body.inspecting #watermark { visibility: hidden; }
     pointer-events: none;
 }
 
-/* The fold button, the drawer's and the sidebar's alike: a chevron pointing
-   the way the panel folds, turned round while it is collapsed. */
-#drawer-collapse, #sidebar-collapse {
-    flex-shrink: 0;
-    width: 30px;
-    height: 30px;
-    padding: 0;
-    font-size: 0.85rem;
-    font-family: var(--font-symbol);    /* ◂ and ▾ from one font, the same size */
-    color: var(--text-muted);
-    background: none;
-    border: 1px solid var(--border-color);
-    border-radius: 6px;
-    cursor: pointer;
-}
-#drawer-collapse:hover, #sidebar-collapse:hover {
-    color: var(--text-main);
-    border-color: var(--color-TRANSITION);
-}
-#drawer-collapse:focus-visible, #sidebar-collapse:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
-}
-.fold-chevron { display: inline-block; transition: transform var(--t-move) ease; }
-#drawer.collapsed .fold-chevron, #sidebar.collapsed .fold-chevron { transform: rotate(180deg); }
-
-.drawer-tabs { display: flex; flex-shrink: 0; gap: 2px; }
-.drawer-tabs [role="tab"] {
-    height: 32px;
-    padding: 0 14px;
-    font-family: inherit;
-    font-size: 0.82rem;
-    color: var(--text-muted);
-    background: none;
-    border: 0;
-    border-bottom: 2px solid transparent;
-    cursor: pointer;
-}
-.drawer-tabs [role="tab"]:hover { color: var(--text-main); }
-.drawer-tabs [role="tab"][aria-selected="true"] {
-    color: var(--text-main);
-    font-weight: 600;
-    border-bottom-color: var(--accent);
-}
-.drawer-tabs [role="tab"]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-
-/* The filter both tabs share, compact, right after the tabs. */
+/* The filter the Log and the Timeline share, compact, after the connection. */
 #drawer-filter-label { flex-shrink: 0; display: flex; }
 #drawer-filter {
     width: 110px;
@@ -1342,7 +1251,7 @@ body.inspecting #watermark { visibility: hidden; }
 #drawer-filter:focus { outline: none; border-color: var(--accent); }
 #drawer-filter:not(:placeholder-shown) { border-color: var(--accent); }
 
-/* The Timeline's window length, between its zoom buttons (Timeline tab only). */
+/* The Timeline's window length, between its zoom buttons (Timeline view only). */
 #tl-zoom { display: flex; flex-shrink: 0; align-items: center; gap: 6px; }
 #tl-window {
     min-width: 4.5em;
@@ -1442,13 +1351,13 @@ body.inspecting #watermark { visibility: hidden; }
 #drawer-save:disabled { color: var(--color-IDLE); cursor: default; }
 #drawer-save:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
-/* A narrow drawer (≤ 820 px: a 1140 px window with the sidebar): the tabs
-   and the filter narrow, then (flex) the cap note goes, then the pill's
-   label; the clock drops its µs. The pill's numbers and the zoom stay. */
+/* A narrow drawer (≤ 820 px: a 1180 px window with the sidebar): the
+   filter narrows, then (flex) the connection line, the cap note, then the
+   pill's label; the clock drops its µs. The pill's numbers and the zoom
+   stay. */
 #drawer { container: drawer / inline-size; }
 @container drawer (max-width: 820px) {
     #drawer-transport, #drawer-toolbar { gap: 8px; padding: 0 12px; }
-    .drawer-tabs [role="tab"] { padding: 0 10px; }
     #drawer-filter { width: 90px; }
     .tr-micro { display: none; }
 }
@@ -1458,14 +1367,34 @@ body.inspecting #watermark { visibility: hidden; }
 @container drawer (max-width: 480px) {
     #drawer-transport, #drawer-toolbar { gap: 6px; }
     .transport-buttons { gap: 2px; }
-    .tr-ms, #tl-window, #drawer-chip-text { display: none; }
-    .drawer-tabs [role="tab"] { padding: 0 6px; }
+    .tr-ms, #tl-window, #drawer-chip-text, .status-tracker { display: none; }
     #drawer-filter { width: 72px; }
 }
 /* Whatever is still too wide is cut at the row's end, never scrolled to. */
 #drawer-transport, #drawer-toolbar { overflow: hidden; }
 
-#drawer-body {
+/* ------------------------------------------------------------------ */
+/* The Timeline view — the Timeline over the Log                       */
+/* ------------------------------------------------------------------ */
+/* Over the canvas, right of the rail and above the drawer, left of the
+   inspector while it is open; laid out but hidden in the Tree view, so each
+   part keeps its scroll position. The Timeline takes what the Log
+   (--log-height, log.js) leaves. */
+#timeline-view {
+    position: absolute;
+    top: 0;
+    left: var(--rail);
+    right: 0;
+    bottom: var(--drawer-height);
+    z-index: 9;
+    display: flex;
+    flex-direction: column;
+    visibility: hidden;
+    background: var(--panel-bg);
+}
+body[data-view="timeline"] #timeline-view { visibility: visible; }
+body.inspecting #timeline-view { right: var(--inspector-width); }
+#tl-panel, #log-body {
     position: relative;         /* the offsetParent log.js measures rows from */
     flex: 1;
     min-height: 0;
@@ -1474,11 +1403,47 @@ body.inspecting #watermark { visibility: hidden; }
     scrollbar-width: thin;
     scrollbar-color: var(--border-color) transparent;
 }
+#log-panel {
+    position: relative;
+    flex: none;
+    height: var(--log-height);
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    border-top: 1px solid var(--rule);
+}
+#log-panel.collapsed #log-body { display: none; }
+#log-panel.collapsed #log-collapse .icon { transform: rotate(180deg); }
+#log-collapse .icon { transition: transform var(--t-move) ease; }
+/* The whole top edge is the grip, straddling the border so it is easy to hit. */
+#log-handle {
+    position: absolute;
+    top: -5px;
+    left: 0;
+    right: 0;
+    height: 10px;
+    z-index: 5;
+    cursor: row-resize;
+    touch-action: none;
+}
+#log-handle::after { top: 3px; left: 50%; width: 36px; height: 4px; margin-left: -18px; }
+.panel-space { flex: 1; }
+/* A count (rules §3, row 7). */
+.badge {
+    height: 16px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--hover);
+    font: 400 var(--fs-1)/16px var(--font-ui);
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+}
+.badge:empty { display: none; }
 
-/* ---- Log tab ------------------------------------------------------------
+/* ---- The Log ------------------------------------------------------------
    One row per transition, in fixed 20 px rows so log.js can place the few
    in view by index; the head stays put while the body scrolls under it. */
-#drawer-log { --log-columns: 128px 64px 140px minmax(120px, 220px) minmax(0, 1fr); }
+#log-panel { --log-columns: 128px 64px 140px minmax(120px, 220px) minmax(0, 1fr); }
 .log-head {
     position: sticky;
     top: 0;
@@ -1565,13 +1530,13 @@ body.inspecting #watermark { visibility: hidden; }
     color: var(--text-muted);
 }
 
-/* ---- Timeline tab -------------------------------------------------------
+/* ---- The Timeline -------------------------------------------------------
    A name column (--tl-label) and a time axis. The axis stays at the top
    of the scrolling body; under it each section's header row sticks while its section scrolls by (a nested one covers its
    parent's). Bars are RUNNING spans, capped in the outcome's colour; a
    single mark is an outcome reached in the tick it started. Every colour is
    a palette token, tinted toward the panel or the text with color-mix. */
-#drawer-timeline {
+#tl-panel {
     --tl-label: 206px;              /* the name column; the axis starts here */
     --tl-pad: 16px;                 /* right of the axis */
     --tl-head: 23px;                /* the axis (#tl-ruler: 22 and its border) */
@@ -1826,8 +1791,7 @@ span.tl-chevron { cursor: default; }
    transition above at equal specificity. */
 @media (prefers-reduced-motion: reduce) {
     .bb-row.bb-fresh::before, .bb-row.bb-fresh .bb-value { animation: none; }
-    .bb-chevron, .segmented span { transition: none; }
-    .fold-chevron { transition: none; }
+    .bb-chevron, #log-collapse .icon { transition: none; }
     .node-rect { transition: none; }
     .node .mk-arc, .fold-toggle.running .fold-pill { animation: none; }
     .fold-toggle { transition: none; }

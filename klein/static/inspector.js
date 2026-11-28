@@ -1,8 +1,8 @@
 // inspector.js — the inspector (docs/ui-rules.md §3, "Panel header"): a
 // panel on the right, below the top strip and above the drawer, open only
 // while a node is selected. Its header holds the node's status cap and name,
-// a slot for "Open in Timeline" (hidden until the Timeline is a view of its
-// own) and ✕; then its path (each ancestor a button that selects it), its
+// the other view's icon ("Open in Timeline 2" from the Tree view, "Open in
+// Tree 1" from the Timeline view) and ✕; then its path (each ancestor a button that selects it), its
 // type when that differs from its name, and its uid; its ports, with the
 // blackboard value each pointer reaches at the moment shown
 // (KleinView.portValues); and ◀ Change ▶, the [ and ] keys' buttons.
@@ -23,8 +23,9 @@ function width() {
 }
 
 // app.js: select a node (a path button), close (clear the selection), step
-// to the selected node's previous (-1) or next (+1) change.
-let hooks = { select() {}, close() {}, step() {} };
+// to the selected node's previous (-1) or next (+1) change, open a view and
+// say which view is shown.
+let hooks = { select() {}, close() {}, step() {}, openView() {}, view: () => "tree" };
 
 const panel = document.getElementById("inspector");
 const parts = {
@@ -36,11 +37,12 @@ const parts = {
     portList: document.getElementById("insp-port-list"),
 };
 
-document.getElementById("insp-open").innerHTML = KleinIcons.icon("timeline");
+const openButton = document.getElementById("insp-open");
 document.getElementById("insp-close").innerHTML = KleinIcons.icon("x");
 document.getElementById("insp-prev").innerHTML = KleinIcons.icon("chevronLeft");
 document.getElementById("insp-next").innerHTML = KleinIcons.icon("chevronRight");
 document.getElementById("insp-close").addEventListener("click", () => hooks.close());
+openButton.addEventListener("click", () => hooks.openView(openButton.dataset.view));
 document.getElementById("insp-prev").addEventListener("click", () => hooks.step(-1));
 document.getElementById("insp-next").addEventListener("click", () => hooks.step(1));
 parts.path.addEventListener("click", (event) => {
@@ -57,6 +59,7 @@ function describe(node, entry, boards) {
     const { status, from } = entry || { status: "IDLE", from: null };
     return {
         uid: data.uid, name: data.name, status, from: from || null,
+        other: hooks.view() === "timeline" ? "tree" : "timeline",
         path: node.ancestors().slice(1).reverse().map((a) => ({ uid: a.data.uid, name: a.data.name })),
         meta: (data.type && data.type !== data.name ? `${data.type} · ` : "") + `#${data.uid}`,
         ports: KleinView.portValues(data, boards).map((p) => ({
@@ -80,6 +83,7 @@ function show(subject) {
         return;
     }
     panel.dataset.uid = shown.uid;
+    paintOpen(shown.other);
     parts.cap.innerHTML = KleinIcons.statusMark(shown.status, shown.from);
     parts.cap.title = KleinIcons.statusWord(shown.status, shown.from);
     parts.name.textContent = shown.name;
@@ -88,6 +92,16 @@ function show(subject) {
     parts.meta.textContent = shown.meta;
     parts.ports.hidden = !shown.ports.length;
     parts.portList.replaceChildren(...shown.ports.flatMap(portParts));
+}
+
+// The other view's button: its rail icon, and its name and key.
+const OPEN = { tree: ["Open in Tree", "1"], timeline: ["Open in Timeline", "2"] };
+function paintOpen(view) {
+    const [label, key] = OPEN[view];
+    openButton.dataset.view = view;
+    openButton.innerHTML = KleinIcons.icon(view);
+    openButton.setAttribute("aria-label", label);
+    openButton.title = `${label} ${key}`;
 }
 
 // The path: each ancestor a button that selects it, "/" between them.

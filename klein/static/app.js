@@ -3,9 +3,10 @@
 // the WebSocket, the one render path (KleinView.frame decides what a render
 // shows; the tree canvas, the blackboard panel, the inspector, the drawer,
 // the Timeline and the overview paint it), the one selection, the
-// connection line and the banners, the sidebar's pane, the one key listener
-// (keys.js names a press's action), and the page globals the tests and
-// scripts use.
+// connection line and the banners, the sidebar's pane, the views (rail.js
+// keeps which one is shown; opening one keeps the selection in view), the
+// one key listener (keys.js names a press's action), and the page globals
+// the tests and scripts use.
 // See docs/architecture.md.
 
 import * as KleinRenderers from "./renderers.js";
@@ -25,6 +26,7 @@ import * as KleinBlackboard from "./blackboard.js";
 import * as KleinKeys from "./keys.js";
 import * as KleinSelection from "./selection.js";
 import * as KleinInspector from "./inspector.js";
+import * as KleinRail from "./rail.js";
 
 // The dashboard depends on two links: browser <-> klein (this WebSocket)
 // and klein <-> robot (reported by klein). We track both so the UI can
@@ -40,40 +42,41 @@ let robotDetail = "Connecting to klein gateway…";
 let recordingSupport = null;
 
 // ------------------------------------------------------------------ //
-// Sidebar — resizable and collapsible like the drawer; the camera works around it
+// Sidebar — the Tree view's side panel, resizable and foldable to 0 px
 // ------------------------------------------------------------------ //
-// The shown width lives in --sidebar-width on <html>, so the drawer's left
-// edge and the banner stack's centre follow it in CSS alone; the camera reads
-// sidebarWidth() (KleinCamera.viewport). Collapsed, a strip as wide as the
-// drawer's transport row is tall keeps the fold button, as the collapsed drawer
-// keeps its transport row. See docs/architecture.md, "The sidebar".
+// Right of the rail. The shown width lives in --sidebar-width on <html>, so
+// the drawer's left edge and the banner stack's centre follow it in CSS
+// alone (--side); the camera reads sidebarWidth() (KleinCamera.viewport).
+// The active Tree icon in the rail folds it to nothing and back (rules
+// §6.5), as does a double-click on its edge. See docs/architecture.md,
+// "The sidebar".
 const sidebar = document.getElementById("sidebar");
 const SIDEBAR_DEFAULT = 320;                // px
 const SIDEBAR_MIN = 200;                    // px; at most half the window
-const SIDEBAR_STRIP = 49;                   // collapsed: 48 px plus the right border
 
-// Right is wider; dragging a collapsed sidebar opens it at the dragged width.
-// Resized or folded, the drawer under the canvas changed width with it, so
-// the Timeline's bars are redrawn for its new axis.
+// The rail's width (--rail), left of everything.
+const RAIL = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--rail"));
+
+// Right is wider. Resized or folded, the drawer under the canvas changed
+// width with it, so the overview is redrawn for its new width.
 const sidebarPane = KleinUI.pane({
     el: sidebar, handle: document.getElementById("sidebar-handle"),
-    button: document.getElementById("sidebar-collapse"),
     key: "klein.sidebar", sizeName: "width", cssVar: "--sidebar-width", axis: "x", grow: 1,
-    initial: SIDEBAR_DEFAULT, strip: () => SIDEBAR_STRIP,
+    initial: SIDEBAR_DEFAULT, strip: () => 0,
     clamp: (w) => Math.round(Math.max(SIDEBAR_MIN, Math.min(w, window.innerWidth / 2))),
-    labels: ["Collapse panel", "Expand panel"], ariaLabel: true,
     onResize: () => requestRender(),
     // Folded or unfolded: nudge the view by half the change, so the tree
     // stays centred in the space that is actually visible.
     onFold: (before) => {
-        if (KleinTree.hierarchy()) KleinCamera.nudge((sidebarWidth() - before) / 2);
+        if (KleinTree.hierarchy()) KleinCamera.nudge((sidebarPane.shown() - before) / 2);
     },
 });
 
-// How much of the viewport's left edge the pane covers. The canvas spans the
-// whole window, so this is what keeps the tree out from under the pane.
+// How much of the viewport's left edge the rail and the pane cover. The
+// canvas spans the whole window, so this is what keeps the tree out from
+// under them.
 function sidebarWidth() {
-    return sidebarPane.shown();
+    return RAIL + sidebarPane.shown();
 }
 // A mouse click on any of its buttons, disclosures or choices lets go of
 // the focus, so the keys work at once.
@@ -183,8 +186,16 @@ function seek(next) {
     clock = next;
     requestRender({ boards: true });
 }
-// Arrows, so a render or requestRender a test swaps in reaches the drawer too.
-KleinDrawer.connect({ render: () => render(), requestRender: () => requestRender(), showBanner });
+// Arrows, so a render or requestRender a test swaps in reaches them too.
+KleinDrawer.connect({ showBanner });
+KleinRail.connect({
+    openView: (v) => openView(v), togglePanel: () => sidebarPane.toggle(),
+    layout: (v) => KleinTree.setOrientation(v),
+});
+KleinTree.setOrientation(KleinRail.treeLayout());
+// A view shown is painted at once: a render already asked for stays
+// queued, so playing still renders once a frame.
+KleinRail.onView(() => render());
 KleinTransport.connect({ seek });
 KleinOverview.onSeek(seek);
 KleinTimeline.connect({
@@ -211,7 +222,23 @@ KleinTree.connect({
 KleinInspector.connect({
     select: (uid) => selectNode(uid),
     close: () => clearSelection(), step: (dir) => stepChange(dir),
+    openView: (v) => openView(v), view: () => KleinRail.view(),
 });
+
+// ------------------------------------------------------------------ //
+// Views — Tree and Timeline (rail.js), each keeping the selection in view
+// ------------------------------------------------------------------ //
+// A rail icon, the inspector's other-view button and 1 / 2 open a view:
+// the selection and the cursor stay, and the selected node is brought into
+// the new view, its card or its row (docs/ui-rules.md §5.8). Says whether
+// the view changed.
+function openView(v) {
+    if (!KleinRail.setView(v)) return false;
+    const node = KleinTree.nodeByUid(selectedUid());
+    if (node && v === "timeline") KleinTimeline.revealRows([node.data.id]);
+    else if (node) KleinTree.reveal(node.data.uid);
+    return true;
+}
 
 // ------------------------------------------------------------------ //
 // The selection — one, shared by every view (selection.js)
@@ -274,34 +301,36 @@ function stepChange(dir) {
 // is left to the browser. See docs/architecture.md, "Keys".
 //
 // Esc steps back one thing a press, the first step that acts: close the open
-// popover, sheet or search list; clear the search; clear the selection
-// (none of them exist yet); go live.
+// popover or sheet (rail.js); clear the search (none yet); clear the
+// selection; go live.
 const escapeSteps = [
-    () => false,                    // popover
+    KleinRail.closePopover,
     () => false,                    // search
     clearSelection,
     KleinTransport.actions.live,
 ];
 
-// R shows everything: the whole tree, and the whole recording on the
-// Timeline tab.
+// R shows everything in the view shown: the whole tree, or the whole
+// recording in the Timeline.
 function fitAll() {
-    const tree = KleinTree.actions.fit();
-    const timeline = KleinDrawer.selectedTab() === "timeline" && KleinWindow.fit();
-    return tree || timeline;
+    return KleinRail.view() === "timeline" ? KleinWindow.fit() : KleinTree.actions.fit();
 }
 
 const keyActions = {
     ...KleinTransport.actions, ...KleinTree.actions, fit: fitAll,
     back: () => escapeSteps.some((step) => step()),
     previousChange: () => stepChange(-1), nextChange: () => stepChange(1),
+    treeView: () => openView("tree"), timelineView: () => openView("timeline"),
+    keySheet: () => KleinRail.togglePopover("keys"),
 };
 
 // Where the focus is, as keys.js reads it: a text field keeps every key, a
-// choice its arrows and Space, a button or disclosure its Space.
+// choice (a radio, a settings segment, a checkbox) its arrows and Space, a
+// button or disclosure its Space.
 function focusKind(target) {
     if (!target.closest) return null;           // the window, for a dispatched event
     if (target.closest("textarea, select, [contenteditable]")) return "text";
+    if (target.closest('[role="radio"]')) return "choice";
     const input = target.closest("input");
     if (input) return input.type === "radio" || input.type === "checkbox" ? "choice" : "text";
     return target.closest("button, summary") ? "button" : null;
@@ -383,8 +412,7 @@ function sameTree(tree) {
     return true;
 }
 
-// Also run at once on a tab switch (drawer.js): a render already asked for
-// stays queued, so playing still renders once a frame. What is shown is
+// Also run at once on a change of view (KleinRail.onView). What is shown is
 // decided by KleinView.frame (view.js); this applies it.
 function render() {
     const rec = shownRecording();
@@ -592,11 +620,11 @@ window.addEventListener("DOMContentLoaded", connectGatewayPipeline);
 // app.js's own calls use the new one from then on. A few names the tests
 // knew from app.js are now the canvas's (tree.js), its camera's (camera.js)
 // or the blackboard panel's (blackboard.js), and KleinDrawer is the drawer as the tests name it:
-// drawer.js, plus its Log's rows and its transport's Go live, and the clock's
-// words (ui.js).
+// drawer.js, plus the Log's rows and its transport's Go live, and the clock's
+// words (ui.js). KleinRail is the rail: the view shown and the popovers.
 Object.assign(window, {
     KleinRenderers, KleinRecording, KleinCursor, KleinWindow, KleinView, KleinUI, KleinTree,
-    KleinBlackboard, KleinLog, KleinTransport, KleinTimeline, KleinOverview,
+    KleinBlackboard, KleinLog, KleinTransport, KleinTimeline, KleinOverview, KleinRail,
     KleinDrawer: { ...KleinDrawer, debugRows: KleinLog.debugRows, goLive: KleinTransport.goLive,
                    formatTime: KleinUI.formatTime, formatClock: KleinUI.formatClock },
     kleinDebug, recordingStore, shownRecording, seek, frames, frameTrack, onGatewayMessage,

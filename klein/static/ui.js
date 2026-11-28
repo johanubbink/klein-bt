@@ -3,10 +3,10 @@
 // skip what is unchanged, keyed reconciliation of a list, a restarted
 // animation, the reader's reduced-motion preference) and the words times,
 // spans, counts and sizes are written in. Generic: it knows no view and
-// keeps no state of its own. The drawer, its Log and transport, the
-// Timeline, the overview, the tree, the blackboard panel and app.js import
-// it; it imports nothing.
-// See docs/architecture.md, "The sidebar" and "The drawer".
+// keeps no state of its own. The drawer, its transport, the Log, the
+// Timeline, the overview, the tree, the blackboard panel, the rail and
+// app.js import it; it imports nothing.
+// See docs/architecture.md, "The sidebar", "The Timeline view" and "The drawer".
 
 // ------------------------------------------------------------------ //
 // Pointer drags and panels
@@ -53,11 +53,11 @@ function blurOnClick(el) {
     });
 }
 
-// A panel dragged to size on one edge and folded to a strip by its button or
-// a double-click on that edge, remembered in localStorage: the drawer
-// (drawer.js) and the sidebar (app.js). Its shown size goes in a custom
-// property on <html>, so whatever sits beside it follows in CSS alone.
-//   el, handle, button  the panel, its edge, its fold button
+// A panel dragged to size on one edge and folded by its button, a
+// double-click on that edge or toggle(), remembered in localStorage: the
+// Blackboard panel (app.js) and the Log (log.js). Its shown size goes in a
+// custom property on <html>, so whatever sits beside it follows in CSS alone.
+//   el, handle, button  the panel, its edge, its fold button (or none)
 //   key, sizeName       the storage key, holding {[sizeName]: px, collapsed}
 //   cssVar              the custom property
 //   axis, grow          the drag axis ("x" or "y"), +1 or -1: the way it grows
@@ -67,9 +67,10 @@ function blurOnClick(el) {
 //                       aria-label with ariaLabel
 //   onResize()          after every change of the shown size
 //   onFold(before)      after a fold or an unfold, with the size shown before
-// Returns {shown(), collapsed()}.
-function pane({ el, handle, button, key, sizeName, cssVar, axis, grow, initial, clamp, strip,
-                labels, ariaLabel = false, onResize = () => {}, onFold = () => {} }) {
+// Returns {shown(), collapsed(), toggle()}.
+function pane({ el, handle, button = null, key, sizeName, cssVar, axis, grow, initial, clamp,
+                strip, labels = ["", ""], ariaLabel = false, onResize = () => {},
+                onFold = () => {} }) {
     let size = initial;
     let collapsed = false;
     // Storage can be missing or throw (a private window, blocked site data);
@@ -91,6 +92,7 @@ function pane({ el, handle, button, key, sizeName, cssVar, axis, grow, initial, 
     function apply() {
         document.documentElement.style.setProperty(cssVar, `${shown()}px`);
         el.classList.toggle("collapsed", collapsed);
+        if (!button) return;
         const label = labels[collapsed ? 1 : 0];
         button.setAttribute("aria-expanded", String(!collapsed));
         if (ariaLabel) button.setAttribute("aria-label", label);
@@ -113,11 +115,13 @@ function pane({ el, handle, button, key, sizeName, cssVar, axis, grow, initial, 
         onResize();
     }, save);
     handle.addEventListener("dblclick", toggle);
-    button.addEventListener("click", toggle);
-    blurOnClick(button);
+    if (button) {
+        button.addEventListener("click", toggle);
+        blurOnClick(button);
+    }
     window.addEventListener("resize", apply);   // the limits follow the window
     apply();
-    return { shown, collapsed: () => collapsed };
+    return { shown, collapsed: () => collapsed, toggle };
 }
 
 // ------------------------------------------------------------------ //

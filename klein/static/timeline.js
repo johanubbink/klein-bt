@@ -1,6 +1,7 @@
-// timeline.js — the drawer's Timeline tab: one row per node of the tree on the
-// canvas, in tree order, with a section per subtree, and each node's RUNNING
-// spans as bars along a shared time axis; the shared cursor is its playhead.
+// timeline.js — the Timeline, the top of the Timeline view: one row per node
+// of the tree on the canvas, in tree order, with a section per subtree, and
+// each node's RUNNING spans as bars along a shared time axis; the shared
+// cursor is its playhead.
 //
 // The rows follow the tree's own fold (a chevron folds the node on the canvas
 // too, Alt-click folds every other subtree) and the drawer's filter. What the
@@ -10,7 +11,7 @@
 // never ask the gateway. The window shown is KleinWindow's (window.js); this
 // module paints it. app.js calls KleinTimeline.update on every
 // render and connects its hooks (KleinTimeline.connect).
-// See docs/architecture.md, "The drawer".
+// See docs/architecture.md, "The Timeline view".
 
 import * as R from "./recording.js";
 import * as C from "./cursor.js";
@@ -18,6 +19,7 @@ import * as W from "./window.js";
 import * as V from "./view.js";
 import { catMark } from "./icons.js";
 import * as KleinDrawer from "./drawer.js";
+import * as KleinRail from "./rail.js";
 import { drag, formatClock, formatWindow } from "./ui.js";
 
 const TICK_SPACING = 100;           // px between axis labels, about
@@ -31,10 +33,10 @@ const BUSY_FACTOR = 8;
 // "Zoom in to see bars" instead; its axis, bands and playhead still work.
 const MAX_WINDOW_RECORDS = 20_000;
 
-const drawerBody = document.getElementById("drawer-body");
-const panel = document.getElementById("drawer-timeline");
+// The panel scrolls its rows under the axis.
+const panel = document.getElementById("tl-panel");
 const filterInput = document.getElementById("drawer-filter");
-// The window's length and its zoom, in the drawer's tab row.
+// The window's length and its zoom, in the drawer's toolbar.
 const windowLabel = document.getElementById("tl-window");
 const zoomGroup = document.getElementById("tl-zoom");
 const zoomIn = document.getElementById("tl-zoom-in");
@@ -317,10 +319,10 @@ function paintBars() {
 // ------------------------------------------------------------------ //
 // Painting
 // ------------------------------------------------------------------ //
-// The Timeline is shown on its tab with the drawer open. Nothing is painted
-// otherwise; showing it asks for a render, which paints again.
+// The Timeline is shown in its view. Nothing is painted otherwise; showing
+// it renders, which paints again.
 function shown() {
-    return KleinDrawer.shownTab() === "timeline";
+    return KleinRail.view() === "timeline";
 }
 
 function paint() {
@@ -356,10 +358,10 @@ function update(recording, position, hierarchy) {
     paint();
 }
 
-// The zoom (− window +), on the Timeline's tab with something recorded: the
+// The zoom (− window +), in the Timeline view with something recorded: the
 // window's length, whatever the bars show.
 function paintZoom() {
-    zoomGroup.hidden = KleinDrawer.selectedTab() !== "timeline" || !pos;
+    zoomGroup.hidden = !shown() || !pos;
     const label = pos ? formatWindow(W.get().span) : "";
     if (windowLabel.textContent !== label) windowLabel.textContent = label;
 }
@@ -431,25 +433,31 @@ W.onMove(() => {
     paint();
 });
 filterInput.addEventListener("input", paint);
-window.addEventListener("resize", () => {
+// The axis changed width (the window, the inspector opening beside the
+// view): its bars and ticks again, after the render that caused it.
+new ResizeObserver(() => {
     barsKey = null;
     paint();
-});
+}).observe(rulerTrack);
 
-// F with the drawer open: scroll the first of these nodes' rows (the running
-// frontier, tree.js) into view, under the sticky axis and section header.
+// F, and opening the view on a selection: scroll the first of these nodes'
+// rows (the running frontier, tree.js; the selected node) into view, under
+// the sticky axis and section header, only if it is out of view (rules
+// §5.3).
 function revealRows(ids) {
     if (!shown()) return;
     refreshRows();
     const wanted = new Set(ids);
     const row = rowEls.find((r) => wanted.has(r.item.id));
     if (!row) return;
-    const top = row.el.getBoundingClientRect().top - drawerBody.getBoundingClientRect().top
-        + drawerBody.scrollTop;
+    const box = panel.getBoundingClientRect();
+    const r = row.el.getBoundingClientRect();
     // Under its section's sticky header, unless it is that header.
     const header = row.el.classList.contains("tl-header") ? 0
         : row.el.parentElement.firstElementChild.offsetHeight;
-    drawerBody.scrollTop = Math.max(0, top - panel.querySelector(".tl-head").offsetHeight - header);
+    const covered = panel.querySelector(".tl-head").offsetHeight + header;
+    if (r.top >= box.top + covered && r.bottom <= box.top + panel.clientHeight) return;
+    panel.scrollTop = Math.max(0, r.top - box.top + panel.scrollTop - covered);
 }
 
 // For the tests: the window (KleinWindow.get), the axis's place on screen,

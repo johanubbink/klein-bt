@@ -1,99 +1,25 @@
-// drawer.js — the bottom drawer: a transport row shared by both tabs (fold,
-// the transport of transport.js, the overview of overview.js, the clock), a
-// tab row (the Log and Timeline tabs, the shared filter, the Timeline's zoom,
-// the recorder pill with Save) over a scrollable body the two tabs share
-// (the Log of log.js, the Timeline of timeline.js). This module is the
-// drawer itself: its pane, its tabs and which one is on screen (shownTab,
-// selectedTab), the recorder pill and Save, and what is kept in words
-// (keptSpan, droppedNote). Its parts ask it what is on screen; it knows none
-// of them.
-//
-// The drawer's height lives in the --drawer-height custom property on <html>,
-// so the hint line (#watermark) rises with it in CSS alone; the camera
-// (camera.js, viewport) reads the hint line's top edge. app.js calls
-// KleinDrawer.showRecording on every render, and the drawer calls back
-// through the hooks app.js connects (KleinDrawer.connect): to render, and to
-// show a banner.
+// drawer.js — the bottom drawer, right of the side panel in both views: a
+// transport row (the transport of transport.js, the overview of
+// overview.js, the clock) over a toolbar (the connection line, the filter
+// the Log and the Timeline share, the Timeline's zoom, the recorder pill
+// with Save). This module is the recorder pill and Save, and what is kept
+// in words (keptSpan, droppedNote); its parts know nothing of it. Its
+// height is fixed (--drawer-height), and the camera (camera.js, viewport)
+// reads its top edge. app.js calls KleinDrawer.showRecording on every
+// render, and connects a hook to show a banner (KleinDrawer.connect).
 // See docs/architecture.md, "The drawer".
 
 import * as R from "./recording.js";
-import { blurOnClick, pane, setText, formatKept, formatCount, formatBytes } from "./ui.js";
-
-const DEFAULT_HEIGHT = 300;             // px
-const MAX_FRACTION = 0.8;               // of the window's height
-const TAB_ROW_HEIGHT = 48;              // px, as #drawer-toolbar (hidden while collapsed)
+import { blurOnClick, setText, formatKept, formatCount, formatBytes } from "./ui.js";
 
 const drawer = document.getElementById("drawer");
-const transport = document.getElementById("drawer-transport");
 const chip = document.getElementById("drawer-chip");
 const chipLabel = chip.querySelector(".drawer-chip-label");
 const chipStats = chip.querySelector(".drawer-chip-stats");
 const note = document.getElementById("drawer-note");
-const tabs = [...drawer.querySelectorAll('[role="tab"]')];
-const drawerBody = document.getElementById("drawer-body");
-const logPanel = document.getElementById("drawer-log");
 
-// app.js: render at once, ask for a render, and show a banner.
-let hooks = { render() {}, requestRender() {}, showBanner() {} };
-const tabListeners = [];                // onTab
-
-// ------------------------------------------------------------------ //
-// The pane and the tabs
-// ------------------------------------------------------------------ //
-// The transport row alone, plus the drawer's top border: the collapsed strip.
-function minHeight() {
-    return transport.offsetHeight + drawer.offsetHeight - drawer.clientHeight;
-}
-
-// Up is taller; from both rows to 80% of the window.
-const drawerPane = pane({
-    el: drawer, handle: document.getElementById("drawer-handle"),
-    button: document.getElementById("drawer-collapse"),
-    key: "klein.drawer", sizeName: "height", cssVar: "--drawer-height", axis: "y", grow: -1,
-    initial: DEFAULT_HEIGHT, strip: minHeight,
-    clamp: (h) => Math.round(Math.max(minHeight() + TAB_ROW_HEIGHT,
-                                      Math.min(h, window.innerHeight * MAX_FRACTION))),
-    labels: ["Collapse drawer", "Expand drawer"],
-    onResize: () => hooks.requestRender(),
-});
-
-// The tabs share the scrolling body, so each keeps its own scroll position.
-// Only the tab shown is painted on every render, so a switch renders at
-// once (app.js): the tab is painted when the click returns.
-const scrollTops = {};
-for (const tab of tabs) {
-    tab.addEventListener("click", () => {
-        for (const other of tabs) {
-            const panel = document.getElementById(other.getAttribute("aria-controls"));
-            if (!panel.hidden && other !== tab) scrollTops[other.id] = drawerBody.scrollTop;
-            other.setAttribute("aria-selected", String(other === tab));
-            panel.hidden = other !== tab;
-        }
-        drawerBody.scrollTop = scrollTops[tab.id] || 0;
-        for (const listener of tabListeners) listener();
-        hooks.render();
-    });
-}
-
-// Call fn on every tab switch, before the render that paints the tab: the
-// Log's rows were not kept current while hidden.
-function onTab(fn) {
-    tabListeners.push(fn);
-}
-
-// The tab selected, "log" or "timeline", folded or not: the Timeline's zoom
-// and \ work on its tab, the folded overview's strip being 8 windows long.
-function selectedTab() {
-    return logPanel.hidden ? "timeline" : "log";
-}
-
-// The tab on screen, or null while the drawer is folded. A tab not on
-// screen isn't painted (the Timeline), or its rows aren't listed again (the
-// Log), on every render; the overview shows the window only beside the
-// Timeline.
-function shownTab() {
-    return drawerPane.collapsed() ? null : selectedTab();
-}
+// app.js: show a banner.
+let hooks = { showBanner() {} };
 
 // ------------------------------------------------------------------ //
 // The recorder pill
@@ -238,4 +164,4 @@ function connect(h) {
     hooks = { ...hooks, ...h };
 }
 
-export { showRecording, summary, keptSpan, droppedNote, selectedTab, shownTab, onTab, connect };
+export { showRecording, summary, keptSpan, droppedNote, connect };

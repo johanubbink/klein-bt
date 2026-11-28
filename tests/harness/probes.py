@@ -623,7 +623,7 @@ class BrowserProbe:
     def open(self, path="/", wait_nodes=1, timeout=10.0, fresh=False, unfold=False):
         """Load the dashboard and wait for ``wait_nodes`` settled cards (0:
         don't wait). ``fresh`` clears its localStorage first (panel sizes,
-        the drawer tab), so it opens as on a first visit. A tree opens with
+        the view, the settings), so it opens as on a first visit. A tree opens with
         its SubTree cards folded; ``unfold`` keeps opening every fold while
         it waits (``wait_for_nodes``), so ``wait_nodes`` can count every node."""
         if fresh:
@@ -837,27 +837,69 @@ class BrowserProbe:
 
     # The panes' controls that can hold the focus, by what they are: the keys
     # work, or the control keeps them, wherever the focus is. Each is a
-    # selector to focus and one to click as a person does (a radio by its
-    # label).
+    # selector to focus or click as a person does, and the popover it is in
+    # (opened first), if any. The setting is the theme's chosen segment.
     CONTROLS = {
-        "drawer tab": ("#drawer-tab-log", "#drawer-tab-log"),
-        "transport button": ("#tr-play", "#tr-play"),
-        "sidebar fold": ("#sidebar-collapse", "#sidebar-collapse"),
-        "legend": ("#legend summary", "#legend summary"),
-        "layout choice": ('input[name="layout"]:checked',
-                          'label:has(input[name="layout"]:checked)'),
-        "board disclosure": ("#bb-groups button[aria-expanded]",
-                             "#bb-groups button[aria-expanded]"),
-        "filter": ("#drawer-filter", "#drawer-filter"),
+        "transport button": ("#tr-play", None),
+        "rail button": ("#rail-tree", None),
+        "setting": ('#popover [data-setting="theme"] [aria-checked="true"]', "settings"),
+        "board disclosure": ("#bb-groups button[aria-expanded]", None),
+        "filter": ("#drawer-filter", None),
     }
 
     def focus_control(self, name):
         """Give the keyboard focus to the pane control ``name`` (``CONTROLS``)."""
-        self.page.locator(self.CONTROLS[name][0]).first.focus()
+        selector, popover = self.CONTROLS[name]
+        if popover and self.popover() != popover:
+            self.toggle_popover(popover)
+        self.page.locator(selector).first.focus()
 
     def click_control(self, name):
         """Click the pane control ``name`` (``CONTROLS``) with the mouse."""
-        self.page.locator(self.CONTROLS[name][1]).first.click()
+        selector, popover = self.CONTROLS[name]
+        if popover and self.popover() != popover:
+            self.toggle_popover(popover)
+        self.page.locator(selector).first.click()
+
+    # -- views and the rail ------------------------------------------------ #
+    def shown_view(self):
+        """The view shown, ``"tree"`` or ``"timeline"``."""
+        return self.page.evaluate("() => document.body.dataset.view")
+
+    def view(self, name):
+        """Show the view ``name`` (``"tree"`` or ``"timeline"``) by its rail
+        icon, as a person does, and wait for the frame that paints it."""
+        if self.shown_view() != name:
+            self.page.click(f'#rail [data-view="{name}"]')
+        self.next_frame()
+
+    def toggle_panel(self):
+        """Fold or unfold the Tree view's side panel: its rail icon, again."""
+        self.view("tree")
+        self.page.click('#rail [data-view="tree"]')
+
+    def popover(self):
+        """The rail popover open, ``"keys"`` or ``"settings"``, or ``None``."""
+        return self.page.evaluate(
+            "() => document.getElementById('popover').dataset.popover || null")
+
+    def toggle_popover(self, name):
+        """Open or close the rail popover ``name`` by its rail button."""
+        self.page.click(f'#rail [data-popover="{name}"]')
+
+    def set_setting(self, setting, value):
+        """Choose ``value`` for ``setting`` (``"theme"``, ``"layout"``) in the
+        settings popover, as a person does, and close it again."""
+        if self.popover() != "settings":
+            self.toggle_popover("settings")
+        self.page.click(f'#popover [data-setting="{setting}"] [data-value="{value}"]')
+        self.toggle_popover("settings")
+
+    def set_layout(self, value):
+        """The tree's layout, ``"vertical"`` or ``"horizontal"``
+        (``set_setting``), the cards settled."""
+        self.set_setting("layout", value)
+        self.settle()
 
     def focus_released(self):
         """Whether no element holds the keyboard focus (it is on the page)."""

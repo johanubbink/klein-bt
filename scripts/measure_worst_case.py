@@ -22,8 +22,8 @@ to ``--rate`` transitions per second (default 10k/s, the observable ceiling:
   the event loop is blocked meanwhile (``GET /`` probed every 20 ms).
 * ``live``: the mock replaying ``--live-seconds`` of it at several rates
   (``--live-rates``), the dashboard following live: main-thread busy share
-  with the Timeline tab (its 30 s window full), the Log tab and the drawer
-  collapsed (CDP Performance.getMetrics TaskDuration over 10 s).
+  in the Timeline view (its 30 s window full, and the Log) and in the Tree
+  view (CDP Performance.getMetrics TaskDuration over 10 s).
 
 It prints what it measured; reading it is the point (does anything crash, or
 get too slow to use?).
@@ -98,7 +98,7 @@ _SCRUB = """async ([steps]) => {
   return out;
 }"""
 
-# The overview's strip rebuilt for a new window length (on the Log tab the
+# The overview's strip rebuilt for a new window length (in the Tree view the
 # Timeline doesn't paint, so this is the overview alone), with layout: the
 # busiest column counted over every record for the new column length, the
 # activity column by column, the marks. [ms, columns drawn, marks drawn].
@@ -119,6 +119,12 @@ _RAF_STOP = """() => { __rafOn = false; const r = __raf;
 
 # Frame gaps (rAF to rAF) while a real mouse drags along the ruler (or
 # another element), from x0 to x1 of its width.
+def view(page, name):
+    """Show the view ``name`` ("tree" or "timeline") by its rail icon."""
+    if page.evaluate("() => document.body.dataset.view") != name:
+        page.click(f'#rail [data-view="{name}"]')
+
+
 def drag_frames(page, steps=60, track="#tl-ruler-track", x0=0.0, x1=1.0):
     box = page.locator(track).bounding_box()
     y = box["y"] + box["height"] / 2
@@ -152,14 +158,14 @@ def part_file(args, path, n):
         with BrowserProbe(probe.url, viewport=(1400, 900)) as b:
             page = b.page
             page.goto(probe.url)
-            page.evaluate("() => localStorage.clear()")     # the default panels and tab
+            page.evaluate("() => localStorage.clear()")     # the default panels and view
             for attempt in ("load", "reload"):
                 t = time.perf_counter()
                 page.goto(probe.url)
                 page.wait_for_function("window.kleinDebug && kleinDebug().backfillDone",
                                        timeout=600_000, polling=50)
                 backfill = time.perf_counter() - t
-                page.click("#drawer-tab-log")           # the drawer opens on the Timeline
+                view(page, "timeline")                  # the Log is the Timeline view's
                 page.wait_for_function("document.querySelectorAll('#log-rows .log-row:not([hidden])').length > 0",
                                        timeout=600_000)
                 shown = time.perf_counter() - t
@@ -168,8 +174,8 @@ def part_file(args, path, n):
                       f"JS heap {used:.0f} MB + ArrayBuffers {buffers:.0f} MB = "
                       f"{used + buffers:.0f} MB")
             # The Log at the end of all its rows: scroll by wheel.
-            page.evaluate("() => { const b = document.getElementById('drawer-body'); b.scrollTop = b.scrollHeight / 2; }")
-            box = page.locator("#drawer-body").bounding_box()
+            page.evaluate("() => { const b = document.getElementById('log-body'); b.scrollTop = b.scrollHeight / 2; }")
+            box = page.locator("#log-body").bounding_box()
             page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
             page.evaluate(_RAF_START)
             for _ in range(30):
@@ -177,7 +183,6 @@ def part_file(args, path, n):
                 page.wait_for_timeout(16)
             print(f"Log, {n:,} rows, wheel scrolling: frame gaps {stats(page.evaluate(_RAF_STOP))}")
             # The Timeline: scrub at the default window, then at the whole recording.
-            page.click("#drawer-tab-timeline")
             page.evaluate("() => seek(KleinCursor.pause(shownRecording().segments[0].id, 1))")
             page.evaluate("() => new Promise(r => requestAnimationFrame(r))")
             for label in ("30 s window", "whole recording"):
@@ -197,9 +202,9 @@ def part_file(args, path, n):
             # The overview: its strip rebuilt for a new window length (the
             # busiest column counted over every record again), at the default
             # window, at 1 s and at the shortest; then a scrub along the strip
-            # (on the Log tab), and the box dragged across the whole recording
-            # (on the Timeline's, the strip scrolling under it).
-            page.click("#drawer-tab-log")
+            # (in the Tree view), and the box dragged across the whole recording
+            # (in the Timeline view, the strip scrolling under it).
+            view(page, "tree")
             page.wait_for_timeout(500)
             for span in (30e6, 1e6, 200):
                 ms, columns, marks = page.evaluate(_OVERVIEW_REBUILD, span)
@@ -208,7 +213,7 @@ def part_file(args, path, n):
             page.evaluate(_OVERVIEW_REBUILD, 30e6)
             gaps = drag_frames(page, steps=30, track="#ov-strip")
             print(f"Overview scrub along the strip: frame gaps {stats(gaps)}")
-            page.click("#drawer-tab-timeline")
+            view(page, "timeline")
             page.keyboard.press("End")
             page.wait_for_timeout(300)
             gaps = drag_frames(page, steps=30, track="#ov-strip", x0=0.97, x1=0.0)
@@ -289,24 +294,20 @@ def part_live(args, workdir):
             page = b.page
             b.open(wait_nodes=13, fresh=True, unfold=True)
             # The Timeline's default 30 s window full of records first.
-            page.click("#drawer-tab-timeline")
+            view(page, "timeline")
             time.sleep(args.warmup)
             shares = {}
-            for view in ("timeline", "log", "collapsed"):
-                if view == "collapsed":
-                    page.click("#drawer-collapse")
-                else:
-                    page.click(f"#drawer-tab-{view}")
+            for shown in ("timeline", "tree"):
+                view(page, shown)
                 time.sleep(1)
-                shares[view], parts = busy_share(page)
-                if view == "timeline":
+                shares[shown], parts = busy_share(page)
+                if shown == "timeline":
                     timeline_parts = parts
-            page.click("#drawer-collapse")
             gaps = gw.require_debug_state()["gaps"]
             seen = page.evaluate("kleinDebug().segments.reduce((n, s) => n + s.headSeq - s.startSeq, 0)")
             split = ", ".join(f"{k} {v:.0%}" for k, v in timeline_parts.items())
-            print(f"{rate:>6,}/s: main thread busy — Timeline {shares['timeline']:.0%} ({split}), "
-                  f"Log {shares['log']:.0%}, drawer collapsed {shares['collapsed']:.0%}; "
+            print(f"{rate:>6,}/s: main thread busy — Timeline view {shares['timeline']:.0%} "
+                  f"({split}), Tree view {shares['tree']:.0%}; "
                   f"{seen:,} transitions in the browser, {len(gaps)} overflow/outage gaps")
 
 

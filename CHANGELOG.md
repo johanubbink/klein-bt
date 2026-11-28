@@ -22,10 +22,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `scripts/check.py` fails on a colour literal outside the theme blocks.
 
 ### Changed
+- **Tree and Timeline are two views on a rail; settings and a key sheet
+  replace the legend and the hint line.** The rail on the left switches
+  views (or `1` and `2`), keeping the selection and the moment shown; the
+  inspector opens the other view on its node. The Timeline view puts the
+  Timeline over the Log, with a split you drag; the drawer keeps only the
+  transport and the recorder. Clicking the Tree icon again folds the
+  Blackboard panel away. `?` lists every key; the settings choose the theme
+  (Auto, Light, Dark) and the layout, and klein remembers both and the view.
 - **Keys work wherever the focus is**, the sidebar and the drawer included
   (a text field keeps them). **Esc steps back one thing at a time**, and
   goes live once there is nothing else to close. **`\` is now R**: R fits
-  the tree, and on the Timeline tab also zooms the Timeline to fit.
+  the tree, or in the Timeline view zooms the Timeline to fit.
 - **A lighter, softer dark theme (Dim) and a light theme (Crisp)**, following
   the system setting. A value that just changed is now marked in blue.
 - **`--open` is now `--open-log`**, to say what it opens. `--open` still

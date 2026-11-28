@@ -1,4 +1,4 @@
-"""The Timeline tab.
+"""The Timeline view.
 
 ``TimelineTest`` runs in a real browser (Playwright) against the mock robot,
 with the gateway's own model (``GET /debug/state``, ``--debug``) as the
@@ -13,14 +13,17 @@ reference:
   Alt-click folds every other subtree;
 * a Log row click moves the playhead, and dragging the playhead scrolls the
   Log to its row;
-* F with the drawer open scrolls the timeline to the running rows;
+* F scrolls a short Timeline to the running rows, and opening the view on
+  a selection (the inspector's button, 2) keeps it and the cursor and
+  scrolls its row into view;
 * the filter keeps the rows the Log keeps;
 * zoomed out past the recording, live or paused, the window ends at the
   head, the time before the oldest record empty and its start edge marked
   "Recording starts" (live, the playhead is the axis's right end);
 * zooming keeps the playhead in place, a paused window rebuilds nothing,
   and a drag on the lanes pans; zoom to fit (⤢ and \\) makes the window the
-  oldest record to the head, paused or live, and \\ does nothing on the Log;
+  oldest record to the head, paused or live, and R in the Tree view fits
+  the tree, not the window;
 * the overview's box is the window, an eighth of its strip, however the
   window moves, and live it ends at the strip's right edge with the cursor's
   line; the wheel over the overview pans, and a scrub on its strip holds the
@@ -124,7 +127,7 @@ class TimelineTest(DashboardCase):
             cls.layout = ws.wait_for(lambda w: w.of_type("layout"))[0]["data"]
         b = cls.browser
         b.wait_connected()
-        b.page.click("#drawer-tab-timeline")
+        b.view("timeline")
         # A whole run of PickLock's five attempts, settled behind the head.
         deadline = time.monotonic() + 30
         while cls.attempts() is None:
@@ -151,8 +154,8 @@ class TimelineTest(DashboardCase):
 
     def setUp(self):
         self.browser.go_live()
-        if self.page.get_attribute("#drawer-tab-timeline", "aria-selected") != "true":
-            self.page.click("#drawer-tab-timeline")
+        self.browser.clear_selection()
+        self.browser.view("timeline")
         self.page.fill("#drawer-filter", "")
         self.frame()
 
@@ -287,9 +290,10 @@ class TimelineTest(DashboardCase):
         inside = {8, 9, 10, 11, 12}
         try:
             # A card's double-click folds its rows...
+            self.browser.view("tree")
             self.browser.click_card(DOOR_CLOSED, double=True)
             self.browser.wait_for_nodes(1)
-            self.frame()
+            self.browser.view("timeline")
             rows = self.rows()
             listed = {uid for _id, uid, *_ in rows}
             self.assertFalse(inside & listed)
@@ -324,14 +328,12 @@ class TimelineTest(DashboardCase):
 
     def test_log_click_moves_the_playhead_and_dragging_scrolls_the_log(self):
         # A Log row click...
-        self.page.click("#drawer-tab-log")
-        self.frame()
-        self.page.evaluate("() => { document.getElementById('drawer-body').scrollTop = 100; }")
+        self.page.evaluate("() => { document.getElementById('log-body').scrollTop = 100; }")
         self.frame()
         # Found and clicked in one task: the rows in view are reused as
         # records arrive, so a row found first may be another record when clicked.
         seg, seq = self.page.evaluate("""() => {
-          const body = document.getElementById('drawer-body').getBoundingClientRect();
+          const body = document.getElementById('log-body').getBoundingClientRect();
           const rows = [...document.querySelectorAll('#log-rows .log-row:not([hidden])')]
             .filter(r => { const b = r.getBoundingClientRect();
                            return b.top >= body.top + 20 && b.bottom <= body.bottom; })
@@ -343,7 +345,6 @@ class TimelineTest(DashboardCase):
         model = Model(self.gw.require_debug_state())
         t = model.record(seg, seq)[0]
         # ...puts the playhead on its time.
-        self.page.click("#drawer-tab-timeline")
         view = self.read()
         self.assertEqual(view["tl"]["pos"]["t"], t)
         self.assertEqual(view["tl"]["pos"]["seq"], seq + 1)
@@ -361,38 +362,91 @@ class TimelineTest(DashboardCase):
         mouse.move(self.x_of(t + 1_000_000), self.ruler_y(), steps=6)
         mouse.up()
         pos = self.read()["tl"]["pos"]
-        self.page.click("#drawer-tab-log")
-        self.frame()
         sel = self.page.evaluate("""() => {
           const r = document.querySelector('#log-rows .log-row.selected:not([hidden])');
           if (!r) return null;
-          const b = r.getBoundingClientRect(), body = document.getElementById('drawer-body')
+          const b = r.getBoundingClientRect(), body = document.getElementById('log-body')
             .getBoundingClientRect();
           return [Number(r.dataset.seg), Number(r.dataset.seq), b.top >= body.top + 20,
                   b.bottom <= body.bottom];
         }""")
         self.assertEqual(sel, [pos["seg"], pos["seq"] - 1, True, True])
-        self.page.click("#drawer-tab-timeline")
+
+    def short_timeline(self, px):
+        """The Log made tall, so the Timeline is ``px`` high; returns a
+        function that puts the Log's height back."""
+        old = self.page.evaluate(
+            "(px) => { const s = document.documentElement.style, old = s.getPropertyValue('--log-height');"
+            " s.setProperty('--log-height', (document.getElementById('timeline-view').clientHeight"
+            " - px) + 'px'); return old; }", px)
+        self.frame()
+        return lambda: self.page.evaluate(
+            "(h) => document.documentElement.style.setProperty('--log-height', h)", old)
+
+    def row_box(self, uid):
+        """``uid``'s Timeline row on screen, the axis's bottom, the panel's
+        bottom and how far it is scrolled."""
+        return self.page.evaluate("""(uid) => {
+          const p = document.getElementById('tl-panel');
+          const r = document.querySelector(`#tl-rows .tl-row[data-uid="${uid}"]`).getBoundingClientRect();
+          const head = document.querySelector('.tl-head').getBoundingClientRect();
+          return { top: r.top, bottom: r.bottom, below: head.bottom,
+                   end: p.getBoundingClientRect().top + p.clientHeight, scrolled: p.scrollTop };
+        }""", uid)
 
     def test_f_scrolls_the_timeline_to_the_running_rows(self):
         _model, runs = self.attempts()
         self.click_time((runs[2][0] + runs[2][1]) / 2)          # PickLock running
-        body = "document.getElementById('drawer-body')"
+        self.addCleanup(self.short_timeline(120))               # its row out of view
+        body = "document.getElementById('tl-panel')"
         self.page.evaluate(f"() => {{ {body}.scrollTop = 0; document.activeElement.blur(); }}")
         self.frame()
+        self.assertGreater(self.row_box(PICKLOCK)["bottom"], self.row_box(PICKLOCK)["end"])
         self.page.keyboard.press("f")
         self.frame()
-        box = self.page.evaluate(f"""() => {{
-          const r = document.querySelector('#tl-rows .tl-row[data-uid="{PICKLOCK}"]')
-            .getBoundingClientRect();
-          const b = {body}.getBoundingClientRect();
-          const head = document.querySelector('.tl-head').getBoundingClientRect();
-          return {{ top: r.top, bottom: r.bottom, below: head.bottom, end: b.bottom,
-                    scrolled: {body}.scrollTop }};
-        }}""")
+        box = self.row_box(PICKLOCK)
         self.assertGreater(box["scrolled"], 0)
         self.assertGreaterEqual(box["top"], box["below"] + 24 - 1, "under the sticky header")
         self.assertLessEqual(box["bottom"], box["end"])
+        # In view already, a second F scrolls nothing (rules §5.3).
+        self.page.keyboard.press("f")
+        self.frame()
+        self.assertEqual(self.row_box(PICKLOCK)["scrolled"], box["scrolled"])
+
+    def test_open_in_timeline_keeps_selection_and_cursor(self):
+        """The inspector's other-view button and the keys 1 and 2 switch views
+        keeping the selection and the paused cursor, and bring the selected
+        node's row into a short Timeline; the button names the other view."""
+        b = self.browser
+        _model, runs = self.attempts()
+        self.click_time(runs[1][0])
+        cursor = self.page.evaluate("clock")
+        self.addCleanup(self.short_timeline(120))
+        b.view("tree")
+        b.select(PICKLOCK)
+        self.page.evaluate("() => { document.getElementById('tl-panel').scrollTop = 0; }")
+        insp = "() => [document.getElementById('insp-open').title, document.body.dataset.view]"
+        self.assertEqual(self.page.evaluate(insp), ["Open in Timeline 2", "tree"])
+        self.page.click("#insp-open")
+        self.frame()
+        self.assertEqual(self.page.evaluate(insp), ["Open in Tree 1", "timeline"])
+        self.assertEqual(b.selection(), {"kind": "node", "uid": PICKLOCK})
+        self.assertEqual(self.page.evaluate("clock"), cursor)
+        box = self.row_box(PICKLOCK)
+        self.assertGreaterEqual(box["top"], box["below"] - 1, "the row under the axis")
+        self.assertLessEqual(box["bottom"], box["end"] + 1, "the row in view")
+        b.screenshot(SHOTS, "opened_on_a_selection")
+        self.page.click("#insp-open")               # and back, by the same button
+        self.frame()
+        self.assertEqual(b.shown_view(), "tree")
+        self.assertEqual(b.inspector()["uid"], PICKLOCK)
+        self.page.evaluate("() => { document.getElementById('tl-panel').scrollTop = 0; }")
+        self.assertTrue(b.key_acted("2"))           # 2, then 1: the same
+        self.assertEqual((b.shown_view(), b.selection()["uid"]), ("timeline", PICKLOCK))
+        self.assertLessEqual(self.row_box(PICKLOCK)["bottom"], self.row_box(PICKLOCK)["end"] + 1)
+        self.assertFalse(b.key_acted("2"), "2 in the Timeline view: nothing to do")
+        self.assertTrue(b.key_acted("1"))
+        self.assertEqual((b.shown_view(), self.page.evaluate("clock")), ("tree", cursor))
 
     def test_the_filter_keeps_the_logs_rows(self):
         table = names(self.layout)
@@ -472,13 +526,13 @@ class TimelineTest(DashboardCase):
             self.page.click(longer)
         self.assertEqual(self.page.evaluate("() => KleinTimeline.debug().span"), 30_000_000)
 
-        # Zoom to fit, by ⤢ and by R (the drawer folded too: the overview's
-        # strip is 8 windows long; Alt+R or Shift+R does nothing): the window
-        # is the oldest record to the head, paused or live (then following
-        # the head on). A mouse click on ⤢ or a tab lets go of the focus, so
-        # Space plays. The Log has no window: R only fits the tree there. A cursor moved
-        # there (Home) is in the window as soon as the Timeline's tab is
-        # clicked, its bars drawn for that window in the same task.
+        # Zoom to fit, by ⤢ and by R (Alt+R or Shift+R does nothing): the
+        # window is the oldest record to the head, paused or live (then
+        # following the head on). A mouse click on ⤢ or a rail icon lets go
+        # of the focus, so Space plays. In the Tree view R fits the tree, not
+        # the window. A cursor moved there (Home) is in the window as soon as
+        # the Timeline's icon is clicked, its bars drawn for that window in
+        # the same task.
         # The newest moment kept, from the mirror's own data: the head or
         # the newest segment's newest blackboard sample, whichever is later.
         head = """() => { const r = shownRecording(), b = r.segments.at(-1).bb;
@@ -487,7 +541,7 @@ class TimelineTest(DashboardCase):
         span = "() => KleinTimeline.debug().span"
         try:
             for live in (False, True):
-                for how in ("button", "r", "folded"):
+                for how in ("button", "r"):
                     with self.subTest(fit=how, live=live):
                         if live:
                             self.browser.go_live()
@@ -500,10 +554,6 @@ class TimelineTest(DashboardCase):
                             self.page.click("#tl-fit")
                             self.assertNotEqual(self.page.evaluate("document.activeElement.id"),
                                                 "tl-fit")
-                        elif how == "folded":
-                            self.page.click("#drawer-collapse")
-                            self.page.keyboard.press("r")
-                            self.page.click("#drawer-collapse")
                         else:
                             self.page.keyboard.press(how)
                         tl = self.page.evaluate("() => KleinTimeline.debug()")
@@ -516,15 +566,15 @@ class TimelineTest(DashboardCase):
                             self.assertTrue(h0 - t_min <= tl["span"] <= h1 - t_min)
                         else:
                             self.assertEqual(tl["t0"], t_min)
-            self.page.click("#drawer-tab-log")
-            self.assertNotEqual(self.page.evaluate("document.activeElement.id"), "drawer-tab-log")
+            self.browser.view("tree")
+            self.assertTrue(self.browser.focus_released())
             self.set_span(2_000_000)
             self.page.keyboard.press("r")
-            self.assertEqual(self.page.evaluate(span), 2e6, "the Log has no window to fit")
+            self.assertEqual(self.page.evaluate(span), 2e6, "the Tree view has no window to fit")
             self.page.keyboard.press("Home")
             self.frame()
-            tl = self.page.evaluate("() => { document.getElementById('drawer-tab-timeline').click();"
-                                    " return KleinTimeline.debug(); }")
+            tl = self.page.evaluate("() => { document.querySelector('#rail [data-view=timeline]')"
+                                    ".click(); return KleinTimeline.debug(); }")
             self.assertFalse(tl["pos"]["live"])
             self.assertTrue(tl["t0"] <= tl["pos"]["t"] <= tl["t1"], tl)
             self.assertEqual((tl["span"], tl["barsT1"]), (2e6, tl["t1"]))
@@ -635,7 +685,7 @@ class TimelineAcrossASwapTest(DashboardCase):
 
     def test_rows_follow_the_tree_at_the_playhead(self):
         b, page = self.browser, self.page
-        page.click("#drawer-tab-timeline")
+        b.view("timeline")
         page.wait_for_function("kleinDebug().segments && kleinDebug().segments.length >= 2"
                                " && kleinDebug().head - kleinDebug().segments.at(-1).tBegin"
                                " > 1000000", timeout=20000)
@@ -768,7 +818,7 @@ class TimelineReplayTest(DashboardCase):
     def setUpClass(cls):
         super().setUpClass()
         page = cls.page
-        page.click("#drawer-tab-timeline")
+        cls.browser.view("timeline")
         # PickLock's caps (its last is ~3.2 s into a mission) and a single
         # mark recorded: arming can land after the first mission's opening
         # marks, and the next mission starts ~5.7 s in.
@@ -878,12 +928,13 @@ class TimelineReplayTest(DashboardCase):
 
     def test_nested_header_sticks_only_inside_its_section(self):
         page = self.page
-        height = page.evaluate("() => document.documentElement.style.getPropertyValue('--drawer-height')")
-        page.evaluate("() => document.documentElement.style.setProperty('--drawer-height', '170px')")
+        height = page.evaluate("() => document.documentElement.style.getPropertyValue('--log-height')")
+        page.evaluate("() => document.documentElement.style.setProperty('--log-height',"
+                      " (document.getElementById('timeline-view').clientHeight - 74) + 'px')")
         self.frame()
         geometry = """() => {
-          const body = document.getElementById('drawer-body');
-          const top = document.querySelector('#drawer-timeline .tl-head').getBoundingClientRect().bottom;
+          const body = document.getElementById('tl-panel');
+          const top = document.querySelector('#tl-panel .tl-head').getBoundingClientRect().bottom;
           const box = (uid) => document.querySelector(`#tl-rows .tl-row[data-uid="${uid}"]`)
                                 .getBoundingClientRect();
           const hit = document.elementFromPoint(box(1).left + 120, top + 8);
@@ -893,7 +944,7 @@ class TimelineReplayTest(DashboardCase):
         }"""
         try:
             # Inside DoorClosed (PickLock's row at the top): its header is the stuck one.
-            page.evaluate("""() => { const b = document.getElementById('drawer-body');
+            page.evaluate("""() => { const b = document.getElementById('tl-panel');
               const r = document.querySelector('#tl-rows .tl-row[data-uid="11"]');
               b.scrollTop += r.getBoundingClientRect().top - b.getBoundingClientRect().top - 84; }""")
             self.frame()
@@ -901,7 +952,7 @@ class TimelineReplayTest(DashboardCase):
             self.assertAlmostEqual(g["door"], g["top"], delta=1, msg=g)
             self.assertEqual(g["onTop"], "7", g)
             # Scrolled past DoorClosed (back in the main tree): the main header again.
-            page.evaluate("() => { const b = document.getElementById('drawer-body');"
+            page.evaluate("() => { const b = document.getElementById('tl-panel');"
                           " b.scrollTop = b.scrollHeight; }")
             self.frame()
             g = page.evaluate(geometry)
@@ -910,7 +961,7 @@ class TimelineReplayTest(DashboardCase):
             self.assertAlmostEqual(g["main"], g["top"], delta=1, msg=f"main header stuck: {g}")
             self.assertLessEqual(g["door"] + 24, g["pass"] + 1, f"DoorClosed's header let go: {g}")
         finally:
-            page.evaluate("(h) => document.documentElement.style.setProperty('--drawer-height', h)", height)
+            page.evaluate("(h) => document.documentElement.style.setProperty('--log-height', h)", height)
 
 
 if __name__ == "__main__":

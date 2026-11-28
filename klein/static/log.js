@@ -1,16 +1,20 @@
-// log.js — the drawer's Log tab: a virtual list of the recording's
-// transitions under the shared filter (below). It follows the newest row
-// while live, keeps the row at its top across a new listing, and keeps the
-// shared cursor's row selected and in view. The transport steps through its
-// rows from either tab (step, setFollow) and moves the cursor for a row's
-// click (onPick); app.js calls KleinLog.update on every render. It paints
-// only while its tab is on screen (KleinDrawer.shownTab).
-// See docs/architecture.md, "The drawer".
+// log.js — the Log, under the Timeline in the Timeline view: a virtual list
+// of the recording's transitions under the shared filter (below), in a
+// panel whose top edge drags to size and folds it to its header (its pane,
+// "klein.log"). It follows the newest row while live, keeps the row at its
+// top across a new listing, and keeps the shared cursor's row selected and
+// in view. The transport steps through its rows from either view (step,
+// setFollow) and moves the cursor for a row's click (onPick); app.js calls
+// KleinLog.update on every render. It paints only while it is on screen:
+// the Timeline view shown (KleinRail.view) and the panel open.
+// See docs/architecture.md, "The Timeline view".
 
 import * as R from "./recording.js";
 import * as V from "./view.js";
 import * as KleinDrawer from "./drawer.js";
-import { setText, formatTime, formatDelta } from "./ui.js";
+import * as KleinRail from "./rail.js";
+import * as KleinIcons from "./icons.js";
+import { pane, setText, formatTime, formatDelta, formatCount } from "./ui.js";
 
 // One row per retained transition, oldest first. Only the rows in view (plus
 // a few either side) exist: #log-rows is as tall as all of them and a small
@@ -29,7 +33,16 @@ const OVERSCAN = 4;                 // rows kept beyond each edge of the view
 // 1.8e7 px); 500k rows of 20 px stay well under both.
 const MAX_SPACER = 1e7;
 
-const drawerBody = document.getElementById("drawer-body");
+const LOG_DEFAULT = 280;            // px
+const LOG_MIN = 100;                // px: the header and a few rows
+const TIMELINE_MIN = 120;           // px left above it for the Timeline: its axis and rows
+
+const logBody = document.getElementById("log-body");
+const logPanel = document.getElementById("log-panel");
+const logHeader = logPanel.querySelector(".panel-header");
+const logCount = document.getElementById("log-count");
+const timelineView = document.getElementById("timeline-view");
+const collapseButton = document.getElementById("log-collapse");
 const logRowsEl = document.getElementById("log-rows");
 const logEmpty = document.getElementById("log-empty");
 const logDropped = document.getElementById("log-dropped");
@@ -57,7 +70,7 @@ function virtualHeight() {
 
 // Virtual px per scrolled px: 1 unless the list outgrew MAX_SPACER.
 function scale() {
-    const range = drawerBody.scrollHeight - drawerBody.clientHeight;
+    const range = logBody.scrollHeight - logBody.clientHeight;
     const spacer = Math.min(virtualHeight(), MAX_SPACER);
     return range > 0 ? (range + virtualHeight() - spacer) / range : 1;
 }
@@ -65,12 +78,12 @@ function scale() {
 // (A scrollTop can read a fraction past its range, which scaled would
 // leave the newest row a few px short of the bottom.)
 function virtualTop() {
-    const range = Math.max(0, drawerBody.scrollHeight - drawerBody.clientHeight);
-    return Math.min(drawerBody.scrollTop, range) * scale();
+    const range = Math.max(0, logBody.scrollHeight - logBody.clientHeight);
+    return Math.min(logBody.scrollTop, range) * scale();
 }
 
 function setVirtualTop(v) {
-    drawerBody.scrollTop = v / scale();
+    logBody.scrollTop = v / scale();
 }
 
 // The record a cursor at `position` is on: the one it was paused just after.
@@ -139,7 +152,7 @@ function fillRow(el, index, row, prev, selected, shift) {
 }
 
 function logShown() {
-    return KleinDrawer.shownTab() === "log";
+    return KleinRail.view() === "timeline" && !logPane.collapsed();
 }
 
 // The cursor moved, here or in the Timeline: bring its row into view (the
@@ -189,12 +202,12 @@ function paint() {
     // Rows are placed in virtual px less `shift`, which is 0 at scale 1; when
     // scaled, the rows follow every scrolled px.
     const top = virtualTop();
-    const shift = Math.round(top - drawerBody.scrollTop);
+    const shift = Math.round(top - logBody.scrollTop);
     const topIndex = Math.floor(top / ROW_HEIGHT) - lead;
     noteTopRow(topIndex);
     const first = Math.max(0, topIndex - OVERSCAN);
     const last = Math.min(rows.count,
-                          Math.ceil((top + drawerBody.clientHeight) / ROW_HEIGHT) - lead + OVERSCAN);
+                          Math.ceil((top + logBody.clientHeight) / ROW_HEIGHT) - lead + OVERSCAN);
     const selected = cursorRecord();
     const key = `${first} ${last} ${shift} ${rowsKey} ${selected ? selected.seg + ":" + selected.seq : ""}`;
     if (key === paintKey) return;
@@ -207,13 +220,13 @@ function paint() {
 function reveal(index) {
     const y = (index + lead) * ROW_HEIGHT;
     const top = virtualTop();
-    const view = drawerBody.clientHeight - logRowsEl.offsetTop;
+    const view = logBody.clientHeight - logRowsEl.offsetTop;
     if (y < top) setVirtualTop(index === 0 ? 0 : y);
     else if (y + ROW_HEIGHT > top + view) setVirtualTop(y + ROW_HEIGHT - view);
 }
 
 function scrollToNewest() {
-    drawerBody.scrollTop = drawerBody.scrollHeight;
+    logBody.scrollTop = logBody.scrollHeight;
 }
 
 // The row at the top to keep there when the rows are listed again, with
@@ -255,6 +268,7 @@ function refreshRows() {
         setVirtualTop(index === null ? 0 : (index + lead) * ROW_HEIGHT + anchor.within);
     }
     paintKey = null;
+    setText(logCount, rows.count ? formatCount(rows.count) : "");
     paintEmpty();
 }
 
@@ -329,16 +343,37 @@ logRowsEl.addEventListener("click", (event) => {
     }
     pick(Number(el.dataset.seg), Number(el.dataset.seq));
 });
-drawerBody.addEventListener("scroll", () => {
+logBody.addEventListener("scroll", () => {
     if (!logShown()) return;
-    follow = drawerBody.scrollTop + drawerBody.clientHeight >= drawerBody.scrollHeight - ROW_HEIGHT / 2;
+    follow = logBody.scrollTop + logBody.clientHeight >= logBody.scrollHeight - ROW_HEIGHT / 2;
     paint();
 });
 filterInput.addEventListener("input", filterChanged);
-KleinDrawer.onTab(() => {
-    paintKey = null;            // the rows were not kept current while hidden
-    revealed = null;            // and the cursor may have moved meanwhile
+
+// Shown again (its view, or the panel unfolded): the rows were not kept
+// current while hidden, and the cursor may have moved meanwhile.
+function shownAgain() {
+    paintKey = null;
+    revealed = null;
+}
+KleinRail.onView(shownAgain);
+
+// The panel: up is taller, from LOG_MIN to all but TIMELINE_MIN of the
+// view; folded, its header alone (and its top border).
+const logPane = pane({
+    el: logPanel, handle: document.getElementById("log-handle"), button: collapseButton,
+    key: "klein.log", sizeName: "height", cssVar: "--log-height", axis: "y", grow: -1,
+    initial: LOG_DEFAULT,
+    strip: () => logHeader.offsetHeight + logPanel.offsetHeight - logPanel.clientHeight,
+    clamp: (h) => Math.round(Math.max(LOG_MIN, Math.min(h, timelineView.clientHeight - TIMELINE_MIN))),
+    labels: ["Collapse Log", "Expand Log"], ariaLabel: true,
+    onResize: () => update(rec, pos),
+    onFold: () => {
+        shownAgain();
+        update(rec, pos);
+    },
 });
+collapseButton.innerHTML = KleinIcons.icon("chevronDown");
 
 // For the tests: the rows as listed ([seg, seq] each) and the filter.
 function debugRows() {

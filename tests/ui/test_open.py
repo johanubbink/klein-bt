@@ -16,8 +16,8 @@ independent reader, and against Python's ``state_at`` on the same file:
   the file's last state ("● End"), where ▶ is off (nothing to pause); that
   button's one width fits "Go to end ⏭", so nothing beside it moves;
 * the Timeline's window, longer than the file, ends at the file's end, its
-  start edge marked "Recording starts"; dragging the sidebar redraws it,
-  though a file sends nothing more;
+  start edge marked "Recording starts"; the inspector narrowing it redraws
+  it, though a file sends nothing more;
 * hovering every key row and card links exactly what the layout's bindings
   name.
 
@@ -39,6 +39,7 @@ from tests.ui import DashboardCase, mid, overview_t
 SHOTS = "open"                      # screenshot group (KLEIN_SHOTS=1)
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
 T11 = FIXTURES / "t11_filelogger2.btlog"
+PICKLOCK = 11
 
 # The cursor and what the page shows for it, in one task.
 _READ_VIEW = """() => {
@@ -100,10 +101,13 @@ class OpenFileTest(DashboardCase):
         cls.segment = opened(cls.path).recording.segments[0]       # as Python loads it
         cls.uids = cls.segment.layout.uids
         super().setUpClass()
-        cls.page.click("#drawer-tab-log")       # the drawer opens on the Timeline
+        cls.browser.view("timeline")            # the Log is the Timeline view's
         cls.page.wait_for_function("KleinDrawer.debugRows().count > 0")
         cls.frame()
         cls.browser.screenshot(SHOTS, "opened_log")
+
+    def setUp(self):
+        self.browser.view("timeline")
 
     @classmethod
     def make_gateway(cls, robot_port):
@@ -184,7 +188,7 @@ class OpenFileTest(DashboardCase):
     # -- a stepped cursor ------------------------------------------------ #
     def test_a_stepped_cursor_shows_python_state_at_every_position(self):
         self.browser.go_live()
-        self.page.evaluate("() => { document.getElementById('drawer-body').scrollTop = 0; }")
+        self.page.evaluate("() => { document.getElementById('log-body').scrollTop = 0; }")
         self.frame()
         self.page.click('#log-rows .log-row[data-seq="0"]:not([hidden])')
         view = self.view()
@@ -208,13 +212,13 @@ class OpenFileTest(DashboardCase):
                          (self.segment.seq_at_time(self.segment.t_start), self.segment.t_start,
                           False))
         self.assert_view_at(view)
-        # A tab switch or a filter edit keeps the paused cursor playable: a
-        # file sends no frames, so nothing else would tell the transport it
+        # A switch of views or a filter edit keeps the paused cursor playable:
+        # a file sends no frames, so nothing else would tell the transport it
         # isn't live.
-        for edit in ("tabs", "filter"):
-            if edit == "tabs":
-                self.page.click("#drawer-tab-timeline")
-                self.page.click("#drawer-tab-log")
+        for edit in ("views", "filter"):
+            if edit == "views":
+                self.browser.view("tree")
+                self.browser.view("timeline")
             else:
                 self.page.fill("#drawer-filter", "x")
                 self.page.fill("#drawer-filter", "")
@@ -248,16 +252,18 @@ class OpenFileTest(DashboardCase):
 
     def test_hovering_links_keys_and_cards(self):
         layout = self.segment.layout.tree
+        self.browser.view("tree")           # the cards and the Blackboard panel
         self.assert_hover_links(layout)     # folded: test_render's live one
 
-    def test_a_sidebar_drag_redraws_the_timeline(self):
-        # A file sends nothing more, so only the drag itself can ask for the
-        # repaint: without it the axis keeps its old pixel positions.
+    def test_opening_the_inspector_redraws_the_timeline(self):
+        # A file sends nothing more, so only the narrower Timeline itself can
+        # ask for the repaint: the inspector opens after the render that
+        # selected its node painted the Timeline. Without it the axis keeps
+        # its old pixel positions.
         ticks = """() => { const t = document.getElementById('tl-ruler-track').getBoundingClientRect();
           return [...document.querySelectorAll('.tl-tick')]
             .map(e => (e.getBoundingClientRect().left - t.left) / t.width); }"""
-        width = "() => document.getElementById('sidebar').offsetWidth"
-        self.page.click("#drawer-tab-timeline")
+        width = "() => document.getElementById('tl-ruler-track').offsetWidth"
         before = None
         for _ in range(50):                 # until two frames agree: laid out
             if before == (before := self.page.evaluate(ticks)):
@@ -266,7 +272,8 @@ class OpenFileTest(DashboardCase):
         self.assertTrue(before, "no ticks")
         start = self.page.evaluate(width)
         try:
-            self.browser.drag((start, 300), (start + 280, 300))
+            self.browser.select(PICKLOCK)
+            self.page.wait_for_function(f"({width})() < {start}")
             # The repaint can take a frame or two under load; without it the
             # first tick never comes back to its place on the narrower track.
             self.page.wait_for_function(
@@ -277,8 +284,7 @@ class OpenFileTest(DashboardCase):
             self.assertEqual(self.assert_timeline_starts("Recording starts", "an opened file")["tMin"],
                              self.first)
         finally:
-            self.browser.drag((self.page.evaluate(width), 300), (start, 300))
-            self.page.click("#drawer-tab-log")
+            self.browser.clear_selection()
             self.frame()
 
 

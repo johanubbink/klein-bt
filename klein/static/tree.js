@@ -391,7 +391,7 @@ function pillWidth(d) {
 
 // The toggle's parts at their places for the orientation, round the point
 // TOGGLE_OUT past the card's outgoing edge: on every relayout, since the
-// layout selector moves the same cards.
+// layout setting moves the same cards.
 function placeFoldToggles(cards) {
     const vertical = orientation === "vertical";
     cards.select(".fold-toggle").each(function(d) {
@@ -560,7 +560,7 @@ function show(treeData) {
 }
 
 // Lay the whole tree out afresh and fit the camera to it: a new tree, or the
-// layout selector.
+// layout setting.
 function draw() {
     updateTreeLayout(rootNodeSnapshot);
     fitTree();
@@ -771,7 +771,7 @@ function cardBounds(nodes) {
     return { minX, maxX, minY, maxY };
 }
 
-// R, a new tree and the layout selector: the whole tree, folds and all, fitted
+// R, a new tree and the layout setting: the whole tree, folds and all, fitted
 // with its root at the entry point (KleinCamera.fit).
 function fitTree() {
     KleinCamera.fit(cardBounds(rootNodeSnapshot.descendants()), orientation);
@@ -873,28 +873,14 @@ function onTree(fn) {
     return true;
 }
 
-// Layout selector — reflow the same hierarchy and re-aim the camera; the
-// node/link transitions animate the change (updateTreeLayout).
-for (const input of document.querySelectorAll('input[name="layout"]')) {
-    input.addEventListener("change", () => {
-        if (!input.checked) return;
-        orientation = input.value;
-        if (rootNodeSnapshot) draw();
-    });
+// The layout, "vertical" or "horizontal" (the settings, rail.js): reflow the
+// same hierarchy and re-aim the camera; the node/link transitions animate
+// the change (updateTreeLayout).
+function setOrientation(value) {
+    if (value === orientation) return;
+    orientation = value;
+    if (rootNodeSnapshot) draw();
 }
-
-// The legend's marks are the canvas's own (icons.js), so they cannot drift:
-// each category's glyph, and each status's mark.
-function fillLegend() {
-    for (const el of document.querySelectorAll("#legend [data-cat]")) {
-        el.innerHTML = KleinIcons.catMark(el.dataset.cat, el.dataset.type);
-    }
-    for (const el of document.querySelectorAll("#legend [data-mark]")) {
-        el.innerHTML = KleinIcons.statusMark(el.dataset.mark, el.dataset.from || null);
-    }
-}
-
-window.addEventListener("DOMContentLoaded", fillLegend);
 
 // app.js gives its hooks (above).
 function connect(h) {
@@ -903,5 +889,6 @@ function connect(h) {
 
 export {
     show, draw, hierarchy, paintStatus, paintSelection, reveal, displayed, nodeById, nodeByUid,
-    toggleFold, foldOthers, unfoldAll, cards, focusNode, runningFrontier, actions, connect,
+    toggleFold, foldOthers, unfoldAll, cards, focusNode, runningFrontier, actions, setOrientation,
+    connect,
 };

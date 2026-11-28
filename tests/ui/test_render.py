@@ -167,6 +167,7 @@ class RenderTest(DashboardCase):
         b = self.browser
         b.base_url = gw.url
         b.open(wait_nodes=1, unfold=unfold)
+        b.view("tree")                  # a test before may have left the Timeline view
         b.wait_connected()
         b.wait_for_status_frames(3)
         b.page.wait_for_function(
@@ -422,7 +423,7 @@ class RenderTest(DashboardCase):
             for uid in (5, 10):
                 self.fold(uid)
             for layout in ("horizontal", "vertical"):
-                b.page.click(f'input[name="layout"][value="{layout}"] + span')
+                b.set_setting("layout", layout)
                 b.wait_for_nodes(1)
                 self.assert_fold_markers({5: 1, 10: 1}, layout, placed=layout)
                 b.screenshot(SHOTS, f"folded_{layout}")
@@ -604,14 +605,14 @@ class RenderTest(DashboardCase):
     def _redraw(self, b, layout=None):
         """The tree drawn as new (its first folds), its cards settled."""
         if layout:
-            b.page.click(f'input[name="layout"][value="{layout}"] + span')
+            b.set_setting("layout", layout)
         b.page.evaluate("() => showTree(rootNodeSnapshot.data)")
         b.wait_for_nodes(1)
 
     def _too_small_and_v(self, b, layout):
         """The rest of test_subtrees_open_folded_…, in a window too small for
         the nested tree."""
-        b.page.set_viewport_size({"width": 1000, "height": 700})
+        b.page.set_viewport_size({"width": 1000, "height": 500})
         self._redraw(b, "horizontal")
         self.assert_fold_markers({8: 6}, "horizontal: the innermost folded")
         self._redraw(b, "vertical")
@@ -855,8 +856,7 @@ class RenderTest(DashboardCase):
         with self.shared() as gw:
             b = self._open(gw, "recording")
             page = b.page
-            if page.get_attribute("#drawer-tab-timeline", "aria-selected") != "true":
-                page.click("#drawer-tab-timeline")
+            b.view("timeline")
             b.go_live()
             page.wait_for_function("KleinTimeline.debug().t1 - recordingStore.recording"
                                    ".segments.at(-1).bb.tStart > 8e6", timeout=15000)

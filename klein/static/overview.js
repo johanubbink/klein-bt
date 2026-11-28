@@ -1,7 +1,7 @@
 // overview.js — the drawer's overview, in its transport row: a strip of the
 // recording at a fixed zoom, 8 of the Timeline's windows long (what is kept,
-// transitions per column, gaps, tree-run starts, the cursor's line and, on
-// the Timeline tab, the window's box), over a scrollbar for the whole
+// transitions per column, gaps, tree-run starts, the cursor's line and, in
+// the Timeline view, the window's box), over a scrollbar for the whole
 // recording that shows while the pointer is over it. Press the strip to move
 // the cursor and drag to scrub; drag the box or the scrollbar's thumb, or
 // turn the wheel, to pan; Ctrl+wheel zooms. The window is KleinWindow's
@@ -10,7 +10,7 @@
 import * as R from "./recording.js";
 import * as C from "./cursor.js";
 import * as W from "./window.js";
-import * as KleinDrawer from "./drawer.js";
+import * as KleinRail from "./rail.js";
 import { drag, setStyle, formatClock } from "./ui.js";
 
 const ZOOM = 8;                     // the strip is this many of the Timeline's windows
@@ -76,13 +76,13 @@ function seekTime(t) {
 // window's place on the strip is its place in the recording (VS Code's
 // minimap), so the box sweeps all of it from one end of the strip to the
 // other. Scrubbing holds it still. The scrollbar (bar): the whole
-// recording, wa to the head at k px per µs (on the Timeline tab, while that
+// recording, wa to the head at k px per µs (in the Timeline view, while that
 // is shorter than the window, the window's length back from the head:
 // nothing to scroll, so no thumb).
 function layout() {
     const current = W.get();        // given what update() was: null without a recording
     if (!current) return null;
-    const win = KleinDrawer.shownTab() === "timeline" ? current : null;     // the box
+    const win = KleinRail.view() === "timeline" ? current : null;     // the box
     const tMin = rec.tMin, head = C.headTime(rec), length = head - tMin;
     const S = ZOOM * current.span;
     const at = C.shownTime(pos, rec);
@@ -153,7 +153,6 @@ function paintScrollbar(s) {
     if (scrollbar.title !== title) scrollbar.title = title;
 }
 
-// Painted folded too: the transport row is the collapsed strip.
 function paint() {
     const s = shown = layout();
     ov.classList.toggle("empty", !s);
@@ -221,7 +220,7 @@ function hover(event) {
 // is brought to the cursor). On the box, a drag pans the window with the box
 // under the pointer, and a click without a drag puts the cursor there. On
 // the scrollbar, the thumb pans the window and a press beside it brings the
-// window there, then drags on; with no window (the Log, or folded) a press
+// window there, then drags on; with no window (the Tree view) a press
 // there moves the cursor instead.
 ov.addEventListener("pointerdown", (event) => {
     if (event.button !== 0) return;
@@ -280,7 +279,7 @@ ov.addEventListener("pointerdown", (event) => {
 ov.addEventListener("pointermove", hover);
 ov.addEventListener("pointerleave", () => { tip.hidden = true; });
 
-// With a window (the Timeline tab), the wheel pans it, as the Timeline's
+// With a window (the Timeline view), the wheel pans it, as the Timeline's
 // sideways wheel does; Ctrl+wheel zooms around the time under the pointer,
 // held inside the window.
 ov.addEventListener("wheel", (event) => {

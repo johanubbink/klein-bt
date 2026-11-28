@@ -10,7 +10,8 @@
     <!-- The reader's theme, before the first paint (so no flash of the other
          one): localStorage "klein.theme" "light" (Crisp) or "dark" (Dim) as
          <html data-theme>. Auto, anything else, or storage that throws leaves
-         it off, and styles.css follows the system's prefers-color-scheme. -->
+         it off, and styles.css follows the system's prefers-color-scheme.
+         The settings popover (rail.js) changes it later. -->
     <script>
         try {
             const theme = localStorage.getItem("klein.theme");
@@ -23,70 +24,27 @@
 </head>
 <body>
 
-    <!-- Width and collapse in app.js ("Sidebar"); collapsed, only the fold
-         button and the edge stay, a strip as wide as the drawer's transport
-         row is tall. -->
+    <!-- The rail (rail.js): the two views at the top, the key sheet and the
+         settings at the bottom, each a click popover. -->
+    <nav id="rail" aria-label="Views">
+        <button id="rail-tree" class="icon-button" type="button" data-view="tree"
+                aria-label="Tree" aria-pressed="true"></button>
+        <button id="rail-timeline" class="icon-button" type="button" data-view="timeline"
+                aria-label="Timeline" aria-pressed="false"></button>
+        <span class="rail-space"></span>
+        <button id="rail-keys" class="icon-button" type="button" data-popover="keys"
+                aria-label="Keys" title="Keys ?" aria-haspopup="dialog" aria-expanded="false"></button>
+        <button id="rail-settings" class="icon-button" type="button" data-popover="settings"
+                aria-label="Settings" title="Settings" aria-haspopup="dialog"
+                aria-expanded="false"></button>
+    </nav>
+
+    <!-- The Tree view's side panel, right of the rail. Width and collapse in
+         app.js ("Sidebar"): the active Tree icon in the rail folds it to
+         0 px. -->
     <aside id="sidebar">
         <div id="sidebar-handle" role="separator" aria-orientation="vertical"
              aria-label="Resize the panel" title="Drag to resize · double-click to collapse"></div>
-        <button id="sidebar-collapse" type="button" aria-expanded="true"
-                aria-controls="sidebar" aria-label="Collapse panel" title="Collapse panel">
-            <span class="fold-chevron" aria-hidden="true">◂</span>
-        </button>
-        <header id="sidebar-header">
-            <h1>klein BT viewer</h1>
-            <div class="status-tracker">
-                <span id="conn-dot" class="dot"></span>
-                <span id="conn-text">Connecting to klein gateway…</span>
-            </div>
-            <!-- Native radios: one keyboard-navigable group, correct semantics,
-                 and the checked segment is painted with :checked + span. -->
-            <div class="control-row">
-                <span class="control-label" id="layout-label">Layout</span>
-                <div class="segmented" role="group" aria-labelledby="layout-label">
-                    <label>
-                        <input type="radio" name="layout" value="vertical" checked>
-                        <span>Vertical</span>
-                    </label>
-                    <label>
-                        <input type="radio" name="layout" value="horizontal">
-                        <span>Horizontal</span>
-                    </label>
-                </div>
-            </div>
-            <!-- The three channels a card uses, named once. Closed by default:
-                 the blackboard panel needs the height. The glyphs are filled in
-                 from tree.js's tables so they cannot drift from the canvas. -->
-            <details id="legend">
-                <summary>
-                    <span class="bb-chevron" aria-hidden="true"></span>
-                    <span class="control-label">Legend</span>
-                </summary>
-                <div class="legend-body">
-                    <p class="legend-title">Node type</p>
-                    <ul class="legend-list">
-                        <li><span class="legend-glyph" data-cat="Control" data-type="Sequence" aria-hidden="true"></span>Control: sequence</li>
-                        <li><span class="legend-glyph" data-cat="Control" data-type="Fallback" aria-hidden="true"></span>Control: fallback</li>
-                        <li><span class="legend-glyph" data-cat="Control" data-type="Parallel" aria-hidden="true"></span>Control: parallel</li>
-                        <li><span class="legend-glyph" data-cat="Decorator" aria-hidden="true"></span>Decorator</li>
-                        <li><span class="legend-glyph" data-cat="Condition" aria-hidden="true"></span>Condition</li>
-                        <li><span class="legend-glyph" data-cat="Action" aria-hidden="true"></span>Action</li>
-                        <li><span class="legend-glyph" data-cat="SubTree" aria-hidden="true"></span>SubTree <em>(ringed in pink)</em></li>
-                    </ul>
-                    <p class="legend-title">Status <em>(card outline &amp; cap)</em></p>
-                    <ul class="legend-list">
-                        <li><span class="legend-glyph" data-mark="IDLE" aria-hidden="true"></span>Idle</li>
-                        <li><span class="legend-glyph" data-mark="RUNNING" aria-hidden="true"></span>Running</li>
-                        <li><span class="legend-glyph" data-mark="SUCCESS" aria-hidden="true"></span>Success</li>
-                        <li><span class="legend-glyph" data-mark="FAILURE" aria-hidden="true"></span>Failure</li>
-                        <li><span class="legend-glyph" data-mark="SKIPPED" aria-hidden="true"></span>Skipped</li>
-                        <li><span class="legend-glyph" data-mark="IDLE" data-from="SUCCESS" aria-hidden="true"></span>Was Success: idle again</li>
-                        <li><span class="legend-fold" aria-hidden="true">+N</span>Folded: N hidden</li>
-                    </ul>
-                </div>
-            </details>
-        </header>
-
         <h2 id="bb-heading">Blackboards<span id="bb-count"></span></h2>
         <div id="bb-panel">
             <!-- Shown while viewing the past (body.viewing-past). -->
@@ -97,17 +55,59 @@
         </div>
     </aside>
 
-    <!-- Right of the sidebar (--sidebar-width). Sized by drawer.js and filled
-         by its parts: transport.js, overview.js, log.js and timeline.js. -->
-    <section id="drawer" aria-label="Log and timeline">
-        <div id="drawer-handle" role="separator" aria-orientation="horizontal"
-             aria-label="Resize the drawer" title="Drag to resize · double-click to collapse"></div>
-        <!-- The transport row: the only row left when the drawer is collapsed. -->
+    <!-- The Timeline view (body[data-view=timeline]), over the canvas right
+         of the rail and above the drawer: the Timeline (timeline.js) over
+         the Log (log.js), split by a dragged edge. Each scrolls on its own. -->
+    <main id="timeline-view" aria-label="Timeline">
+        <!-- Filled by timeline.js: the axis stays at the top, then a
+             section per subtree, each header sticking while its section
+             scrolls under it. -->
+        <div id="tl-panel">
+            <div class="tl-head">
+                <!-- Where the kept history starts, when it is in the window:
+                     in the name column, beside the axis. -->
+                <span id="tl-dropped-note" hidden></span>
+                <div id="tl-ruler" title="Click or drag to move the playhead">
+                    <div id="tl-ruler-track"></div>
+                    <div id="tl-grip" hidden></div>
+                </div>
+            </div>
+            <div id="tl-lanes">
+                <div id="tl-bands"></div>
+                <p id="tl-too-many" hidden></p>
+                <div id="tl-rows"></div>
+                <div id="tl-playhead" hidden></div>
+            </div>
+            <p id="tl-empty" hidden></p>
+        </div>
+        <!-- The Log's height and collapse in log.js; collapsed, its header. -->
+        <section id="log-panel" aria-label="Log">
+            <div id="log-handle" role="separator" aria-orientation="horizontal"
+                 aria-label="Resize the Log" title="Drag to resize · double-click to collapse"></div>
+            <header class="panel-header">
+                <span class="panel-title">Log</span>
+                <span id="log-count" class="badge"></span>
+                <span class="panel-space"></span>
+                <button id="log-collapse" class="icon-button" type="button" aria-expanded="true"
+                        aria-controls="log-body" aria-label="Collapse Log" title="Collapse Log"></button>
+            </header>
+            <!-- Only the rows in view exist (log.js); #log-rows is as tall
+                 as all of them, so the scrollbar is the whole log. -->
+            <div id="log-body">
+                <div class="log-head" aria-hidden="true">
+                    <span>Time</span><span>Δ</span><span>Subtree</span><span>Node</span><span>Transition</span>
+                </div>
+                <div id="log-rows"><div id="log-dropped" hidden></div></div>
+                <p id="log-empty" hidden></p>
+            </div>
+        </section>
+    </main>
+
+    <!-- Right of the side panel (--side), at the bottom: the transport row
+         (transport.js, overview.js) and the toolbar (the connection, the
+         filter, the Timeline's zoom and the recorder pill). -->
+    <section id="drawer" aria-label="Transport">
         <div id="drawer-transport">
-            <button id="drawer-collapse" type="button" aria-expanded="true"
-                    aria-controls="drawer-body" title="Collapse drawer">
-                <span class="fold-chevron" aria-hidden="true">▾</span><span class="sr-only">Collapse drawer</span>
-            </button>
             <div class="transport-buttons" role="group" aria-label="Playback">
                 <button id="tr-prev" type="button" aria-label="Previous transition"
                         title="Previous transition (←)">|◀&#xFE0E;</button>
@@ -143,19 +143,18 @@
              transport row, which clips what overflows it. -->
         <div id="ov-tip" hidden></div>
         <div id="drawer-toolbar">
-            <div class="drawer-tabs" role="tablist" aria-label="View">
-                <button id="drawer-tab-log" type="button" role="tab" aria-selected="false"
-                        aria-controls="drawer-log">Log</button>
-                <button id="drawer-tab-timeline" type="button" role="tab" aria-selected="true"
-                        aria-controls="drawer-timeline">Timeline</button>
+            <!-- The two links, browser to klein and klein to the robot. -->
+            <div class="status-tracker">
+                <span id="conn-dot" class="dot"></span>
+                <span id="conn-text">Connecting to klein gateway…</span>
             </div>
-            <!-- One filter for both tabs: node and subtree names. -->
+            <!-- One filter for the Log and the Timeline: node and subtree names. -->
             <label id="drawer-filter-label"><span class="sr-only">Filter</span>
-                <input id="drawer-filter" type="search" placeholder="⌕ Filter"
+                <input id="drawer-filter" type="search" placeholder="Filter"
                        title="Filter by node or subtree name"
                        autocomplete="off" spellcheck="false">
             </label>
-            <!-- The Timeline's window length, on its tab only (timeline.js):
+            <!-- The Timeline's window length, in its view only (timeline.js):
                  − shortens it (zooms in), + lengthens it (zooms out). -->
             <div id="tl-zoom" role="group" aria-label="Timeline window">
                 <button id="tl-zoom-in" type="button" aria-label="Shorter window"
@@ -177,54 +176,21 @@
                 <button id="drawer-save" type="button" disabled>Save</button>
             </div>
         </div>
-        <div id="drawer-body">
-            <!-- Only the rows in view exist (log.js); #log-rows is as tall
-                 as all of them, so the scrollbar is the whole log. -->
-            <div id="drawer-log" role="tabpanel" aria-labelledby="drawer-tab-log" hidden>
-                <div class="log-head" aria-hidden="true">
-                    <span>Time</span><span>Δ</span><span>Subtree</span><span>Node</span><span>Transition</span>
-                </div>
-                <div id="log-rows"><div id="log-dropped" hidden></div></div>
-                <p id="log-empty" hidden></p>
-            </div>
-            <!-- Filled by timeline.js: the axis stays at the top, then a
-                 section per subtree, each header sticking while its section
-                 scrolls under it. -->
-            <div id="drawer-timeline" role="tabpanel" aria-labelledby="drawer-tab-timeline">
-                <div class="tl-head">
-                    <!-- Where the kept history starts, when it is in the window:
-                         in the name column, beside the axis. -->
-                    <span id="tl-dropped-note" hidden></span>
-                    <div id="tl-ruler" title="Click or drag to move the playhead">
-                        <div id="tl-ruler-track"></div>
-                        <div id="tl-grip" hidden></div>
-                    </div>
-                </div>
-                <div id="tl-lanes">
-                    <div id="tl-bands"></div>
-                    <p id="tl-too-many" hidden></p>
-                    <div id="tl-rows"></div>
-                    <div id="tl-playhead" hidden></div>
-                </div>
-                <p id="tl-empty" hidden></p>
-            </div>
-        </div>
     </section>
 
     <!-- Filled by showBanner() in app.js; aria-live sits on the stack so every
-         banner inserted into it is announced. Centred right of the sidebar
-         (--sidebar-width). -->
+         banner inserted into it is announced. Centred right of the side
+         panel (--side). -->
     <div id="banner-stack" role="status" aria-live="polite"></div>
 
     <!-- The inspector (inspector.js): the selected node, on the right below
          the top strip and above the drawer; open only while a node is
-         selected. "Open in Timeline" stays hidden until the Timeline is a
-         view of its own. -->
+         selected. Its first button opens the other view. -->
     <aside id="inspector" aria-label="Inspector" hidden>
         <header class="panel-header">
             <span id="insp-cap"></span>
             <span id="insp-name"></span>
-            <button id="insp-open" class="icon-button" type="button" hidden
+            <button id="insp-open" class="icon-button" type="button"
                     aria-label="Open in Timeline" title="Open in Timeline 2"></button>
             <button id="insp-close" class="icon-button" type="button"
                     aria-label="Close" title="Close Esc"></button>
@@ -245,12 +211,9 @@
         </section>
     </aside>
 
-    <div id="watermark">🖱️ Wheel to Pan | Ctrl+wheel to Zoom | Click a node to inspect, double-click to fold |
-        <kbd>F</kbd> Find the action | <kbd>R</kbd> Reset view | <kbd>V</kbd> Show what ran</div>
-
     <svg id="canvas"></svg>
     <!-- While the cursor is in the past (body.viewing-past): an amber edge
-         round the visible canvas. -->
+         round the visible canvas (the Tree view). -->
     <div id="past-edge" aria-hidden="true"></div>
 
     <!-- The dashboard is ES modules, with no build step: app.js imports the

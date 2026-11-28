@@ -52,17 +52,18 @@ browser dashboard.
   camera moves, aimed at the visible part of the canvas), `icons.js` (its
   status and category marks and the buttons' icons as SVG strings, Lucide
   geometry, ISC header), `inspector.js` (the selected node's panel),
-  `blackboard.js` (the panel),
+  `rail.js` (the rail: Tree and Timeline views, the `?` key sheet, the
+  theme and layout settings), `blackboard.js` (the panel),
   `renderers.js`, `ui.js`
   (toolkit: drag, panes, formatters), `drawer.js` (drawer, recorder pill,
-  Save), `log.js` (Log tab), `transport.js` (buttons, clock, the cursor keys' actions),
-  `timeline.js` (Timeline tab), `overview.js` (the drawer's overview). Pure,
+  Save), `log.js` (the Log, in the Timeline view), `transport.js` (buttons, clock, the cursor keys' actions),
+  `timeline.js` (the Timeline view's Timeline), `overview.js` (the drawer's overview). Pure,
   DOM-free and checked by gjs vectors: `recording.js` + `cursor.js` (browser
   mirror of the recording and the shared cursor), `window.js` (the Timeline's
   window), `view.js` (what a render shows, blackboard marks, the Timeline's
   window contents, the Log's anchor, card widths, first folds, the running
-  path, a node's ports with their values), `keys.js` (the key table and what a
-  press means: `chord`, `resolve`), `selection.js` (the one selection: a
+  path, a node's ports with their values), `keys.js` (the key table, what a
+  press means and the `?` sheet: `chord`, `resolve`, `sheet`), `selection.js` (the one selection: a
   click, the double-click that undoes it). `styles.css` (the Dim and Crisp theme blocks: all
   UI colours come from them), vendored D3.
 - `scripts/` — dev tools: `check.py` (lint + complexity gate), and the opt-in

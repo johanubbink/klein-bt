@@ -543,11 +543,12 @@ class LogTest(LogView, DashboardCase):
         self.assert_at(rows[b])
         self.page.keyboard.press("ArrowUp")
         self.assert_at(rows[b - 1])
-        # Guards: a sidebar control and the filter keep the keys.
-        self.page.focus("#sidebar input, #sidebar button")
+        # The keys work with a sidebar button focused; the filter keeps them.
+        self.page.focus("#sidebar-collapse")
         self.page.keyboard.press("ArrowDown")
-        self.page.keyboard.press("Escape")
-        self.assertEqual(self.view()["selected"], list(rows[b - 1][0]))
+        self.assert_at(rows[b])
+        self.page.keyboard.press("ArrowUp")
+        self.assert_at(rows[b - 1])
         self.page.focus("#drawer-filter")
         self.page.keyboard.press("ArrowUp")
         self.page.keyboard.press("Escape")
@@ -680,12 +681,13 @@ class LogTest(LogView, DashboardCase):
         self.assertEqual(cards, self.model.labels(seg, seq, cards))
         self.page.keyboard.press("ArrowRight")
         self.assert_at(rows[seq - self.state["segments"][0]["start_seq"]])
-        # Guards: with a modifier, in the filter, or in the sidebar (its own
-        # Space opens the legend) no key moves the cursor or plays.
+        # Guards: with a modifier or in the filter no key moves the cursor
+        # or plays; a focused disclosure in the sidebar keeps Space (it opens
+        # the legend).
         at = self.page.evaluate("clock")
         legend = "document.getElementById('legend').open"
         was_open = self.page.evaluate(legend)
-        keys = ["ArrowLeft", "ArrowRight", "Home", "End", " ", "\\", "Escape"]
+        keys = ["ArrowLeft", "ArrowRight", "Home", "End", " ", "r", "Escape"]
         for where in ("modifier", "#drawer-filter", "#legend summary"):
             with self.subTest(guard=where):
                 self.page.evaluate("() => document.activeElement && document.activeElement.blur()")
@@ -693,11 +695,12 @@ class LogTest(LogView, DashboardCase):
                     for k in keys:
                         for m in ("Shift", "Control", "Alt"):
                             if (m, k) not in (("Alt", "Home"), ("Alt", "ArrowLeft"),
-                                              ("Alt", "ArrowRight")):     # browser history
+                                              ("Alt", "ArrowRight"),      # browser history
+                                              ("Control", "r")):          # reload
                                 self.page.keyboard.press(f"{m}+{'Space' if k == ' ' else k}")
                 else:
                     self.page.focus(where)
-                    for k in keys:
+                    for k in keys if where == "#drawer-filter" else [" "]:
                         self.page.keyboard.press(k)
                 self.frame()
                 self.assertEqual(self.page.evaluate("clock"), at)
@@ -725,12 +728,24 @@ class BackToLiveTest(LogView, DashboardCase):
             "() => { const s = kleinDebug().segments;"
             " return s[0].id > 0 && s.at(-1).headSeq - s.at(-1).startSeq > 3; }",
             timeout=30000)
-        for how in ("button", "Escape"):
+        # Esc goes live once nothing else is open (no popover, search or
+        # selection yet), with the focus in the sidebar too; the filter keeps
+        # it, and live it is left to the browser.
+        esc = """() => !document.body.dispatchEvent(new KeyboardEvent('keydown',
+            { key: 'Escape', bubbles: true, cancelable: true }))"""
+        for how in ("button", "Escape", "Escape in the sidebar"):
             self.click(self.listed()[-4])
             self.assertTrue(self.view()["past"])
             if how == "button":
                 self.page.click(BACK_TO_LIVE)
+            elif how == "Escape":
+                self.page.focus("#drawer-filter")
+                self.page.keyboard.press("Escape")
+                self.assertTrue(self.view()["past"], "the filter keeps Esc")
+                self.page.evaluate("() => document.activeElement.blur()")
+                self.assertTrue(self.page.evaluate(esc), "Esc acted: prevented")
             else:
+                self.page.focus("#sidebar-collapse")
                 self.page.keyboard.press("Escape")
             # Cards = the gateway's state at the browser's head, read painted:
             # a records frame (a new tree's segment, say) lands between paint
@@ -752,6 +767,7 @@ class BackToLiveTest(LogView, DashboardCase):
             self.assertEqual(v["state"], ["live", "Live", True], how)
             self.assertIsNone(v["selected"], how)
             self.assertFalse(v["note"], f"{how}: no blackboard note while live")
+            self.assertFalse(self.page.evaluate(esc), f"{how}: live, Esc has nothing to do")
         # From live, ❚❚ and Space pause at the moment shown, read and pressed
         # in one task: the cards, the blackboard (its newest sample too) and
         # the clock stay, and are the model's there; a second later, with

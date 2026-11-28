@@ -465,14 +465,31 @@ class CameraTest(_PanelsCase):
                                      g["k"])
                 b.screenshot(SHOTS, "large_tree_r")
 
-    def test_camera_keys_pressed_in_the_drawer_belong_to_the_drawer(self):
+    def test_camera_keys_work_with_focus_in_any_pane(self):
+        """R fits the tree wherever the focus is: the drawer's tabs and
+        transport, the sidebar's fold button, legend, layout choice and a
+        board's disclosure. A mouse click on a sidebar control lets go of the
+        focus, so Space and the arrows reach the dashboard too."""
         b = self.browser
-        before = b.page.evaluate(_TRANSFORM)
-        b.page.focus("#drawer-tab-log")
-        b.key("f")
         b.key("r")
-        b.page.wait_for_timeout(200)
-        self.assertEqual(b.page.evaluate(_TRANSFORM), before)
+        self.settle()
+        fitted = b.page.evaluate(_TRANSFORM)
+        b.page.evaluate("() => { document.getElementById('bb-groups')"
+                        ".querySelector('button').id = 'test-board'; }")
+        for where in ("#drawer-tab-log", "#tr-play", "#sidebar-collapse", "#legend summary",
+                      'input[name="layout"]:checked', "#test-board"):
+            with self.subTest(focus=where):
+                b.page.evaluate("() => zoomBehavior.translateBy(svg, 120, 80)")
+                self.assertNotEqual(b.page.evaluate(_TRANSFORM), fitted)
+                b.page.focus(where)
+                b.key("r")
+                self.settle()
+                self.assertEqual(b.page.evaluate(_TRANSFORM), fitted)
+        for where in ("#legend summary", 'input[name="layout"]:checked + span', "#test-board"):
+            with self.subTest(click=where):
+                b.page.click(where)
+                self.assertTrue(b.page.evaluate("document.activeElement === document.body"),
+                                where)
 
 
 class ChipTest(_PanelsCase):

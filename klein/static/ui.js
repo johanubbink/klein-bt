@@ -43,12 +43,13 @@ function dragEdge(edge, axis, size, onMove, onEnd) {
     });
 }
 
-// A mouse click on a button inside el lets go of the focus, so the keys
-// (Space above all, R/F) work right away; a key press keeps it there.
+// A mouse click on a button, disclosure or choice inside el lets go of the
+// focus, so the keys (Space and the arrows above all) work right away; a key
+// press keeps it there.
 function blurOnClick(el) {
     el.addEventListener("click", (event) => {
-        const button = event.target.closest("button");
-        if (button && event.detail) button.blur();
+        const control = event.target.closest("button, summary, input[type=radio], input[type=checkbox]");
+        if (control && event.detail) control.blur();
     });
 }
 

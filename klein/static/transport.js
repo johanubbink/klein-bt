@@ -1,15 +1,14 @@
 // transport.js — the drawer's transport row: |◀ ▶ ▶|, Live (Go live in the
-// past; End / Go to end for an opened file) and the clock, and the keys,
-// each doing what its button does. It makes the shared cursor's moves from
-// the drawer: a step to the Log's previous or next row as filtered, from
-// either tab (KleinLog.step), play and pause, Home, back to live, and a Log
-// row's click (KleinLog.onPick). app.js calls KleinTransport.update on every
-// render and connects its seek (KleinTransport.connect).
+// past; End / Go to end for an opened file) and the clock, and the cursor
+// keys' actions, each doing what its button does (app.js's key listener
+// runs them). It makes the shared cursor's moves from the drawer: a step to
+// the Log's previous or next row as filtered, from either tab
+// (KleinLog.step), play and pause, Home, back to live, and a Log row's click
+// (KleinLog.onPick). app.js calls KleinTransport.update on every render and
+// connects its seek (KleinTransport.connect).
 // See docs/architecture.md, "The drawer".
 
 import * as C from "./cursor.js";
-import * as W from "./window.js";
-import * as KleinDrawer from "./drawer.js";
 import * as KleinLog from "./log.js";
 import { setText, setAttr, formatTime } from "./ui.js";
 
@@ -126,17 +125,18 @@ function paintClock() {
 }
 
 // Pause at the moment shown (live: the head's seq at the time last painted,
-// so nothing jumps), or play from it.
+// so nothing jumps), or play from it. False when there is nothing to play:
+// no recording, or an opened file's end.
 function togglePlay() {
-    if (!pos) return;
+    if (!pos || (pos.mode === "live" && rec.source === "file")) return false;
     if (pos.mode === "live") {
-        if (rec.source === "file") return;              // an opened file's end
         setClock(C.pause(pos.seg, pos.seq, painted.pos === pos ? painted.t : C.shownTime(pos, rec)));
     } else if (pos.mode === "playing") {
         setClock(C.pause(pos.seg, pos.seq, pos.t));
     } else {
         setClock(C.play(pos.seg, pos.seq, performance.now(), pos.t));
     }
+    return true;
 }
 
 prevButton.addEventListener("click", () => stepRow(-1));
@@ -147,54 +147,29 @@ KleinLog.onPick(goTo);
 paintTransport();                   // greyed until there is a recording
 
 // ------------------------------------------------------------------ //
-// The keys
+// The keys' actions
 // ------------------------------------------------------------------ //
-// Each does what its button does (see docs/architecture.md, Keys) and says
-// whether it acted: one that acts is preventDefaulted, so the drawer doesn't
-// scroll; one with nothing to do here (→ or ↓ from live, End or Esc while
-// live, \ on the Log) is left to the browser.
-const KEYS = {
-    ArrowLeft: () => stepRow(-1),
-    ArrowUp: () => stepRow(-1),
-    ArrowRight: () => stepRow(1),
-    ArrowDown: () => stepRow(1),
-    " ": (event) => !event.target.closest?.("button") && acted(togglePlay),   // a focused button keeps it
-    Home: () => acted(goOldest),
-    End: () => !pos.live && acted(goLive),
-    Escape: () => !pos.live && acted(goLive),
-    "\\": () => KleinDrawer.selectedTab() === "timeline" && acted(W.fit),
+// Named in keys.js, run by app.js's one key listener. Each does what its
+// button does and says whether it acted: one with nothing to do here (no
+// recording, → or ↓ from live, End while live) is left to the browser.
+// Esc's last step is `live`.
+const actions = {
+    stepBack: () => stepRow(-1),
+    stepForward: () => stepRow(1),
+    playPause: () => togglePlay(),
+    oldest: () => Boolean(pos) && acted(goOldest),
+    live: () => Boolean(pos) && !pos.live && acted(goLive),
 };
 
-// fn(), a key's move that always acts.
+// fn(), a move that always acts.
 function acted(fn) {
     fn();
     return true;
 }
-
-// Many layouts type \ with AltGr, which Windows reports as Ctrl+Alt: that
-// \ counts as unmodified (a plain Ctrl+\ or Alt+\ does not).
-function modified(event) {
-    const altGr = event.key === "\\" && !event.metaKey && !event.shiftKey
-        && (event.getModifierState("AltGraph") || (event.ctrlKey && event.altKey));
-    return !altGr && (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey);
-}
-
-// Unmodified presses only, with a recording, and not in the sidebar or a text
-// field.
-function ignored(event) {
-    return modified(event) || !pos
-        || Boolean(event.target.closest?.("#sidebar, input, textarea, select"));
-}
-
-window.addEventListener("keydown", (event) => {
-    const key = Object.hasOwn(KEYS, event.key) && KEYS[event.key];
-    if (!key || ignored(event) || !key(event)) return;
-    event.preventDefault();
-});
 
 // app.js gives its hooks (above).
 function connect(h) {
     hooks = { ...hooks, ...h };
 }
 
-export { update, goLive, connect };
+export { update, goLive, actions, connect };

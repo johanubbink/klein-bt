@@ -16,6 +16,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `scripts/check.py` fails on a colour literal outside the theme blocks.
 
 ### Changed
+- **Keys work wherever the focus is**, the sidebar and the drawer included
+  (a text field keeps them). **Esc steps back one thing at a time**, and
+  goes live once there is nothing else to close. **`\` is now R**: R fits
+  the tree, and on the Timeline tab also zooms the Timeline to fit.
 - **A lighter, softer dark theme (Dim) and a light theme (Crisp)**, following
   the system setting. A value that just changed is now marked in blue.
 - **`--open` is now `--open-log`**, to say what it opens. `--open` still

@@ -48,9 +48,12 @@ The code:
   `recording.js` and `cursor.js` mirror the recording (see
   [Browser model](#browser-model)); `window.js` is the Timeline's window,
   which the Timeline and the overview both show and move; `view.js` decides
-  what each render shows (see [Rendering](#rendering)). `drawer.js` is the
+  what each render shows (see [Rendering](#rendering)); `keys.js` is the
+  key table and what a press means (see Keys, under
+  [The drawer](#the-drawer)). `drawer.js` is the
   drawer itself (its pane, tabs, recorder pill and Save), and its parts are
-  `transport.js` (the transport row's buttons, clock and keys), `log.js`
+  `transport.js` (the transport row's buttons, clock and the cursor keys'
+  actions), `log.js`
   (the Log tab), `timeline.js` (the Timeline tab) and `overview.js` (the
   overview). They are native ES modules with no build step: `index.html`
   loads D3 as a classic script (the modules use its global `d3`) and
@@ -1080,10 +1083,14 @@ sidebar's width (see [The sidebar](#the-sidebar)).
     playing) that leaves the window re-centres the window on it.
   - **F** with the drawer open on the Timeline also scrolls the first row of
     the running frontier into view, under the axis and its section's header.
-- **Keys.** The canvas keys (R, F, and V) ignore presses inside the drawer,
-  as inside the sidebar (F scrolls the Timeline only when pressed outside
-  it). The cursor's keys are a table in transport.js (`KEYS`) behind one
-  guard (`ignored`), each doing what its button does, in either tab and
+- **Keys.** One table and one listener for the whole page. The table is
+  [`klein/static/keys.js`](../klein/static/keys.js) (pure, checked by gjs
+  vectors): `KEYS` lists each key's action, `chord` names a press from
+  `event.key` and its modifiers, and `resolve(press, {focus})` gives the
+  action or null. `app.js` has the page's only `keydown` listener: it
+  resolves the press and runs the action's handler, which says whether it
+  acted. The cursor's handlers are `KleinTransport.actions`, the canvas's
+  `KleinTree.actions`; each does what its button does, in either tab and
   folded:
 
   | Key | Does | Button |
@@ -1091,16 +1098,36 @@ sidebar's width (see [The sidebar](#the-sidebar)).
   | ← / → (and ↑ / ↓) | previous / next transition as filtered | \|◀ / ▶\| |
   | Space | play / pause (live: pause there; an opened file's end: nothing) | ▶ / ❚❚ |
   | Home | pause at the oldest kept moment: `rec.tMin`, the records of that µs applied (an opened file: its first moment) | — |
-  | End, Esc | go live (an opened file: its end) | Go live / Go to end |
-  | `\` | zoom the Timeline to fit; on the Timeline tab only, the Log has no window | ⤢ |
+  | End | go live (an opened file: its end) | Go live / Go to end |
+  | Esc | step back one thing (below) | — |
+  | F | follow the action (see [The camera](#the-camera)) | — |
+  | R | show everything: fit the tree, and on the Timeline tab also zoom its window to everything kept | ⤢ |
+  | V | fold the tree down to what ran | — |
 
-  Unmodified presses only, except `\` typed with AltGr (reported as
-  Ctrl+Alt on Windows). Not in the sidebar or text fields. A focused button
-  keeps Space. A key that acts is `preventDefault`ed so the drawer doesn't
-  scroll; one with nothing to do (→ or ↓ from live, End or Esc while live,
-  `\` on the Log) is left to the browser. Without a recording they do
-  nothing. A mouse click on any drawer button, or on the sidebar's fold
-  button, releases the focus, so the keys (and R, F) work at once.
+  **Esc** runs an ordered list of steps in `app.js` and stops at the first
+  that acts: close the open popover, sheet or search list; clear the
+  search; clear the selection; go live. The first three are placeholders
+  that never act until those features exist, so today Esc goes live.
+
+  **Which presses count** (`chord`): matched on `event.key`. Ctrl/Cmd and
+  Alt leave a press to the browser (Ctrl+R reloads, Alt+← goes Back),
+  except on a symbol (`\ / ? [ ]`, a printed character that is not a
+  letter), which counts as typed whatever Shift or AltGr the layout needs
+  (Windows reports AltGr as Ctrl+Alt). On a letter (either case, so caps
+  lock doesn't matter) or a named key, Shift makes a press of its own,
+  bound to nothing yet (Shift+← is kept for the next failure). `\` is no
+  longer bound: it merged into R.
+
+  **Where the focus is** (`focus`): keys work in every pane, the sidebar
+  and the drawer included. A text field (the filter) keeps every key; a
+  choice (the layout radios) keeps its arrows and Space; a focused button
+  or disclosure keeps Space. A mouse click on any button, disclosure or
+  choice in the sidebar or the drawer releases the focus (`blurOnClick` in
+  `ui.js`), so the keys work at once; a key press keeps it.
+
+  A press that acted is `preventDefault`ed, so the drawer doesn't scroll;
+  one with nothing to do (no recording or tree, → or ↓ from live, End or
+  Esc while live) is left to the browser.
 
 ## Banners
 
@@ -1152,8 +1179,9 @@ nothing has run since the tree loaded, `F` does the same as `R`.
 
 `V`, a key beside them that leaves the camera where it is, folds the tree
 down to the part that has run (see Folds, under [Rendering](#rendering)).
-The three share one listener and one guard: unmodified presses, a tree
-shown, not inside the sidebar or the drawer.
+The three are `KleinTree.actions`, run by the page's one key listener
+(see Keys, under [The drawer](#the-drawer)) wherever the focus is; with no
+tree shown they do nothing.
 
 The camera flies to its target in 500 ms; with `prefers-reduced-motion:
 reduce` it moves at once.

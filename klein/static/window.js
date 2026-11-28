@@ -142,14 +142,15 @@ function create() {
         zoomTo(next, pos.live && follow ? t1 : inView ? pos.t : t1 - span / 2);
     }
 
-    // Zoom to fit (⤢, and \ in transport.js): the window is everything kept,
-    // the oldest record to the head, within LADDER's limits; it follows the
-    // head again while live.
+    // Zoom to fit (⤢, and R on the Timeline tab): the window is everything
+    // kept, the oldest record to the head, within LADDER's limits; it
+    // follows the head again while live. False without a recording.
     function fit() {
-        if (!pos) return;
+        if (!pos) return false;
         t1 = head();
         span = t1 - rec.tMin;
         readerMoved();
+        return true;
     }
 
     // A scrub holds the window still while it lasts. Releasing the

@@ -238,8 +238,8 @@ class EvictionTest(DashboardCase):
         self.frame()
         self.assertEqual(self.page.evaluate("document.querySelectorAll('#tl-bands .tl-dropped').length"), 0)
         self.assertTrue(self.page.evaluate("document.getElementById('tl-dropped-note').hidden"))
-        # Zoom to fit (\): the window is exactly what is kept.
-        self.page.keyboard.press("\\")
+        # Zoom to fit (R): the window is exactly what is kept.
+        self.page.keyboard.press("r")
         debug = self.page.evaluate("KleinTimeline.debug()")
         self.assertEqual((debug["t0"], debug["t1"]),
                          (synth.rec.t_min, max(synth.rec.head, synth.bb_t)))
@@ -335,7 +335,7 @@ class EvictionTest(DashboardCase):
                 t1 = min(max(bar_t(before, at) + span / 2, T0 + span), head)
                 self.assertAlmostEqual(after["tl"]["t1"], t1, delta=bar_t(before, 1) - bar_t(before, 0))
                 self.assertEqual(page.evaluate("clock"), {"mode": "live"})
-                page.keyboard.press("\\")
+                page.keyboard.press("r")
                 view("zoomed to fit")
 
     def test_a_whole_dropped_segment_is_marked_too(self):

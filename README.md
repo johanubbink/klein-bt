@@ -107,9 +107,10 @@ tab, even with the drawer folded:
   hover it for the time. On the Timeline tab a box on it is the Timeline's
   window: drag it (or turn the wheel) to pan. While the pointer is over the
   bar, a thin scrollbar for the whole recording shows underneath.
-- The keys: ←/→ step, Space plays or pauses, Home goes to the oldest moment
-  kept, End or Esc goes live, and `\` zooms the Timeline to fit everything
-  kept (also its ⤢ button).
+- The keys work wherever the focus is (except in the filter): ←/→ step,
+  Space plays or pauses, Home goes to the oldest moment kept, End or Esc
+  goes live, and R fits the tree and, on the Timeline tab, zooms the
+  Timeline to fit everything kept (also its ⤢ button).
 
 Below it are two tabs, a filter and the recording pill:
 

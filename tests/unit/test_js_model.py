@@ -53,6 +53,9 @@ class ReplayVectorsTest(unittest.TestCase):
                          {"tChange": make_vectors.T0 + 9_500_000, "recent": 1})
         assert_vectors_pass(self, data)
 
+    def test_a_press_names_the_action_the_rules_bind(self):
+        assert_vectors_pass(self, make_vectors.key_vectors())
+
     def test_a_frame_shows_the_source_the_rules_pick(self):
         data = make_vectors.frame_vectors()
         got = {c["name"]: c["expect"] for c in data["cases"] if "expect" in c}

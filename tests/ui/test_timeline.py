@@ -467,12 +467,11 @@ class TimelineTest(DashboardCase):
             self.page.click(longer)
         self.assertEqual(self.page.evaluate("() => KleinTimeline.debug().span"), 30_000_000)
 
-        # Zoom to fit, by ⤢, by \ (the drawer folded too: the overview's
-        # strip is 8 windows long) and by \ typed with AltGr (Ctrl+Alt on
-        # Windows; a plain Ctrl+\ or Alt+\ does nothing): the window is the
-        # oldest record to the head, paused or live (then following the head
-        # on). A mouse click on ⤢ or a tab lets go of the focus, so Space
-        # plays. The Log has no window: \ does nothing there. A cursor moved
+        # Zoom to fit, by ⤢ and by R (the drawer folded too: the overview's
+        # strip is 8 windows long; Alt+R or Shift+R does nothing): the window
+        # is the oldest record to the head, paused or live (then following
+        # the head on). A mouse click on ⤢ or a tab lets go of the focus, so
+        # Space plays. The Log has no window: R only fits the tree there. A cursor moved
         # there (Home) is in the window as soon as the Timeline's tab is
         # clicked, its bars drawn for that window in the same task.
         # The newest moment kept, from the mirror's own data: the head or
@@ -483,12 +482,12 @@ class TimelineTest(DashboardCase):
         span = "() => KleinTimeline.debug().span"
         try:
             for live in (False, True):
-                for how in ("button", "\\", "folded", "Control+Alt+Backslash"):
+                for how in ("button", "r", "folded"):
                     with self.subTest(fit=how, live=live):
                         if live:
                             self.browser.go_live()
                         self.set_span(2_000_000)
-                        for other in ("Control+Backslash", "Alt+Backslash"):
+                        for other in ("Alt+r", "Shift+R"):
                             self.page.keyboard.press(other)
                             self.assertEqual(self.page.evaluate(span), 2e6, other)
                         h0 = self.page.evaluate(head)
@@ -498,7 +497,7 @@ class TimelineTest(DashboardCase):
                                                 "tl-fit")
                         elif how == "folded":
                             self.page.click("#drawer-collapse")
-                            self.page.keyboard.press("\\")
+                            self.page.keyboard.press("r")
                             self.page.click("#drawer-collapse")
                         else:
                             self.page.keyboard.press(how)
@@ -515,7 +514,7 @@ class TimelineTest(DashboardCase):
             self.page.click("#drawer-tab-log")
             self.assertNotEqual(self.page.evaluate("document.activeElement.id"), "drawer-tab-log")
             self.set_span(2_000_000)
-            self.page.keyboard.press("\\")
+            self.page.keyboard.press("r")
             self.assertEqual(self.page.evaluate(span), 2e6, "the Log has no window to fit")
             self.page.keyboard.press("Home")
             self.frame()
@@ -526,7 +525,7 @@ class TimelineTest(DashboardCase):
             self.assertEqual((tl["span"], tl["barsT1"]), (2e6, tl["t1"]))
             self.assertEqual({b: self.page.get_attribute(b, "title")[-3:]
                               for b in ("#tr-prev", "#tr-next", "#tl-fit")},
-                             {"#tr-prev": "(←)", "#tr-next": "(→)", "#tl-fit": "(\\)"})
+                             {"#tr-prev": "(←)", "#tr-next": "(→)", "#tl-fit": "(R)"})
         finally:
             self.set_span(30_000_000)
 

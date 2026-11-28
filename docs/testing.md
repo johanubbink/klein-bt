@@ -305,7 +305,11 @@ a swap, then after an outage a new run of the first tree, left open) fed in
 by `make_vectors.store_cases`; the Timeline's window
 (`KleinView.timelineWindow`) gets a table of windows, each from every
 tree's side, its marks written again from their definition and its count
-from the harness `Model`. `python -m tests.make_vectors FILE.json` writes
+from the harness `Model`. `keys.js`'s `chord` and `resolve` get a table
+written out by hand from docs/ui-rules.md, "Keyboard" (`key_vectors`):
+each bound key, AltGr and Shift on a symbol, Ctrl/Cmd and Alt left to the
+browser, Shift on a letter or arrow its own press, and what a focused text
+field, choice or button keeps. `python -m tests.make_vectors FILE.json` writes
 the replay vectors out, to read a failure.
 
 ### Fixtures — `tests/fixtures/`

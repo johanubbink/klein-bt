@@ -604,6 +604,80 @@ def _row_mark_cases():
             for what, args, want in table]
 
 
+def _chord_cases():
+    """``chord``: the press a key table row names, from ``event.key`` and its
+    modifiers. A symbol counts as typed, whatever Shift or AltGr (Ctrl+Alt
+    on Windows) the layout needs for it; Ctrl/Cmd and Alt otherwise leave
+    the press to the browser; on a letter or a named key Shift is its own."""
+    table = [
+        ("a letter, lower case", {"key": "r"}, "r"),
+        ("caps lock: the same letter", {"key": "R"}, "r"),
+        ("Shift+letter is its own", {"key": "R", "shift": True}, "Shift+r"),
+        ("Shift+arrow is its own", {"key": "ArrowLeft", "shift": True}, "Shift+ArrowLeft"),
+        ("Space is a named key", {"key": " "}, " "),
+        ("Shift+Space is its own", {"key": " ", "shift": True}, "Shift+ "),
+        ("AltGr \\ is \\", {"key": "\\", "altGraph": True}, "\\"),
+        ("Ctrl+Alt \\ (AltGr on Windows) is \\", {"key": "\\", "ctrl": True, "alt": True}, "\\"),
+        ("Shift ? is ?", {"key": "?", "shift": True}, "?"),
+        ("Ctrl+\\ is the browser's", {"key": "\\", "ctrl": True}, None),
+        ("Alt+\\ is the browser's", {"key": "\\", "alt": True}, None),
+        ("Cmd+\\ is the browser's", {"key": "\\", "meta": True}, None),
+        ("Ctrl+Alt+letter is not AltGr", {"key": "r", "ctrl": True, "alt": True}, None),
+        ("Ctrl+R is the browser's", {"key": "r", "ctrl": True}, None),
+        ("Cmd+R is the browser's", {"key": "r", "meta": True}, None),
+        ("Alt+← is the browser's Back", {"key": "ArrowLeft", "alt": True}, None),
+        ("no key", {"key": ""}, None),
+    ]
+    return [{"name": f"chord: {what}", "call": "KleinKeys.chord", "args": [_press(press)],
+             "expect": want} for what, press, want in table]
+
+
+def _press(press):
+    return {"shift": False, "ctrl": False, "meta": False, "alt": False, "altGraph": False,
+            **press}
+
+
+def _resolve_cases():
+    """``resolve``: the action a press names (docs/ui-rules.md, "Keyboard"),
+    or null for a key with nothing bound, a press the browser keeps, or the
+    focus keeping it (``ctx.focus``: a text field keeps every key, a choice
+    its arrows and Space, a button its Space)."""
+    bound = [("ArrowLeft", "stepBack"), ("ArrowUp", "stepBack"), ("ArrowRight", "stepForward"),
+             ("ArrowDown", "stepForward"), (" ", "playPause"), ("Home", "oldest"),
+             ("End", "live"), ("Escape", "back"), ("f", "followAction"), ("r", "fit"),
+             ("v", "whatRan")]
+    table = [(f"{key!r} is {action}", {"key": key}, None, action) for key, action in bound]
+    table += [
+        ("caps lock R fits", {"key": "R"}, None, "fit"),
+        ("\\ is merged into R", {"key": "\\"}, None, None),
+        ("AltGr \\ too", {"key": "\\", "altGraph": True}, None, None),
+        ("Ctrl+R reloads the page", {"key": "r", "ctrl": True}, None, None),
+        ("Ctrl+F is the browser's until there is a search", {"key": "f", "ctrl": True}, None, None),
+        ("Shift+← is reserved (next failure)", {"key": "ArrowLeft", "shift": True}, None, None),
+        ("Shift+R is unbound", {"key": "R", "shift": True}, None, None),
+        ("T is unbound (the theme is a setting)", {"key": "t"}, None, None),
+        ("a focused button keeps Space", {"key": " "}, "button", None),
+        ("a focused button lets ← through", {"key": "ArrowLeft"}, "button", "stepBack"),
+        ("a focused button lets R through", {"key": "r"}, "button", "fit"),
+        ("a focused button lets Esc through", {"key": "Escape"}, "button", "back"),
+        ("a choice keeps its arrows", {"key": "ArrowDown"}, "choice", None),
+        ("a choice keeps Space", {"key": " "}, "choice", None),
+        ("a choice lets R through", {"key": "r"}, "choice", "fit"),
+        ("a text field keeps R", {"key": "r"}, "text", None),
+        ("a text field keeps ←", {"key": "ArrowLeft"}, "text", None),
+        ("a text field keeps Esc", {"key": "Escape"}, "text", None),
+    ]
+    return [{"name": f"resolve: {what}", "call": "KleinKeys.resolve",
+             "args": [_press(press), {"focus": focus}], "expect": want}
+            for what, press, focus, want in table]
+
+
+def key_vectors():
+    """The key table: ``chord`` and ``resolve``, behaviour by behaviour."""
+    return {"modules": {"KleinKeys": str(STATIC / "keys.js")},
+            "cases": _chord_cases() + _resolve_cases()}
+
+
 def _marks_age_out_cases():
     """``marksAgeOut``: a tick repaints the panel only while its last paint
     left a mark that can age out, at most once per sample of time shown."""

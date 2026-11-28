@@ -1044,26 +1044,23 @@ function pulseNodes(nodes) {
         () => gContainer.selectAll(".node-rect.focused").classed("focused", false), 1100);
 }
 
-// Camera keys. Two, because there are only two questions the camera is ever
-// asked: where is the action, and where is everything. And V, which leaves
-// the camera where it is and folds the tree down to the part that has run.
-//
-// Unmodified presses only — Ctrl/Cmd+R still reloads the page and Cmd+F still
-// opens the browser's find bar. The sidebar and the drawer are full of real
-// buttons, radios and disclosures, so keys pressed inside them belong to
-// whatever has focus there.
-window.addEventListener("keydown", (event) => {
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
-    if (!rootNodeSnapshot) return;
-    if (event.target.closest?.("#sidebar, #drawer")) return;
+// The canvas's keys' actions, named in keys.js and run by app.js's one key
+// listener. Two camera keys, because there are only two questions the
+// camera is ever asked: where is the action (F), and where is everything
+// (R). And V, which leaves the camera where it is and folds the tree down
+// to the part that has run. Each says whether it acted: with no tree shown
+// there is nothing to do.
+const actions = {
+    followAction: () => onTree(focusAction),
+    fit: () => onTree(resetCamera),
+    whatRan: () => onTree(showVisited),
+};
 
-    const key = event.key.toLowerCase();
-    if (key === "f") focusAction();
-    else if (key === "r") resetCamera();
-    else if (key === "v") showVisited();
-    else return;
-    event.preventDefault();
-});
+function onTree(fn) {
+    if (!rootNodeSnapshot) return false;
+    fn();
+    return true;
+}
 
 // Layout selector — reflow the same hierarchy and re-aim the camera; the
 // node/link transitions animate the change (updateTreeLayout).
@@ -1095,5 +1092,6 @@ function connect(h) {
 
 export {
     show, draw, hierarchy, paintStatus, displayed, nodeById, toggleFold, foldOthers, unfoldAll,
-    glyphFor, cards, focusNode, nudge, visibleViewport, runningFrontier, svg, zoomBehavior, connect,
+    glyphFor, cards, focusNode, nudge, visibleViewport, runningFrontier, svg, zoomBehavior, actions,
+    connect,
 };

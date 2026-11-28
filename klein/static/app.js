@@ -19,6 +19,7 @@ import * as KleinTimeline from "./timeline.js";
 import * as KleinOverview from "./overview.js";
 import * as KleinTree from "./tree.js";
 import * as KleinBlackboard from "./blackboard.js";
+import * as KleinKeys from "./keys.js";
 
 // The dashboard depends on two links: browser <-> klein (this WebSocket)
 // and klein <-> robot (reported by klein). We track both so the UI can
@@ -67,6 +68,9 @@ const sidebarPane = KleinUI.pane({
 function sidebarWidth() {
     return sidebarPane.shown();
 }
+// A mouse click on any of its buttons, disclosures or choices lets go of
+// the focus, so the keys work at once.
+KleinUI.blurOnClick(sidebar);
 
 // ------------------------------------------------------------------ //
 // Banners — one stack of pills along the top of the canvas
@@ -190,6 +194,54 @@ KleinTree.connect({
     requestRender: () => requestRender(), revealRows: KleinTimeline.revealRows, sidebarWidth,
     cardsMoved: KleinBlackboard.cardsMoved, cardHovered: KleinBlackboard.linkCardRows,
     visited: () => visitedInRecording(),
+});
+
+// ------------------------------------------------------------------ //
+// Keys — one table (keys.js), one listener, wherever the focus is
+// ------------------------------------------------------------------ //
+// keys.js names a press's action; its handler here says whether it acted,
+// and only a press that acted is preventDefaulted: a key with nothing to do
+// is left to the browser. See docs/architecture.md, "Keys".
+//
+// Esc steps back one thing a press, the first step that acts: close the open
+// popover, sheet or search list; clear the search; clear the selection
+// (none of them exist yet); go live.
+const escapeSteps = [
+    () => false,                    // popover
+    () => false,                    // search
+    () => false,                    // selection
+    KleinTransport.actions.live,
+];
+
+// R shows everything: the whole tree, and the whole recording on the
+// Timeline tab.
+function fitAll() {
+    const tree = KleinTree.actions.fit();
+    const timeline = KleinDrawer.selectedTab() === "timeline" && KleinWindow.fit();
+    return tree || timeline;
+}
+
+const keyActions = {
+    ...KleinTransport.actions, ...KleinTree.actions, fit: fitAll,
+    back: () => escapeSteps.some((step) => step()),
+};
+
+// Where the focus is, as keys.js reads it: a text field keeps every key, a
+// choice its arrows and Space, a button or disclosure its Space.
+function focusKind(target) {
+    if (!target.closest) return null;           // the window, for a dispatched event
+    if (target.closest("textarea, select, [contenteditable]")) return "text";
+    const input = target.closest("input");
+    if (input) return input.type === "radio" || input.type === "checkbox" ? "choice" : "text";
+    return target.closest("button, summary") ? "button" : null;
+}
+
+window.addEventListener("keydown", (event) => {
+    const action = KleinKeys.resolve(
+        { key: event.key, shift: event.shiftKey, ctrl: event.ctrlKey, meta: event.metaKey,
+          alt: event.altKey, altGraph: event.getModifierState("AltGraph") },
+        { focus: focusKind(event.target) });
+    if (action && keyActions[action]()) event.preventDefault();
 });
 
 // The latest frames, for when there is no recording to show: the layout and

@@ -45,6 +45,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   counts below 10 000 are written in full.
 - **"Save failed" stays until dismissed**; news that asks for nothing still fades.
 - **Popovers fade in and stay beside their button when the window resizes.**
+- **The rail's Tree icon is named "Blackboard" while it folds the panel**, for screen readers too.
 - **Keys work wherever the focus is**, the sidebar and the bar included
   (a text field keeps them). **Esc steps back one thing at a time**, and
   goes live once there is nothing else to close. **`\` is now R**: R fits

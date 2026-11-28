@@ -261,8 +261,8 @@ class PanelsTest(_PanelsCase):
                     self.assertFalse(b.page.is_visible("#log-rows"))
                 else:                               # nothing left of it, the rail says so
                     self.assertFalse(b.page.is_visible("#bb-panel"))
-                    self.assertEqual(b.page.get_attribute('#rail [data-view="tree"]', "title"),
-                                     "Blackboard")
+                    self.assertEqual(b.rail_icon("tree"),
+                                     {"title": "Blackboard", "label": "Blackboard", "pressed": True})
                 b.open(wait_nodes=13, unfold=True)
                 self.assertTrue(self.geometry()["collapsed"][panel], "collapsed after a reload")
                 self.assert_size(panel, p["collapsed"])

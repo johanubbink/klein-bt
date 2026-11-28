@@ -35,14 +35,17 @@ function view() {
 }
 
 // Each icon's state: pressed while its view is shown. The shown Tree's icon
-// folds the Blackboard panel, and says so (rules §6.5).
+// folds the Blackboard panel, and says so (rules §6.5), its name too.
+const VIEW_NAMES = { tree: ["Tree", "1"], timeline: ["Timeline", "2"] };
 function paintViews() {
     document.body.dataset.view = shownView;
     for (const button of viewButtons) {
         const active = button.dataset.view === shownView;
+        const [name, key] = active && button.dataset.view === "tree" ? ["Blackboard", ""]
+            : VIEW_NAMES[button.dataset.view];
         button.setAttribute("aria-pressed", String(active));
-        button.title = button.dataset.view === "tree" ? (active ? "Blackboard" : "Tree 1")
-                                                      : "Timeline 2";
+        button.setAttribute("aria-label", name);
+        button.title = key ? `${name} ${key}` : name;
     }
 }
 

@@ -916,6 +916,14 @@ class BrowserProbe:
             "() => [...banners].map(([key, b]) => ({ key, text: b.text.textContent,"
             " fades: b.timers.length > 0 }))")
 
+    def rail_icon(self, view):
+        """A view's rail icon as shown: ``{"title", "label", "pressed"}``,
+        its tooltip, its aria-label and whether it is pressed."""
+        return self.page.evaluate("""(v) => {
+          const b = document.querySelector(`#rail [data-view="${v}"]`);
+          return { title: b.title, label: b.getAttribute('aria-label'),
+                   pressed: b.getAttribute('aria-pressed') === 'true' }; }""", view)
+
     def setting(self, setting):
         """The value chosen for ``setting`` (``"theme"``, ``"layout"``), as
         the settings popover shows it (opened for the read if it was not).

@@ -2,10 +2,11 @@
 // panel on the right, below the top strip and above the drawer, open only
 // while a node is selected. Its header holds the node's status cap and name,
 // the other view's icon ("Open in Timeline 2" from the Tree view, "Open in
-// Tree 1" from the Timeline view) and ✕; then its path (each ancestor a button that selects it), its
-// type when that differs from its name, and its uid; its ports, with the
-// blackboard value each pointer reaches at the moment shown
-// (KleinView.portValues); and ◀ Change ▶, the [ and ] keys' buttons.
+// Tree 1" from the Timeline view) and ✕; then its path (each ancestor a
+// button that selects it), its type when that differs from its name, and
+// its uid; its ports, with the blackboard value each pointer reaches at
+// the moment shown (KleinView.portValues); and ◀ Change ▶, the [ and ]
+// keys' buttons.
 // app.js paints it on every render (show) and connects its hooks
 // (connect); it rewrites the panel only when what it says changed.
 // See docs/architecture.md, "Selection".

@@ -22,15 +22,16 @@ import * as KleinIcons from "./icons.js";
 import * as KleinCamera from "./camera.js";
 import { restartClass } from "./ui.js";
 
-// app.js: ask for a render (the Timeline lists the fold), bring the
-// Timeline's rows for these nodes into view (F), the blackboard panel's
+// app.js: ask for a render (the Timeline lists the fold), whether the
+// canvas is the view shown, bring the Timeline's rows for these nodes into
+// view (F), the blackboard panel's
 // marks on the cards: put them on whichever cards stand for their nodes
 // after a relayout, and a card hovered or left; the uids of this tree the
 // recording has seen run (V); and the selection's gestures: a card clicked
 // (by uid), the double-click that click started (put back what it
 // replaced), the background clicked.
-let hooks = { requestRender() {}, revealRows() {}, cardsMoved() {}, cardHovered() {},
-              visited: () => [], cardClicked() {}, restoreSelection() {}, backgroundClicked() {} };
+let hooks = { requestRender() {}, canvasShown: () => true, revealRows() {}, cardsMoved() {},
+              cardHovered() {}, visited: () => [], cardClicked() {}, restoreSelection() {}, backgroundClicked() {} };
 
 // The tree on the canvas: d3's hierarchy of its layout, folds and all (a
 // folded node keeps its children in _children). Null before the first tree.
@@ -815,18 +816,21 @@ function runningFrontier(statusMap = lastStatusMap) {
 
 // Take the camera to whatever the robot is doing right now. A finished tree has
 // no frontier, so go to where it last had one; a tree that has never run has
-// nothing truer to show than the whole tree.
+// nothing truer to show than the whole tree. With the Timeline view shown,
+// the hidden canvas's camera stays: only the frontier's rows are revealed.
 function focusAction() {
     if (!rootNodeSnapshot) return;
     let frontier = runningFrontier();
     if (!frontier.length) frontier = runningFrontier(lastActiveStatusMap);
     if (!frontier.length) {
-        fitTree();
+        if (hooks.canvasShown()) fitTree();
         return;
     }
     if (revealAncestors(frontier)) updateTreeLayout(rootNodeSnapshot);   // sets x/y
-    KleinCamera.frame(cardBounds(frontier));
-    pulseNodes(frontier);
+    if (hooks.canvasShown()) {
+        KleinCamera.frame(cardBounds(frontier));
+        pulseNodes(frontier);
+    }
     hooks.revealRows(frontier.map(node => node.data.id));
 }
 

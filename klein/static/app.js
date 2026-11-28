@@ -202,7 +202,8 @@ KleinTimeline.connect({
     seek,
     toggleFold: (id) => { const d = KleinTree.nodeById(id); if (d) KleinTree.toggleFold(d); },
 });
-// The canvas asks for a render after a fold, scrolls the Timeline on F, tells
+// The canvas asks for a render after a fold, whether it is the view shown
+// (F moves its camera only then), scrolls the Timeline on F, tells
 // the blackboard panel when its cards move or are hovered (the panel's
 // outlines are on them), asks what the drawn tree has run in the recording
 // (V), and hands over the selection's gestures. The camera keeps right of
@@ -211,7 +212,8 @@ KleinCamera.connect({
     sidebarWidth, rightInset: () => (selection.get() ? KleinInspector.width() : 0),
 });
 KleinTree.connect({
-    requestRender: () => requestRender(), revealRows: KleinTimeline.revealRows,
+    requestRender: () => requestRender(), canvasShown: () => KleinRail.view() === "tree",
+    revealRows: KleinTimeline.revealRows,
     cardsMoved: KleinBlackboard.cardsMoved, cardHovered: KleinBlackboard.linkCardRows,
     visited: () => visitedInRecording(),
     cardClicked: (uid) => selectNode(uid, { click: true }),

@@ -703,8 +703,8 @@ board panel's input is `KleinView.panel`'s:
   connection line say there is no robot (see [The drawer](#the-drawer)).
 - **The past.** `body.viewing-past` (the cursor isn't live) stops the
   Running caps' spin, like `body.telemetry-stale`, shows the blackboard's "sampled
-  2×/s" note, and draws a thin amber edge round the visible canvas (right of
-  the sidebar, above the drawer: `#past-edge`). Which moment is shown is the
+  2×/s" note, and draws a thin amber edge round the view shown (right of
+  the side panel, above the drawer: `#past-edge`). Which moment is shown is the
   drawer's clock, beside its **Go live** (see
   [The drawer](#the-drawer)).
 - **The drawer** (see [The drawer](#the-drawer)): `KleinDrawer.showRecording`,
@@ -1218,10 +1218,11 @@ It sits right of the side panel, its left edge following `--side` (see
     Stepping and playing are the transport row's (see
     The transport, above). A cursor moved elsewhere (a Log row, a step,
     playing) that leaves the window re-centres the window on it.
-  - **F** in the Timeline view also scrolls the first row of the running
+  - **F** in the Timeline view scrolls the first row of the running
     frontier into view, under the axis and its section's header, only if
     it is out of view (rules §5.3); so does opening the view on a selected
-    node (see [Views](#views)). The axis repaints whenever it changes width
+    node (see [Views](#views)). The hidden canvas's camera stays where it
+    was (tree.js's `canvasShown` hook). The axis repaints whenever it changes width
     (a `ResizeObserver`: the window, the inspector opening beside the view).
 - **Keys.** One table and one listener for the whole page. The table is
   [`klein/static/keys.js`](../klein/static/keys.js) (pure, checked by gjs

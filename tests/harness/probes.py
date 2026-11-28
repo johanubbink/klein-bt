@@ -486,6 +486,8 @@ _READ_INSPECTOR = """
     meta: document.getElementById("insp-meta").textContent,
     ports: [...p.querySelectorAll("#insp-port-list [data-port]")]
       .map((d) => [d.dataset.port, d.dataset.value ?? null, d.textContent]),
+    open: [document.getElementById("insp-open").dataset.view,
+           document.getElementById("insp-open").title],
     box: p.getBoundingClientRect().toJSON(),
   };
 }
@@ -804,6 +806,13 @@ class BrowserProbe:
         """Click the ancestor ``uid`` in the inspector's path."""
         self.page.click(f'#insp-path button[data-uid="{int(uid)}"]')
 
+    def click_inspector_open(self):
+        """Click the inspector's other-view button (``inspector()["open"]``:
+        the view it opens and its tooltip), and wait for the frame that
+        paints that view."""
+        self.page.click("#insp-open")
+        self.next_frame()
+
     def wheel(self, at, dx=0, dy=0, modifier=None):
         """Turn the wheel by ``(dx, dy)`` with the pointer at ``at`` (``(x,
         y)``), holding ``modifier`` ("Control", "Shift") if given."""
@@ -886,6 +895,19 @@ class BrowserProbe:
     def toggle_popover(self, name):
         """Open or close the rail popover ``name`` by its rail button."""
         self.page.click(f'#rail [data-popover="{name}"]')
+
+    def setting(self, setting):
+        """The value chosen for ``setting`` (``"theme"``, ``"layout"``), as
+        the settings popover shows it (opened for the read if it was not).
+        """
+        was = self.popover()
+        if was != "settings":
+            self.toggle_popover("settings")
+        value = self.page.get_attribute(
+            f'#popover [data-setting="{setting}"] [aria-checked="true"]', "data-value")
+        if was != "settings":
+            self.toggle_popover("settings")
+        return value
 
     def set_setting(self, setting, value):
         """Choose ``value`` for ``setting`` (``"theme"``, ``"layout"``) in the

@@ -233,6 +233,8 @@ class PanelsTest(_PanelsCase):
                 b.screenshot(SHOTS, f"{panel}_at_max")
 
     def test_the_size_survives_a_reload_and_collapse_toggles(self):
+        """Each panel's size and fold, the view it is in, and the settings
+        survive a reload."""
         b = self.browser
         for panel, p in PANELS.items():
             with self.subTest(panel):
@@ -280,6 +282,14 @@ class PanelsTest(_PanelsCase):
                 self.assert_size(panel, p["dragged"])
                 b.open(wait_nodes=13, unfold=True)
                 self.assert_size(panel, p["dragged"], "the dragged size after a reload")
+        with self.subTest("settings"):                  # the theme and the layout too
+            self.fresh()
+            self.addCleanup(self.fresh)
+            b.set_setting("theme", "light")
+            b.set_layout("horizontal")
+            b.open(wait_nodes=13, unfold=True)
+            self.assertEqual((b.setting("theme"), b.setting("layout"), b.page.evaluate(THEME)),
+                             ("light", "horizontal", "light"))
 
     def test_storage_that_throws_leaves_the_default_panels(self):
         """Blocked storage: the panels at their defaults, the Tree view, the

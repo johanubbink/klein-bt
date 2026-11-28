@@ -75,7 +75,7 @@ Derived (shared by both themes, `color-mix` of the above): `--hover` = text
 
 **Colour budget.** Only these may use saturated colour:
 1. Status: marks, node outlines, Timeline bars, failure pins, edges on the running path.
-2. Accent: focus, selection, time cursor and playhead, the past (Go live, the canvas frame), search matches, changed values, the active view, the one primary button.
+2. Accent: focus, selection, time cursor and playhead, the past (Go live, the view's frame), search matches, changed values, the active view, the one primary button.
 3. Category ink: on the 12 px glyph only, never on text or fills.
 4. Subtree pink: the Timeline's region fills and the SubTree ring only. Node bodies are neutral; a Success cap is toned down (`--cap-SUCCESS`) so Running outlines and Failure dominate.
 
@@ -186,7 +186,7 @@ Rules:
 2. No hint bar, watermark or legend on screen.
 3. A key with nothing to do does nothing and is left to the browser (no preventDefault).
 4. Each key does exactly what a visible control does.
-5. Clicking the active view's rail icon toggles that view's side panel (Tree: the Blackboard, tooltip "Blackboard"). A collapsed panel takes 0 px; there is no collapsed strip.
+5. Clicking the active view's rail icon toggles that view's side panel (Tree: the Blackboard, tooltip "Blackboard"). A collapsed side panel takes 0 px; there is no collapsed strip. A panel inside a view (the Log) folds to its header, which keeps its fold button.
 
 ## 7. Time and mode
 
@@ -204,7 +204,7 @@ Rules:
 | Mode | Word | Mark | Clock | Other cues |
 |---|---|---|---|---|
 | Live | Live | filled dot (success) | `now` | running caps spin |
-| Past | — (the slot is the **Go live** primary button; tooltip "Paused · End") | — | `−9.6 s` | accent inset frame on the canvas; spin stops |
+| Past | — (the slot is the **Go live** primary button; tooltip "Paused · End") | — | `−9.6 s` | accent inset frame round the view shown (the canvas, or the Timeline and Log); spin stops |
 | Offline | Offline | slashed ring (muted) | `12 s` since seen | canvas stale styling; outage hatch grows; rail recorder shows the slashed ring |
 | File | File | square (muted) | `0:12.4 / 0:47.3` | opens at the start, ▶ ready; no spin; no recorder |
 

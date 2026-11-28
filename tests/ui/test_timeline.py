@@ -12,7 +12,8 @@ reference:
   the card, Alt or not;
 * a Log row click moves the playhead, and dragging the playhead scrolls the
   Log to its row;
-* F scrolls a short Timeline to the running rows, and opening the view on
+* F scrolls a short Timeline to the running rows (the hidden canvas's
+  camera stays where it was), and opening the view on
   a selection (the inspector's button, 2) keeps it and the cursor and
   scrolls its row into view;
 * the filter keeps the rows the Log keeps;
@@ -400,13 +401,23 @@ class TimelineTest(DashboardCase):
         self.page.evaluate(f"() => {{ {body}.scrollTop = 0; document.activeElement.blur(); }}")
         self.frame()
         self.assertGreater(self.row_box(PICKLOCK)["bottom"], self.row_box(PICKLOCK)["end"])
+        self.page.evaluate("() => zoomBehavior.translateBy(svg, 3000, 0)")  # the cards off-screen
+        self.addCleanup(self.page.evaluate, "() => zoomBehavior.translateBy(svg, -3000, 0)")
+        camera = self.browser.camera()
         self.page.keyboard.press("f")
         self.frame()
+        self.browser.settle()
+        self.assertEqual(self.browser.camera(), camera, "the hidden canvas's camera stays")
         box = self.row_box(PICKLOCK)
         self.assertGreater(box["scrolled"], 0)
         self.assertGreaterEqual(box["top"], box["below"] + 24 - 1, "under the sticky header")
         self.assertLessEqual(box["bottom"], box["end"])
-        # In view already, a second F scrolls nothing (rules §5.3).
+        # In view already, though not at the top, a second F scrolls nothing
+        # (rules §5.3).
+        self.page.evaluate(f"() => {{ {body}.scrollTop -= 12; }}")
+        self.frame()
+        box = self.row_box(PICKLOCK)
+        self.assertLessEqual(box["bottom"], box["end"])
         self.page.keyboard.press("f")
         self.frame()
         self.assertEqual(self.row_box(PICKLOCK)["scrolled"], box["scrolled"])
@@ -423,19 +434,18 @@ class TimelineTest(DashboardCase):
         b.view("tree")
         b.select(PICKLOCK)
         self.page.evaluate("() => { document.getElementById('tl-panel').scrollTop = 0; }")
-        insp = "() => [document.getElementById('insp-open').title, document.body.dataset.view]"
-        self.assertEqual(self.page.evaluate(insp), ["Open in Timeline 2", "tree"])
-        self.page.click("#insp-open")
         self.frame()
-        self.assertEqual(self.page.evaluate(insp), ["Open in Tree 1", "timeline"])
+        self.assertEqual(b.inspector()["open"], ["timeline", "Open in Timeline 2"])
+        b.click_inspector_open()
+        self.assertEqual(b.shown_view(), "timeline")
+        self.assertEqual(b.inspector()["open"], ["tree", "Open in Tree 1"])
         self.assertEqual(b.selection(), {"kind": "node", "uid": PICKLOCK})
         self.assertEqual(self.page.evaluate("clock"), cursor)
         box = self.row_box(PICKLOCK)
         self.assertGreaterEqual(box["top"], box["below"] - 1, "the row under the axis")
         self.assertLessEqual(box["bottom"], box["end"] + 1, "the row in view")
         b.screenshot(SHOTS, "opened_on_a_selection")
-        self.page.click("#insp-open")               # and back, by the same button
-        self.frame()
+        b.click_inspector_open()                    # and back, by the same button
         self.assertEqual(b.shown_view(), "tree")
         self.assertEqual(b.inspector()["uid"], PICKLOCK)
         self.page.evaluate("() => { document.getElementById('tl-panel').scrollTop = 0; }")

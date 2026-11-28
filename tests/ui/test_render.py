@@ -440,7 +440,9 @@ class RenderTest(DashboardCase):
         selects. [ and ] step the cursor to the selected node's previous and
         next change (the Model's). The wheel pans (Shift: sideways) and
         Ctrl+wheel zooms round the pointer. A click on the background clears
-        the selection, and Esc clears it before it goes live."""
+        the selection, and Esc clears it before it goes live; an open
+        popover (? opens the key sheet) Esc closes first, and a press outside
+        it or its rail button closes it too."""
         with self.shared() as gw:
             b = self._open(gw, "recording")
             # PickLock has run and finished: changes for [ and ] to find.
@@ -569,9 +571,24 @@ class RenderTest(DashboardCase):
         self.assertEqual([n["uid"] for n in b.nodes() if n["selected"]], [])
         b.click_card(11)
         self.assert_selected(11, "selected for Esc")
+        self.assertTrue(b.key_acted("?"))
+        self.assertEqual(b.popover(), "keys", "? opens the key sheet")
+        self.assertTrue(b.key_acted("Escape"))
+        self.assertIsNone(b.popover(), "Esc closes the popover first")
+        self.assertEqual(b.selection(), {"kind": "node", "uid": 11}, "and only the popover")
+        for close in ("its button", "a press outside"):
+            b.toggle_popover("settings")
+            self.assertEqual(b.popover(), "settings", close)
+            if close == "its button":
+                b.toggle_popover("settings")
+            else:                                   # (the background: it clears too)
+                b.page.mouse.click(*self._empty_spot(b))
+            self.assertIsNone(b.popover(), close)
+        b.click_card(11)
+        self.assert_selected(11, "selected for Esc again")
         self.assertTrue(b.key_acted("Escape"))
         self._settled(b)
-        self.assertIsNone(b.selection(), "Esc clears the selection first")
+        self.assertIsNone(b.selection(), "Esc clears the selection next")
         self.assertIsNone(b.inspector(), "and closes the inspector")
         self.assertEqual(b.page.evaluate("() => clock.mode"), "paused", "and stays paused")
         self.assertTrue(b.key_acted("Escape"))

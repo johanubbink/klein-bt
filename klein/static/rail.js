@@ -2,8 +2,8 @@
 // the two views, Tree and Timeline, at the top, and the key sheet (?) and
 // the settings at the bottom, each a click popover. It keeps which view is
 // shown (view, setView; body[data-view], localStorage "klein.view"), the
-// open popover (popover, togglePopover, closePopover) and the two settings:
-// the theme (Auto, Light, Dark: <html data-theme>, "klein.theme", which
+// open popover (togglePopover, closePopover) and the two settings: the
+// theme (Auto, Light, Dark: <html data-theme>, "klein.theme", which
 // index.html's head script applies before the first paint) and the tree's
 // layout (Vertical, Horizontal: "klein.layout"). The key sheet is built from
 // keys.js's table, the one list of the keys. app.js connects its hooks
@@ -109,11 +109,6 @@ blurOnClick(popover);
 let openName = null;
 const BUILD = { keys: keySheet, settings };
 const GAP = 8;                          // px between the rail and the popover
-
-// The popover open, "keys" or "settings", or null.
-function openPopover() {
-    return openName;
-}
 
 function trigger(name) {
     return popoverButtons.find((b) => b.dataset.popover === name);
@@ -292,5 +287,4 @@ function connect(h) {
     hooks = { ...hooks, ...h };
 }
 
-export { view, setView, onView, openPopover, togglePopover, close as closePopover, treeLayout,
-         connect };
+export { view, setView, onView, togglePopover, close as closePopover, treeLayout, connect };

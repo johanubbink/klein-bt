@@ -119,12 +119,6 @@ _RAF_STOP = """() => { __rafOn = false; const r = __raf;
 
 # Frame gaps (rAF to rAF) while a real mouse drags along the ruler (or
 # another element), from x0 to x1 of its width.
-def view(page, name):
-    """Show the view ``name`` ("tree" or "timeline") by its rail icon."""
-    if page.evaluate("() => document.body.dataset.view") != name:
-        page.click(f'#rail [data-view="{name}"]')
-
-
 def drag_frames(page, steps=60, track="#tl-ruler-track", x0=0.0, x1=1.0):
     box = page.locator(track).bounding_box()
     y = box["y"] + box["height"] / 2
@@ -165,7 +159,7 @@ def part_file(args, path, n):
                 page.wait_for_function("window.kleinDebug && kleinDebug().backfillDone",
                                        timeout=600_000, polling=50)
                 backfill = time.perf_counter() - t
-                view(page, "timeline")                  # the Log is the Timeline view's
+                b.view("timeline")                  # the Log is the Timeline view's
                 page.wait_for_function("document.querySelectorAll('#log-rows .log-row:not([hidden])').length > 0",
                                        timeout=600_000)
                 shown = time.perf_counter() - t
@@ -204,7 +198,7 @@ def part_file(args, path, n):
             # window, at 1 s and at the shortest; then a scrub along the strip
             # (in the Tree view), and the box dragged across the whole recording
             # (in the Timeline view, the strip scrolling under it).
-            view(page, "tree")
+            b.view("tree")
             page.wait_for_timeout(500)
             for span in (30e6, 1e6, 200):
                 ms, columns, marks = page.evaluate(_OVERVIEW_REBUILD, span)
@@ -213,7 +207,7 @@ def part_file(args, path, n):
             page.evaluate(_OVERVIEW_REBUILD, 30e6)
             gaps = drag_frames(page, steps=30, track="#ov-strip")
             print(f"Overview scrub along the strip: frame gaps {stats(gaps)}")
-            view(page, "timeline")
+            b.view("timeline")
             page.keyboard.press("End")
             page.wait_for_timeout(300)
             gaps = drag_frames(page, steps=30, track="#ov-strip", x0=0.97, x1=0.0)
@@ -294,11 +288,11 @@ def part_live(args, workdir):
             page = b.page
             b.open(wait_nodes=13, fresh=True, unfold=True)
             # The Timeline's default 30 s window full of records first.
-            view(page, "timeline")
+            b.view("timeline")
             time.sleep(args.warmup)
             shares = {}
             for shown in ("timeline", "tree"):
-                view(page, shown)
+                b.view(shown)
                 time.sleep(1)
                 shares[shown], parts = busy_share(page)
                 if shown == "timeline":

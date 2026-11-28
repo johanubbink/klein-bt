@@ -165,14 +165,15 @@ Groot2 request on its own socket, for driving a target without klein.
   selection, the page global), `select(uid)` and `clear_selection()`,
   `inspector()` (the inspector as shown, from
   its data hooks: the uid, name, cap's words, path, type-and-uid line,
-  ports and box; `None` while closed), `card_box(uid)` (the card's body,
+  ports, the other-view button's view and tooltip, and box; `None` while
+  closed), `card_box(uid)` (the card's body,
   `data-part="card"`), `camera()` (the zoom transform `{x, y, k}`),
   `on_canvas_background(at)`, `settle()` (no card, link or camera
   transition left: `SETTLED`, the one copy of that check, also for a test
   that waits for it together with something else), `klein_debug()`
   (`window.kleinDebug()`), `click`, `click_card(uid, double=False)` (the
   mouse on a card's middle), `click_inspector_path(uid)`,
-  `wheel(at, dx, dy, modifier)`, `drag`, `key`,
+  `click_inspector_open()`, `wheel(at, dx, dy, modifier)`, `drag`, `key`,
   `key_acted(key)` (whether
   the dashboard acted on a press: `preventDefault`ed it),
   `focus_control(name)`, `click_control(name)` and `focus_released()` (the
@@ -181,8 +182,9 @@ Groot2 request on its own socket, for driving a target without klein.
   `view(name)` and `shown_view()` (the Tree or the Timeline view, by its
   rail icon), `toggle_panel()` (the Tree view's side panel, by its rail
   icon again), `popover()` and `toggle_popover(name)` (the key sheet or the
-  settings), `set_setting(setting, value)` and `set_layout(value)` (a
-  choice in the settings, as a person makes it), and
+  settings), `setting(name)`, `set_setting(setting, value)` and
+  `set_layout(value)` (a choice in the settings, as shown and as a person
+  makes it), and
   `screenshot(group, name)`. Also `open(fresh=True)` (localStorage cleared
   first: the default panels, view and settings), `next_frame()` (the next frame
   painted), `go_live()`, `feed(frames)` (recording frames, as

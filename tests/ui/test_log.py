@@ -491,7 +491,7 @@ class LogTest(LogView, DashboardCase):
         # ▶ pressed and the page read in one task, on the frame painted after
         # it: at 1x, a read a few round trips later can be past the change.
         started = self.page.evaluate("""async () => {
-          document.getElementById('tr-play').click();             // from the Log tab
+          document.getElementById('tr-play').click();             // from the Timeline view
           await (""" + NEXT_FRAME + """)();
           return { mode: clock.mode, state: document.getElementById('tr-jump').dataset.state,
                    play: document.getElementById('tr-play').textContent,

@@ -645,9 +645,13 @@ def _resolve_cases():
     bound = [("ArrowLeft", "stepBack"), ("ArrowUp", "stepBack"), ("ArrowRight", "stepForward"),
              ("ArrowDown", "stepForward"), (" ", "playPause"), ("Home", "oldest"),
              ("End", "live"), ("Escape", "back"), ("f", "followAction"), ("r", "fit"),
-             ("v", "whatRan")]
+             ("v", "whatRan"), ("[", "previousChange"), ("]", "nextChange")]
     table = [(f"{key!r} is {action}", {"key": key}, None, action) for key, action in bound]
     table += [
+        ("AltGr [ is the previous change", {"key": "[", "altGraph": True}, None, "previousChange"),
+        ("Ctrl+Alt ] (AltGr on Windows) is the next change",
+         {"key": "]", "ctrl": True, "alt": True}, None, "nextChange"),
+        ("Ctrl+] is the browser's", {"key": "]", "ctrl": True}, None, None),
         ("caps lock R fits", {"key": "R"}, None, "fit"),
         ("\\ is merged into R", {"key": "\\"}, None, None),
         ("AltGr \\ too", {"key": "\\", "altGraph": True}, None, None),
@@ -823,6 +827,36 @@ def _visited_scenario():
     return cases + [{"name": f"visited: visitedUids of tree {g}", "call": "KleinRecording.visitedUids",
                      "args": [{"$ref": "visited_rec"}, g], "expect": uids}
                     for g, uids in want.items()]
+
+
+def _node_change_cases():
+    """``nodeChange(seg, uid, seq, dir)`` on ``build_named`` (eviction, a
+    restart, a swap, duplicate timestamps), from every cursor seq of every
+    segment, for every uid, both ways: the cursor seq just past the next
+    (dir 1) or previous (dir -1) record that changed uid's state, or null.
+    Expected from the harness Model (``changes``, its replay of the dump),
+    and those changes' times checked against ``Model.intervals``."""
+    rec, frames = build_named()
+    model = Model(dump(rec))
+    cases = store_cases("named", frames)
+    for s in rec.segments:
+        seg, records = model.segments[s.id]
+        changes = {uid: model.changes(s.id, uid) for uid in s.layout.uids}
+        ref = f"named_s{s.id}"
+        cases.append({"name": f"{ref}: get", "call": "$named_rec.segment", "args": [s.id],
+                      "save": ref})
+        first = min(ts for ts, _u, _s in records) - 1
+        for uid, seqs in changes.items():
+            starts = [t0 for t0, _t1, _v in model.intervals(s.id, uid, first, rec.head)[1:]]
+            assert [model.record(s.id, q - 1)[0] for q in seqs] == starts, (s.id, uid)
+            for seq in range(seg["start_seq"], seg["head_seq"] + 1):
+                nxt = next((q for q in seqs if q > seq), None)
+                prev = next((q for q in reversed(seqs) if q < seq), None)
+                for direction, want in ((1, nxt), (-1, prev)):
+                    cases.append({"name": f"{ref}: nodeChange uid {uid} from {seq} dir {direction}",
+                                  "call": "KleinRecording.nodeChange",
+                                  "args": [{"$ref": ref}, uid, seq, direction], "expect": want})
+    return cases
 
 
 def _count_cases(name, rec):
@@ -1188,6 +1222,100 @@ def canvas_vectors():
             "cases": _running_path_cases() + _card_geometry_cases() + _default_fold_cases()}
 
 
+# The selection (selection.js) and the inspector's ports (view.js), by hand
+# from docs/ui-rules.md §4 ("Double-click") and §5, and §3's inspector.
+def _selection_cases():
+    """The one selection: a click selects and remembers what it replaced, so
+    the double-click it starts can put that back; any other selecting
+    forgets it; clearing says whether there was anything to clear."""
+    node = lambda uid: {"kind": "node", "uid": uid}          # noqa: E731
+    key = {"kind": "key", "board": "MainTree", "key": "goal"}
+    steps = [
+        ("nothing at first", "get", [], None),
+        ("nothing to clear", "clear", [], False),
+        ("a click selects", "click", [node(4)], True),
+        ("selected", "get", [], node(4)),
+        ("a click on another", "click", [node(7)], True),
+        ("its double-click puts the first back", "restore", [], True),
+        ("the first is selected again", "get", [], node(4)),
+        ("a second restore has nothing to put back", "restore", [], False),
+        ("a click on the selected card changes nothing", "click", [node(4)], False),
+        ("its double-click keeps it", "restore", [], False),
+        ("still selected", "get", [], node(4)),
+        ("a click from nothing", "clear", [], True),
+        ("a click from nothing selects", "click", [node(9)], True),
+        ("its double-click restores nothing selected", "restore", [], True),
+        ("nothing selected", "get", [], None),
+        ("a key", "select", [key], True),
+        ("the same key again", "select", [dict(key)], False),
+        ("a click after a key", "click", [node(4)], True),
+        ("selecting otherwise forgets the click", "select", [node(5)], True),
+        ("so a restore has nothing to put back", "restore", [], False),
+        ("clear", "clear", [], True),
+        ("cleared", "get", [], None),
+    ]
+    cases = [{"name": "selection: a store", "call": "KleinSelection.create", "save": "sel"}]
+    cases += [{"name": f"selection: {what}", "call": f"$sel.{method}", "args": args, "expect": want}
+              for what, method, args, want in steps]
+    same = [("one node", node(3), node(3), True), ("two nodes", node(3), node(4), False),
+            ("a node and a key", node(3), key, False), ("one key", key, dict(key), True),
+            ("nothing and nothing", None, None, True), ("nothing and a node", None, node(3), False)]
+    return cases + [{"name": f"selection: same, {what}", "call": "KleinSelection.same",
+                     "args": [a, b], "expect": want} for what, a, b, want in same]
+
+
+def _port_value_cases():
+    """``portValues(node, boards)``: each port as written, the entry a
+    ``{key}`` pointer (or ``{=}``) reaches by the node's binding for that
+    port (so a key remapped to another board reads that board), and its
+    value in ``boards`` when set. A literal, or a script naming keys, reaches
+    no one entry."""
+    def port(name, text, ref=None, value=None, has=False):
+        return {"port": name, "text": text, "ref": ref, "has": has, "value": value}
+
+    def bound(name, board, key, dir="in"):
+        return {"port": name, "dir": dir, "board": board, "key": key, "at": [[0, 1]]}
+
+    goal = {"board": "MainTree", "key": "goal"}
+    item = {"board": "MainTree", "key": "target_item"}
+    boards = {"MainTree": {"goal": {"x": 1}, "target_item": "mug", "pos": None},
+              "FetchItem::4": {"other": 1}}
+    table = [
+        ("a literal", {"speed": "0.35"}, [], boards, [port("speed", "0.35")]),
+        ("a pointer resolved", {"goal": "{goal}"}, [bound("goal", "MainTree", "goal")], boards,
+         [port("goal", "{goal}", goal, {"x": 1}, True)]),
+        ("spaces round a pointer", {"goal": " {goal} "}, [bound("goal", "MainTree", "goal")],
+         boards, [port("goal", " {goal} ", goal, {"x": 1}, True)]),
+        ("a key not set", {"goal": "{goal}"}, [bound("goal", "MainTree", "goal")],
+         {"MainTree": {}}, [port("goal", "{goal}", goal)]),
+        ("no blackboard at all", {"goal": "{goal}"}, [bound("goal", "MainTree", "goal")], None,
+         [port("goal", "{goal}", goal)]),
+        ("a key remapped to another board", {"object": "{item}"},
+         [bound("object", "MainTree", "target_item")], boards,
+         [port("object", "{item}", item, "mug", True)]),
+        ("{=} names the port's own key, set to null", {"pos": "{=}"},
+         [bound("pos", "MainTree", "pos", "out")], boards,
+         [port("pos", "{=}", {"board": "MainTree", "key": "pos"}, None, True)]),
+        ("a script reaches no one entry", {"_onSuccess": "held:=true"},
+         [bound("_onSuccess", "MainTree", "held", "out")], boards,
+         [port("_onSuccess", "held:=true")]),
+        ("in the order written", {"goal": "{goal}", "speed": "0.35"},
+         [bound("goal", "MainTree", "goal")], boards,
+         [port("goal", "{goal}", goal, {"x": 1}, True), port("speed", "0.35")]),
+        ("no ports", {}, [], boards, []),
+    ]
+    return [{"name": f"portValues: {what}", "call": "KleinView.portValues",
+             "args": [{"ports": ports, "bindings": bindings}, b], "expect": want}
+            for what, ports, bindings, b, want in table]
+
+
+def inspector_vectors():
+    """The selection and the inspector's ports, each a hand table."""
+    return {"modules": {"KleinSelection": str(STATIC / "selection.js"),
+                        "KleinView": str(STATIC / "view.js")},
+            "cases": _selection_cases() + _port_value_cases()}
+
+
 def frame_vectors():
     """The view's frame and the blackboard panel's input (``KleinView.frame``
     and ``panel``), case by case: which source shows, the clock rewritten,
@@ -1207,7 +1335,7 @@ def vectors():
                  + _cursor_cases("live", rec) + _cursor_cases("late", rec)
                  + _tree_run_cases("live", rec) + _tree_run_cases("late", rec)
                  + _visited_cases("live", rec) + _visited_cases("late", rec)
-                 + _visited_scenario()
+                 + _visited_scenario() + _node_change_cases()
                  + _count_cases("live", rec) + _count_cases("late", rec)
                  + _window_cases("live", rec) + _growing_cases())
     return {"modules": {"KleinRecording": str(STATIC / "recording.js"),

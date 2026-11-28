@@ -8,7 +8,8 @@ reference:
   at each time, and the transport row's clock that time;
 * the transport's |◀ ▶| visit consecutive seqs (unfiltered, every record is
   a row);
-* folding a card folds its rows and a row's chevron folds the card;
+* folding a card (its double-click) folds its rows and a row's chevron folds
+  the card;
   Alt-click folds every other subtree;
 * a Log row click moves the playhead, and dragging the playhead scrolls the
   Log to its row;
@@ -285,8 +286,9 @@ class TimelineTest(DashboardCase):
     def test_fold_is_shared_with_the_tree(self):
         inside = {8, 9, 10, 11, 12}
         try:
-            # A card folds its rows...
-            self.browser.click(uid=DOOR_CLOSED)
+            # A card's double-click folds its rows...
+            self.browser.click_card(DOOR_CLOSED, double=True)
+            self.browser.wait_for_nodes(1)
             self.frame()
             rows = self.rows()
             listed = {uid for _id, uid, *_ in rows}

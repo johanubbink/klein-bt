@@ -1,10 +1,11 @@
 // app.js — the dashboard's entry point and composition root: index.html loads
 // it as a module, and it imports the rest and connects their hooks. It holds
 // the WebSocket, the one render path (KleinView.frame decides what a render
-// shows; the tree canvas, the blackboard panel, the drawer, the Timeline and
-// the overview paint it), the connection line and the banners, the
-// sidebar's pane, the one key listener (keys.js names a press's action), and
-// the page globals the tests and scripts use.
+// shows; the tree canvas, the blackboard panel, the inspector, the drawer,
+// the Timeline and the overview paint it), the one selection, the
+// connection line and the banners, the sidebar's pane, the one key listener
+// (keys.js names a press's action), and the page globals the tests and
+// scripts use.
 // See docs/architecture.md.
 
 import * as KleinRenderers from "./renderers.js";
@@ -21,6 +22,8 @@ import * as KleinOverview from "./overview.js";
 import * as KleinTree from "./tree.js";
 import * as KleinBlackboard from "./blackboard.js";
 import * as KleinKeys from "./keys.js";
+import * as KleinSelection from "./selection.js";
+import * as KleinInspector from "./inspector.js";
 
 // The dashboard depends on two links: browser <-> klein (this WebSocket)
 // and klein <-> robot (reported by klein). We track both so the UI can
@@ -187,14 +190,75 @@ KleinTimeline.connect({
     foldOthers: (id) => { const d = KleinTree.nodeById(id); if (d) KleinTree.foldOthers(d); },
 });
 // The canvas asks for a render after a fold, scrolls the Timeline on F, keeps
-// the camera right of the sidebar, tells the blackboard panel when its
-// cards move or are hovered (the panel's outlines are on them),
-// and asks what the drawn tree has run in the recording (V).
+// the camera right of the sidebar and left of the inspector, tells the
+// blackboard panel when its cards move or are hovered (the panel's outlines
+// are on them), asks what the drawn tree has run in the recording (V), and
+// hands over the selection's gestures.
 KleinTree.connect({
     requestRender: () => requestRender(), revealRows: KleinTimeline.revealRows, sidebarWidth,
+    rightInset: () => (selection.get() ? KleinInspector.WIDTH : 0),
     cardsMoved: KleinBlackboard.cardsMoved, cardHovered: KleinBlackboard.linkCardRows,
     visited: () => visitedInRecording(),
+    cardClicked: (uid) => selectNode(uid, selection.click(nodeSelection(uid))),
+    restoreSelection: () => selected(selection.restore()),
+    backgroundClicked: () => clearSelection(),
 });
+KleinInspector.connect({
+    select: (uid) => selectNode(uid, selection.select(nodeSelection(uid))),
+    close: () => clearSelection(), step: (dir) => stepChange(dir),
+});
+
+// ------------------------------------------------------------------ //
+// The selection — one, shared by every view (selection.js)
+// ------------------------------------------------------------------ //
+// Nothing, a node or (later) a key. A card's click selects its node, a
+// click on the background, ✕ or Esc clears it, a double-click puts back
+// what its first click replaced; a new tree drops it (showTree). Selecting
+// a node reveals it: its folded ancestors unfold and the camera moves only
+// if its card is out of view (KleinTree.reveal), with the inspector's inset
+// already counted. Every change asks for a render, which paints it
+// (paintSelection). See docs/architecture.md, "Selection".
+const selection = KleinSelection.create();
+
+function nodeSelection(uid) {
+    return { kind: "node", uid };
+}
+
+function selectedUid() {
+    const sel = selection.get();
+    return sel?.kind === "node" ? sel.uid : null;
+}
+
+// After a change (changed: whether it changed anything): render it.
+function selected(changed) {
+    if (changed) requestRender();
+    return changed;
+}
+
+// A node was selected (or selected again): reveal it, once.
+function selectNode(uid, changed) {
+    selected(changed);
+    if (changed) KleinTree.reveal(uid);
+}
+
+function clearSelection() {
+    return selected(selection.clear());
+}
+
+// [ and ]: the cursor to the selected node's previous (dir -1) or next (+1)
+// change in the shown segment, paused there. Nothing to do without a
+// selected node or a recording shown, or with no change that way.
+function stepChange(dir) {
+    const uid = selectedUid();
+    const rec = shownRecording();
+    const shown = rec && displaySource === "recording";
+    const pos = shown && KleinCursor.cursorPos(clock, performance.now(), rec);
+    if (uid === null || !pos) return false;
+    const seq = KleinRecording.nodeChange(rec.segment(pos.seg), uid, pos.seq, dir);
+    if (seq === null) return false;
+    seek(KleinCursor.pause(pos.seg, seq));
+    return true;
+}
 
 // ------------------------------------------------------------------ //
 // Keys — one table (keys.js), one listener, wherever the focus is
@@ -209,7 +273,7 @@ KleinTree.connect({
 const escapeSteps = [
     () => false,                    // popover
     () => false,                    // search
-    () => false,                    // selection
+    clearSelection,
     KleinTransport.actions.live,
 ];
 
@@ -224,6 +288,7 @@ function fitAll() {
 const keyActions = {
     ...KleinTransport.actions, ...KleinTree.actions, fit: fitAll,
     back: () => escapeSteps.some((step) => step()),
+    previousChange: () => stepChange(-1), nextChange: () => stepChange(1),
 };
 
 // Where the focus is, as keys.js reads it: a text field keeps every key, a
@@ -290,10 +355,12 @@ function requestRender({ boards = false } = {}) {
 }
 
 // A new tree: rebuild the hierarchy, then the board list and the key links
-// on it, then the cards and the camera.
+// on it, then the cards and the camera. The selection goes: its node
+// belonged to the old tree.
 function showTree(treeData) {
     drawnTree = treeData;
     drawnTreeJson = JSON.stringify(treeData);
+    selection.clear();
     KleinBlackboard.show(KleinTree.show(treeData));
     KleinTree.draw();
     boardsDirty = true;
@@ -343,7 +410,18 @@ function render() {
     if (!KleinTree.hierarchy()) return;
 
     paintStatus(view.status);
+    paintSelection(view);
     if (boardsDirty || KleinView.marksAgeOut(boardsPainted, view.t)) paintBoards(view);
+}
+
+// The selection on the canvas and in the inspector, at the frame's state and
+// boards.
+function paintSelection(view) {
+    const uid = selectedUid();
+    KleinTree.paintSelection(uid);
+    const node = KleinTree.nodeByUid(uid);
+    KleinInspector.show(node && { node, entry: view.status[uid],
+                                  boards: KleinView.boardsAt(view, frames) });
 }
 
 // The board panel, for a new input, or for its marks to age out.
@@ -512,10 +590,12 @@ window.addEventListener("DOMContentLoaded", connectGatewayPipeline);
 // words (ui.js).
 Object.assign(window, {
     KleinRenderers, KleinRecording, KleinCursor, KleinWindow, KleinView, KleinUI, KleinTree,
-    KleinBlackboard, KleinLog, KleinTransport, KleinTimeline, KleinOverview,
+    KleinBlackboard, KleinLog, KleinTransport, KleinTimeline, KleinOverview, KleinSelection,
+    KleinInspector,
     KleinDrawer: { ...KleinDrawer, debugRows: KleinLog.debugRows, goLive: KleinTransport.goLive,
                    formatTime: KleinUI.formatTime, formatClock: KleinUI.formatClock },
     kleinDebug, recordingStore, shownRecording, seek, frames, frameTrack, onGatewayMessage,
+    selectNode: (uid) => selectNode(uid, selection.select(nodeSelection(uid))), clearSelection,
     banners, showBanner, hideBanner,
     sidebarWidth,
     svg: KleinTree.svg, zoomBehavior: KleinTree.zoomBehavior,
@@ -525,6 +605,7 @@ Object.assign(window, {
 });
 Object.defineProperties(window, {
     clock: { get: () => clock },
+    selection: { get: () => selection.get() },
     rootNodeSnapshot: { get: () => KleinTree.hierarchy() },
     renderQueued: { get: () => renderQueued },
     boardPaints: { get: () => boardPaints },

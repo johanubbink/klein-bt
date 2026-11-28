@@ -60,13 +60,17 @@ you trust, or use an SSH tunnel instead
 
 - Node colours show status: green is SUCCESS, pulsing amber is RUNNING, red is
   FAILURE, grey is IDLE.
-- Scroll to zoom and drag to pan. Click a node, or the `−` under it, to fold
-  or unfold its children; a folded node shows `+N` for what it hides. A tree
+- Scroll to pan (Shift+scroll sideways), Ctrl+scroll or pinch to zoom, and
+  drag to pan. Double-click a node, or click the `−` under it, to fold or
+  unfold its children; a folded node shows `+N` for what it hides. A tree
   that fits opens unfolded, a bigger one with its subtrees folded. The
   edges to the running nodes light up.
+- Click a node to select it: the inspector on the right shows its path,
+  type, uid and ports, with the blackboard value each `{key}` holds at the
+  moment shown. `[` and `]` step to its previous and next change. Click the
+  background, or press Esc, to clear the selection.
 - Press `R` to see the whole tree again, or `F` to jump to whatever is running.
   `V` folds the tree down to the part that has run.
-- Hover a node to see its type, ports and uid.
 - **Layout** switches between a vertical and a horizontal tree.
 - The **Blackboards** list shows every subtree's values. A value that just
   changed gets a thin blue edge that fades; a key that changes all the time

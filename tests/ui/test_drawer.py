@@ -18,7 +18,7 @@ from tests.harness.model import fmt_span
 from tests.harness.probes import PARSED_THEME, RECORD_PARSED_THEME, THEME, GatewayProbe
 from tests.harness.targets import MockTarget
 from tests.helpers import write_large_tree
-from tests.ui import DashboardCase
+from tests.ui import FOLD, DashboardCase
 
 
 SHOTS = "drawer"                    # screenshot group (KLEIN_SHOTS=1)
@@ -348,7 +348,8 @@ class PanelsTest(_PanelsCase):
 
 
 class CameraTest(_PanelsCase):
-    """R and F frame the canvas the panels leave."""
+    """R and F frame the canvas the panels leave, and selecting brings a
+    node into it."""
 
     def test_r_and_f_frame_the_space_the_panels_leave(self):
         b = self.browser
@@ -419,6 +420,54 @@ class CameraTest(_PanelsCase):
             self.assert_size("sidebar", STRIP)
             self.assert_framed("sidebar collapsed", centred=True)
             b.screenshot(SHOTS, "sidebar_collapsed")
+
+        with self.subTest("selecting reveals the node beside the inspector"):
+            self.fresh()
+            self.assert_selection_revealed()
+
+    def assert_selection_revealed(self):
+        """Selecting a node on screen leaves the camera be; one off screen,
+        or folded away, is brought into view (unfolded) beside the
+        inspector, at the same zoom. At 1280 × 720, R fits the tree beside
+        the open inspector, and a click on any card selects it without the
+        inspector covering it."""
+        b = self.browser
+        b.click_card(2)                                 # Script, far left: in view
+        self.settle()
+        camera = b.page.evaluate(_TRANSFORM)
+        self.assert_beside_inspector(2, "selected in view")
+        self.assertEqual(b.page.evaluate(_TRANSFORM), camera, "the camera moved")
+        before = b.camera()
+        b.page.evaluate("() => svg.call(zoomBehavior.translateBy, -2000, 0)")   # 13 off screen
+        b.page.evaluate("() => selectNode(13)")
+        self.settle()
+        self.assert_beside_inspector(13, "selected off screen")
+        self.assertEqual(b.camera()["k"], before["k"], "revealing zooms")
+        b.page.evaluate(FOLD, 7)                        # DoorClosed hides PickLock
+        self.settle()
+        b.page.evaluate("() => selectNode(11)")
+        self.settle()
+        self.assert_beside_inspector(11, "selected in a fold")
+        b.page.set_viewport_size({"width": 1280, "height": 720})
+        b.key("r")
+        self.settle()
+        b.screenshot(SHOTS, "selected_1280")
+        for uid in [c["uid"] for c in self.geometry()["cards"]]:
+            b.click_card(uid)
+            self.settle()
+            self.assertEqual(b.selection(), {"kind": "node", "uid": uid})
+            self.assert_beside_inspector(uid, "1280 × 720")
+        b.page.evaluate("() => clearSelection()")
+
+    def assert_beside_inspector(self, uid, what):
+        """uid's card is in the visible viewport, wholly left of the open
+        inspector, which shows it (once painted)."""
+        self.browser.next_frame()
+        g, insp = self.geometry(), self.browser.inspector()
+        self.assertEqual(insp["uid"], uid, what)
+        self.assert_visible(g, [uid], what)
+        card = next(c for c in g["cards"] if c["uid"] == uid)
+        self.assertLessEqual(card["right"], insp["box"]["left"], f"{what}: under the inspector")
 
     def test_r_stops_at_one_to_one(self):
         """The small patrol tree, with both panels collapsed, would fit at ~1.4:

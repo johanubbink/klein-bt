@@ -448,9 +448,10 @@ _CAPTURE_WS = """
 """
 
 # Every node card, straight from the DOM. The uid is read from the d3 datum the
-# card is bound to; everything else is what the user sees: the name, and the
+# card is bound to; everything else is what the user sees: the name, the
 # state the card is painted in (its data-status and data-from, which
-# styles.css paints the outline and the cap by) with the words its cap says.
+# styles.css paints the outline and the cap by) with the words its cap says,
+# and whether it wears the selection's ring (data-selected).
 _READ_NODES = """
 () => [...document.querySelectorAll("#canvas g.node")].map((g) => {
   const d = (g.__data__ && g.__data__.data) || {};
@@ -462,10 +463,37 @@ _READ_NODES = """
     status: g.dataset.status === undefined ? null : g.dataset.status,
     from: g.dataset.from === undefined ? null : g.dataset.from,
     label: cap ? cap.getAttribute("aria-label") : null,
+    selected: g.hasAttribute("data-selected"),
     classes: g.getAttribute("class"),
   };
 })
 """
+
+# The inspector as shown, or null while it is closed: the uid it shows
+# (data-uid), its name, the words its status cap says, its path ([uid,
+# name] per ancestor button), the line under it (type and uid), each port
+# ([name, the value shown for it or null, the row's text]) and its box.
+_READ_INSPECTOR = """
+() => {
+  const p = document.getElementById("inspector");
+  if (p.hidden) return null;
+  return {
+    uid: Number(p.dataset.uid),
+    name: document.getElementById("insp-name").textContent,
+    status: p.querySelector("#insp-cap [aria-label]").getAttribute("aria-label"),
+    path: [...p.querySelectorAll("#insp-path button[data-uid]")]
+      .map((b) => [Number(b.dataset.uid), b.textContent]),
+    meta: document.getElementById("insp-meta").textContent,
+    ports: [...p.querySelectorAll("#insp-port-list [data-port]")]
+      .map((d) => [d.dataset.port, d.dataset.value ?? null, d.textContent]),
+    box: p.getBoundingClientRect().toJSON(),
+  };
+}
+"""
+
+# The screen box of a uid's card.
+_CARD_BOX = """(u) => [...document.querySelectorAll("#canvas g.node")]
+  .find((g) => g.__data__.data.uid === u).querySelector(".node-rect").getBoundingClientRect().toJSON()"""
 
 _READ_CONNECTION = """
 () => {
@@ -597,7 +625,7 @@ class BrowserProbe:
         return self
 
     def unfold_all(self):
-        """Open every fold on the canvas (each folded card's click), and
+        """Open every fold on the canvas (``KleinTree.unfoldAll``), and
         wait for the cards to settle."""
         self.wait_for_nodes(1, unfold=True)
 
@@ -705,6 +733,24 @@ class BrowserProbe:
         value of ``boards``, by the dashboard's own renderer."""
         return self.page.evaluate(_SUMMARIES, boards)
 
+    def selection(self):
+        """The dashboard's one selection: ``None``, ``{"kind": "node", "uid"}``
+        or ``{"kind": "key", "board", "key"}``."""
+        return self.page.evaluate("() => selection")
+
+    def inspector(self):
+        """The inspector as shown (``_READ_INSPECTOR``), or ``None`` while closed."""
+        return self.page.evaluate(_READ_INSPECTOR)
+
+    def card_box(self, uid):
+        """The screen box (``getBoundingClientRect``) of ``uid``'s card."""
+        return self.page.evaluate(_CARD_BOX, uid)
+
+    def camera(self):
+        """The canvas's zoom transform, ``{"x", "y", "k"}``."""
+        return self.page.evaluate(
+            "() => { const t = d3.zoomTransform(svg.node()); return {x: t.x, y: t.y, k: t.k}; }")
+
     def klein_debug(self):
         """``window.kleinDebug()`` (the dashboard's read-only debug accessor), or
         ``None`` on a page that does not define it."""
@@ -723,6 +769,24 @@ class BrowserProbe:
     def click(self, selector=None, uid=None, **kwargs):
         target = self.card(uid) if uid is not None else self.page.locator(selector)
         target.click(**kwargs)
+
+    def click_card(self, uid, double=False):
+        """Click (or double-click) the middle of ``uid``'s card with the mouse."""
+        box = self.card_box(uid)
+        at = (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        (self.page.mouse.dblclick if double else self.page.mouse.click)(*at)
+
+    def wheel(self, at, dx=0, dy=0, modifier=None):
+        """Turn the wheel by ``(dx, dy)`` with the pointer at ``at`` (``(x,
+        y)``), holding ``modifier`` ("Control", "Shift") if given."""
+        self.page.mouse.move(*at)
+        if modifier:
+            self.page.keyboard.down(modifier)
+        try:
+            self.page.mouse.wheel(dx, dy)
+        finally:
+            if modifier:
+                self.page.keyboard.up(modifier)
 
     def drag(self, start, end, steps=10):
         """Mouse-drag from ``(x, y)`` to ``(x, y)`` in viewport pixels."""

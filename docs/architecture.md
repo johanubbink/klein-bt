@@ -40,11 +40,13 @@ The code:
   streams it to dashboards, and [`klein/btlog.py`](../klein/btlog.py) saves and
   loads it as `.btlog` files.
 - [`klein/static/`](../klein/static/): the dashboard. `app.js` is its
-  composition root: the WebSocket, the one render path, the connection line,
-  the banners and the sidebar's pane. `tree.js` is the tree canvas (cards,
-  folding, the camera) and `icons.js` the marks it draws (status and
-  category, as SVG); `blackboard.js` the sidebar's blackboard panel and
-  its links to the cards; `ui.js` the toolkit the views share (drags,
+  composition root: the WebSocket, the one render path, the one selection,
+  the connection line, the banners and the sidebar's pane. `tree.js` is the
+  tree canvas (cards, gestures, folding, the camera) and `icons.js` the
+  marks it draws (status and category, as SVG) and the buttons' icons;
+  `selection.js` is the selection's store and `inspector.js` the panel that
+  shows the selected node (see [Selection](#selection));
+  `blackboard.js` the sidebar's blackboard panel and its links to the cards; `ui.js` the toolkit the views share (drags,
   panels, writes, words); `renderers.js` formats blackboard values;
   `recording.js` and `cursor.js` mirror the recording (see
   [Browser model](#browser-model)); `window.js` is the Timeline's window,
@@ -626,21 +628,25 @@ board panel's input is `KleinView.panel`'s:
   `body.telemetry-stale` or `body.viewing-past`, nor with reduced motion);
   offline, the cards, edges and folds are desaturated
   (`body.telemetry-stale`, except on an opened file, `body.viewing-file`).
-  A SubTree card wears a pink ring. Type, ports and uid are in the card's
-  tooltip (`<title>`). Vertically, d3's tree puts siblings their half
+  A SubTree card wears a pink ring. Type, ports and uid are in the
+  inspector (see [Selection](#selection)); a card's tooltip (`<title>`) is
+  its name in full, and only when the card cuts it short. Vertically, d3's tree puts siblings their half
   widths plus 16 px apart (cousins 24) and a level every 56 px; horizontally,
   rows are 36 px apart and each depth is a column as wide as its widest
   card, 48 px from the next.
-- **Folds.** A card's click folds it (moves `children` to `_children`) or
-  unfolds it, and so does its **fold toggle**, on its outgoing connector
-  (14 px past the bottom centre vertical, the right middle horizontal): a
-  "−" knob shown while the card is hovered, and while folded a dashed stub
+- **Folds.** A card's double-click folds it (moves `children` to
+  `_children`) or unfolds it, keeping the selection (see
+  [Selection](#selection)), and so does a click on its **fold toggle**, on
+  its outgoing connector (14 px past the bottom centre vertical, the right
+  middle horizontal): a "−" knob shown while the card is hovered or
+  selected, and while folded a dashed stub
   to a `+N` pill (N: every node below it, nested folds included), always
   shown, ringed in the most urgent status it hides (Failure, Running,
   Success, Skipped; otherwise like an idle card) and pulsing while a
   Running node hides in it, live. Its tooltip says `+N hidden` and names the
   running frontier and the failed nodes inside. A toggle click stops there,
-  so it never reaches the card; Alt+click folds every other subtree
+  so it never reaches the card and never selects; Alt+click folds every
+  other subtree
   (`foldOthers`). A toggle is rewritten only when what it says changed
   (`_foldKey`). A new tree's first folds are `KleinView.defaultFolds`: none
   when the whole unfolded tree fits the visible canvas at a scale that keeps
@@ -681,7 +687,7 @@ board panel's input is `KleinView.panel`'s:
   is outlined on its outermost folded ancestor's card, and a fold or unfold
   while hovering moves the outline there. Hovering a card rings its keys'
   rows (`.linked`; a folded card's include the nodes it hides, and folding
-  the hovered card by its click re-rings them). The canvas knows nothing of
+  the hovered card by its toggle re-rings them). The canvas knows nothing of
   the panel: the panel paints its outlines on `KleinTree.cards()`, and the
   canvas tells it of a relayout (`cardsMoved`) and of a card hovered
   (`cardHovered`) through the hooks app.js connects.
@@ -711,7 +717,7 @@ board panel's input is `KleinView.panel`'s:
   which sets the clock and asks for a render, and the window through
   `KleinWindow`'s moves, which repaint both at once (`onMove`); the
   Timeline's chevrons fold the canvas through `toggleFold` / `foldOthers`, the
-  same `toggleFold` a card's click uses. Only the tab on screen
+  same `toggleFold` a card's double-click and its fold toggle use. Only the tab on screen
   (`KleinDrawer.shownTab()`: `"log"`, `"timeline"`, or null folded) is
   painted, so a tab switch renders at once (the tab is painted when the
   click returns) and a fold on the next frame. The Timeline's zoom and `\`
@@ -737,13 +743,70 @@ A node card shows each piece of information in its own place:
 | is that still live? | a Running cap spins only while telemetry arrives; offline the canvas is desaturated | `robot` |
 | which subtree is it in? | a pink ring on its SubTree card | `is_subtree_root` |
 | what kind of node is it? | a category glyph before the name | `category` |
-| what does it read and write? | hovering a key row outlines it (solid: writes, dashed: reads); its ports in the tooltip | `bindings` |
+| what does it read and write? | hovering a key row outlines it (solid: writes, dashed: reads); its ports, with their values, in the inspector | `bindings` |
 
 When the robot is unreachable, the spin stops but the colours stay, so you can
 still read the last known state. Status is shown by the cap's shape as well
 as colour, and type by glyph and name, so cards read fine with colour vision
 deficiency. If a node's name is just its type (BT.CPP writes
 `name="Inverter"` on an unnamed `<Inverter>`), the card shows it once.
+
+### Selection
+
+One selection for the whole page (`docs/ui-rules.md` §5): nothing, a node
+(`{kind: "node", uid}`) or, later, a key (`{kind: "key", board, key}`). The
+store is [`klein/static/selection.js`](../klein/static/selection.js) (pure,
+checked by gjs vectors); app.js holds the one instance and paints what it
+holds on every render, as it does the clock (`paintSelection`): the
+canvas's ring (`KleinTree.paintSelection`) and the inspector.
+
+- **Gestures** (tree.js; rules §4). A card's click selects its node
+  (`selection.click`, which remembers what it replaced). A click on the
+  background clears it. A double-click on a card with children folds or
+  unfolds it (`toggleFold`) and puts back the selection its first click
+  replaced (`selection.restore`), so it never changes the selection; it
+  folds the card its first click hit, even if revealing that selection has
+  moved the camera off it since. On a leaf it is just its click. The fold
+  toggle's clicks stop there, so they never select. A press that moves
+  more than 3 px is a drag (d3's `clickDistance`), which pans and makes no
+  click.
+- **Revealing, once.** Selecting a node (a card's click, a path button in
+  the inspector, `selectNode` from the tests; not a double-click's
+  restore) reveals it (`KleinTree.reveal`): its folded ancestors unfold,
+  and stay unfolded, then the camera pans the least that puts its card
+  (plus 12 px) wholly in `visibleViewport()`, at the same zoom, over
+  `--t-camera`; a card already in view leaves the camera be.
+- **The inspector** ([`klein/static/inspector.js`](../klein/static/inspector.js);
+  rules §3) is open only while something is selected: 300 px wide on the
+  right, from 40 px below the top to the drawer. The camera keeps it clear
+  (`rightInset`, so `visibleViewport()` ends at its left edge: R, F and
+  revealing all frame the space beside it), and the hint line hides while
+  it is open. Its header is the node's status cap (its words in the
+  tooltip, sentence case) and name, a hidden "Open in Timeline" slot and ✕;
+  then the path, each ancestor a button that selects it; the type, only
+  when it differs from the name, and `#uid`; the ports, each as written
+  and, for a `{key}` pointer (or `{=}`), the value its entry holds at the
+  moment shown (`KleinView.portValues(node, KleinView.boardsAt(view,
+  frames))`: the entry is the node's binding for that port, so a key
+  remapped into a subtree reads the board it lives on; a literal or a
+  script shows as written); and ◀ Change ▶. It is rewritten only when what
+  it says changed. Data hooks: `#inspector[data-uid]`, each path button's
+  `data-uid`, each port's `data-port` and, with a value, `data-value`.
+- **Esc** clears the selection before it goes live (the third step of its
+  chain, see Keys, under [The drawer](#the-drawer)); ✕ does the same.
+- **`[` and `]`** step the cursor, paused, to the selected node's previous
+  or next change in the shown segment: `KleinRecording.nodeChange(seg, uid,
+  seq, dir)` is the cursor seq just past the record that changed its state
+  (an IDLE on an idle node changes nothing), or null. They do nothing
+  without a selected node or a recording shown, or with no change that
+  way, and stop at the segment's ends (a restart's segment boundary
+  included). The inspector's ◀ ▶ are the same.
+- **Time and trees.** Scrubbing, playing and going live keep the
+  selection. A new tree drops it (`showTree`); a same-tree restart or a
+  reconnect to the same tree doesn't redraw, so it keeps it.
+
+The page globals `selection` (read-only), `selectNode(uid)` and
+`clearSelection()` are for the tests.
 
 ### Theming
 
@@ -1114,14 +1177,16 @@ sidebar's width (see [The sidebar](#the-sidebar)).
   | Home | pause at the oldest kept moment: `rec.tMin`, the records of that µs applied (an opened file: its first moment) | — |
   | End | go live (an opened file: its end) | Go live / Go to end |
   | Esc | step back one thing (below) | — |
+  | `[` / `]` | the selected node's previous / next change (see [Selection](#selection)) | ◀ / ▶ in the inspector |
   | F | follow the action (see [The camera](#the-camera)) | — |
   | R | show everything: fit the tree, and on the Timeline tab also zoom its window to everything kept | ⤢ |
   | V | fold the tree down to what ran | — |
 
   **Esc** runs an ordered list of steps in `app.js` and stops at the first
   that acts: close the open popover, sheet or search list; clear the
-  search; clear the selection; go live. The first three are placeholders
-  that never act until those features exist, so today Esc goes live.
+  search; clear the selection; go live. The first two are placeholders
+  that never act until those features exist, so today Esc clears the
+  selection, then goes live.
 
   **Which presses count** (`chord`): matched on `event.key`. Ctrl/Cmd and
   Alt leave a press to the browser (Ctrl+R reloads, Alt+← goes Back),
@@ -1171,7 +1236,8 @@ child is, so only the frontier tells you what the robot is actually doing. A
 
 The camera is tree.js's. Both keys aim at `visibleViewport()`, the part of
 the canvas you can see: right of the sidebar (`sidebarWidth()`, which app.js
-hands it), below a 56 px strip kept clear for one banner
+hands it), left of the inspector while it is open (`rightInset`), below a
+56 px strip kept clear for one banner
 pill (always, so the tree never sits under a pill and a pill coming or going
 doesn't move the camera; a second pill at once may overlap the tree's top for
 a moment), and above the drawer (precisely, above the hint line that
@@ -1197,8 +1263,18 @@ The three are `KleinTree.actions`, run by the page's one key listener
 (see Keys, under [The drawer](#the-drawer)) wherever the focus is; with no
 tree shown they do nothing.
 
-The camera flies to its target in 500 ms; with `prefers-reduced-motion:
-reduce` it moves at once.
+Selecting a node brings it into view the least it takes (see
+[Selection](#selection)).
+
+By hand (`docs/ui-rules.md` §4): a drag pans (past 3 px; shorter is a
+click), the wheel pans (Shift: sideways), and Ctrl/Cmd+wheel or a
+trackpad's pinch (a Ctrl+wheel) zooms round the pointer; d3's zoom takes
+only those (`zoomFilter`), so a double-click doesn't zoom (it folds), and
+a pinch's small steps zoom ten times as far as their delta says, a mouse
+notch with Ctrl not (`wheelDelta`).
+
+Every camera move flies over `--t-camera` (300 ms), easing out; with
+`prefers-reduced-motion: reduce` the token is 0 and it moves at once.
 
 ## Development
 

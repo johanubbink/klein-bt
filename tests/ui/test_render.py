@@ -26,8 +26,9 @@ from tests.harness.model import BB_STREAMING, Model
 from tests.harness.probes import SHOTS as SHOTS_ON, GatewayProbe
 from tests.harness.targets import PYTHON, MockTarget, _ready_robot, launch
 from klein import mock_robot
-from tests.ui import (CARD_EVENT, FOLD_MARKERS, LINKS, RUNNING_PATH, TOGGLE_BOX, DashboardCase,
-                      fold_summary, links, opened_folds, running_path, visited_folds)
+from tests.ui import (CARD_EVENT, FOLD, FOLD_MARKERS, LINKS, RUNNING_PATH, TOGGLE_BOX,
+                      DashboardCase, fold_summary, links, opened_folds, running_path,
+                      visited_folds)
 
 
 SHOTS = "render"                    # screenshot group (KLEIN_SHOTS=1)
@@ -121,11 +122,34 @@ _CHANGES = """(f) => onGatewayMessage({type: 'blackboard_changes', t: frameTrack
 _TRANSFORM = "() => document.querySelector('#canvas g.draw-group').getAttribute('transform')"
 # Whether each card on the canvas carries the mark a test put on it.
 _KEPT_CARDS = "() => [...document.querySelectorAll('#canvas g.node')].map(g => g.__kept === true)"
-# Click a card through d3's handler and read the cards back in the same task, so
+# Fold or unfold a card (FOLD) and read the cards back in the same task, so
 # no status frame or animation frame can repaint in between.
-_CLICK = ("const g = [...document.querySelectorAll('#canvas g.node')]"
-          ".find(n => n.__data__.data.uid === {uid});"
-          "g.dispatchEvent(new MouseEvent('click', {{bubbles: true}}))")
+_FOLD = "(" + FOLD + ")({uid})"
+
+
+def _nodes(layout):
+    """Every node of a layout, in tree order."""
+    yield layout
+    for child in layout["children"]:
+        yield from _nodes(child)
+
+
+def _is_pointer(text):
+    """Whether a port's value names one blackboard entry, as BT.CPP reads
+    it: ``{key}`` (outer spaces allowed), or ``{=}`` / ``=``."""
+    t = text.strip(" ")
+    return t == "=" or (len(t) >= 3 and t[0] == "{" and t[-1] == "}")
+
+
+def _find_with_path(layout, uid, path=()):
+    """The layout node of ``uid`` and its ancestors, root first."""
+    if layout["uid"] == uid:
+        return layout, list(path)
+    for child in layout["children"]:
+        found = _find_with_path(child, uid, (*path, layout))
+        if found:
+            return found
+    return None
 
 
 class RenderTest(DashboardCase):
@@ -359,7 +383,7 @@ class RenderTest(DashboardCase):
         with self.shared() as gw:
             b = self._open(gw, "recording")
             root = b.page.evaluate("() => rootNodeSnapshot.data.uid")
-            folded = b.snapshot(_CLICK.format(uid=root))     # fold: only the root stays
+            folded = b.snapshot(_FOLD.format(uid=root))     # fold: only the root stays
             hidden = {uid: s for uid, s in folded["displayed"].items() if uid != root}
             self.assert_fold_markers({root: 12}, "root folded")
             # The folded cards leave (their exit transitions end), the root stays.
@@ -376,7 +400,7 @@ class RenderTest(DashboardCase):
             else:
                 self.fail("nothing changed inside the folded tree")
             self.assert_fold_markers({root: 12}, "a hidden node changed")
-            snap = b.snapshot(_CLICK.format(uid=root))       # unfold, read in the same task
+            snap = b.snapshot(_FOLD.format(uid=root))       # unfold, read in the same task
             self.assertEqual(len(snap["nodes"]), 13)
             painted = state_matches(snap["state"], snap["displayed"], allow_was_vs_idle=False)
             self.assertTrue(painted, painted.detail)
@@ -404,6 +428,154 @@ class RenderTest(DashboardCase):
                 b.screenshot(SHOTS, f"folded_{layout}")
             for uid in (10, 5):
                 self.fold(uid)
+
+    def test_click_selects_and_double_click_folds_keeping_the_selection(self):
+        """A card's click selects its node and never folds: the card wears
+        the selection's ring and shows its −, and the inspector shows its
+        name, status, path, type (only when it differs from its name) and
+        uid; a path button selects that ancestor. A double-click on a
+        container folds or unfolds it and keeps the selection its first
+        click replaced; on a leaf it is a click. The fold toggle never
+        selects. [ and ] step the cursor to the selected node's previous and
+        next change (the Model's). The wheel pans (Shift: sideways) and
+        Ctrl+wheel zooms round the pointer. A click on the background clears
+        the selection, and Esc clears it before it goes live."""
+        with self.shared() as gw:
+            b = self._open(gw, "recording")
+            # PickLock has run and finished: changes for [ and ] to find.
+            b.page.wait_for_function("kleinDebug().stateAtHead['11']?.from", timeout=15000)
+            b.page.mouse.move(5, 5)
+            b.key(" ")                                  # paused: the inspector holds still
+            b.page.wait_for_function("clock.mode === 'paused'")
+            try:
+                self._click_and_double_click(b)
+                self._step_through_changes(b, gw)
+                self._wheel_pans_and_zooms(b)
+                self._background_and_esc_clear(b)
+            finally:
+                b.page.evaluate("() => clearSelection()")
+                b.go_live()
+                b.unfold_all()
+                b.key("r")
+
+    def _settled(self, b):
+        """Painted, with no camera move, card or link transition left."""
+        b.next_frame()
+        b.page.wait_for_function("!svg.node().__transition", timeout=5000)
+        b.wait_for_nodes(1)
+
+    def assert_selected(self, uid, what):
+        """``uid`` is the selection: only its card wears the ring, every
+        card is still there (a click never folds), and the inspector shows
+        it as the layout says, its cap saying what its card's says."""
+        b = self.browser
+        self._settled(b)
+        self.assertEqual(b.selection(), {"kind": "node", "uid": uid}, what)
+        nodes = b.nodes()
+        self.assertEqual([n["uid"] for n in nodes if n["selected"]], [uid], what)
+        layout = b.page.evaluate("() => rootNodeSnapshot.data")
+        node, path = _find_with_path(layout, uid)
+        got = b.inspector()
+        self.assertIsNotNone(got, what)
+        meta = f"#{uid}" if node["type"] == node["name"] else f"{node['type']} · #{uid}"
+        self.assertEqual((got["uid"], got["name"], got["meta"], got["path"]),
+                         (uid, node["name"], meta, [[a["uid"], a["name"]] for a in path]), what)
+        self.assertEqual(got["status"], next(n["label"] for n in nodes if n["uid"] == uid), what)
+        return nodes
+
+    def _click_and_double_click(self, b):
+        page = b.page
+        b.click_card(11)                                # PickLock, a leaf
+        self.assert_selected(11, "a leaf clicked")
+        page.click('#insp-path button[data-uid="8"]')  # tryOpen, in its path
+        self.assert_selected(8, "a path button")
+        b.screenshot(SHOTS, "selected")
+        b.click_card(7)                                 # DoorClosed, a container
+        self.assertEqual(len(self.assert_selected(7, "a container clicked")), 13, "it folded")
+        page.mouse.move(5, 5)
+        page.wait_for_function(
+            "(" + FOLD_MARKERS + ")().cards.find(c => c.uid === 7).toggle === 1", timeout=5000)
+        b.click_card(4, double=True)                    # the Fallback: folds, 7 stays selected
+        self._settled(b)
+        self.assertEqual(b.selection(), {"kind": "node", "uid": 7}, "the double-click's selection")
+        self.assert_fold_markers({4: 8}, "a double-click folds")
+        b.click_card(4, double=True)
+        self._settled(b)
+        self.assertEqual(len(b.nodes()), 13, "a second double-click unfolds")
+        self.assert_selected(7, "the double-clicks kept the selection")
+        b.click_card(13, double=True)                   # a leaf: as a click
+        self.assert_selected(13, "a leaf double-clicked")
+        box = page.evaluate(TOGGLE_BOX, 4)["knob"]
+        knob = (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        for what in ("the toggle folds", "the +N unfolds"):
+            page.mouse.click(*knob)
+            self._settled(b)
+            self.assertEqual(b.selection(), {"kind": "node", "uid": 13}, what)
+        self.assertEqual(len(b.nodes()), 13)
+
+    def _step_through_changes(self, b, gw):
+        """[ twice, then ]: each stop is a change of PickLock's in the
+        Model, the latest before the cursor, then the first after it."""
+        b.click_card(11)
+        self.assert_selected(11, "PickLock")
+        pos = "() => { const p = KleinCursor.cursorPos(clock, performance.now(), shownRecording());" \
+              " return [p.seg, p.seq, clock.mode]; }"
+        seg, start, _mode = b.page.evaluate(pos)
+        stops = []
+        for key in ("[", "[", "]"):
+            self.assertTrue(b.key_acted(key), key)
+            stops.append(b.page.evaluate(pos))
+        changes = Model(gw.require_debug_state()).changes(seg, 11)
+        first = max(c for c in changes if c < start)
+        second = max(c for c in changes if c < first)
+        self.assertEqual(stops, [[seg, first, "paused"], [seg, second, "paused"],
+                                 [seg, first, "paused"]])
+        self.assert_selected(11, "stepping keeps the selection")
+
+    def _empty_spot(self, b):
+        """A point on the canvas's background, left of the tree."""
+        at = b.page.evaluate("() => [sidebarWidth() + 40, visibleViewport().top + 20]")
+        self.assertEqual(b.page.evaluate("([x, y]) => document.elementFromPoint(x, y).id", at),
+                         "canvas")
+        return at
+
+    def _wheel_pans_and_zooms(self, b):
+        at = self._empty_spot(b)
+        for what, kwargs, dx, dy in (("the wheel pans", {"dy": 100}, 0, -100),
+                                     ("Shift+wheel pans sideways",
+                                      {"dy": 100, "modifier": "Shift"}, -100, 0)):
+            before = b.camera()
+            b.wheel(at, **kwargs)
+            after = b.camera()
+            self.assertAlmostEqual(after["x"] - before["x"], dx, delta=0.5, msg=what)
+            self.assertAlmostEqual(after["y"] - before["y"], dy, delta=0.5, msg=what)
+            self.assertEqual(after["k"], before["k"], what)
+        before = b.camera()
+        b.wheel(at, dy=-100, modifier="Control")
+        after = b.camera()
+        self.assertGreater(after["k"], before["k"] * 1.05, "Ctrl+wheel zooms in")
+        for i in (0, 1):                                # round the pointer
+            self.assertAlmostEqual((at[i] - before["xy"[i]]) / before["k"],
+                                   (at[i] - after["xy"[i]]) / after["k"], delta=0.5)
+
+    def _background_and_esc_clear(self, b):
+        b.click_card(11)
+        self.assert_selected(11, "selected again")
+        b.page.mouse.click(*self._empty_spot(b))
+        self._settled(b)
+        self.assertIsNone(b.selection(), "a click on the background clears it")
+        self.assertIsNone(b.inspector(), "and closes the inspector")
+        self.assertEqual([n["uid"] for n in b.nodes() if n["selected"]], [])
+        b.click_card(11)
+        self.assert_selected(11, "selected for Esc")
+        self.assertTrue(b.key_acted("Escape"))
+        self._settled(b)
+        self.assertIsNone(b.selection(), "Esc clears the selection first")
+        self.assertIsNone(b.inspector(), "and closes the inspector")
+        self.assertEqual(b.page.evaluate("() => clock.mode"), "paused", "and stays paused")
+        self.assertTrue(b.key_acted("Escape"))
+        b.page.wait_for_function("clock.mode === 'live'", timeout=5000)
+        self.assertFalse(b.key_acted("Escape"), "live with nothing selected: Esc has nothing to do")
 
     def test_subtrees_open_folded_and_v_folds_down_to_what_ran(self):
         """A new tree that fits the canvas with readable names opens
@@ -717,8 +889,11 @@ class RenderTest(DashboardCase):
         the folded Fallback: PickLock (under both) is outlined on the
         Fallback, the outermost, which also hides a reader (IsDoorClosed)
         and a writer (DoorClosed) of door_open. A hovered card folded by its
-        click marks the keys it now hides too. A row opens a breakdown only
-        for a value with fields: a short one opens nothing."""
+        toggle marks the keys it now hides too. A row opens a breakdown only
+        for a value with fields: a short one opens nothing. Paused, each
+        card with ports, selected, lists them in the inspector as written,
+        a pointer's with the value its binding's entry holds at that moment
+        (the Model's, printed as the panel prints it)."""
         with self.shared() as gw:
             b = self._open(gw, "recording")
             b.page.wait_for_function("bbGroupEls['DoorClosed::7']"
@@ -746,6 +921,36 @@ class RenderTest(DashboardCase):
                                         key)
                     self.assertEqual(got, [not fields, fields])
                     row.click()
+            self._ports_in_the_inspector(b, gw, layout)
+
+    def _ports_in_the_inspector(self, b, gw, layout):
+        """The rest of test_hovering_links_keys_and_cards: the ports."""
+        b.page.mouse.move(5, 5)
+        b.key(" ")
+        b.page.wait_for_function("clock.mode === 'paused'")
+        try:
+            seg, t = b.page.evaluate("() => { const p = KleinCursor.cursorPos(clock,"
+                                     " performance.now(), shownRecording()); return [p.seg, p.t]; }")
+            summaries = b.value_summaries(Model(gw.require_debug_state()).bb_at(seg, t) or {})
+            resolved = 0
+            for node in _nodes(layout):
+                if not node.get("ports"):
+                    continue
+                with self.subTest(ports=node["name"]):
+                    b.click_card(node["uid"])
+                    self._settled(b)
+                    want = []
+                    for port, text in node["ports"].items():
+                        bound = next((x for x in node["bindings"] if x["port"] == port), None)
+                        value = (summaries.get(bound["board"], {}).get(bound["key"])
+                                 if bound and _is_pointer(text) else None)
+                        resolved += value is not None
+                        want.append([port, value, text if value is None else f"{value} {text}"])
+                    self.assertEqual(b.inspector()["ports"], want)
+            self.assertGreaterEqual(resolved, 3, "pos, door_open and goal have values")
+        finally:
+            b.page.evaluate("() => clearSelection()")
+            b.go_live()
 
     # -- pulse, outage --------------------------------------------------- #
     def assert_running_path(self, what):

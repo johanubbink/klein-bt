@@ -2,11 +2,11 @@
 // (catBody, catMark) and the status mark (statusBody, statusMark), on a
 // 14-unit grid, coloured by CSS (styles.css, "Marks"): a mark's parts carry
 // classes, and its status is the data-status (and data-from) of the element
-// it sits in, so what is painted is what a test reads. No Unicode glyphs.
-// Pure strings: no DOM.
+// it sits in, so what is painted is what a test reads; and the buttons'
+// 16 px icons (icon). No Unicode glyphs. Pure strings: no DOM.
 //
-// The check, cross and dash geometry follows Lucide (https://lucide.dev),
-// ISC License: Copyright (c) for portions of Lucide are held by Cole Bemis
+// The icons, and the check, cross and dash geometry, follow Lucide
+// (https://lucide.dev), ISC License: Copyright (c) for portions of Lucide are held by Cole Bemis
 // 2013-2022 as part of Feather (MIT), all other copyright (c) Lucide
 // Contributors 2022.
 
@@ -95,4 +95,18 @@ function statusMark(status, from = null) {
         + ` role="img" aria-label="${statusWord(status, from)}">${statusBody(status, from)}</svg>`;
 }
 
-export { markFor, catBody, catMark, statusBody, statusMark, statusWord, isFinished };
+// The buttons' icons (docs/ui-rules.md §2, "Icons"): Lucide's, on its
+// 24-unit grid, stroked in currentColor (styles.css .icon).
+const ICON = {
+    x: '<path d="M18 6 6 18M6 6l12 12"/>',
+    chevronLeft: '<path d="m15 18-6-6 6-6"/>',
+    chevronRight: '<path d="m9 18 6-6-6-6"/>',
+    timeline: '<path d="M3 6h7M6 12h9M10 18h11"/><path d="M3 3v18"/>',
+};
+
+// A 16 px icon as an inline <svg> (HTML).
+function icon(name) {
+    return `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${ICON[name]}</svg>`;
+}
+
+export { markFor, catBody, catMark, statusBody, statusMark, statusWord, isFinished, icon };

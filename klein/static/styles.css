@@ -819,13 +819,18 @@ body.telemetry-stale:not(.viewing-file) :is(.node, .link) {
 .node-link.write { opacity: 1; }
 .node-link.read { opacity: 1; stroke-dasharray: 4 3; }
 
+/* The selected card (data-selected, tree.js paintSelection): a 2 px accent
+   ring, 2 px out (rules §3, "Node"). */
+.node-selected { fill: none; stroke: var(--accent); stroke-width: 2px; display: none; pointer-events: none; }
+.node[data-selected] .node-selected { display: inline; }
+
 /* ---- The fold toggle (tree.js; rules §3, "Fold toggle") -------------------
    On a container's outgoing connector. Open: a "−" knob, shown while the
-   card is hovered. Folded: always shown, a dashed stub to a +N pill ringed
-   in the most urgent status it hides (data-worst), pulsing while a Running
-   node hides in it, live. */
+   card is hovered or selected. Folded: always shown, a dashed stub to a +N
+   pill ringed in the most urgent status it hides (data-worst), pulsing
+   while a Running node hides in it, live. */
 .fold-toggle { cursor: pointer; opacity: 0; transition: opacity var(--t-fast); }
-.node:hover .fold-toggle, .fold-toggle.folded { opacity: 1; }
+.node:hover .fold-toggle, .node[data-selected] .fold-toggle, .fold-toggle.folded { opacity: 1; }
 .tog-hit { fill: transparent; }
 .tog-knob { fill: var(--panel-bg); stroke: var(--text-faint); stroke-width: 1px; }
 .fold-toggle:hover .tog-knob { stroke: var(--text-muted); }
@@ -890,6 +895,110 @@ body.viewing-past .fold-toggle.running .fold-pill { animation: none; }
     background: color-mix(in srgb, var(--panel-bg) 70%, transparent);
     padding: 5px 10px;
     border-radius: 4px;
+}
+/* Hidden while the inspector is open, which it would run into (it still
+   marks the canvas's bottom for the camera). */
+body.inspecting #watermark { visibility: hidden; }
+
+/* ------------------------------------------------------------------ */
+/* Inspector — the selected node (inspector.js; rules §3, rows 1, 13)   */
+/* ------------------------------------------------------------------ */
+/* 300 px wide (inspector.js WIDTH, which the camera keeps clear), from the
+   top strip down to the drawer; sections divided by --rule, no boxes. */
+#inspector {
+    position: absolute;
+    top: 40px;
+    right: 0;
+    bottom: var(--drawer-height);
+    width: 300px;
+    box-sizing: border-box;
+    z-index: 15;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    background: var(--panel-bg);
+    border-top: 1px solid var(--rule);
+    border-left: 1px solid var(--rule);
+    box-shadow: -6px 0 20px var(--shadow);
+    font: 400 var(--fs-2)/16px var(--font-ui);
+    color: var(--text-main);
+}
+.panel-header {
+    height: var(--bar);
+    flex: none;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    padding: 0 var(--sp-1) 0 var(--sp-3);
+    border-bottom: 1px solid var(--rule);
+    font-weight: 600;
+}
+#insp-cap { display: flex; flex: none; }
+#insp-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#inspector section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-1);
+    padding: var(--sp-2) var(--sp-3);
+    border-bottom: 1px solid var(--rule);
+}
+#inspector section:last-child { border-bottom: 0; }
+#insp-path { display: flex; flex-wrap: wrap; gap: 0 var(--sp-1); font-size: var(--fs-1); color: var(--text-muted); }
+#insp-path button {
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+}
+#insp-path button:hover { color: var(--text-main); text-decoration: underline; }
+#insp-path button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: var(--r-1); }
+.insp-slash { color: var(--text-faint); }
+#insp-meta { color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-1); }
+#insp-port-list {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 2px var(--sp-3);
+    margin: 0;
+    font-family: var(--font-mono);
+}
+#insp-port-list dt { color: var(--text-faint); }
+#insp-port-list dd { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.insp-via { color: var(--text-faint); }
+#inspector #insp-change { flex-direction: row; align-items: center; }
+#insp-change span { min-width: 52px; text-align: center; color: var(--text-muted); }
+
+/* An icon button (rules §3, row 1): 24 × 24, a 16 px icon, no border. */
+.icon-button {
+    width: var(--ctl);
+    height: var(--ctl);
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    border-radius: var(--r-1);
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: background-color var(--t-fast), color var(--t-fast);
+}
+.icon-button:hover:not(:disabled) { background: var(--hover); color: var(--text-main); }
+.icon-button:active:not(:disabled) { background: var(--pressed); }
+.icon-button:focus { outline: none; }
+.icon-button:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+.icon-button:disabled { opacity: 0.4; cursor: default; }
+.icon {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
 }
 
 /* ------------------------------------------------------------------ */

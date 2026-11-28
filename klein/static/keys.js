@@ -21,6 +21,8 @@ const KEYS = [
     { press: "f", action: "followAction", does: "Follow the action" },
     { press: "r", action: "fit", does: "Show everything" },
     { press: "v", action: "whatRan", does: "What ran" },
+    { press: "[", action: "previousChange", does: "Previous change of the selection" },
+    { press: "]", action: "nextChange", does: "Next change of the selection" },
 ];
 const BY_PRESS = new Map(KEYS.map((row) => [row.press, row]));
 

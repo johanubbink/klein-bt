@@ -256,6 +256,19 @@ class Model:
                 out.append([s["id"]])
         return out
 
+    def changes(self, seg, uid):
+        """The cursor seqs just past each kept record of ``seg`` that changed
+        ``uid``'s state, oldest first: where ``[`` and ``]`` stop."""
+        s, records = self.segments[seg]
+        state = bytearray(s["start_state"])
+        out = []
+        for i, (_ts, u, status) in enumerate(records):
+            before = state[u]
+            apply(state, u, status)
+            if u == uid and state[u] != before:
+                out.append(s["start_seq"] + i + 1)
+        return out
+
     def intervals(self, seg, uid, t0, t1):
         """``[(start, end, byte)]`` of uid over [t0, t1], each run of one
         state, from the segment's kept records."""

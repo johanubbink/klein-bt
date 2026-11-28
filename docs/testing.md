@@ -151,7 +151,8 @@ Groot2 request on its own socket, for driving a target without klein.
   cards folded, and `open(unfold=True)` and `unfold_all()` use it), `wait_connected()`, `nodes()` (each card's uid from its d3
   datum, name, the state it is painted in, its `data-status` and
   `data-from`, which `styles.css` paints the outline and cap by, the words
-  its cap says (`aria-label`: "Running", "was Success"), and its classes),
+  its cap says (`aria-label`: "Running", "was Success"), whether it wears
+  the selection's ring (`data-selected`), and its classes),
   `state()` (`{uid: {status, from}}` as painted; a card whose cap's words
   disagree with its paint gets a status naming that, so no oracle passes
   it), `snapshot()` (cards, the last `status` frame the page received,
@@ -160,8 +161,14 @@ Groot2 request on its own socket, for driving a target without klein.
   `painted=True` reads once no render is queued, so `displayed` is painted
   from every frame `statusCount` counts, not an animation frame behind),
   `status_frames(first, last)` (status frames by number; the page keeps the
-  latest 50, for checks that allow a poll of lag), `klein_debug()`
-  (`window.kleinDebug()`), `click`, `drag`, `key`, `key_acted(key)` (whether
+  latest 50, for checks that allow a poll of lag), `selection()` (the one
+  selection, the page global), `inspector()` (the inspector as shown, from
+  its data hooks: the uid, name, cap's words, path, type-and-uid line,
+  ports and box; `None` while closed), `card_box(uid)`, `camera()` (the
+  zoom transform `{x, y, k}`), `klein_debug()`
+  (`window.kleinDebug()`), `click`, `click_card(uid, double=False)` (the
+  mouse on a card's middle), `wheel(at, dx, dy, modifier)`, `drag`, `key`,
+  `key_acted(key)` (whether
   the dashboard acted on a press: `preventDefault`ed it),
   `focus_control(name)`, `click_control(name)` and `focus_released()` (the
   panes' controls by what they are, `CONTROLS`, to put the focus where the
@@ -187,7 +194,8 @@ failing set-up leaks no process, and every test fails on an uncaught page
 error. Its `assert_hover_links(layout, folded=(), opened_folded=())` hovers every key row and
 card and checks the outlines and linked rows against `links(layout)`, which
 reads them from the layout's `bindings` on its own. `CARD_LABELS` reads what
-every card's cap says, `FOLD_MARKERS` the fold toggles as drawn (shown, and
+every card's cap says, `FOLD` folds or unfolds a card as its toggle and its
+double-click do (`fold(uid)` waits for the cards), `FOLD_MARKERS` the fold toggles as drawn (shown, and
 a +N's count, ring, pulse and tooltip, checked against `fold_summary`),
 `TOGGLE_BOX` the boxes of a card and of its `−` knob, and
 `RUNNING_PATH` the lit edges and stubs, checked against `running_path`, an
@@ -198,8 +206,10 @@ the dashboard through globals that `app.js` puts on `window` for them, in
 one block at its end ("Page globals"): the modules as app.js imports them
 (`KleinRecording`, `KleinCursor`, `KleinWindow`, `KleinView`, `KleinUI`,
 `KleinTree`, `KleinBlackboard`, `KleinLog`, `KleinTransport`, `KleinDrawer`,
-`KleinTimeline`, `KleinOverview`, `KleinRenderers`), `kleinDebug`, app.js's
-own state and functions (`clock`, `seek`, `render`, `recordingStore`, …),
+`KleinTimeline`, `KleinOverview`, `KleinRenderers`, `KleinSelection`,
+`KleinInspector`), `kleinDebug`, app.js's
+own state and functions (`clock`, `selection`, `selectNode`,
+`clearSelection`, `seek`, `render`, `recordingStore`, …),
 and a few names that now live in a module but keep the name the tests know:
 the canvas's (`svg`, `zoomBehavior`, `rootNodeSnapshot`, `visibleViewport`,
 `runningFrontier`: tree.js), the blackboard panel's (`bbGroupEls`,
@@ -240,7 +250,7 @@ and later changes don't break them for nothing:
 
 `Model(dump)` reads a gateway's `GET /debug/state` independently: each
 segment's records, `state_at_seq`, `seq_at(t)`, the cards' `labels`,
-`bb_at(seg, t)`, a node's `intervals`, the tree `runs`, the transitions in
+`bb_at(seg, t)`, a node's `intervals` and `changes` (where `[` and `]` stop), the tree `runs`, the transitions in
 a span (`count_in`), and (given each segment's layout) the Log's `rows`.
 With it, the dashboard's wording
 written out again (`fmt_time`, `fmt_delta`, `fmt_span`, `card_label`,
@@ -296,7 +306,10 @@ The vectors are built from the Python model when the tests run:
 an outage, duplicate timestamps, evicted chunks, blackboard changes and
 removals), streams it, and writes the frames (incremental and backfill) plus
 the Python model's answers, for `recording.js` and `cursor.js` (tree runs and
-the overview's transition counts are checked against the harness `Model`),
+the overview's transition counts are checked against the harness `Model`;
+`nodeChange`, the stops of `[` and `]`, from every cursor seq of
+`build_named` against `Model.changes`, whose times are checked against
+`Model.intervals`),
 and for `window.js`: a table of the window's moves, each step's window
 expected. `view.js`'s `frame` and `panel` get a case per situation (live,
 paused, playing on and reaching the head, a pause whose moment was evicted,
@@ -320,8 +333,13 @@ tree's side, its marks written again from their definition and its count
 from the harness `Model`. `keys.js`'s `chord` and `resolve` get a table
 written out by hand from docs/ui-rules.md, "Keyboard" (`key_vectors`):
 each bound key, AltGr and Shift on a symbol, Ctrl/Cmd and Alt left to the
-browser, Shift on a letter or arrow its own press, and what a focused text
-field, choice or button keeps. The canvas's rules (`canvas_vectors`) are hand
+browser, Shift on a letter or arrow its own press, `[` and `]` (also on
+AltGr), and what a focused text field, choice or button keeps. The
+selection (`selection.js`) and the inspector's ports
+(`KleinView.portValues`) are hand tables too (`inspector_vectors`): a
+click, its double-click putting back what it replaced, other selecting
+forgetting it; a literal, a pointer resolved, missing, remapped to
+another board, `{=}`, a script. The canvas's rules (`canvas_vectors`) are hand
 tables too: `KleinView.runningPath` (nothing running, one leaf, two branches,
 a Running node in a fold and a fold in a fold, "was Running" unlit),
 `cardGeometry` (measured by `tests/js/measure.js`, a monospace stand-in for

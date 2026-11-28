@@ -4,9 +4,11 @@
 // panel's input (frame, panel); each blackboard row's change marks
 // (rowMarks) and when they age out (marksAgeOut); what the Timeline's
 // window shows (timelineWindow); which row the Log keeps at its top
-// (anchorAfter); and the canvas's rules: how wide a card is (cardGeometry),
+// (anchorAfter); the canvas's rules: how wide a card is (cardGeometry),
 // which cards a new tree opens folded (defaultFolds) and which edges the
-// running path lights (runningPath). app.js, tree.js, blackboard.js,
+// running path lights (runningPath); and the boards at the moment shown
+// (boardsAt) with what a node's ports point at there (portValues), for the
+// inspector. app.js, tree.js, blackboard.js,
 // timeline.js and log.js compute them and then apply them: the painters, the
 // body classes, the banners, the rows' classes, the lanes, the scroll
 // position.
@@ -107,18 +109,24 @@ function noBoardsReason(view, wasLive) {
     return wasLive ? null : "waiting";
 }
 
+// The boards at a frame, {board: {key: value}}, or null for none: the
+// recording's at the moment shown (live: the newest sample), else the
+// latest frames'.
+function boardsAt(view, frames) {
+    if (view.source !== "recording") return frames.boards;
+    return R.bbAt(view.seg, view.pos.live ? Infinity : view.pos.t);
+}
+
 // The blackboard panel's input at a frame: KleinBlackboard.render's arguments
 // {boards, opts: {track, t, mode, empty}}, or null to leave the panel as it
 // is. `wasLive`: the panel last showed live values. Live takes the newest
 // sample, even one stamped a moment after the last drain's head; there is
 // none before a segment's first sample.
 function panel(view, frames, wasLive) {
-    const recording = view.source === "recording";
-    const boards = recording ? R.bbAt(view.seg, view.pos.live ? Infinity : view.pos.t)
-                             : frames.boards;
+    const boards = boardsAt(view, frames);
     const reason = boards ? "none" : noBoardsReason(view, wasLive);
     if (reason === null) return null;
-    const track = recording ? view.seg.bb : frames.track;
+    const track = view.source === "recording" ? view.seg.bb : frames.track;
     return { boards: boards || {},
              opts: { track, t: view.t, mode: view.mode, empty: NO_BOARDS[reason] } };
 }
@@ -341,7 +349,34 @@ function runningPath(tree, status, folded) {
     return { edges, stubs };
 }
 
+// ------------------------------------------------------------------ //
+// The inspector: a node's ports with what they point at
+// ------------------------------------------------------------------ //
+// Whether a port's value names one blackboard entry: a {key} pointer (outer
+// spaces allowed), or {=} / = for the port's own name (BT.CPP's
+// isBlackboardPointer and getRemappedKey, as klein/layout.py reads them).
+function isPointer(text) {
+    const t = text.trim();
+    return t === "=" || (t.length >= 3 && t[0] === "{" && t.at(-1) === "}");
+}
+
+// A node's ports for the inspector, in the order written: [{port, text, ref,
+// has, value}]. `text` is the port's value as written; `ref`, {board, key},
+// the entry a pointer reaches, by the node's binding for that port (so a key
+// remapped into a subtree reads the board it lives on), or null for a
+// literal or a script; `has` whether `boards` (KleinView.boardsAt, or null)
+// holds that entry, and `value` its value (else null).
+function portValues(node, boards) {
+    return Object.entries(node.ports || {}).map(([port, text]) => {
+        const binding = isPointer(text) && (node.bindings || []).find((b) => b.port === port);
+        const ref = binding ? { board: binding.board, key: binding.key } : null;
+        const entries = ref && boards?.[ref.board];
+        const has = Boolean(entries) && Object.hasOwn(entries, ref.key);
+        return { port, text, ref, has, value: has ? entries[ref.key] : null };
+    });
+}
+
 export {
-    frame, panel, rowMarks, marksAgeOut, timelineWindow, anchorAfter, cardGeometry, defaultFolds,
-    runningPath, CARD,
+    frame, panel, boardsAt, portValues, rowMarks, marksAgeOut, timelineWindow, anchorAfter,
+    cardGeometry, defaultFolds, runningPath, CARD,
 };

@@ -627,6 +627,35 @@ function statusBefore(seg, seq, uid) {
     return decodeStatus(state[uid])[0];
 }
 
+// The cursor seqs just past the records of chunk, among those with seq in
+// [lo, hi), that changed uid's state (an IDLE on an idle node changes nothing).
+function changesIn(chunk, uid, lo, hi) {
+    const out = [];
+    const state = { [uid]: chunk.keyframe[uid] };
+    const end = Math.min(chunk.length, hi - chunk.seq0);
+    for (let i = 0; i < end; i++) {
+        if (chunk.uid[i] !== uid) continue;
+        const before = state[uid];
+        applyTransition(state, uid, chunk.status[i]);
+        if (state[uid] !== before && chunk.seq0 + i >= lo) out.push(chunk.seq0 + i + 1);
+    }
+    return out;
+}
+
+// [ and ]: the cursor seq at uid's next change after seq (dir > 0), or its
+// previous one before seq (dir < 0), in seg's kept records: the seq just past
+// the record that changed its state, so the cursor shows the change. Null
+// when there is none.
+function nodeChange(seg, uid, seq, dir) {
+    const chunks = dir > 0 ? seg.chunks : [...seg.chunks].reverse();
+    for (const chunk of chunks) {
+        if (dir > 0 ? chunk.seq0 + chunk.length <= seq : chunk.seq0 > seq - 2) continue;
+        const found = dir > 0 ? changesIn(chunk, uid, seq, Infinity) : changesIn(chunk, uid, 0, seq - 1);
+        if (found.length) return dir > 0 ? found[0] : found.at(-1);
+    }
+    return null;
+}
+
 // The Log's rows are listed in parts, [{seg, first, seqs}]: part rows
 // first.. come from seg, at seqs (null: every seq from seg.startSeq).
 // Row i of `count`, or null past the ends.
@@ -820,5 +849,5 @@ export {
     decodeState, stateAtSeq, seqAtTime, stateAt, timeAtSeq, recordsRange, intervals,
     bbAt, bbChange, BB_RECENT, describe, logRows, intervalsAll, timelineMarks,
     timelineSections, historyDropped, gapsIn, treeName, eachNode, sameTree, treeRuns,
-    visitedUids, countIn, busiestColumn, createStore, createTrack,
+    visitedUids, nodeChange, countIn, busiestColumn, createStore, createTrack,
 };

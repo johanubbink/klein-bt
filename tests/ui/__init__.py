@@ -52,6 +52,9 @@ LINKS = """() => ({
 CARD_LABELS = """[...document.querySelectorAll('#canvas g.node')].map(g => [
     g.__data__.data.uid, g.querySelector('.node-cap').getAttribute('aria-label')])"""
 
+# Fold or unfold the card of a uid, as its fold toggle and its double-click do.
+FOLD = "(u) => KleinTree.toggleFold(KleinTree.nodeByUid(u))"
+
 # A mouse event on the card of a uid, through d3's handler.
 CARD_EVENT = """([uid, type]) => [...document.querySelectorAll('#canvas g.node')]
   .find(g => g.__data__.data.uid === uid).dispatchEvent(new MouseEvent(type, {bubbles: true}))"""
@@ -417,8 +420,8 @@ class DashboardCase(unittest.TestCase):
         return v
 
     def fold(self, uid):
-        """Fold or unfold the card of ``uid`` (its click), the cards settled."""
-        self.page.evaluate(CARD_EVENT, [uid, "click"])
+        """Fold or unfold the card of ``uid`` (``FOLD``), the cards settled."""
+        self.page.evaluate(FOLD, uid)
         self.browser.wait_for_nodes(1)
 
     def assert_hover_links(self, layout, folded=(), opened_folded=()):

@@ -7,6 +7,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- **Click a node to select it, and the inspector shows it**: its path (each
+  step selectable), type, uid and ports, with the blackboard value each
+  `{key}` holds at the moment shown. `[` and `]` step to the selected node's
+  previous and next change; Esc or a click on the background clears the
+  selection. Selecting a node folded away unfolds the way to it, and the
+  camera moves only if the node is out of view, never under the inspector.
 - **V shows what ran**: it folds the tree down to the nodes that have run
   in the recording (or on screen, without one) and the way to them, folding
   every branch where nothing ran. The camera stays put.
@@ -26,14 +32,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   works.
 - **Compact nodes**: each card is as wide as its name, with a status mark
   (filled once finished, a spinning arc while running live) and its type
-  as a small glyph; the type, ports and uid moved to its tooltip. A fold
-  toggle sits on the branch it folds (`−` on hover, `+N` when folded,
+  as a small glyph; the type, ports and uid moved to the inspector, and a
+  name cut short shows in full in its tooltip. A fold toggle sits on the
+  branch it folds (`−` on hover or while selected, `+N` when folded,
   ringed in the most urgent state inside), and the edges to the running
   nodes light up.
+- **A click on a node selects it instead of folding it**: double-click it,
+  or use its fold toggle, to fold. **The wheel pans the tree** (Shift:
+  sideways); Ctrl+wheel or a pinch zooms. A double-click no longer zooms,
+  and the camera moves in 300 ms.
 - **A tree that fits opens unfolded**; one too big to read opens with its
   subtrees folded, nested ones too (in the horizontal layout only the
-  innermost): click a SubTree card to open it, and the subtrees inside it
-  are still folded.
+  innermost): double-click a SubTree card to open it, and the subtrees
+  inside it are still folded.
 - **R fits any tree, however big**: the zoom-out limit follows the tree.
 - **Folding on a tree of hundreds of cards no longer animates**: the cards
   jump to their places.

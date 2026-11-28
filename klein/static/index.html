@@ -216,7 +216,36 @@
          (--sidebar-width). -->
     <div id="banner-stack" role="status" aria-live="polite"></div>
 
-    <div id="watermark">🖱️ Scroll to Zoom | Drag canvas to Pan | Click nodes to Expand/Collapse |
+    <!-- The inspector (inspector.js): the selected node, on the right below
+         the top strip and above the drawer; open only while a node is
+         selected. "Open in Timeline" stays hidden until the Timeline is a
+         view of its own. -->
+    <aside id="inspector" aria-label="Inspector" hidden>
+        <header class="panel-header">
+            <span id="insp-cap"></span>
+            <span id="insp-name"></span>
+            <button id="insp-open" class="icon-button" type="button" hidden
+                    aria-label="Open in Timeline" title="Open in Timeline 2"></button>
+            <button id="insp-close" class="icon-button" type="button"
+                    aria-label="Close" title="Close Esc"></button>
+        </header>
+        <section id="insp-where">
+            <nav id="insp-path" aria-label="Path"></nav>
+            <div id="insp-meta"></div>
+        </section>
+        <section id="insp-ports">
+            <dl id="insp-port-list"></dl>
+        </section>
+        <section id="insp-change">
+            <button id="insp-prev" class="icon-button" type="button"
+                    aria-label="Previous change" title="Previous change ["></button>
+            <span>Change</span>
+            <button id="insp-next" class="icon-button" type="button"
+                    aria-label="Next change" title="Next change ]"></button>
+        </section>
+    </aside>
+
+    <div id="watermark">🖱️ Wheel to Pan | Ctrl+wheel to Zoom | Click a node to inspect, double-click to fold |
         <kbd>F</kbd> Find the action | <kbd>R</kbd> Reset view | <kbd>V</kbd> Show what ran</div>
 
     <svg id="canvas"></svg>

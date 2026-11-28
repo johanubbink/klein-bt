@@ -35,7 +35,7 @@ from unittest import mock
 from klein import recording
 from klein.recording import BlackboardTrack, Recording, apply_transition, decode_state
 from klein.streaming import Streamer
-from tests.harness.model import (BB_RECENT, BB_STREAMING, Model, fmt_range, fmt_rel, fmt_span, fmt_time,
+from tests.harness.model import (BB_RECENT, BB_STREAMING, Model, change_words, fmt_log, fmt_range, fmt_rel, fmt_span,
                                  transitions)
 from tests.helpers import layout
 
@@ -477,12 +477,11 @@ BB_KEYS = [("Main", "phase"), ("Main", "n"), ("Main", "k"), ("Main", "late"),
            ("Sub", "goal"), ("Sub", "nope")]
 
 
-def _bb_change_cases(name, evict_before=None):
-    """The BB_SAMPLES recording streamed into a store, then (with
-    ``evict_before``, seconds) evicted up to that time; each key's
-    ``bbChange`` around every sample, at the 3 s boundaries and at live t
-    (the newest change), and its previous and next change (``keyChange``,
-    the ``[`` and ``]`` keys' step), expected from ``Model.bb_change``."""
+def bb_track_cases(name, evict_before=None):
+    """``(cases, model, seg)``: the BB_SAMPLES recording streamed into a
+    store, then (with ``evict_before``, seconds) evicted up to that time; the
+    cases save its segment's track as ``<name>_track``, and ``model`` is the
+    harness Model of its blackboard (the /debug/state entry)."""
     keep = 10 * SEC
     rec = Recording(keep_us=keep)
     frames = []
@@ -503,10 +502,25 @@ def _bb_change_cases(name, evict_before=None):
     cases.append({"name": f"{name}: segment", "call": f"${name}_rec.segment", "args": [seg],
                   "save": f"{name}_seg"})
     cases.append({"name": f"{name}: its track", "get": f"${name}_seg.bb", "save": f"{name}_track"})
+    return cases, model, seg
+
+
+def bb_times():
+    """Every BB_SAMPLES time and a µs either side, the 3 s boundaries of
+    Main/n's streaming, and a time after the last sample."""
     samples = [T0 + int(dt * SEC) for dt, _ in BB_SAMPLES]
-    times = sorted({t + d for t in samples for d in (-1, 0, 1)}
-                   | {T0 + int(4.5 * SEC) - 1, T0 + int(4.5 * SEC) + 1,  # n's (t - 3 s, t]
-                      T0 + 7 * SEC})
+    return sorted({t + d for t in samples for d in (-1, 0, 1)}
+                  | {T0 + int(4.5 * SEC) - 1, T0 + int(4.5 * SEC) + 1,  # n's (t - 3 s, t]
+                     T0 + 7 * SEC})
+
+
+def _bb_change_cases(name, evict_before=None):
+    """The BB_SAMPLES track (``bb_track_cases``): each key's ``bbChange``
+    around every sample, at the 3 s boundaries and at live t (the newest
+    change), and its previous and next change (``keyChange``, the ``[`` and
+    ``]`` keys' step), expected from ``Model.bb_change``."""
+    cases, model, seg = bb_track_cases(name, evict_before)
+    times = bb_times()
     for t in times:
         for board, key in BB_KEYS:
             t_change, recent = model.bb_change(seg, board, key, t)
@@ -874,6 +888,11 @@ FORMAT_TABLE = {
               ((-123_400_000, -121_000_000), f"{MINUS}2:03.4 – {MINUS}2:01.0"),
               ((-61_000_000, -59_000_000), f"{MINUS}1:01.0 – {MINUS}59.0 s")],
     "fileRange": [((12_400_000, 13_600_000), "0:12.4 – 0:13.6")],
+    # §7.5: the Log's time, seconds to the ms from now, or from a file's start.
+    "logTime": [(0, "0.000"), (-499, "0.000"), (-500, f"{MINUS}0.001"),
+                (-9_603_000, f"{MINUS}9.603"), (-9_603_499, f"{MINUS}9.603"),
+                (-9_603_500, f"{MINUS}9.604"), (-123_456_000, f"{MINUS}123.456"),
+                (499, "0.000"), (12_400_000, "12.400")],
     # §9.5: no thousands separator below 10 000, then 12.3k.
     "formatCount": [(0, "0"), (999, "999"), (4800, "4800"), (9999, "9999"),
                     (10_000, "10.0k"), (12_345, "12.3k"), (999_949, "999.9k"),
@@ -889,14 +908,15 @@ def _wall(t):
 
 def format_vectors():
     """``format.js``: each word by hand; the wall clock in the local zone,
-    and the Log's time as the harness model words it."""
+    and the Log's time as the harness model words it too."""
     cases = [{"name": f"{fn}{arg if isinstance(arg, tuple) else (arg,)}", "call": f"KleinFormat.{fn}",
               "args": list(arg) if isinstance(arg, tuple) else [arg], "expect": want}
              for fn, table in FORMAT_TABLE.items() for arg, want in table]
     for t in (T0, T0 + 201_030, T0 + 86_399 * S + 999_999):
-        cases += [{"name": f"abs({t})", "call": "KleinFormat.abs", "args": [t], "expect": _wall(t)},
-                  {"name": f"formatTime({t})", "call": "KleinFormat.formatTime", "args": [t],
-                   "expect": fmt_time(t)}]
+        cases.append({"name": f"abs({t})", "call": "KleinFormat.abs", "args": [t], "expect": _wall(t)})
+    for dt in (-1_500, -2_500, -61_000_499, 7_000_500, -3_600_000_001):
+        cases.append({"name": f"logTime({dt}) as the harness words it", "call": "KleinFormat.logTime",
+                      "args": [dt], "expect": fmt_log(dt)})
     return {"modules": {"KleinFormat": str(STATIC / "format.js")}, "cases": cases}
 
 
@@ -931,7 +951,8 @@ def words_vectors():
     outage gap, failures) and on the ``visited`` recording (nothing
     dropped): the kept span, the dropped-history line, the eviction banner
     and the strips' tooltip, online and offline, at every tree run's tab,
-    just off it and over a sweep past both ends; expected by hand from the
+    just off it and over a sweep past both ends, and a Log row's change
+    words for every pair of statuses; expected by hand from the
     harness Model."""
     with mock.patch.object(recording, "CHUNK_SIZE", CHUNK_SIZE):
         rec, frames = build_named()
@@ -974,6 +995,9 @@ def words_vectors():
         tips = [c["expect"] for c in cases if "stripTip" in c["name"]]
         for kind in ("Tree reloaded", "· Offline", "· Not recorded", "failure", "transitions"):
             assert any(kind in tip for tip in tips), kind
+        statuses = ("IDLE", "RUNNING", "SUCCESS", "FAILURE", "SKIPPED")
+        cases += [{"name": f"changeWords {a} {b}", "call": "KleinWords.changeWords", "args": [a, b],
+                   "expect": change_words(a, b)} for a in statuses for b in statuses if a != b]
         cases += store_cases("whole", _visited_recording()[1])
         cases.append({"name": "whole: droppedNote", "call": "KleinWords.droppedNote",
                       "args": [{"$ref": "whole_rec"}], "expect": None})
@@ -1681,6 +1705,24 @@ def _fold_pill_cases():
              "expect": want} for what, cards, want in table]
 
 
+def _timeline_row_cases():
+    """The Timeline rows' rules, by hand: a folded row's ring (``foldWorst``,
+    docs/ui-rules.md §3 "Fold toggle": Failure, Running, Success, Skipped,
+    else Idle; "was X" is Idle) and a key lane's levels (``keyLevels``:
+    numbers from 0 to 1, flat for anything else)."""
+    st = lambda status, frm=None: {"status": status, "from": frm}    # noqa: E731
+    status = {"1": st("SUCCESS"), "2": st("RUNNING"), "3": st("FAILURE"), "4": st("IDLE", "FAILURE"),
+              "5": st("SKIPPED"), "6": st("IDLE")}
+    worst = [([1, 2, 3], "FAILURE"), ([1, 2], "RUNNING"), ([5, 1], "SUCCESS"), ([5], "SKIPPED"),
+             ([4, 6], "IDLE"), ([], "IDLE"), ([9], "IDLE")]
+    levels = [([0, 5, 10], [0, 0.5, 1]), ([3, None, 3], [0.5, None, 0.5]), ([None], None),
+              ([1, "a"], None), ([True, False], None), ([2.5, -2.5], [1, 0]), ([], None)]
+    return ([{"name": f"foldWorst {uids}", "call": "KleinView.foldWorst", "args": [uids, status],
+              "expect": want} for uids, want in worst]
+            + [{"name": f"keyLevels {values}", "call": "KleinView.keyLevels", "args": [values],
+                "expect": want} for values, want in levels])
+
+
 def _folds_to_ran_cases():
     """``foldsToRan(tree, ran)`` (V): the containers to fold so that the
     nodes that ran and their ancestors are open and every other container
@@ -1744,12 +1786,13 @@ def _shortfall_cases():
 def canvas_vectors():
     """The canvas's rules (``runningPath``, ``cardGeometry``,
     ``defaultFolds``, ``foldCount``, ``columnLefts``, the camera's
-    ``shortfall``), each as a hand-written table."""
+    ``shortfall``) and the Timeline rows' (``foldWorst``, ``keyLevels``),
+    each as a hand-written table."""
     return {"modules": {"KleinView": str(STATIC / "view.js"),
                         "Measure": str(Path(__file__).parent / "js" / "measure.js")},
             "cases": _running_path_cases() + _card_geometry_cases() + _default_fold_cases()
             + _fold_pill_cases() + _shortfall_cases() + _folds_to_ran_cases()
-            + _failure_step_cases()}
+            + _failure_step_cases() + _timeline_row_cases()}
 
 
 # The selection (selection.js) and the inspector's ports (view.js), by hand

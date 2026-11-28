@@ -68,8 +68,8 @@ The code:
   `recorder.js` its recorder and Save. `bar.js` is the bar (its buttons,
   stepper, mode, clock and the cursor keys' actions) and `overview.js` the
   overview strips (see [The bar and strips](#the-bar-and-strips)). The Timeline view holds
-  `timeline.js` (the Timeline) over `log.js` (the Log; see
-  [Views](#views)). They are native ES modules with no build step: `index.html`
+  `timeline.js` (the Timeline) over `log.js` (the Log), and beside them
+  `treemap.js` (the tree map; see [Views](#views)). They are native ES modules with no build step: `index.html`
   loads D3 as a classic script (the modules use its global `d3`) and
   `app.js` as a module, which imports the rest; each module imports what it
   uses and exports its interface. D3 is vendored so it works without
@@ -728,13 +728,16 @@ board panel's input is `KleinView.panel`'s:
   [The bar and strips](#the-bar-and-strips)):
   `KleinRecorder.show(rec, support, online)`,
   `KleinBar.update(rec, pos, mode, {detail, offline, fails, at})` and
-  `KleinLog.update(rec, pos)` run on
+  `KleinLog.update(rec, pos, selectedUid)` run on
   every render (they read `pos.mode` and keep no clock of their own), then,
   once the cursor's tree is
   on the canvas, `KleinWindow.sync(rec, pos)` (the Timeline's window),
-  `KleinTimeline.update(rec, pos, hierarchy)` and
+  `KleinTimeline.update(rec, pos, hierarchy, {status, statusKey, selection,
+  links, query})` and
   each overview strip's `update(rec, pos, {offline, fails, at})`, which
-  paint that window. `fails` and `at` are the frame's `fails` and `failAt`:
+  paint that window, and `KleinTreemap.update(hierarchy, {status, selected,
+  links, query, orientation})` (`links`: a selected key's writers and
+  readers, from `KleinBlackboard.keyInfo`; `query`: the search field's). `fails` and `at` are the frame's `fails` and `failAt`:
   `KleinRecording.failures(rec)` while the recording is the source (else
   none) and the one the cursor is on (`KleinView.failureAt`), worked out
   once per render for the stepper and both strips. `offline` is the time
@@ -745,10 +748,12 @@ board panel's input is `KleinView.panel`'s:
   `KleinTimeline.connect`, each strip's `connect`; the Log's row clicks go
   through the transport's, `KleinLog.onPick`),
   which sets the clock and asks for a render, and the window through
-  `KleinWindow`'s moves, which repaint both at once (`onMove`); the
-  Timeline's chevrons fold the canvas through `toggleFold`, the
-  same `toggleFold` a card's double-click and its fold toggle use. The
-  Timeline and the Log are painted only while the Timeline view is shown
+  `KleinWindow`'s moves, which repaint both at once (`onMove`). The rows,
+  the tree map and the Log select through app.js (`KleinTimeline.connect`'s
+  `select`, `KleinTreemap.connect`, `KleinLog.onSelect`: a Log row's node
+  in its segment's tree, deferred like a failure's until that tree is
+  drawn); the rows fold only themselves. The
+  Timeline, the tree map and the Log are painted only while the Timeline view is shown
   (`KleinRail.view()`), the Log only while its panel is open, so a change of
   view renders at once (`KleinRail.onView`, then app.js brings the
   selection into the view; the view is painted when the click returns)
@@ -791,8 +796,10 @@ store is [`klein/static/selection.js`](../klein/static/selection.js) (pure,
 checked by gjs vectors); app.js holds the one instance and paints what it
 holds on every render, as it does the clock (`paintSelection`): the
 canvas's ring (`KleinTree.paintSelection`), the Blackboard panel's row
-and the key's outlines (`KleinBlackboard.paintSelection`) and the
-inspector.
+and the key's outlines (`KleinBlackboard.paintSelection`), the
+inspector, and in the Timeline view the selected row and the outlined
+ones, the tree map's ring and outlines, and the Log's filled rows (each
+`update` is given it; see [The Timeline view](#the-timeline-view)).
 
 - **Gestures** (tree.js; rules §4). A card's click selects its node
   (`selection.click`, which remembers what it replaced). A click on the
@@ -807,8 +814,12 @@ inspector.
   expands the row: the row is `aria-current` (the `--selected` fill), its
   writers and readers stay outlined on the canvas, and the inspector shows
   it. A board's header folds the board.
-- **Revealing, once.** Selecting a node (a card's click, a path button in
-  the inspector, `selectNode` from the tests; not a double-click's
+- **Revealing, once.** Selecting a node reveals it in the view shown;
+  in the Timeline view its row (`KleinTimeline.reveal`: the rows' own
+  folds above it unfold, a key's board node too, and the row scrolls into
+  view if it is out of it), the canvas left as it is until the Tree view
+  is opened. In the Tree view, selecting a node (a card's click, a path
+  button in the inspector, `selectNode` from the tests; not a double-click's
   restore) reveals it (`KleinTree.reveal`): its folded ancestors unfold,
   and stay unfolded, then the camera pans the least that puts its card
   (plus 12 px) wholly in `visibleViewport()`, at the same zoom, over
@@ -823,8 +834,9 @@ inspector.
   rules §3) is open only while something is selected: `--inspector-width`
   (300 px) wide on the right, from 40 px below the top to the bar. The
   camera keeps it clear (`rightInset`, read from the same token, so `visibleViewport()` ends at its left edge: R, F and
-  revealing all frame the space beside it), and the Timeline view ends at
-  its left edge too. Its header is the node's status cap (its words in the
+  revealing all frame the space beside it). In the Timeline view it opens
+  in the right column under the tree map (`top: 40px + --map-height`),
+  over nothing: the right column is there whether or not it is open. Its header is the node's status cap (its words in the
   tooltip, sentence case) and name, the other view's rail icon ("Open in
   Timeline 2" in the Tree view, "Open in Tree 1" in the Timeline view; see
   [Views](#views)) and ✕;
@@ -912,7 +924,7 @@ which fall back to the default when storage is missing or throws.
 
 Two views share the window right of the rail and above the bar: the
 **Tree view** (the Blackboard panel and the canvas) and the **Timeline
-view** (the Timeline over the Log). `KleinRail.view()` says which is shown;
+view** (the Timeline over the Log, the tree map beside them). `KleinRail.view()` says which is shown;
 `setView` changes it, writes `body[data-view]` (the stylesheet shows one
 view and hides the other) and `localStorage["klein.view"]` (the Tree view
 without storage), and tells the listeners (`onView`: the Log forgets what
@@ -923,10 +935,11 @@ meanwhile, and the Timeline and the Log keep their scroll positions.
 
 A rail icon, the inspector's other-view button and the keys `1` / `2` all go
 through `KleinRail.setView(v)`: the selection and the cursor stay, and
-app.js's `onView` listener brings the selected node into the new view
+app.js's `onView` listener brings the selection into the new view
 (rules §5.8, `revealSelection`), its row in the
-Timeline (`KleinTimeline.revealRows`) or its card on the canvas
-(`KleinTree.reveal`), each moved only if it is out of view. The shown
+Timeline (`KleinTimeline.reveal`: a node's or a key's, its row ancestors
+unfolded, as it paints) or a node's card on the canvas
+(`KleinTree.reveal`, once painted), each moved only if it is out of view. The shown
 view's key does nothing. Clicking the shown view's icon toggles that view's
 side panel (rules §6.5): the Tree view's is the Blackboard panel (its
 tooltip and aria-label then read "Blackboard"; see
@@ -934,10 +947,11 @@ tooltip and aria-label then read "Blackboard"; see
 are `aria-pressed` for the view shown.
 
 **The Timeline view** (`#timeline-view`) covers the canvas right of the
-rail, above the bar and left of the open inspector: under its header
-(`#tl-header`: the window's zoom; the search field filters the view), the Timeline
-(`#tl-panel`, see [The Timeline view](#the-timeline-view)) takes what
-the Log leaves, each scrolling on its own. The Log (`#log-panel`, log.js)
+rail, above the bar and left of its right column (`#tl-side`,
+`--inspector-width` wide: the search field, the tree map `#tl-map`, the
+inspector): the Timeline (`#tl-panel`, see
+[The Timeline view](#the-timeline-view); the window's zoom in its corner,
+`#tl-corner`) takes what the Log leaves, each scrolling on its own. The Log (`#log-panel`, log.js)
 is a panel under it with a header (`Log`, its row count, a fold button):
 its top edge drags it between 100 px and all but 120 px of the view, a
 double-click on the edge or the button folds it to its header and back,
@@ -1208,22 +1222,31 @@ Fallback trying its next child) is no failure.
 
 ## The Timeline view
 
-The Timeline view (see [Views](#views)) is the Timeline over the Log, under
-a header with the view's name and the window's zoom (`−`, its length, `+`)
-and fit, left of the search field (see [Search](#search)), which filters
-them both.
+The Timeline view (see [Views](#views)) is the Timeline over the Log on the
+left, and a right column, full height down to the bar: the search field on
+top (see [Search](#search); it filters the rows and the Log), the tree map
+under it, and the inspector, when something is selected, under the map
+(`--map-height`), scrolling inside the column. The Log spans only the
+Timeline's label and lane columns. The window's zoom (`−`, its length, `+`)
+sits in the corner left of the axis.
 
-- **The Log** (the bottom of the Timeline view) lists one row per retained transition, oldest first:
-  time, Δ, subtree, node, from → to. Time is the robot's time of day to the
-  µs (`14:03:22.201 030`). Δ is the gap to the row above as listed (`16 µs`,
-  `2.5 ms`, `500 ms`, `1.20 s`), dimmed under 1 ms; the first row of a
-  segment after another has a dashed top edge and says `new tree` (another
-  layout) or `resumed` (the same tree after an outage or an overflow)
-  instead. `from` is the node's state just before the record, so an "IDLE
-  after X" reads `IDLE`. Rows are 20 px; `#log-rows` is as tall as all of
+- **The Log** (the bottom of the left side) lists one table row per
+  retained transition, oldest first (docs/ui-rules.md §3 row 12): `s`, the
+  new status's mark, node, change. `s` is the time in seconds to the ms
+  from now (`−9.603`; the head's time, `KleinCursor.headTime`), or in an
+  opened file from its start (`12.400`), `KleinFormat.logTime`; the
+  absolute time is its tooltip. The change reads `Idle → Running`
+  (`KleinWords.changeWords`): `from` is the node's state just before the
+  record, so an "IDLE after X" reads `Idle`. The first row of a segment
+  after another has a dashed top edge and a note after its change, `new
+  tree` (another layout) or `resumed` (the same tree after an outage or an
+  overflow). The node's subtree and `#uid` are its tooltip. The cursor's
+  row has a 2 px accent bar (`data-cursor`), the selected node's rows the
+  selected fill (`data-selected`); they can differ. The head row (`s`,
+  `Node`, `Change`) sticks. Rows are 22 px; `#log-rows` is as tall as all of
   them and only those in view plus 4 either side exist, a small pool placed
   by index. Browsers cap an element's height (Chrome near 33.5M px, about
-  1.6M rows), so past 10M px the spacer stops growing and the scroll range
+  1.5M rows), so past 10M px the spacer stops growing and the scroll range
   maps linearly onto the rows (`virtualTop()`); `#log-rows` clips the rows
   (`overflow: clip`), so overscan rows can't lengthen the scroll range.
   Below that the mapping is exact. The rows are listed again from the mirror
@@ -1233,7 +1256,8 @@ them both.
   until you scroll back down or go back to live. Scrolled up, the row at the
   top stays at the top when rows are listed again; if eviction dropped that
   row too (and so every row above it), the list shows its top
-  (`KleinView.anchorAfter`).
+  (`KleinView.anchorAfter`). With no row: `No matches` (filtered) or
+  `Nothing recorded`.
 - **Dropped history.** Once eviction has dropped transitions
   (`historyDropped`), the Log's first line, hatched like the Timeline's
   not-recorded bands, reads "Transitions older than the kept 10 min were
@@ -1242,18 +1266,20 @@ them both.
   line. The Timeline marks where the recording starts whenever that is in
   its window (panned back to the oldest record, or a window longer than the
   recording): a dashed edge over the rows at
-  `rec.tMin`, nothing drawn left of it, and a note in the name column
-  beside the axis, `⇤ Recording starts` (an opened file too), or once
-  eviction dropped some, the Log's note (`⇤ Transitions older…`, cut to
-  fit, the whole text its tooltip).
+  `rec.tMin`, nothing drawn left of it, and a note in the corner beside
+  the axis, `⇤ Recording starts` (an opened file too), or once eviction
+  dropped some, the Log's note (`⇤ Transitions older…`, cut to fit, the
+  whole text its tooltip).
 - **The filter** (the search field, placeholder `Filter` in this view,
   shared by the Log and the Timeline) keeps the rows whose node name or
   subtree name matches the query by the search's own fuzzy matcher
   (`KleinSearch.nameFilter`, see [Search](#search)): `door` matches the
   `DoorClosed` subtree's rows and `IsDoorClosed`, `dc` both too, `Door`
-  only names with that capital. Clicking a row's subtree name fills it in.
-- **The shared cursor.** Clicking a row pauses the cursor just after that
-  transition, at `(seg, seq + 1)`: the tree shows `stateAtSeq`, and the
+  only names with that capital. The Timeline keeps a key's row when the
+  key's name matches; the tree map dims the nodes it doesn't keep.
+- **The shared cursor.** Clicking a Log row selects its node and pauses the
+  cursor just after that transition, at `(seg, seq + 1)`: the tree shows
+  `stateAtSeq`, and the
   blackboard `bbAt` at the row's time, nothing fading but the keys fresh at
   that time marked statically (see Painting above). A moment before its segment's first sample
   shows no boards, only "No blackboard sample yet"; a moment
@@ -1261,67 +1287,112 @@ them both.
   transitions only by whole chunks, so the oldest kept rows can be older)
   says "Blackboard history dropped" instead
   (`Segment.bbDropped` in the mirror). Live keeps what it shows. The row is
-  highlighted, the bar's clock says how long before now (`−9.6 s`) and
-  **Go live** takes the mode's place, and the canvas gets its accent edge. Recording goes on
+  the cursor's, the bar's clock says how long before now (`−9.6 s`) and
+  **Go live** takes the mode's place, and the view gets its accent edge. Recording goes on
   underneath. When eviction drops the moment shown (`KleinCursor.evicted`),
-  the cursor pauses just after the oldest kept record, its Log row selected,
-  and a banner says so for 6 s: "Older than the kept 10 min: moved to the oldest
+  the cursor pauses just after the oldest kept record, its Log row the
+  cursor's, and a banner says so for 6 s: "Older than the kept 10 min: moved to the oldest
   kept transition". **↑/↓** (as ←/→ and the bar's step buttons) step to the
   previous/next row as listed: with no filter that is consecutive seqs, across
   segment boundaries; with one, the previous/next matching transition. From
-  live, ↑ takes the newest row; at either end the cursor stays. **Esc**,
-  **End** or **Go live** goes back to live and scrolls to the newest row.
+  live, ↑ takes the newest row; at either end the cursor stays (and the key
+  is still taken, so holding it doesn't scroll the page: docs/ui-rules.md
+  §6). **Esc** (once nothing is selected), **End** or **Go live** goes back
+  to live and scrolls to the newest row.
   When the cursor moves elsewhere (the Timeline's playhead, stepping,
   playing), the Log scrolls its row into view (the next listed row when the
   filter hides it), at once or when the Log is shown again; going live by any
   route follows the newest row again.
-- **The Timeline** (`klein/static/timeline.js`, the top of the Timeline
-  view) has a row per node of
-  the tree on the canvas (the cursor's segment's tree), in tree order, under
-  a time axis that stays at the top (its zoom is in the view's header, its
-  stepping and playing in the bar). A 206 px name
-  column (chevron, the card's glyph, name; a header adds `N nodes`, a folded
-  row `+N`) is followed by the axis.
+- **The tree map** (`klein/static/treemap.js`, the right column under the
+  search field) is the whole drawn tree, folds ignored, as a dot and a
+  name per node, in the Layout setting's orientation: leaves spread across
+  the column (vertical) or down it (horizontal), a parent centred over its
+  children, at most half the column's height. Each dot is the node's status
+  mark at the cursor (`--map-height` tells the inspector where the map
+  ends). Names are placed once per tree, beside or above their dot, clear
+  of every dot, edge and name placed before (the root's and the SubTree
+  nodes' first, then the leaves'; a tree over 400 nodes names only the
+  first two kinds), so nothing moves as the robot runs. The edges into
+  Running nodes are lit (`KleinView.runningPath`, as on the canvas). The
+  selected node is ringed and its name bold; a name with no clear place
+  is shown while selected, over the names it would cover. A selected key's
+  writers and readers are outlined (solid, dashed). A dot's click selects
+  its node; a row hovered in the Timeline outlines its dot.
+- **The Timeline** (`klein/static/timeline.js`, the top of the left side)
+  has a row per node of the tree on the canvas (the cursor's segment's
+  tree), in tree order, under a time axis that stays at the top (its zoom
+  is in the corner beside it, its stepping and playing in the bar). A
+  240 px label column (indent, chevron, the card's glyph, name; a folded row
+  the ringed `+N` after it) is followed by the lanes.
   - **Sections.** One per subtree: the root opens the main tree's (its header
     reads the tree's ID) and every SubTree node its own, nested where it
-    occurs; a row back in the parent after a nested section has a rule above
-    it. A section's header is its subtree node's own row, in its nesting
-    depth's region fill (`--subtree-fill-N`), with the rows below it tinted lighter;
-    the header of the section you are scrolled into sticks under the axis (a
-    nested one covers its parent's). Besides the node's own bar, a header
-    carries small red marks for every FAILURE inside its section.
-  - **Fold.** The rows are the canvas's own fold: a folded card hides its
-    rows, and a row's chevron folds or unfolds the card (every node with
-    children has one). A folded row carries small grey marks where a hidden
-    node changed.
+    occurs. A section's rows are tinted in its nesting depth's region fill
+    (`--subtree-fill-N`); the header of the section you are scrolled into
+    sticks under the axis (a nested one covers its parent's). Besides the
+    node's own bar, a header carries small red marks for every FAILURE
+    inside its section.
+  - **Keys.** Each blackboard key the shown segment has recorded is a row
+    of its own, first under the node that opens its board (the root, a
+    SubTree; `timelineSections`' `keys`), one level deeper: the key's name
+    and its value at the cursor (as the Blackboard panel words it). Its lane
+    is a step line (`KleinRecording.keyLane`: the value at the window's
+    start and each change inside it): numbers at their level between the
+    window's least and most (`KleinView.keyLevels`), anything else flat,
+    with a short value beside each change's dot where there is room; unset
+    stretches are blank, a removal a hollow dot; more than one change per
+    4 px draws the line alone.
+  - **Folds.** The rows have their own folds, apart from the canvas's: a
+    chevron or a folded row's `+N` (ringed in the most urgent status it
+    hides, `KleinView.foldWorst`; counted as the canvas counts,
+    `KleinView.foldCount`), or a double-click on a container's row (which
+    keeps the selection its first click made). A new tree's rows start
+    from the canvas's first folds. A folded row carries small grey marks
+    where a hidden node changed, and hides its keys too. **V** in this view
+    folds the rows down to what ran in the window (`foldsToRan`). Selecting
+    a node or a key in this view, or opening it on a selection, unfolds
+    the rows above it (a key: its board's node too), once, and scrolls its
+    row into view only if it is out of view. The canvas's folds never
+    change from here, nor the rows' from the canvas.
+  - **Selection.** A label's click selects its node or key; a click on a
+    bar (3 px either side) or on a key's lane selects it and moves the
+    cursor there; a click on an empty lane only moves the cursor. The
+    selected row is filled; a selected key's writers' and readers' labels
+    are outlined (solid, dashed).
   - **Filter.** The search field's filter keeps the rows the Log keeps (node or
-    subtree name), folded away or not; sections around them stay as dimmed
-    context headers. The fold is still shown, and applies again when the
-    filter is cleared.
+    subtree name), and keys by name, folded away or not; sections around
+    them stay as dimmed context headers. The folds are still there, and
+    apply again when the filter is cleared.
   - **Bars.** From `KleinView.timelineWindow`: `intervalsAll` and
     `timelineMarks` over the window, for every segment of the drawn tree in
-    it (a resume after an outage is the same tree): an amber bar per
-    RUNNING span, capped by a 3 px mark in the
-    outcome's colour (green SUCCESS, red FAILURE, blue SKIPPED; none when
-    still running or halted), and a single 3 px mark for an outcome reached
-    in the tick it started. Shapes on the same pixel are drawn once. Not
-    recorded stretches (gaps, `outage`/`overflow`) and stretches where the
-    robot ran another tree (`tree: PatrolTree`; a later run of the same XML
-    is a new layout too, titled "Earlier run of …") are hatched bands over
-    every row; a band's label is cut to fit, and dropped when the band is a
-    sliver. Bars are rebuilt when the window, the rows or the recorded part
-    inside the window change; the playhead moves on its own. **Bars are
-    drawn for at most 20,000 records in the window** (`MAX_WINDOW_RECORDS`);
-    a window holding more shows "Zoom in to see bars: N transitions in this
-    window…" over the lanes instead, and its axis, bands, start edge and
-    playhead still work. While following live, a rebuild also waits at least
-    8× the last one's script and layout time, so a busy window steps rather
-    than taking the main thread; a timer makes the last rebuild when nothing
-    else asks. Paused, panned or zoomed, every change rebuilds at once.
-  - **The axis** reads robot time of day: `14:03:22` when ticks are whole
-    seconds, else minutes, seconds and as many decimals as the step needs
-    (`03:22.5`, `03:22.201 030`), ticks 1-2-5 steps about 100 px apart. The
-    window is 30 s by default; − and + (the view's header) step it along 200 µs, 500 µs, 1 ms …
+    it (a resume after an outage is the same tree): a soft bar per RUNNING
+    span, filled in the colour of the outcome that ended it (green SUCCESS,
+    red FAILURE, blue SKIPPED; Running's amber when still running or
+    halted), capped by a 3 px mark in that outcome's colour, and a single
+    3 px mark for an outcome reached in the tick it started. Shapes on the
+    same pixel are drawn once. The root's runs (its RUNNING spans) are
+    faint bands, every other one filled, numbered on the axis's top line
+    (`KleinRecording.runNumber`: counted from the first run the page saw in
+    the segment, eviction keeping the count; no number before the first
+    run seen, nor closer than 36 px to the last). Not recorded stretches
+    (gaps, `outage`/`overflow`) and stretches where the robot ran another
+    tree (`tree: PatrolTree`; a later run of the same XML is a new layout
+    too, titled "Earlier run of …") are hatched bands over every row; a
+    band's label is cut to fit, and dropped when the band is a sliver.
+    Bars are rebuilt when the window, the rows or the recorded part inside
+    the window (records, blackboard samples) change; the playhead moves on
+    its own. **Bars are drawn for at most 20,000 records in the window**
+    (`MAX_WINDOW_RECORDS`); a window holding more shows "Zoom in to see
+    bars: N transitions in this window…" over the lanes instead, and its
+    axis, bands, start edge, key lanes and playhead still work. While
+    following live, a rebuild also waits at least 8× the last one's script
+    and layout time, so a busy window steps rather than taking the main
+    thread; a timer makes the last rebuild when nothing else asks. Paused,
+    panned or zoomed, every change rebuilds at once.
+  - **The axis** is relative (docs/ui-rules.md §7.6), as the zoomed-in
+    strip's: ticks counted from now (the head's time; `−30 s`, `−0.5 s`,
+    `−1:30`, `now`), in an opened file from its start (`0:05`), a 1-2-5
+    step at least 100 px apart. The
+    window is 30 s by default; − and + (the corner) step it along 200 µs, 500 µs, 1 ms …
     10 s (1-2-5), 20 s, 30 s, 1, 2, 5, 10, 20, 30 min and 1 h, keeping the
     head at the right edge while following live, else the playhead in place
     when it is in view, else the middle; **Ctrl+wheel** zooms around the
@@ -1340,7 +1411,7 @@ them both.
     recording ends no earlier than that, so new records arrive off its right
     edge; it pans and zooms right up to the head and left down to that pause
     point (or to the oldest record, for a window shorter than the recording
-    at the pause). **Fit** (its button in the header, or R) zooms to fit: the window
+    at the pause). **R** zooms to fit: the window
     becomes everything kept, `rec.tMin` to the head, its length kept within
     the ladder's 200 µs and 1 h; while live it then follows the head at
     that length, so the oldest moment drifts off its left edge.
@@ -1352,18 +1423,19 @@ them both.
     that time, and the playhead stays under the pointer between
     transitions: the window holds still while it is dragged, and after the
     release, as any paused window does. A click on the lanes without a drag
-    does the same; a drag starting off the line pans.
-    Stepping and playing are the bar's (see
+    does the same (selecting what it hit, above); a drag starting off the
+    line pans. Stepping and playing are the bar's (see
     [The bar and strips](#the-bar-and-strips)). A cursor moved elsewhere (a Log row, a step, a
     failure) that leaves the window brings the window along with the
     cursor two thirds into it, so what led up to it shows; playing, the
     window re-centres on the cursor, so as much lies ahead as behind.
-  - **F** in the Timeline view scrolls the first row of the running
-    frontier into view, under the axis and its section's header, only if
-    it is out of view (rules §5.3); so does opening the view on a selected
-    node (see [Views](#views)). The hidden canvas's camera stays where it
-    was (tree.js's `canvasShown` hook). The axis repaints whenever it changes width
-    (a `ResizeObserver`: the window, the inspector opening beside the view).
+  - **F** in the Timeline view unfolds the rows above the running frontier
+    and scrolls its first row into view, under the axis and its section's
+    header, only if it is out of view (rules §5.3); so does opening the
+    view on a selection (see [Views](#views)). The hidden canvas stays as
+    it was, its folds and camera (tree.js's `canvasShown` hook). The axis
+    repaints whenever it changes width (a `ResizeObserver`: the window
+    resized).
 
 ## Keys
 
@@ -1385,13 +1457,13 @@ acted. The cursor's handlers are `KleinBar.actions`, the canvas's
 | End | go live (an opened file: its end) | Go live |
 | Esc | step back one thing (below) | — |
 | `[` / `]` | the selected node's or key's previous / next change (see [Selection](#selection)) | ◀ / ▶ in the inspector |
-| F | follow the action (see [The camera](#the-camera)) | — |
-| R | show everything in the view shown: fit the tree, or zoom the Timeline's window to everything kept | the Timeline view's fit |
+| F | follow the action (see [The camera](#the-camera)); in the Timeline view, the running rows unfolded and scrolled into view | — |
+| R | show everything in the view shown: fit the tree, or zoom the Timeline's window to everything kept | — |
 | `/`, Ctrl/Cmd+F | focus the search field, its text selected (Ctrl+F again in it is the browser's) | the field |
 | Enter / Shift+Enter (in the field) | commit the next / previous match and leave the field (Tree view) | a result's row |
 | ↑ / ↓ (in the field) | move through the results and preview (Tree view) | — |
 | n / N | the next / previous match while a search is committed (Tree view) | — |
-| V | fold the tree down to what ran in the zoomed-in strip's window, refitting once | — |
+| V | fold the tree down to what ran in the zoomed-in strip's window, refitting once; in the Timeline view, the rows down to what ran in its window | — |
 | 1 / 2 | the Tree view / the Timeline view (see [Views](#views)) | the rail's icons |
 | ? | the key sheet (see [The rail](#the-rail)) | the rail's `?` |
 
@@ -1424,12 +1496,14 @@ actions there) and Esc, which runs the steps above, so Esc clears it; a
 second Ctrl+F in it is the browser's find. A choice (a settings segment, `role="radio"`) keeps its arrows and
 Space; a focused button or disclosure keeps Space. A mouse click on any
 button, disclosure or choice in the sidebar, the rail, a popover, the bar
-or the Timeline view's header releases the focus (`blurOnClick` in
+or the Timeline's zoom releases the focus (`blurOnClick` in
 `ui.js`), so the keys work at once; a key press keeps it.
 
 A press that acted is `preventDefault`ed, so the Log doesn't scroll;
 one with nothing to do (no recording or tree, → or ↓ from live, End or
-Esc while live) is left to the browser.
+Esc while live) is left to the browser. ←/↑ at the first Log row and
+→/↓ at the last count as acted (the cursor stays), so holding an arrow
+doesn't scroll the Log (docs/ui-rules.md §6).
 
 ## Search
 

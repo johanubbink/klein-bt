@@ -915,21 +915,23 @@ function runningFrontier(statusMap = lastStatusMap) {
 // Take the camera to whatever the robot is doing right now. A finished tree has
 // no frontier, so go to where it last had one; a tree that has never run has
 // nothing truer to show than the whole tree. With the Timeline view shown,
-// the hidden canvas's camera stays: only the frontier's rows are revealed.
+// the hidden canvas stays as it is (its folds and camera): only the
+// frontier's rows are revealed, in the rows' own folds.
 function focusAction() {
     if (!rootNodeSnapshot) return;
     let frontier = runningFrontier();
     if (!frontier.length) frontier = runningFrontier(lastActiveStatusMap);
+    if (!hooks.canvasShown()) {
+        hooks.revealRows(frontier.map(node => node.data.id));
+        return;
+    }
     if (!frontier.length) {
-        if (hooks.canvasShown()) fitTree();
+        fitTree();
         return;
     }
     if (revealAncestors(frontier)) updateTreeLayout(rootNodeSnapshot);   // sets x/y
-    if (hooks.canvasShown()) {
-        KleinCamera.frame(cardBounds(frontier));
-        pulseNodes(frontier);
-    }
-    hooks.revealRows(frontier.map(node => node.data.id));
+    KleinCamera.frame(cardBounds(frontier));
+    pulseNodes(frontier);
 }
 
 let pulseTimer = null;

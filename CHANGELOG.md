@@ -22,6 +22,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Shift+← / Shift+→ step through failures**; a pin's click goes to one.
 - **`klein-bt-mock --tree nested`**: a third mock tree, with a subtree
   inside a subtree and branches that never run.
+- **Tree map** beside the Timeline: each node's status at the cursor; a click selects.
+- **Blackboard keys in the Timeline**: a row per key under its board's node, its value as a step line.
+- **Run numbers** on the Timeline's axis, the runs as faint bands.
 - **Development**: the dashboard's UI rules in `docs/ui-rules.md`, and
   `scripts/check.py` fails on a colour literal outside the theme blocks.
 
@@ -45,6 +48,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   until a tree arrives the canvas says what it waits for. Banners are one
   line with a ✕. The inspector's ◀ ▶ are off with no change to step to, and
   counts below 10 000 are written in full.
+- **Timeline rows fold on their own**, apart from the canvas; a folded row shows its ringed `+N`.
+- **Timeline rows select**: a label selects, a bar selects and seeks; soft bars capped in their outcome.
+- **The Timeline's axis and the Log's times are relative to now** (`−9.603`, `−30 s`).
+- **A quieter Log**: `s`, status mark, Node, Change ("Idle → Running"); a row's click selects its node too.
+- **The Timeline's fit button is gone** (R fits); its zoom moves beside the axis.
 - **"Save failed" stays until dismissed**; news that asks for nothing still fades.
 - **Popovers fade in and stay beside their button when the window resizes.**
 - **The rail's Tree icon is named "Blackboard" while it folds the panel**, for screen readers too.

@@ -1282,17 +1282,17 @@ body.viewing-past .fold-toggle.running .fold-pill { animation: none; }
 body[data-view="timeline"] #zoomed { visibility: hidden; }
 
 /* ------------------------------------------------------------------ */
-/* The Timeline view — the Timeline over the Log                       */
+/* The Timeline view — the Timeline over the Log, the tree map beside   */
 /* ------------------------------------------------------------------ */
-/* Over the canvas, right of the rail and above the bar, left of the
-   inspector while it is open; laid out but hidden in the Tree view, so each
-   part keeps its scroll position. Under its header, the Timeline takes what
-   the Log (--log-height, log.js) leaves. */
+/* Over the canvas, right of the rail, left of the right column and above
+   the bar; laid out but hidden in the Tree view, so each part keeps its
+   scroll position. The Timeline takes what the Log (--log-height, log.js)
+   leaves. */
 #timeline-view {
     position: absolute;
     top: 0;
     left: var(--rail);
-    right: 0;
+    right: var(--inspector-width);
     bottom: var(--bar-edge);
     z-index: 9;
     display: flex;
@@ -1301,19 +1301,24 @@ body[data-view="timeline"] #zoomed { visibility: hidden; }
     background: var(--panel-bg);
 }
 body[data-view="timeline"] #timeline-view { visibility: visible; }
-/* The view's header (rules §3, row 13): its name, and the window's zoom
-   and fit, left of the search field (#find) while nothing is inspected
-   (inspected, the field is above the inspector). */
-#tl-header .panel-title { flex: none; }
-body:not(.inspecting) #tl-header { padding-right: calc(var(--find-width) + var(--sp-3) + var(--sp-2)); }
-#tl-window {
-    min-width: 4.5em;
-    text-align: center;
-    font: 400 var(--fs-2)/16px var(--font-mono);
-    font-variant-numeric: tabular-nums;
-    color: var(--text-muted);
+/* The right column (docs/ui-rules.md §3 row 16): the search field (#find)
+   on top, the tree map under it, and the inspector, when open, under the
+   map, scrolling inside, down to the bar. */
+#tl-side {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: var(--bar-edge);
+    width: var(--inspector-width);
+    box-sizing: border-box;
+    z-index: 9;
+    visibility: hidden;
+    background: var(--panel-bg);
+    border-left: 1px solid var(--rule);
 }
-body.inspecting #timeline-view { right: var(--inspector-width); }
+body[data-view="timeline"] #tl-side { visibility: visible; }
+body[data-view="timeline"] #inspector { top: calc(40px + var(--map-height, 0px)); box-shadow: none; }
+body[data-view="timeline"] #past-edge { right: var(--inspector-width); }
 #tl-panel, #log-body {
     position: relative;         /* the offsetParent log.js measures rows from */
     flex: 1;
@@ -1360,25 +1365,62 @@ body.inspecting #timeline-view { right: var(--inspector-width); }
 }
 .badge:empty { display: none; }
 
+/* ---- The tree map (treemap.js) ------------------------------------------
+   A dot and a name per node, under the search field: the dot is the status
+   mark at the cursor, ringed while selected, outlined as a selected key's
+   writer (solid) or reader (dashed); the edges into Running nodes lit. */
+#tl-map {
+    --tm-font: 400 var(--fs-1) var(--font-ui);
+    position: absolute;
+    top: 40px;
+    left: 0;
+    right: 0;
+}
+.tm { display: block; }
+.tm-link { fill: none; stroke: var(--link-color); stroke-width: 1.5px; }
+.tm-link.run { stroke: var(--color-RUNNING); stroke-width: 2px; }
+.tm-node { cursor: pointer; }
+.tm-hit { fill: transparent; stroke: none; }
+.tm-node:hover .tm-hit, .tm-node.hov .tm-hit { fill: var(--hover); }
+.tm-node[data-link] .tm-hit { stroke: var(--accent); stroke-width: 1.5px; }
+.tm-node[data-link="reader"] .tm-hit { stroke-dasharray: 3 2; }
+.tm-node[data-selected] .tm-hit { stroke: var(--accent); stroke-width: 2px; stroke-dasharray: none; }
+.tm-node.dim { opacity: 0.35; }
+.tm-label {
+    font: var(--tm-font);
+    fill: var(--text-muted);
+    dominant-baseline: central;
+    pointer-events: none;
+    paint-order: stroke;
+    stroke: var(--panel-bg);
+    stroke-width: 3px;
+    stroke-linejoin: round;
+}
+.tm-label.sel { fill: var(--text-main); font-weight: 600; }
+
 /* ---- The Log ------------------------------------------------------------
-   One row per transition, in fixed 20 px rows so log.js can place the few
-   in view by index; the head stays put while the body scrolls under it. */
-#log-panel { --log-columns: 128px 64px 140px minmax(120px, 220px) minmax(0, 1fr); }
+   One table row per transition (rules §3 row 12), in fixed --row rows so
+   log.js can place the few in view by index; the head stays put while the
+   body scrolls under it. The cursor's row has a 2 px accent bar, the
+   selected node's rows the selected fill. */
+#log-panel { --log-columns: 72px 14px minmax(96px, 180px) minmax(0, 1fr); }
 .log-head {
     position: sticky;
     top: 0;
     z-index: 1;
+    height: var(--row);
+    box-sizing: border-box;
     display: grid;
     grid-template-columns: var(--log-columns);
-    column-gap: 14px;
-    padding: 4px 16px;
-    font-size: 10px;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--color-IDLE);
+    column-gap: var(--sp-2);
+    align-items: center;
+    padding: 0 var(--sp-3);
+    font: 400 var(--fs-1)/16px var(--font-ui);
+    color: var(--text-faint);
     background: var(--panel-bg);
-    border-bottom: 1px solid var(--border-color);
+    border-bottom: 1px solid var(--rule);
 }
+.log-head span:first-child { text-align: right; }
 /* clip: rows placed past the capped spacer (the overscan below the view,
    once the list is scaled) must not make it scroll further. */
 #log-rows { position: relative; overflow: clip; }
@@ -1386,130 +1428,174 @@ body.inspecting #timeline-view { right: var(--inspector-width); }
     position: absolute;
     left: 0;
     right: 0;
-    height: 20px;
+    height: var(--row);
     box-sizing: border-box;
     display: grid;
     grid-template-columns: var(--log-columns);
-    column-gap: 14px;
+    column-gap: var(--sp-2);
     align-items: center;
-    padding: 0 16px 0 13px;
-    border-left: 3px solid transparent;
-    font-family: ui-monospace, "DejaVu Sans Mono", monospace;
-    font-size: 12px;
+    padding: 0 var(--sp-3);
+    font: 400 var(--fs-2)/16px var(--font-ui);
     white-space: nowrap;
+    color: var(--text-main);
     cursor: pointer;
 }
 .log-row > span { overflow: hidden; text-overflow: ellipsis; }
-.log-row:hover { background: color-mix(in srgb, var(--text-main) 5%, transparent); }
-.log-row.selected {
-    background: color-mix(in srgb, var(--accent) 16%, var(--panel-bg));
-    border-left-color: var(--accent);
-}
+.log-row:hover { background: var(--hover); }
+.log-row[data-selected] { background: var(--selected); }
+.log-row[data-cursor] { box-shadow: inset 2px 0 0 var(--accent); }
 /* The first row of a segment after another: a new tree, or the same tree
-   picked up again after an outage or an overflow. Its Δ cell says which. */
+   picked up again after an outage or an overflow. Its note says which. */
 .log-row.seg-start { border-top: 1px dashed var(--border-color); }
-.log-time { color: var(--text-main); }
-.log-delta { color: var(--text-main); }
-.log-delta.quiet, .log-delta.boundary { color: var(--color-IDLE); }
-.log-delta.boundary { font-family: inherit; font-style: italic; }
-.log-subtree, .log-node { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-.log-subtree { color: var(--type-SubTree); }
-.log-subtree:hover { text-decoration: underline; }
-.log-node { font-size: 13px; color: var(--text-main); }
-.log-arrow { color: var(--color-IDLE); }
-/* Status names in the status palette, lifted toward the text colour so the
-   mid-tone fills read as text on the panel. */
-.log-row [data-status="IDLE"]    { color: color-mix(in srgb, var(--color-IDLE) 60%, var(--text-main)); }
-.log-row [data-status="RUNNING"] { color: color-mix(in srgb, var(--color-RUNNING) 70%, var(--text-main)); }
-.log-row [data-status="SUCCESS"] { color: color-mix(in srgb, var(--color-SUCCESS) 70%, var(--text-main)); }
-.log-row [data-status="FAILURE"] { color: color-mix(in srgb, var(--color-FAILURE) 70%, var(--text-main)); }
-.log-row [data-status="SKIPPED"] { color: color-mix(in srgb, var(--color-SKIPPED) 70%, var(--text-main)); }
+.log-time {
+    text-align: right;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+}
+.log-mark { display: flex; }
+.log-change { color: var(--text-muted); }
+.log-note { margin-left: var(--sp-2); color: var(--text-faint); }
 /* The first line once eviction dropped history: hatched as the Timeline's
-   not-recorded bands, so "nothing before this" reads the same in both tabs. */
+   not-recorded bands, so "nothing before this" reads the same in both. */
 #log-dropped {
     position: absolute;
     left: 0;
     right: 0;
-    height: 20px;
+    height: var(--row);
     box-sizing: border-box;
-    padding: 0 16px;
-    line-height: 19px;
-    font-size: 11px;
-    font-style: italic;
+    padding: 0 var(--sp-3);
+    font: 400 var(--fs-1)/21px var(--font-ui);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
     color: var(--text-muted);
-    border-bottom: 1px dashed var(--color-IDLE);
+    border-bottom: 1px dashed var(--text-faint);
     background: var(--hatch);
 }
-#log-empty {
-    margin: 10px 16px;
-    font-size: 0.78rem;
-    font-style: italic;
+#log-empty, #tl-empty {
+    margin: var(--sp-2) var(--sp-3);
+    font: 400 var(--fs-2)/16px var(--font-ui);
     color: var(--text-muted);
 }
 
 /* ---- The Timeline -------------------------------------------------------
-   A name column (--tl-label) and a time axis. The axis stays at the top
-   of the scrolling body; under it each section's header row sticks while its section scrolls by (a nested one covers its
-   parent's). Bars are RUNNING spans, capped in the outcome's colour; a
-   single mark is an outcome reached in the tick it started. Every colour is
-   a palette token, tinted toward the panel or the text with color-mix. */
+   A label column (--tl-label, the panel's fill) and the lanes (the
+   canvas's), under an axis that stays at the top of the scrolling body
+   beside the corner (the zoom); under it each section's header row sticks
+   while its section scrolls by (a nested one covers its parent's). Bars
+   are RUNNING spans, softly filled in the outcome that ended them and
+   capped in it; a single mark is an outcome reached in the tick it
+   started. Status colour is in the bars, caps and marks only. */
 #tl-panel {
-    --tl-label: 206px;              /* the name column; the axis starts here */
+    --tl-label: 240px;              /* the label column; the axis starts here */
     --tl-pad: 16px;                 /* right of the axis */
-    --tl-head: 23px;                /* the axis (#tl-ruler: 22 and its border) */
-    --tl-run: color-mix(in srgb, var(--color-RUNNING) 80%, var(--panel-bg));
-    --tl-playhead: var(--accent);   /* the cursor, as on the strip (rules §7.10) */
-    position: relative;
+    --tl-head: 33px;                /* the axis (--bar) and its border */
 }
 .tl-head {
     position: sticky;
     top: 0;
     z-index: 4;
-    background: var(--panel-bg);
+    display: flex;
+    border-bottom: 1px solid var(--rule);
+    background: var(--bg-color);
 }
-/* The axis: press or drag anywhere on it to move the playhead. */
+#tl-corner {
+    flex: none;
+    width: var(--tl-label);
+    height: var(--bar);
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    padding: 0 var(--sp-1) 0 var(--sp-3);
+    background: var(--panel-bg);
+    border-right: 1px solid var(--rule);
+}
+#tl-dropped-note {
+    flex: 1;
+    min-width: 0;
+    font: 400 var(--fs-1)/16px var(--font-ui);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--text-muted);
+}
+#tl-zoom { margin-left: auto; }
+#tl-window {
+    min-width: 4.5em;
+    text-align: center;
+    font: 400 var(--fs-2)/16px var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+}
+/* The axis: press or drag anywhere on it to move the playhead. The root's
+   run numbers on its top line, the ticks on its bottom one. */
 #tl-ruler {
     position: relative;
-    height: 22px;
-    border-bottom: 1px solid var(--subtree-fill-0);
+    flex: 1;
+    min-width: 0;
+    height: var(--bar);
     cursor: ew-resize;
     touch-action: none;
     overflow-x: clip;           /* a label near the right end must not widen the view */
 }
-#tl-ruler-track {
+#tl-runs, #tl-ruler-track {
     position: absolute;
-    left: var(--tl-label);
+    left: 0;
     right: var(--tl-pad);
-    top: 0;
-    bottom: 0;
     pointer-events: none;
 }
-.tl-tick {
+#tl-runs { top: 2px; height: 14px; }
+#tl-ruler-track { top: 14px; bottom: 0; }
+.tl-run-number, .tl-tick {
     position: absolute;
-    top: 4px;
-    padding-left: 4px;
-    border-left: 1px solid var(--border-color);
-    font-family: ui-monospace, "DejaVu Sans Mono", monospace;
-    font-size: 11px;
-    line-height: 14px;
+    font: 400 var(--fs-1)/14px var(--font-mono);
+    font-variant-numeric: tabular-nums;
     white-space: nowrap;
-    color: var(--color-IDLE);
+    color: var(--text-faint);
 }
+.tl-run-number { top: 0; padding-left: var(--sp-1); }
+.tl-tick { top: 0; transform: translateX(-50%); }
+.tl-tick.start { transform: none; }
+.tl-tick.end { transform: translateX(-100%); }
+.tl-tick::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 14px;
+    width: 1px;
+    height: 4px;
+    background: var(--border-color);
+}
+.tl-tick.start::after { left: 0; }
+.tl-tick.end::after { left: auto; right: 0; }
 #tl-grip {
     position: absolute;
     bottom: 0;
     width: 10px;
-    height: 8px;
-    margin-left: calc(var(--tl-label) - 5px);
-    background: var(--tl-playhead);
+    height: 6px;
+    margin-left: -5px;
+    background: var(--accent);
     clip-path: polygon(0 0, 100% 0, 50% 100%);
     pointer-events: none;
 }
 
-#tl-lanes { position: relative; cursor: grab; touch-action: pan-y; }
+#tl-lanes { position: relative; cursor: grab; touch-action: pan-y; background: var(--bg-color); }
+/* The label column's fill, under the rows. */
+#tl-lanes::before, .tl-row.tl-header .tl-label {
+    background: var(--panel-bg);
+    border-right: 1px solid var(--rule);
+}
+#tl-lanes::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: var(--tl-label);
+    box-sizing: border-box;
+}
 #tl-lanes:active { cursor: grabbing; }
 #tl-playhead {
     position: absolute;
@@ -1518,7 +1604,7 @@ body.inspecting #timeline-view { right: var(--inspector-width); }
     width: 2px;
     margin-left: calc(var(--tl-label) - 1px);
     z-index: 3;
-    background: var(--tl-playhead);
+    background: var(--accent);
     cursor: ew-resize;
 }
 /* The playhead is grabbed anywhere along it: an invisible 8px-wide hit area. */
@@ -1532,9 +1618,10 @@ body.inspecting #timeline-view { right: var(--inspector-width); }
 }
 #tl-playhead.live { opacity: 0.6; }
 
-/* Not recorded (a gap), or the robot ran another tree: a hatched band over
-   every row, headers too, since none of them has bars there. Clipped to the
-   axis, so the start edge near its right end can't widen the view. */
+/* Over every row, cut to the axis: the root's runs, every other one faintly
+   filled; not recorded (a gap) or another tree, hatched, headers too, since
+   no row has bars there. Clipped, so the start edge near the axis's right
+   end can't widen the view. */
 #tl-bands {
     position: absolute;
     left: var(--tl-label);
@@ -1545,13 +1632,14 @@ body.inspecting #timeline-view { right: var(--inspector-width); }
     overflow: clip;
     pointer-events: none;
 }
+.tl-run { position: absolute; top: 0; bottom: 0; background: var(--hover); }
 .tl-band {
     position: absolute;
     top: 0;
     bottom: 0;
     background: var(--hatch);
-    border-left: 1px dashed var(--color-IDLE);
-    border-right: 1px dashed var(--color-IDLE);
+    border-left: 1px dashed var(--text-faint);
+    border-right: 1px dashed var(--text-faint);
     box-sizing: border-box;
     overflow: hidden;
     container-type: inline-size;
@@ -1559,9 +1647,8 @@ body.inspecting #timeline-view { right: var(--inspector-width); }
 /* A label that doesn't fit is cut with an ellipsis; in a sliver, dropped. */
 .tl-band span {
     display: block;
-    padding: 2px 6px;
-    font-size: 10px;
-    font-style: italic;
+    padding: 2px var(--sp-2);
+    font: 400 var(--fs-1)/16px var(--font-ui);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1570,46 +1657,25 @@ body.inspecting #timeline-view { right: var(--inspector-width); }
 @container (max-width: 40px) {
     .tl-band span { display: none; }
 }
-
 /* Where the recording starts, when that is inside the window (nothing is
-   recorded before it; once eviction dropped some, recorder.js droppedNote):
-   a dashed edge over the rows; its note (#tl-dropped-note) sits in the name
-   column beside the axis, clear of the bars. */
+   recorded before it): a dashed edge over the rows; its note
+   (#tl-dropped-note) sits in the corner beside the axis. */
 .tl-dropped {
     position: absolute;
     top: 0;
     bottom: 0;
-    width: 24px;
-    border-left: 2px dashed var(--color-IDLE);
-    background: linear-gradient(90deg,
-        color-mix(in srgb, var(--color-IDLE) 18%, transparent), transparent);
-}
-#tl-dropped-note {
-    position: absolute;
-    z-index: 1;
-    top: 0;
-    left: 16px;
-    width: calc(var(--tl-label) - 24px);
-    height: 22px;
-    line-height: 22px;
-    pointer-events: auto;
-    font-size: 11px;
-    font-style: italic;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    color: var(--text-muted);
+    width: 0;
+    border-left: 2px dashed var(--text-faint);
 }
 /* A window holding more records than the bars are drawn for. */
 #tl-too-many {
     position: absolute;
-    left: calc(var(--tl-label) + 12px);
-    top: 4px;
+    left: calc(var(--tl-label) + var(--sp-3));
+    top: var(--sp-1);
     z-index: 4;
     margin: 0;
-    padding: 3px 10px;
-    font-size: 11px;
-    font-style: italic;
+    padding: 0 var(--sp-2);
+    font: 400 var(--fs-1)/20px var(--font-ui);
     color: var(--text-muted);
     background: var(--panel-bg);
     border: 1px solid var(--border-color);
@@ -1617,31 +1683,29 @@ body.inspecting #timeline-view { right: var(--inspector-width); }
     pointer-events: none;
 }
 
-.tl-row {
-    position: relative;
-    height: 20px;
-    background: color-mix(in srgb, var(--sub-fill, transparent) 55%, var(--panel-bg));
-}
-.tl-row[data-tint="0"] { background: transparent; }
-.tl-row[data-tint="1"] { --sub-fill: var(--subtree-fill-1); }
-.tl-row[data-tint="2"] { --sub-fill: var(--subtree-fill-2); }
-.tl-row[data-tint="3"] { --sub-fill: var(--subtree-fill-3); }
-/* A section's header: its subtree's own row, in the canvas region's fill. */
+/* A row: its label over the panel's fill, its track over the canvas's; a
+   section's rows tinted as its subtree region; the selected row filled
+   (rules §3 row 11), a selected key's writers and readers outlined. */
+.tl-row { position: relative; height: var(--row); }
+.tl-row[data-tint="1"] { --tint: color-mix(in srgb, var(--subtree-fill-1) 45%, transparent); }
+.tl-row[data-tint="2"] { --tint: color-mix(in srgb, var(--subtree-fill-2) 45%, transparent); }
+.tl-row[data-tint="3"] { --tint: color-mix(in srgb, var(--subtree-fill-3) 45%, transparent); }
+.tl-row[data-selected] { --tint: var(--selected); }
+.tl-row { background: var(--tint, transparent); }
+/* A section's header: its subtree's own row; it sticks, so it is opaque,
+   its tint laid over the fills. */
 .tl-row.tl-header {
     position: sticky;
     top: var(--tl-head);
     z-index: 2;
-    height: 24px;
-    background: var(--sub-fill, var(--subtree-fill-0));
-    border-top: 1px solid var(--border-color);
-    box-sizing: border-box;
-    font-weight: 700;
+    background: var(--bg-color);
+    box-shadow: inset 0 0 0 100vmax var(--tint, transparent);
 }
-#tl-rows > .tl-section > .tl-header { box-shadow: 0 3px 6px var(--bg-color); }
-/* Back in the parent section after a nested one. */
-.tl-section + .tl-row { border-top: 1px solid var(--border-color); box-sizing: border-box; }
+.tl-row.tl-header .tl-label { box-shadow: inset 0 0 0 100vmax var(--tint, transparent); }
+.tl-row.tl-header .tl-label:hover { background: color-mix(in srgb, var(--text-main) 7%, var(--panel-bg)); }
+.tl-row.tl-header .tl-name { font-weight: 600; }
 /* Kept only for the matching rows inside it (the filter). */
-.tl-row.context .tl-name { color: var(--text-muted); font-weight: 500; }
+.tl-row[data-context] .tl-label > * { opacity: 0.35; }
 
 .tl-label {
     position: absolute;
@@ -1650,34 +1714,68 @@ body.inspecting #timeline-view { right: var(--inspector-width); }
     bottom: 0;
     width: var(--tl-label);
     box-sizing: border-box;
-    padding-right: 8px;
+    padding-right: var(--sp-2);
     display: flex;
     align-items: center;
-    gap: 5px;
-    font-size: 12px;
+    gap: var(--sp-1);
+    font: 400 var(--fs-2)/16px var(--font-ui);
     white-space: nowrap;
     overflow: hidden;
     color: var(--text-main);
-    cursor: default;
-}
-.tl-chevron {
-    flex-shrink: 0;
-    width: 12px;
-    padding: 0;
-    font-size: 10px;
-    line-height: 1;
-    font-family: var(--font-symbol);
-    color: var(--text-muted);
-    background: none;
-    border: 0;
     cursor: pointer;
 }
-span.tl-chevron { cursor: default; }
-.tl-chevron:hover { color: var(--text-main); }
-.tl-chevron:focus-visible { outline: 1px solid var(--accent); }
-.tl-glyph { display: inline-flex; flex-shrink: 0; }
+.tl-label:hover { background: var(--hover); }
+.tl-row[data-link] .tl-label { outline: 1.5px solid var(--accent); outline-offset: -2px; }
+.tl-row[data-link="reader"] .tl-label { outline-style: dashed; }
+.tl-chevron {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    color: var(--text-faint);
+    background: none;
+    border: 0;
+    border-radius: var(--r-1);
+}
+button.tl-chevron { cursor: pointer; }
+button.tl-chevron:hover { color: var(--text-main); background: var(--hover); }
+button.tl-chevron:focus-visible { outline: 2px solid var(--accent); }
+.tl-chevron .icon { width: 12px; height: 12px; }
+.tl-glyph { display: inline-flex; flex: none; }
 .tl-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.tl-meta { flex-shrink: 0; font-size: 10px; font-weight: 400; color: var(--color-IDLE); }
+.tl-key { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--font-mono); color: var(--text-muted); }
+.tl-value {
+    flex: none;
+    max-width: 45%;
+    margin-left: auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-family: var(--font-mono);
+    color: var(--text-faint);
+}
+/* A folded row's +N (rules §3 row 17): ringed in the most urgent status it
+   hides; a click unfolds it. */
+.tl-fold {
+    flex: none;
+    height: 16px;
+    box-sizing: border-box;
+    padding: 0 5px;
+    border: 1.5px solid var(--border-color);
+    border-radius: 999px;
+    font: 600 var(--fs-1)/13px var(--font-ui);
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+    background: var(--panel-bg);
+    cursor: pointer;
+}
+.tl-fold:hover { background: var(--hover); }
+.tl-fold[data-worst="RUNNING"] { border-color: var(--color-RUNNING); }
+.tl-fold[data-worst="SUCCESS"] { border-color: var(--color-SUCCESS); }
+.tl-fold[data-worst="FAILURE"] { border-color: var(--color-FAILURE); }
+.tl-fold[data-worst="SKIPPED"] { border-color: var(--color-SKIPPED); }
 
 .tl-track {
     position: absolute;
@@ -1686,26 +1784,24 @@ span.tl-chevron { cursor: default; }
     top: 0;
     bottom: 0;
     overflow: hidden;
-    background: linear-gradient(var(--subtree-fill-0), var(--subtree-fill-0)) 0 9px / 100% 1px no-repeat;
 }
-.tl-header .tl-track { background-position: 0 11px; }
-.tl-track i { position: absolute; top: 5px; height: 10px; border-radius: 2px; }
-.tl-header .tl-track i { top: 6px; }
-.tl-bar { background: var(--tl-run); }
-.tl-cap, .tl-mark { width: 3px; }
-.tl-track .tl-sub { top: 16px; height: 3px; width: 3px; border-radius: 0; }
-.tl-header .tl-track .tl-sub { top: 18px; }
-.tl-track .s-2 { background: color-mix(in srgb, var(--color-SUCCESS) 55%, var(--text-main)); }
-.tl-track .s-3 { background: color-mix(in srgb, var(--color-FAILURE) 55%, var(--text-main)); }
-.tl-track .s-4 { background: color-mix(in srgb, var(--color-SKIPPED) 55%, var(--text-main)); }
-.tl-track .kid { background: var(--text-muted); }
+.tl-track i { position: absolute; top: 5px; height: 12px; }
+.tl-track .s-1 { --c: var(--color-RUNNING); }
+.tl-track .s-2 { --c: var(--color-SUCCESS); }
+.tl-track .s-3 { --c: var(--color-FAILURE); }
+.tl-track .s-4 { --c: var(--color-SKIPPED); }
+.tl-bar { border-radius: 2px; background: color-mix(in srgb, var(--c) 28%, transparent); }
+.tl-cap, .tl-mark { width: 3px; background: var(--c); }
+.tl-cap { border-radius: 0 2px 2px 0; }
+.tl-track .tl-sub { top: 18px; width: 3px; height: 3px; background: var(--c, var(--text-muted)); }
+/* A key's lane: its value as a step line, a dot at each change. */
+.tl-steps { position: absolute; left: 0; top: 0; overflow: visible; }
+.tl-step { fill: none; stroke: var(--text-faint); stroke-width: 1.5px; }
+.tl-dot { fill: var(--panel-bg); stroke: var(--text-faint); stroke-width: 1.5px; }
+.tl-dot.unset { fill: none; stroke-dasharray: 2 2; }
+.tl-row[data-selected] :is(.tl-step, .tl-dot) { stroke: var(--accent); }
+.tl-vtext { font: 400 var(--fs-1) var(--font-mono); fill: var(--text-faint); }
 
-#tl-empty {
-    margin: 10px 16px;
-    font-size: 0.78rem;
-    font-style: italic;
-    color: var(--text-muted);
-}
 
 /* Reduced motion: last in the file, so it overrides every animation and
    transition above at equal specificity. */

@@ -200,6 +200,12 @@ class Segment {
         this.chunks = [];
         this.bb = new BlackboardTrack();
         this.bbDropped = false;             // eviction has cut its blackboard history
+        // The root's runs (runNumber): when each kept one started (its
+        // record entering RUNNING), and how many eviction dropped before.
+        this.rootUid = layout ? layout.uid ?? null : null;
+        this.rootLast = null;               // the root's last status received
+        this.runStarts = [];
+        this.runsDropped = 0;
     }
 
     // The first retained seq (stateAtSeq answers from here to headSeq).
@@ -282,8 +288,25 @@ function ingestRecords(rec, buffer) {
         const status = view.getUint8(at + 8);
         chunk.push(base + offset, uid, status);
         applyTransition(seg.state, uid, status);
+        if (uid === seg.rootUid) noteRoot(seg, base + offset, status);
     }
     seg.headSeq += n;
+}
+
+// A root record: a new run when it enters RUNNING (runNumber).
+function noteRoot(seg, t, status) {
+    if (status === RUNNING && seg.rootLast !== RUNNING) seg.runStarts.push(t);
+    seg.rootLast = status;
+}
+
+// After eviction dropped a segment's leading chunks: its runs that started
+// before the oldest kept record are counted, not kept.
+function dropRuns(seg) {
+    const first = seg.chunks.length && seg.chunks[0].length ? seg.chunks[0].ts[0] : Infinity;
+    const n = bisectRight(seg.runStarts.length, first - 1, (j) => seg.runStarts[j]);
+    if (!n) return;
+    seg.runStarts.splice(0, n);
+    seg.runsDropped += n;
 }
 
 const INGEST = {
@@ -316,6 +339,7 @@ const INGEST = {
         for (const seg of rec.segments) {
             const [, startSeq, tStart, bbStart] = kept.get(seg.id);
             while (seg.chunks.length && seg.chunks[0].seq0 < startSeq) seg.chunks.shift();
+            dropRuns(seg);
             seg.tStart = tStart;
             const bbBefore = seg.bb.tStart;
             if (bbStart === null) seg.bb.clear();
@@ -465,6 +489,14 @@ function timelineMarks(ivs) {
     return out;
 }
 
+// The number of the root's run going on at time t in seg (the runs that
+// started at or before t), counted from the first one this page received:
+// eviction drops kept runs but not their count. 0 before the first. The
+// Timeline labels its run bands with it.
+function runNumber(seg, t) {
+    return seg.runsDropped + bisectRight(seg.runStarts.length, t, (j) => seg.runStarts[j]);
+}
+
 // The Timeline's rows for one layout tree: one section per subtree, in tree
 // order. The root opens the main tree's section and every SubTree node a
 // section of its own; a section is its header node's row followed by the rows
@@ -478,7 +510,12 @@ function timelineMarks(ivs) {
 // nodes whose name or subtree name matches it (search.js's nameFilter), as
 // the Log does, folded or not; a section kept only for what it holds is
 // `context`. Null when nothing matches.
-function timelineSections(tree, folded, query = "") {
+// `keys` ({board: [key, …]}) lists blackboard keys as rows of their own,
+// first under the node that opens their board (its `board`), one level
+// deeper: {id, key, board, depth, tint, uid: null, context: false, items}.
+// A fold of that node hides them; a filter keeps those whose key name
+// matches.
+function timelineSections(tree, folded, query = "", keys = {}) {
     folded = new Set(folded);           // the ids, as any iterable
     const filter = nameFilter(query);
     const matches = (name, subtree) => !filter || filter(name, subtree);
@@ -500,14 +537,24 @@ function timelineSections(tree, folded, query = "") {
             count, expandable: children.length > 0, folded: isFolded,
             hidden: isFolded ? count : 0, inner, context: false, items: [],
             keep: matches(node.name, subtree) && (shown || Boolean(filter)),
-            // What follows this node's row: the rows below it, unless a
-            // fold hides them (a filter lists them anyway).
-            flat: filter || open ? flatten(kids) : [],
+            // What follows this node's row: its keys and the rows below it,
+            // unless a fold hides them (a filter lists them anyway).
+            flat: [...keyRows(node, keys[node.board], depth + 1, Math.min(tint, 3), open, filter),
+                   ...(filter || open ? flatten(kids) : [])],
         };
         return item.section ? closeSection(item) : item;
     }
     const root = walk(tree, 0, 0, treeName(tree), true);
     return root.keep ? strip(root) : null;
+}
+
+// The key rows under a node opening a board (timelineSections): every key
+// while the node's rows below are shown, else (filtered) the matching ones.
+function keyRows(node, names, depth, tint, open, filter) {
+    return (names || []).filter((key) => (filter ? filter(key, "") : open)).map((key) => ({
+        id: `${node.id}#${key}`, key, board: node.board, depth, tint, uid: null, context: false,
+        items: [], keep: true, flat: [],
+    }));
 }
 
 // What a node's children hold below it: count, the nodes; inner, their
@@ -593,6 +640,26 @@ function keyChange(track, board, key, t, dir) {
     }
     const i = bisectRight(ts.length, Math.max(t, track.tStart), (j) => ts[j]);
     return i < ts.length ? ts[i] : null;
+}
+
+// One key's lane in the Timeline over the window (t0, t1] of a
+// BlackboardTrack: {start, changes}. start is its value at t0 (null: unset,
+// or before the track's start); changes [{t, value}] each change inside the
+// window as bbChange counts changes (the track's start is none), a removal
+// as value null.
+function keyLane(track, board, key, t0, t1) {
+    const entry = track.keys.get(board + "\0" + key);
+    const out = { start: null, changes: [] };
+    if (!entry || track.tStart === null) return out;
+    const { ts, values } = entry;
+    const value = (i) => (values[i] === REMOVED ? null : values[i]);
+    const i0 = bisectRight(ts.length, t0, (j) => ts[j]);
+    if (i0 > 0 && t0 >= track.tStart) out.start = value(i0 - 1);
+    const i1 = bisectRight(ts.length, t1, (j) => ts[j]);
+    for (let i = i0; i < i1; i++) {
+        if (ts[i] > track.tStart) out.changes.push({ t: ts[i], value: value(i) });
+    }
+    return out;
 }
 
 // ------------------------------------------------------------------ //
@@ -1011,5 +1078,5 @@ export {
     bbAt, bbChange, keyChange, BB_RECENT, describe, logRows, intervalsAll, timelineMarks,
     timelineSections, historyDropped, gapsIn, treeName, eachNode, sameTree, treeRuns,
     visitedUids, nodeChange, nodeChanges, countIn, busiestColumn, createStore, createTrack, ranIn,
-    ranInTree, failures, nodeNames,
+    ranInTree, failures, nodeNames, runNumber, keyLane,
 };

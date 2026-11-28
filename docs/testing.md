@@ -188,6 +188,12 @@ Groot2 request on its own socket, for driving a target without klein.
   panes' controls by what they are, `CONTROLS`, to put the focus where the
   keys must still work; a setting opens the settings first, the filter
   shows the Timeline view, the search the Tree view),
+  `timeline_rows()` (the Timeline's rows as listed: a node's uid or a
+  key's board and key, header, context, folded, its ringed `+N`, selected,
+  a selected key's link), `timeline_row(row)` and `click_row(row, part,
+  double)` (a row's label, chevron or `+N`), `treemap()` (the tree map's
+  dots: status, selected, link, dim, name shown; its lit edges) and
+  `click_map(uid)`,
   `search(text)` (the search field filled), `find()` (the field as shown:
   query, list rows, active row, count, committed, chip, placeholder,
   focus, box) and `card_search()` (per card: matched or not, opacity,
@@ -245,7 +251,8 @@ the dashboard through globals that `app.js` puts on `window` for them, in
 one block at its end ("Page globals"): the modules as app.js imports them
 (`KleinRecording`, `KleinCursor`, `KleinWindow`, `KleinView`, `KleinUI`,
 `KleinFormat`, `KleinTree`, `KleinBlackboard`, `KleinLog` (its `debugRows`),
-`KleinBar` (the bar: its `goLive`), `KleinTimeline`, `KleinRail` (its
+`KleinBar` (the bar: its `goLive`), `KleinTimeline` (its `debug`, with
+the rows' own folds), `KleinTreemap` (its `debug`), `KleinRail` (its
 `view`), `KleinSettings` (its `treeLayout`), `KleinRecorder` (its
 `summary`, `show`), `KleinRenderers`, `KleinFind` (the search field: its
 `debug`, `clear`)), `kleinDebug`, the two overview
@@ -294,7 +301,7 @@ segment's records, `state_at_seq`, `seq_at(t)`, the cards' `labels`,
 `bb_at(seg, t)`, a node's `intervals` and `changes` (where `[` and `]` stop), the tree `runs`, the transitions in
 a span (`count_in`), and (given each segment's layout) the Log's `rows`
 (filtered as the search field filters). With it, the dashboard's wording
-written out again (`fmt_time`, `fmt_delta`, `fmt_span`, the bar's
+written out again (the Log's `fmt_log` and `change_words`, `fmt_span`, the bar's
 `fmt_rel`, `fmt_file`, `fmt_abs` and the recorder's `fmt_hms`,
 `card_label`, `names`), and the search field's matcher (`fuzzy_score`,
 `name_filter`), from docs/architecture.md, "Search". The UI tests compare the browser with it, the
@@ -381,7 +388,12 @@ a swap, then after an outage a new run of the first tree, left open) fed in
 by `make_vectors.store_cases`; the Timeline's window
 (`KleinView.timelineWindow`) gets a table of windows, each from every
 tree's side, its marks written again from their definition and its count
-from the harness `Model`. `keys.js`'s `chord` and `resolve` get a table
+from the harness `Model`; the key rows `timelineSections` lists under the
+node opening each board, folded and filtered; each key's lane
+(`KleinRecording.keyLane`) over windows of the `bbChange` recording,
+against `Model.bb_at` and `Model.bb_change`; and the root's run numbers
+(`runNumber`) at every kept record of `build_named`, counted over the
+whole history the store saw (evicted runs included). `keys.js`'s `chord` and `resolve` get a table
 written out by hand from docs/ui-rules.md, "Keyboard" (`key_vectors`):
 each bound key, AltGr and Shift on a symbol, Ctrl/Cmd and Alt left to the
 browser, Shift on a letter or arrow its own press, `[` and `]` (also on

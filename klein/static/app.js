@@ -22,6 +22,7 @@ import * as KleinWords from "./words.js";
 import * as KleinLog from "./log.js";
 import * as KleinBar from "./bar.js";
 import * as KleinTimeline from "./timeline.js";
+import * as KleinTreemap from "./treemap.js";
 import * as KleinOverview from "./overview.js";
 import * as KleinTree from "./tree.js";
 import * as KleinCamera from "./camera.js";
@@ -123,11 +124,13 @@ KleinRail.connect({ togglePanel: () => sidebarPane.toggle() });
 KleinSettings.connect({ layout: (v) => KleinTree.setOrientation(v) });
 KleinTree.setOrientation(KleinSettings.treeLayout());
 // A view shown is painted at once (a render already asked for stays
-// queued, so playing still renders once a frame), then the selected node
-// is brought into it.
+// queued, so playing still renders once a frame), with the selection
+// brought into it: the Timeline's row as it paints, the canvas's card
+// once painted.
 KleinRail.onView((v) => {
+    if (v === "timeline") revealSelection(v);
     render();
-    revealSelection(v);
+    if (v === "tree") revealSelection(v);
 });
 // The two overview strips (overview.js): the bar's, zoomed out to
 // everything kept, and the zoomed-in one above it in the Tree view. A
@@ -139,11 +142,15 @@ const strips = {
 for (const strip of Object.values(strips)) {
     strip.connect({ seek, failure: (f) => KleinBar.goToFailure(f) });
 }
-KleinBar.connect({ seek, selectFailing: (f) => selectFailing(f) });
+KleinBar.connect({ seek, selectFailing: (f) => selectIn(f.segId, f.uid) });
+// The Timeline's rows and the tree map select (a label, a bar, a dot) and
+// hover; a Log row's click selects its node.
 KleinTimeline.connect({
-    seek,
-    toggleFold: (id) => { const d = KleinTree.nodeById(id); if (d) KleinTree.toggleFold(d); },
+    seek, select: (sel, opts) => select(sel, opts),
+    restoreSelection: () => selected(selection.restore()), hover: KleinTreemap.hover,
 });
+KleinTreemap.connect({ select: (uid) => selectNode(uid) });
+KleinLog.onSelect((segId, uid) => selectIn(segId, uid));
 // The canvas asks for a render after a fold, whether it is the view shown
 // (F moves its camera only then), scrolls the Timeline on F, tells
 // the blackboard panel when its cards move or are hovered (the panel's
@@ -209,37 +216,61 @@ function selected(changed) {
 }
 
 // A view opened (a rail icon, the inspector's other-view button, 1 and 2)
-// keeps the selection and the cursor, and brings the selected node into
-// it, its card or its row (docs/ui-rules.md §5.8).
+// keeps the selection and the cursor, and brings the selection into it:
+// a node's card, or its row or a key's (docs/ui-rules.md §5.8).
 function revealSelection(v) {
-    const node = KleinTree.nodeByUid(selectedUid());
-    if (node && v === "timeline") KleinTimeline.revealRows([node.data.id]);
-    else if (node) KleinTree.reveal(node.data.uid);
+    const sel = selection.get();
+    if (v === "timeline") KleinTimeline.reveal(sel);
+    else if (sel?.kind === "node") KleinTree.reveal(sel.uid);
 }
 
-// Select a node and, if that changed the selection, reveal it, once. A
-// card's click (`click`) remembers what it replaced, for its double-click;
-// a search's commit (`reveal`) reveals it even when it was selected.
+// Select a node and, if that changed the selection, reveal it, once, in
+// the view shown: its folded ancestors (cards or rows) unfold. A click
+// (`click`: a card's, a row label's) remembers what it replaced, for its
+// double-click; a search's commit (`reveal`) reveals it even when it was
+// selected.
 function selectNode(uid, { click = false, reveal = false } = {}) {
     const sel = nodeSelection(uid);
-    if (selected(click ? selection.click(sel) : selection.select(sel)) || reveal) KleinTree.reveal(uid);
+    if (selected(click ? selection.click(sel) : selection.select(sel)) || reveal) {
+        revealSelection(KleinRail.view());
+    }
 }
 
-function selectKey(board, key) {
-    return selected(selection.select({ kind: "key", board, key }));
+// Select a key; in the Timeline view its row is revealed (its board's node
+// unfolded), while on the canvas nothing unfolds (rules §5.3).
+function selectKey(board, key, { click = false } = {}) {
+    const sel = { kind: "key", board, key };
+    const changed = selected(click ? selection.click(sel) : selection.select(sel));
+    if (changed && KleinRail.view() === "timeline") KleinTimeline.reveal(sel);
+    return changed;
+}
+
+// A selection from the Timeline view: a node or a key.
+function select(sel, opts) {
+    if (sel.kind === "node") selectNode(sel.uid, opts);
+    else selectKey(sel.board, sel.key, opts);
+}
+
+// A selected key's writers and readers, as uid sets; null for a node or
+// none.
+function keyLinks(sel) {
+    if (sel?.kind !== "key") return null;
+    const { writers, readers } = KleinBlackboard.keyInfo(sel.board, sel.key);
+    return { writers: new Set(writers.map((n) => n.uid)), readers: new Set(readers.map((n) => n.uid)) };
 }
 
 function clearSelection() {
     return selected(selection.clear());
 }
 
-// A failure's node (Shift+arrows, a pin): selected now, or, when the
-// failure is in another tree run than the one drawn, once the next render
-// has drawn its tree (a new tree drops the selection).
-function selectFailing(f) {
-    const seg = shownRecording()?.segment(f.segId);
-    if (seg && seg.layout.id !== drawnTree?.id) selection.defer(nodeSelection(f.uid));
-    else selectNode(f.uid);
+// A node of a segment's tree (a failure's, Shift+arrows or a pin; a Log
+// row's): selected now, or, when that segment runs another tree than the
+// one drawn, once the next render has drawn its tree (a new tree drops the
+// selection).
+function selectIn(segId, uid) {
+    const seg = shownRecording()?.segment(segId);
+    if (seg && seg.layout.id !== drawnTree?.id) selection.defer(nodeSelection(uid));
+    else selectNode(uid);
 }
 
 // [ and ]: the cursor to the selection's previous (dir -1) or next (+1)
@@ -298,8 +329,15 @@ function fitAll() {
     return KleinRail.view() === "timeline" ? KleinWindow.fit() : KleinTree.actions.fit();
 }
 
+// V folds the view shown down to what ran in the window: the canvas, or
+// the Timeline's rows.
+function whatRan() {
+    if (KleinRail.view() !== "timeline") return KleinTree.actions.whatRan();
+    return KleinTimeline.whatRan(ranInWindow() ?? []);
+}
+
 const keyActions = {
-    ...KleinBar.actions, ...KleinTree.actions, ...KleinFind.actions, fit: fitAll,
+    ...KleinBar.actions, ...KleinTree.actions, ...KleinFind.actions, fit: fitAll, whatRan,
     back: () => escapeSteps.some((step) => step()),
     previousChange: () => stepChange(-1), nextChange: () => stepChange(1),
     treeView: () => KleinRail.setView("tree"), timelineView: () => KleinRail.setView("timeline"),
@@ -435,16 +473,24 @@ function render() {
     const context = barContext(view);
     KleinBar.update(view.pos && rec, view.pos, view.mode,
                     { detail: KleinConnection.detail(), ...context });
-    KleinLog.update(view.pos && rec, view.pos);
+    const sel = selection.get(), links = keyLinks(sel);
+    KleinLog.update(view.pos && rec, view.pos, selectedUid());
     drawTree(view.tree);
     KleinConnection.paintWaiting(Boolean(KleinTree.hierarchy()), rec);
     // What the Timeline's window and its views show, and the strips.
     const shownRec = view.source === "recording" ? rec : null;
     KleinWindow.sync(shownRec, view.pos);
-    KleinTimeline.update(shownRec, view.pos, KleinTree.hierarchy());
+    KleinTimeline.update(shownRec, view.pos, KleinTree.hierarchy(), {
+        status: view.status, statusKey: view.pos ? `${view.pos.seg}:${view.pos.seq}` : "",
+        selection: sel, links, query: KleinFind.query(),
+    });
     for (const strip of Object.values(strips)) strip.update(shownRec, view.pos, context);
     if (!KleinTree.hierarchy()) return;
 
+    KleinTreemap.update(KleinTree.hierarchy(), {
+        status: view.status, selected: selectedUid(), links, query: KleinFind.query(),
+        orientation: KleinSettings.treeLayout(),
+    });
     paintStatus(view.status);
     paintSearch(view);
     paintSelection(view);
@@ -600,7 +646,7 @@ KleinConnection.open({
 // overview strips (bar, zoomed), each with its debug().
 Object.assign(window, {
     KleinRenderers, KleinRecording, KleinCursor, KleinWindow, KleinView, KleinUI, KleinTree,
-    KleinBlackboard, KleinLog, KleinBar, KleinTimeline, KleinRail, KleinSettings,
+    KleinBlackboard, KleinLog, KleinBar, KleinTimeline, KleinTreemap, KleinRail, KleinSettings,
     KleinRecorder, KleinFormat, KleinFind,
     kleinDebug, recordingStore, shownRecording, seek, frames, frameTrack: KleinFrames.track,
     onGatewayMessage, strips,

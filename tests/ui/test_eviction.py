@@ -37,11 +37,12 @@ from tests.helpers import layout
 from tests.ui import LAYOUTS, DashboardCase, mid, overview_x
 
 SHOTS = "eviction"
-ROW = 20
+ROW = 22
 T0 = 1_759_300_000_000_000
 KEEP_US = 4_000_000                 # a 4 s window: 1 record per ms seals a chunk per ~1 s
 
-# The Log as shown: the dropped line (if any) and every row element in view,
+# The Log as shown: the dropped line (if any) and every row element in view
+# (`selected`: the cursor's row),
 # top to bottom, with where each sits on screen.
 _LOG_VIEW = """() => {
   const body = document.getElementById('log-body').getBoundingClientRect();
@@ -52,7 +53,7 @@ _LOG_VIEW = """() => {
   const rows = [...document.querySelectorAll('#log-rows .log-row:not([hidden])')]
     .map(el => ({ key: [Number(el.dataset.seg), Number(el.dataset.seq)],
                   top: el.getBoundingClientRect().top, bottom: el.getBoundingClientRect().bottom,
-                  selected: el.classList.contains('selected') }))
+                  selected: el.hasAttribute('data-cursor') }))
     .filter(visible).sort((a, b) => a.top - b.top);
   return { dropped: dropped.hidden ? null : dropped.textContent,
            droppedTop: dropped.hidden ? null : d.top - head, headBottom: head, rows };

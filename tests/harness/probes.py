@@ -575,6 +575,20 @@ _READ_CONNECTION = """
 MODE = "document.getElementById('tr-mode').dataset.mode"
 
 
+# The Timeline's rows as listed, from their data hooks: a node's (uid) or a
+# key's (board, key), its id, whether it is a section's header, kept only
+# for the rows under it (the filter), folded, a container (its chevron), its
+# +N and that ring's status, selected, and a selected key's link to it.
+_TIMELINE_ROWS = """() => [...document.querySelectorAll('#tl-rows .tl-row')].map(r => {
+  const fold = r.querySelector('[data-part=fold]');
+  return { id: r.dataset.id, uid: r.dataset.uid === undefined ? null : Number(r.dataset.uid),
+           board: r.dataset.board ?? null, key: r.dataset.key ?? null,
+           header: r.classList.contains('tl-header'), context: r.hasAttribute('data-context'),
+           folded: r.hasAttribute('data-folded'), expandable: !!r.querySelector('[data-part=chevron]'),
+           fold: fold ? fold.textContent : null, worst: fold ? fold.dataset.worst : null,
+           selected: r.hasAttribute('data-selected'), link: r.dataset.link ?? null };
+})"""
+
 # The two overview strips as drawn, in one task, and the Timeline's debug
 # (its window, the cursor): per strip ("bar", the bar's; "zoomed", the
 # zoomed-in one) its own debug (place and range), the box's and the cursor
@@ -905,6 +919,38 @@ class BrowserProbe:
         """Click the row of ``key`` on ``board`` with the mouse, its board
         open, and wait for the frame that paints the selection."""
         self.board_row(board, key).click()
+        self.next_frame()
+
+    def timeline_rows(self):
+        """The Timeline's rows as listed, in order (``_TIMELINE_ROWS``)."""
+        return self.page.evaluate(_TIMELINE_ROWS)
+
+    def timeline_row(self, row):
+        """A locator for the Timeline's row of a node (``row`` its uid) or a
+        key (``(board, key)``)."""
+        if isinstance(row, tuple):
+            return self.page.locator(f'#tl-rows .tl-row[data-board="{row[0]}"][data-key="{row[1]}"]')
+        return self.page.locator(f'#tl-rows .tl-row[data-uid="{row}"]')
+
+    def click_row(self, row, part="label", double=False):
+        """Click a Timeline row (``timeline_row``) with the mouse: its label
+        (``"label"``: the name or key), its chevron (``"chevron"``) or its
+        folded +N (``"fold"``); then wait for the next frame."""
+        target = self.timeline_row(row).locator(
+            {"label": ".tl-name, .tl-key", "chevron": "[data-part=chevron]", "fold": "[data-part=fold]"}[part])
+        (target.dblclick if double else target.click)()
+        self.next_frame()
+
+    def treemap(self):
+        """The tree map as drawn (``KleinTreemap.debug``): every dot with its
+        uid, place, status, "was" status, selected, link and dim flags and
+        the name shown beside it; the lit edges; its box. ``None`` without one."""
+        return self.page.evaluate("() => KleinTreemap.debug()")
+
+    def click_map(self, uid):
+        """Click ``uid``'s dot on the tree map, then wait for the next frame."""
+        dot = next(n for n in self.treemap()["nodes"] if n["uid"] == uid)
+        self.page.mouse.click(dot["x"], dot["y"])
         self.next_frame()
 
     def on_canvas_background(self, at):

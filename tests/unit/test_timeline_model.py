@@ -8,8 +8,13 @@
   failures and changes by the rule in docs/architecture.md, written again
   here;
 * ``timelineSections`` lists a tree as sections per subtree, with folds and
-  filters, as written again here in a different shape (a flat walk, then
-  grouping by owning section);
+  filters, and blackboard keys under the node opening their board, as
+  written again here in a different shape (a flat walk, then grouping by
+  owning section);
+* ``keyLane`` gives a key's value at a window's start and its changes in
+  it, against ``Model.bb_at`` and ``Model.bb_change``, whole and evicted;
+* ``runNumber`` counts the root's runs over everything the store saw,
+  evicted runs included, at every kept record;
 * ``timelineWindow`` (``static/view.js``) gives a window's transition count,
   its marks per uid over every segment of the drawn tree (joined across a
   restart), the bands of other trees (another tree, or a new run of the
@@ -24,9 +29,11 @@ import unittest
 from unittest import mock
 
 from klein import recording
+from klein.recording import Recording
 from tests.harness.js import assert_vectors_pass
 from tests.harness.model import Model, name_filter
-from tests.make_vectors import STATIC, build_named, dump, intervals, store_cases
+from tests.make_vectors import (BB_KEYS, STATIC, bb_times, bb_track_cases, build_named, dump, intervals,
+                                store_cases)
 
 RUNNING, SUCCESS, FAILURE, SKIPPED = 1, 2, 3, 4
 OUTCOMES = (SUCCESS, FAILURE, SKIPPED)
@@ -56,6 +63,7 @@ def node(id, uid, name, kind, children=(), subtree=False):
          "category": kind, "children": list(children)}
     if subtree:
         n["is_subtree_root"] = True
+        n["board"] = f"{name}::{uid}"
     return n
 
 
@@ -71,18 +79,26 @@ TREE = {**node("a", 1, "Sequence", "Control", [
                 node("i", 9, "Unlock", "SubTree", [
                     node("j", 10, "PickLock", "Action"), node("k", None, "Wait", "Action")],
                     subtree=True)])], subtree=True)]),
-    node("l", 11, "PassThroughDoor", "Action")]), "root_tree_id": "MainTree"}
+    node("l", 11, "PassThroughDoor", "Action")]), "root_tree_id": "MainTree", "board": "MainTree"}
+# Blackboard keys by board: the root's, the nested Unlock's, and a board no
+# node opens.
+KEYS = {"MainTree": ["door", "goal"], "Unlock::9": ["tries"], "Gone": ["x"]}
 
 # Filters as the search field matches (search.js's nameFilter): "pl" a
 # subsequence, "Unlock" and "UNLOCK" smart case, "open door" two words.
 CASES = [((), ""), (("d",), ""), (("f",), ""), (("c",), ""), (("a",), ""), (("d", "i"), ""),
          ((), "door"), ((), "pick"), (("f",), "pick"), ((), "Unlock"), ((), "UNLOCK"), ((), "zzz"),
          ((), "maintree"), (("c",), "script"), ((), "pl"), ((), "open door")]
+# With keys: open, under a folded section and its parent, the root folded,
+# and filtered by a key's name or a node's.
+KEY_CASES = [((), ""), (("i",), ""), (("f",), ""), (("a",), ""), ((), "tries"), ((), "door"),
+             ((), "goal")]
 
 
-def sections(tree, folded, needle):
+def sections(tree, folded, needle, keys=None):
     """``timelineSections``, from its definition: walk the whole tree once,
-    decide which nodes are listed, then group them under their sections."""
+    decide which nodes (and keys, under the node opening their board) are
+    listed, then group them under their sections."""
     keep = name_filter(needle)
     flat = []
 
@@ -94,6 +110,11 @@ def sections(tree, folded, needle):
                 "shown": shown, "owner": owner, "section": section, "below": []}
         flat.append(info)
         is_folded = n["id"] in folded and bool(n["children"])
+        info["keys"] = [{"id": f"{n['id']}#{key}", "key": key, "board": n["board"],
+                         "depth": depth + 1, "tint": min(tint, 3), "uid": None,
+                         "context": False, "items": []}
+                        for key in (keys or {}).get(n.get("board"), [])
+                        if (keep(key, "") if keep else shown and not is_folded)]
         start = len(flat)
         for child in n["children"]:
             walk(child, depth + 1, tint, subtree, shown and not is_folded,
@@ -106,7 +127,9 @@ def sections(tree, folded, needle):
     listed = {i["n"]["id"] for i in flat
               if (i["shown"] or keep) and (not keep or keep(i["n"]["name"], i["subtree"]))}
     context = set()
-    for nid in list(listed):
+    for nid in list(listed) + [i["n"]["id"] for i in flat if i["keys"]]:
+        if nid not in listed:           # a section listed only for its keys
+            context.add(nid)
         owner = by_id[nid]["owner"]
         while owner is not None:
             if owner not in listed:
@@ -126,10 +149,62 @@ def sections(tree, folded, needle):
                "inner": [b["n"]["uid"] for b in below if b["n"]["uid"] is not None],
                "context": n["id"] in context, "items": []}
         if i["section"]:
-            out["items"] = [item(j) for j in flat
-                            if j["owner"] == n["id"] and j["n"]["id"] in listed | context]
+            out["items"] = i["keys"] + [item(j) for j in flat
+                                        if j["owner"] == n["id"] and j["n"]["id"] in listed | context]
         return out
     return item(by_id[tree["id"]])
+
+
+def key_lane(model, seg, board, key, t0, t1):
+    """``keyLane``, from ``Model.bb_at`` and ``Model.bb_change``: the key's
+    value at t0, and each change in (t0, t1] (a time ``bb_change`` calls its
+    last change) with its value then; unset is None."""
+    value = lambda t: ((model.bb_at(seg, t) or {}).get(board) or {}).get(key)    # noqa: E731
+    e = next(b for b in model.state["blackboard"] if b["seg"] == seg)
+    times = sorted({ts for ts, b, k, _text in e["changes"] if (b, k) == (board, key) and t0 < ts <= t1})
+    return {"start": value(t0),
+            "changes": [{"t": ts, "value": value(ts)} for ts in times
+                        if model.bb_change(seg, board, key, ts)[0] == ts]}
+
+
+def lane_cases(name, evict_before=None):
+    """``keyLane`` for every key over windows between the BB_SAMPLES
+    times: each pair of neighbours, every third onward, and all of it."""
+    cases, model, seg = bb_track_cases(name, evict_before)
+    times = bb_times()
+    windows = list(zip(times, times[1:])) + list(zip(times, times[3:])) + [(times[0] - 1, times[-1])]
+    for t0, t1 in windows:
+        for board, key in BB_KEYS:
+            cases.append({"name": f"{name}: keyLane {board}/{key} ({t0}, {t1}]",
+                          "call": "KleinRecording.keyLane",
+                          "args": [{"$ref": f"{name}_track"}, board, key, t0, t1],
+                          "expect": key_lane(model, seg, board, key, t0, t1)})
+    return cases
+
+
+def build_with_history():
+    """``build_named``, and every record it appended per segment id, the
+    evicted ones included."""
+    history = {}
+    append = Recording.append
+
+    def spy(rec, records):
+        history.setdefault(rec.segments[-1].id, []).extend(records)
+        return append(rec, records)
+    with mock.patch.object(Recording, "append", spy):
+        rec, frames = build_named()
+    return rec, frames, history
+
+
+def run_number(history, root, t):
+    """``runNumber``: the root's runs started by t (each a root record
+    entering RUNNING) over the segment's whole history."""
+    count, last = 0, None
+    for ts, uid, status in history:
+        if uid == root and ts <= t:
+            count += status == RUNNING and last != RUNNING
+            last = status
+    return count
 
 
 def tree_name(layout):
@@ -236,9 +311,31 @@ def vectors():
                       "call": "KleinRecording.timelineSections",
                       "args": [TREE, list(folded), needle],
                       "expect": sections(TREE, set(folded), needle)})
+    for folded, needle in KEY_CASES:
+        cases.append({"name": f"sections with keys folded={folded} filter={needle!r}",
+                      "call": "KleinRecording.timelineSections",
+                      "args": [TREE, list(folded), needle, KEYS],
+                      "expect": sections(TREE, set(folded), needle, KEYS)})
     cases += window_cases(rec)
+    cases += lane_cases("bb") + lane_cases("bb_evicted", evict_before=5.2)
     return {"modules": {"KleinRecording": str(STATIC / "recording.js"),
                         "KleinView": str(STATIC / "view.js")}, "cases": cases}, rec
+
+
+def run_vectors():
+    """``runNumber`` at every kept record of each segment of a store that
+    saw ``build_named`` from its start, its oldest chunks evicted."""
+    rec, frames, history = build_with_history()
+    cases = store_cases("h", frames)
+    for k, seg in enumerate(rec.segments):
+        cases.append({"name": f"segment {seg.id}", "call": "$h_rec.segments.at", "args": [k],
+                      "save": f"seg{seg.id}"})
+        root = seg.layout.tree["uid"]
+        for _seq, ts, _uid, _status in seg.iter_records(seg.start_seq, seg.head_seq):
+            cases.append({"name": f"seg {seg.id} runNumber at {ts}", "call": "KleinRecording.runNumber",
+                          "args": [{"$ref": f"seg{seg.id}"}, ts],
+                          "expect": run_number(history[seg.id], root, ts)})
+    return {"modules": {"KleinRecording": str(STATIC / "recording.js")}, "cases": cases}, rec, history
 
 
 class TimelineModelTest(unittest.TestCase):
@@ -255,6 +352,13 @@ class TimelineModelTest(unittest.TestCase):
         self.assertEqual([i["label"] for i in door["items"]], ["tryOpen", "OpenDoor", "Unlock"])
         self.assertEqual((door["tint"], door["items"][2]["tint"]), (1, 2))
         self.assertEqual(sections(TREE, {"f"}, "")["items"][4]["items"], [])
+        keyed = sections(TREE, set(), "", KEYS)
+        self.assertEqual([i.get("key", i.get("label")) for i in keyed["items"][:3]],
+                         ["door", "goal", "Script"])
+        unlock = keyed["items"][6]["items"][2]
+        self.assertEqual([i.get("key") for i in unlock["items"]], ["tries", None, None])
+        self.assertTrue(sections(TREE, set(), "tries", KEYS)["items"][0]["context"])
+        self.assertEqual(sections(TREE, {"i"}, "", KEYS)["items"][6]["items"][2]["items"], [])
         pick = sections(TREE, set(), "pick")
         self.assertTrue(pick["context"] and pick["items"][0]["context"])
         self.assertIsNone(sections(TREE, set(), "zzz"))
@@ -272,6 +376,20 @@ class TimelineModelTest(unittest.TestCase):
         self.assertEqual({w["edge"] for w in got}, {None, rec.t_min})
         self.assertEqual({bool(w["per"]) for w in got}, {True, False})
         self.assertEqual({w["tooMany"] for w in got}, {True, False})
+        lanes = [c["expect"] for c in data["cases"] if ": keyLane " in c["name"]]
+        self.assertTrue({True, False} == {bool(lane["changes"]) for lane in lanes}
+                        and any(lane["start"] is None for lane in lanes)
+                        and any(c["value"] is None for lane in lanes for c in lane["changes"]))
+        assert_vectors_pass(self, data)
+
+    @mock.patch.object(recording, "CHUNK_SIZE", 8)
+    def test_run_numbers_count_the_evicted_runs(self):
+        data, rec, history = run_vectors()
+        first = rec.segments[0]
+        self.assertGreater(first.start_seq, 0, "a chunk was evicted")
+        kept = next(first.iter_records(first.start_seq, first.start_seq + 1))[1]
+        self.assertGreater(run_number(history[first.id], first.layout.tree["uid"], kept - 1), 0,
+                           "runs were evicted before the oldest kept record")
         assert_vectors_pass(self, data)
 
 

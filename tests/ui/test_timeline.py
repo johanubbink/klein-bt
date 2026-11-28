@@ -8,10 +8,15 @@ reference:
   at each time, and the bar's clock that time (its tooltip) with Go live;
 * the bar's step buttons visit consecutive seqs (unfiltered, every record is
   a row);
-* folding a card (its double-click) folds its rows and a row's chevron folds
-  the card, Alt or not;
-* a Log row click moves the playhead, and dragging the playhead scrolls the
-  Log to its row;
+* the rows keep folds of their own: a card's double-click folds no row, a
+  row's chevron, +N and double-click fold no card; a folded row shows its
+  ringed +N; selecting a node a fold hides unfolds its row ancestors;
+* the tree map shows every node's status at the cursor, the running path
+  lit, and shares the selection with the rows, the Log and the inspector
+  both ways; a selected key's writers and readers are outlined on both;
+* at 1280×720 at least 12 rows and 6 Log rows show;
+* a Log row click selects its node and moves the playhead, and dragging the
+  playhead scrolls the Log to its row;
 * F scrolls a short Timeline to the running rows (the hidden canvas's
   camera stays where it was), and opening the view on
   a selection (the inspector's button, 2) keeps it and the cursor and
@@ -21,9 +26,9 @@ reference:
   head, the time before the oldest record empty and its start edge marked
   "Recording starts" (live, the playhead is the axis's right end);
 * zooming keeps the playhead in place, a paused window rebuilds nothing,
-  and a drag on the lanes pans; zoom to fit (its button and R) makes the window the
-  oldest record to the head, paused or live, and R in the Tree view fits
-  the tree, not the window;
+  and a drag on the lanes pans; R makes the window the oldest record to
+  the head, paused or live, and R in the Tree view fits the tree, not the
+  window;
 * the overview's box is the window, an eighth of its strip, however the
   window moves, and live it ends at the strip's right edge with the cursor's
   line; the wheel over the overview pans, and a scrub on its strip holds the
@@ -52,11 +57,12 @@ from pathlib import Path
 from tests.harness.model import Model, fmt_abs, name_filter, names
 from tests.harness.probes import BACK_TO_LIVE, NEXT_FRAME
 from tests.harness.targets import ReplayTarget
-from tests.ui import CARD_LABELS, LAYOUTS, DashboardCase, mid, overview_t, overview_x
+from tests.ui import CARD_LABELS, LAYOUTS, DashboardCase, links, mid, overview_t, overview_x, running_path
 
 SHOTS = "timeline"
 FIXTURE = Path(__file__).resolve().parent.parent / "fixtures" / "t11_filelogger2.btlog"
 WIDTH, HEIGHT = 1400, 900
+ROW = 22                        # px: a Timeline row, a Log row (docs/ui-rules.md §2)
 PICKLOCK = 11
 DOOR_CLOSED = 7
 SETTLED_US = 1_000_000          # how far behind the head the browser surely has everything
@@ -78,18 +84,13 @@ _READ = """() => ({
 # to count as gone: either way at the head, with no Go live.
 AT_HEAD = (["live", False], ["offline", False])
 
-# The rows listed: [id, uid, header, context, chevron text] in order.
-_ROWS = """() => [...document.querySelectorAll('#tl-rows .tl-row')].map(r => [
-  r.dataset.id, r.dataset.uid === undefined ? null : Number(r.dataset.uid),
-  r.classList.contains('tl-header'), r.classList.contains('context'),
-  (r.querySelector('button.tl-chevron') || {}).textContent || ''])"""
-
-# Every row's shapes on screen ([left, right, class] by kind) and its background.
+# Every row's shapes on screen ([left, right, class] by kind) and its tint.
 _ROW_SHAPES = """() => [...document.querySelectorAll('#tl-rows .tl-row')].map(r => {
   const shapes = (sel) => [...r.querySelectorAll(sel)].map(e => {
     const b = e.getBoundingClientRect(); return [b.left, b.right, e.className]; });
   return { uid: r.dataset.uid === undefined ? null : Number(r.dataset.uid), name: r.dataset.id,
-           header: r.classList.contains('tl-header'), bg: getComputedStyle(r).backgroundColor,
+           header: r.classList.contains('tl-header'),
+           tint: getComputedStyle(r).getPropertyValue('--tint').trim(),
            bars: shapes('.tl-bar'), caps: shapes('.tl-cap'), marks: shapes('.tl-mark'),
            subs: shapes('.tl-sub') };
 })"""
@@ -194,11 +195,10 @@ class TimelineTest(DashboardCase):
         self.fail(f"the zoom never left {js}")
 
     def rows(self):
-        return self.page.evaluate(_ROWS)
+        return self.browser.timeline_rows()
 
-    def chevron(self, uid, **kwargs):
-        self.page.click(f'#tl-rows .tl-row[data-uid="{uid}"] button.tl-chevron', **kwargs)
-        self.frame()
+    def row_uids(self):
+        return {r["uid"] for r in self.rows() if r["uid"] is not None}
 
     def card_uids(self):
         self.browser.wait_for_nodes(1)
@@ -291,44 +291,124 @@ class TimelineTest(DashboardCase):
         self.assertEqual(seqs, [s, s + 1, s + 2, s + 3, s + 4, s + 3, s + 2, s + 1, s, s - 1, s - 2])
         self.assertTrue(view["past"])
 
-    def test_fold_is_shared_with_the_tree(self):
+    def test_timeline_rows_keep_their_own_folds(self):
+        b = self.browser
         inside = {8, 9, 10, 11, 12}
         try:
-            # A card's double-click folds its rows...
-            self.browser.view("tree")
-            self.browser.click_card(DOOR_CLOSED, double=True)
-            self.browser.wait_for_nodes(1)
-            self.browser.view("timeline")
-            rows = self.rows()
-            listed = {uid for _id, uid, *_ in rows}
-            self.assertFalse(inside & listed)
-            door = next(r for r in rows if r[1] == DOOR_CLOSED)
-            self.assertEqual(door[4], "▸")
-            self.assertEqual(self.page.text_content(
-                f'#tl-rows .tl-row[data-uid="{DOOR_CLOSED}"] .tl-meta'), "5 nodes")
-            shot(self.browser, "folded_section")
-            # ...and a chevron folds the card: unfold, then fold the Inverter.
-            self.chevron(DOOR_CLOSED)
-            self.assertTrue(inside <= set(self.card_uids()))
-            self.assertTrue(inside <= {uid for _id, uid, *_ in self.rows()})
-            self.chevron(5)
-            self.assertNotIn(6, self.card_uids())
-            inverter = self.page.text_content('#tl-rows .tl-row[data-uid="5"] .tl-meta')
-            self.assertEqual(inverter, "+1")
-            self.chevron(5)
-            self.assertIn(6, self.card_uids())
-            # Alt+click is a plain click: it folds just that card.
-            self.chevron(DOOR_CLOSED, modifiers=["Alt"])
+            # A card's double-click folds the canvas, not the rows...
+            b.view("tree")
+            b.click_card(DOOR_CLOSED, double=True)
+            b.wait_for_nodes(1)
             self.assertFalse(inside & set(self.card_uids()))
-            self.assertIn(13, self.card_uids())
-            self.chevron(DOOR_CLOSED, modifiers=["Alt"])
+            b.view("timeline")
+            self.assertTrue(inside <= self.row_uids(), "the rows keep theirs")
+            # ...and a row's chevron folds the rows, not the canvas: the
+            # folded row shows its ringed +N (as the canvas words a count).
+            b.view("tree")
+            b.click_card(DOOR_CLOSED, double=True)
+            b.wait_for_nodes(1)
+            b.view("timeline")
+            b.click_row(DOOR_CLOSED, "chevron")
+            door = next(r for r in self.rows() if r["uid"] == DOOR_CLOSED)
+            self.assertFalse(inside & self.row_uids())
+            self.assertEqual((door["folded"], door["fold"]), (True, "+5"))
+            self.assertIn(door["worst"], ("IDLE", "RUNNING", "SUCCESS", "FAILURE"))
+            self.assertTrue(inside <= set(self.card_uids()), "the canvas keeps its folds")
+            shot(b, "folded_section")
+            # The +N unfolds the row; a double-click on a label folds it and
+            # keeps the selection its first click made (rules §4).
+            b.click_row(DOOR_CLOSED, "fold")
+            self.assertTrue(inside <= self.row_uids())
+            b.select(PICKLOCK)
+            b.click_row(5, double=True)
+            self.assertNotIn(6, self.row_uids())
+            self.assertEqual(b.selection(), {"kind": "node", "uid": PICKLOCK})
+            self.assertIn(6, self.card_uids())
+            # Selecting a node a row fold hides unfolds its row ancestors,
+            # once; the canvas's folds stay as they were.
+            b.click_row(DOOR_CLOSED, "chevron")
+            self.assertNotIn(PICKLOCK, self.row_uids())
+            b.clear_selection()
+            b.select(PICKLOCK)
+            self.frame()
+            self.assertIn(PICKLOCK, self.row_uids())
+            self.assertTrue(next(r for r in self.rows() if r["uid"] == PICKLOCK)["selected"])
             self.assertTrue(inside <= set(self.card_uids()))
-        finally:                        # leave the whole tree unfolded for the other tests
-            listed = {uid for _id, uid, *_ in self.rows()}
-            if PICKLOCK not in listed:
-                self.chevron(DOOR_CLOSED)
-            if 6 not in listed:
-                self.chevron(5)
+        finally:                        # leave every row unfolded for the other tests
+            b.clear_selection()
+            while folded := next((r for r in self.rows() if r["folded"]), None):
+                b.click_row(folded["uid"], "chevron")
+
+    def test_the_tree_map_shares_selection_and_cursor(self):
+        """The tree map: a dot per node in its status at the cursor (the
+        Model's), the running path lit (``running_path``), and the one
+        selection both ways with the rows, the Log and the inspector; a
+        selected key's writers and readers outlined on the map and on the
+        rows alike (``links``)."""
+        b = self.browser
+        _model, runs = self.attempts()
+        self.click_time((runs[2][0] + runs[2][1]) / 2)          # PickLock running
+        pos = self.read()["tl"]["pos"]
+        table = names(self.layout)
+        state = Model(self.gw.require_debug_state()).decoded(pos["seg"], pos["seq"], list(table))
+        m = b.treemap()
+        dots = {n["uid"]: n for n in m["nodes"]}
+        self.assertEqual(set(dots), set(table))
+        self.assertEqual({u: (d["status"], d["from"]) for u, d in dots.items()},
+                         {u: (st["status"], st["from"]) for u, st in state.items()})
+        edges, _stubs = running_path(self.layout, {str(u): st for u, st in state.items()}, ())
+        self.assertTrue(edges, "PickLock runs")
+        self.assertEqual(set(m["lit"]), edges)
+        # A dot's click selects its node: ringed and named on the map, its
+        # row and its Log rows filled, the inspector on it.
+        b.click_map(PICKLOCK)
+        self.assertEqual(b.selection(), {"kind": "node", "uid": PICKLOCK})
+        dot = next(n for n in b.treemap()["nodes"] if n["uid"] == PICKLOCK)
+        self.assertEqual((dot["selected"], dot["label"]), (True, "PickLock"))
+        self.assertEqual([r["uid"] for r in self.rows() if r["selected"]], [PICKLOCK])
+        self.assertEqual(b.inspector()["uid"], PICKLOCK)
+        log = self.page.evaluate("() => [...document.querySelectorAll('#log-rows .log-row:not([hidden])')]"
+                                 ".map(r => [Number(r.dataset.uid), r.hasAttribute('data-selected')])")
+        self.assertTrue(log and all(sel == (uid == PICKLOCK) for uid, sel in log), log)
+        # A row's label selects too, and the map follows.
+        b.click_row(DOOR_CLOSED)
+        self.assertEqual([n["uid"] for n in b.treemap()["nodes"] if n["selected"]], [DOOR_CLOSED])
+        self.assertEqual(b.inspector()["uid"], DOOR_CLOSED)
+        # A key's row selects the key: its writers and readers outlined on
+        # the map and on their rows, no dot selected.
+        roles, _keys = links(self.layout)
+        board, key = next(ref for ref, who in sorted(roles.items())
+                          if "write" in who.values() and "read" in who.values())
+        b.click_row((board, key))
+        self.assertEqual(b.selection(), {"kind": "key", "board": board, "key": key})
+        want = {uid: {"write": "writer", "read": "reader"}[role] for uid, role in roles[(board, key)].items()}
+        m = b.treemap()
+        self.assertEqual({n["uid"]: n["link"] for n in m["nodes"] if n["link"]}, want)
+        self.assertFalse(any(n["selected"] for n in m["nodes"]))
+        self.assertEqual({r["uid"]: r["link"] for r in self.rows() if r["link"]}, want)
+        self.assertEqual([r["key"] for r in self.rows() if r["selected"]], [key])
+        b.screenshot(SHOTS, "key_selected")
+
+    def test_a_small_window_shows_twelve_rows_and_six_log_rows(self):
+        """At 1280×720 the rows and the Log share the height so that at
+        least 12 rows and 6 Log rows show whole."""
+        self.page.set_viewport_size({"width": 1280, "height": 720})
+        self.addCleanup(self.page.set_viewport_size, {"width": WIDTH, "height": HEIGHT})
+        self.frame()
+        seen = self.page.evaluate("""() => {
+          const whole = (sel, box) => [...document.querySelectorAll(sel)].filter(r => {
+            const b = r.getBoundingClientRect();
+            return !r.hidden && b.top >= box.top && b.bottom <= box.bottom + 0.5; }).length;
+          const panel = document.getElementById('tl-panel').getBoundingClientRect();
+          const head = document.querySelector('.tl-head').getBoundingClientRect();
+          const body = document.getElementById('log-body').getBoundingClientRect();
+          const logHead = document.querySelector('.log-head').getBoundingClientRect();
+          return [whole('#tl-rows .tl-row', { top: head.bottom, bottom: panel.bottom }),
+                  whole('#log-rows .log-row', { top: logHead.bottom, bottom: body.bottom })];
+        }""")
+        self.assertGreaterEqual(seen[0], 12, seen)
+        self.assertGreaterEqual(seen[1], 6, seen)
+        self.browser.screenshot(SHOTS, "live_1280")
 
     def test_log_click_moves_the_playhead_and_dragging_scrolls_the_log(self):
         # A Log row click...
@@ -336,20 +416,21 @@ class TimelineTest(DashboardCase):
         self.frame()
         # Found and clicked in one task: the rows in view are reused as
         # records arrive, so a row found first may be another record when clicked.
-        seg, seq = self.page.evaluate("""() => {
+        seg, seq, uid = self.page.evaluate("""(row) => {
           const body = document.getElementById('log-body').getBoundingClientRect();
           const rows = [...document.querySelectorAll('#log-rows .log-row:not([hidden])')]
             .filter(r => { const b = r.getBoundingClientRect();
-                           return b.top >= body.top + 20 && b.bottom <= body.bottom; })
+                           return b.top >= body.top + row && b.bottom <= body.bottom; })
             .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
-          const row = rows[Math.min(8, rows.length - 1)];
-          row.click();
-          return [Number(row.dataset.seg), Number(row.dataset.seq)];
-        }""")
+          const pick = rows[Math.min(8, rows.length - 1)];
+          pick.click();
+          return [Number(pick.dataset.seg), Number(pick.dataset.seq), Number(pick.dataset.uid)];
+        }""", ROW)
         model = Model(self.gw.require_debug_state())
         t = model.record(seg, seq)[0]
-        # ...puts the playhead on its time.
+        # ...selects its node, and puts the playhead on its time.
         view = self.read()
+        self.assertEqual(self.browser.selection(), {"kind": "node", "uid": uid})
         self.assertEqual(view["tl"]["pos"]["t"], t)
         self.assertEqual(view["tl"]["pos"]["seq"], seq + 1)
         self.assertFalse(self.page.locator("#tl-playhead").is_hidden())
@@ -366,14 +447,14 @@ class TimelineTest(DashboardCase):
         mouse.move(self.x_of(t + 1_000_000), self.ruler_y(), steps=6)
         mouse.up()
         pos = self.read()["tl"]["pos"]
-        sel = self.page.evaluate("""() => {
-          const r = document.querySelector('#log-rows .log-row.selected:not([hidden])');
+        sel = self.page.evaluate("""(row) => {
+          const r = document.querySelector('#log-rows .log-row[data-cursor]:not([hidden])');
           if (!r) return null;
           const b = r.getBoundingClientRect(), body = document.getElementById('log-body')
             .getBoundingClientRect();
-          return [Number(r.dataset.seg), Number(r.dataset.seq), b.top >= body.top + 20,
+          return [Number(r.dataset.seg), Number(r.dataset.seq), b.top >= body.top + row,
                   b.bottom <= body.bottom];
-        }""")
+        }""", ROW)
         self.assertEqual(sel, [pos["seg"], pos["seq"] - 1, True, True])
 
     def short_timeline(self, px):
@@ -415,7 +496,7 @@ class TimelineTest(DashboardCase):
         self.assertEqual(self.browser.camera(), camera, "the hidden canvas's camera stays")
         box = self.row_box(PICKLOCK)
         self.assertGreater(box["scrolled"], 0)
-        self.assertGreaterEqual(box["top"], box["below"] + 24 - 1, "under the sticky header")
+        self.assertGreaterEqual(box["top"], box["below"] + ROW - 1, "under the sticky header")
         self.assertLessEqual(box["bottom"], box["end"])
         # In view already, though not at the top, a second F scrolls nothing
         # (rules §5.3).
@@ -462,19 +543,27 @@ class TimelineTest(DashboardCase):
         self.assertEqual((b.shown_view(), self.page.evaluate("clock")), ("tree", cursor))
 
     def test_the_filter_keeps_the_logs_rows(self):
+        """The filter keeps the nodes the Log keeps (by node or subtree
+        name) and the keys by their name, under context rows for the
+        sections they sit in."""
         table = names(self.layout)
+        recorded = {tuple(k) for k in self.page.evaluate(
+            "() => [...shownRecording().segments.at(-1).bb.keys.values()].map(e => [e.board, e.key])")}
         # The search field's matcher: "dc" a subsequence, "Door" smart case.
         for needle in ("pick", "DoorClosed", "door", "dc", "Door", "zzz"):
             self.browser.search(needle)
             self.frame()
             rows = self.rows()
-            kept = {uid for _id, uid, _h, context, _c in rows if not context}
             keep = name_filter(needle)
-            expected = {uid for uid, (name, subtree) in table.items() if keep(name, subtree)}
-            self.assertEqual(kept, expected, needle)
+            kept = {r["uid"] for r in rows if r["uid"] is not None and not r["context"]}
+            self.assertEqual(kept, {uid for uid, (name, subtree) in table.items() if keep(name, subtree)},
+                             needle)
+            keys = {(r["board"], r["key"]) for r in rows if r["key"] is not None}
+            self.assertEqual(keys, {(board, key) for board, key in recorded if keep(key, "")}, needle)
             if needle == "pick":
-                self.assertEqual([(uid, context) for _id, uid, _h, context, _c in rows],
-                                 [(1, True), (DOOR_CLOSED, True), (PICKLOCK, False)])
+                self.assertEqual([(r["uid"], r["key"], r["context"]) for r in rows],
+                                 [(1, None, True), (DOOR_CLOSED, None, True), (None, "pick_attempts", False),
+                                  (PICKLOCK, None, False)])
                 shot(self.browser, "filtered")
         self.assertTrue(self.page.is_visible("#tl-empty"))
         self.assertEqual(self.page.text_content("#tl-empty"), "No matches")
@@ -540,10 +629,10 @@ class TimelineTest(DashboardCase):
             self.page.click(longer)
         self.assertEqual(self.page.evaluate("() => KleinTimeline.debug().span"), 30_000_000)
 
-        # Zoom to fit, by its button and by R (Alt+R or Shift+R does nothing):
-        # the window is the oldest record to the head, paused or live (then
-        # following the head on). A mouse click on fit or a rail icon lets go
-        # of the focus, so Space plays. In the Tree view R fits the tree, not
+        # R (Alt+R or Shift+R does nothing) zooms to fit: the window is the
+        # oldest record to the head, paused or live (then following the
+        # head on). A mouse click on a zoom button or a rail icon lets go of
+        # the focus, so the keys work. In the Tree view R fits the tree, not
         # the window. A cursor moved there (Home) is in the window as soon as
         # the Timeline's icon is clicked, its bars drawn for that window in
         # the same task.
@@ -555,31 +644,28 @@ class TimelineTest(DashboardCase):
         span = "() => KleinTimeline.debug().span"
         try:
             for live in (False, True):
-                for how in ("button", "r"):
-                    with self.subTest(fit=how, live=live):
-                        if live:
-                            self.browser.go_live()
-                        self.set_span(2_000_000)
-                        for other in ("Alt+r", "Shift+R"):
-                            self.page.keyboard.press(other)
-                            self.assertEqual(self.page.evaluate(span), 2e6, other)
-                        h0 = self.page.evaluate(head)
-                        if how == "button":
-                            self.page.click("#tl-fit")
-                            self.assertNotEqual(self.page.evaluate("document.activeElement.id"),
-                                                "tl-fit")
-                        else:
-                            self.page.keyboard.press(how)
-                        tl = self.page.evaluate("() => KleinTimeline.debug()")
-                        h1, t_min = self.page.evaluate(head), self.page.evaluate("() => kleinDebug().tMin")
-                        self.assertEqual(tl["pos"]["live"], live)
-                        self.assertTrue(h0 <= tl["t1"] <= h1, (h0, tl["t1"], h1))
-                        self.assertTrue(200 <= tl["span"] <= 3.6e9)
-                        if live:
-                            self.assertTrue(tl["follow"])
-                            self.assertTrue(h0 - t_min <= tl["span"] <= h1 - t_min)
-                        else:
-                            self.assertEqual(tl["t0"], t_min)
+                with self.subTest(live=live):
+                    if live:
+                        self.browser.go_live()
+                    self.set_span(2_000_000)
+                    self.page.click(shorter)
+                    self.assertNotEqual(self.page.evaluate("document.activeElement.id"), "tl-zoom-in")
+                    self.set_span(2_000_000)
+                    for other in ("Alt+r", "Shift+R"):
+                        self.page.keyboard.press(other)
+                        self.assertEqual(self.page.evaluate(span), 2e6, other)
+                    h0 = self.page.evaluate(head)
+                    self.page.keyboard.press("r")
+                    tl = self.page.evaluate("() => KleinTimeline.debug()")
+                    h1, t_min = self.page.evaluate(head), self.page.evaluate("() => kleinDebug().tMin")
+                    self.assertEqual(tl["pos"]["live"], live)
+                    self.assertTrue(h0 <= tl["t1"] <= h1, (h0, tl["t1"], h1))
+                    self.assertTrue(200 <= tl["span"] <= 3.6e9)
+                    if live:
+                        self.assertTrue(tl["follow"])
+                        self.assertTrue(h0 - t_min <= tl["span"] <= h1 - t_min)
+                    else:
+                        self.assertEqual(tl["t0"], t_min)
             self.browser.view("tree")
             self.assertTrue(self.browser.focus_released())
             self.set_span(2_000_000)
@@ -592,17 +678,15 @@ class TimelineTest(DashboardCase):
             self.assertFalse(tl["pos"]["live"])
             self.assertTrue(tl["t0"] <= tl["pos"]["t"] <= tl["t1"], tl)
             self.assertEqual((tl["span"], tl["barsT1"]), (2e6, tl["t1"]))
-            self.assertEqual({b: self.page.get_attribute(b, "title")
-                              for b in ("#tr-prev", "#tr-next", "#tl-fit")},
-                             {"#tr-prev": "Previous transition ←", "#tr-next": "Next transition →",
-                              "#tl-fit": "Fit R"})
+            self.assertEqual({b: self.page.get_attribute(b, "title") for b in ("#tr-prev", "#tr-next")},
+                             {"#tr-prev": "Previous transition ←", "#tr-next": "Next transition →"})
         finally:
             self.set_span(30_000_000)
 
     def test_the_overview_box_is_the_window(self):
         """In the Timeline view the bar's box is the brush: the Timeline's
         window. Live, it ends at the strip's right edge, and it follows the
-        window however it moves: −/+, fit, Ctrl+wheel, a lane drag, and the
+        window however it moves: −/+, R, Ctrl+wheel, a lane drag, and the
         wheel over the strip, which pans (Ctrl+wheel there zooms). A press
         on the strip pauses there without taking the focus, and a drag
         scrubs with the window held still; after the release the window
@@ -621,8 +705,11 @@ class TimelineTest(DashboardCase):
             v = overview("live")            # its box at the strip's right edge
             self.browser.screenshot("overview", "live")
             self.assertTrue(v["tl"]["pos"]["live"] and v["tl"]["follow"])
-            for button in ["#tl-zoom-in"] * 4 + ["#tl-zoom-out", "#tl-fit", "#tl-zoom-in"]:
-                page.click(button)
+            for button in ["#tl-zoom-in"] * 4 + ["#tl-zoom-out", "r", "#tl-zoom-in"]:
+                if button == "r":
+                    page.keyboard.press(button)
+                else:
+                    page.click(button)
                 overview(button)
             self.set_span(2_000_000)
             ctrl_wheel(lanes["x"] + 700, lanes["y"] + 40, 200)
@@ -918,10 +1005,11 @@ class TimelineReplayTest(DashboardCase):
         self.assertEqual(len(got), len(want), (got, want))
         for g, w in zip(got, want):
             self.assertLessEqual(abs(g - w), 1)
-        fill = self.page.evaluate("""() => { const e = document.createElement('div');
-            e.style.background = 'var(--subtree-fill-1)'; document.body.append(e);
-            const c = getComputedStyle(e).backgroundColor; e.remove(); return c; }""")
-        self.assertEqual(door["bg"], fill, "the header is tinted like its subtree region")
+        inner = next(r for r in self.rows[self.rows.index(door) + 1:] if not r["header"])
+        main = next(r for r in self.rows if not r["header"] and r["uid"] is not None)
+        self.assertTrue(door["tint"], "the header is tinted")
+        self.assertEqual(door["tint"], inner["tint"], "like its subtree region")
+        self.assertNotEqual(door["tint"], main["tint"], "and unlike the main tree")
 
     def test_a_folded_row_marks_each_change_below_it(self):
         """Inverter folded: its row marks every change of IsDoorClosed (uid 6)."""
@@ -946,8 +1034,7 @@ class TimelineReplayTest(DashboardCase):
         page = self.page
         height = page.evaluate("() => document.documentElement.style.getPropertyValue('--log-height')")
         page.evaluate("() => document.documentElement.style.setProperty('--log-height',"
-                      " (document.getElementById('timeline-view').clientHeight - 74"
-                      " - document.getElementById('tl-header').offsetHeight) + 'px')")
+                      " (document.getElementById('timeline-view').clientHeight - 77) + 'px')")
         self.frame()
         geometry = """() => {
           const body = document.getElementById('tl-panel');
@@ -974,9 +1061,9 @@ class TimelineReplayTest(DashboardCase):
             self.frame()
             g = page.evaluate(geometry)
             self.assertGreater(g["scroll"], 0, g)
-            self.assertLess(g["pass"] - g["top"], 24 + 20, f"scrolled past DoorClosed: {g}")
+            self.assertLess(g["pass"] - g["top"], 2 * ROW, f"scrolled past DoorClosed: {g}")
             self.assertAlmostEqual(g["main"], g["top"], delta=1, msg=f"main header stuck: {g}")
-            self.assertLessEqual(g["door"] + 24, g["pass"] + 1, f"DoorClosed's header let go: {g}")
+            self.assertLessEqual(g["door"] + ROW, g["pass"] + 1, f"DoorClosed's header let go: {g}")
         finally:
             page.evaluate("(h) => document.documentElement.style.setProperty('--log-height', h)", height)
 

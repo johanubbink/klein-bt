@@ -10,7 +10,6 @@ nothing from klein.
 import json
 import math
 import time
-from decimal import ROUND_HALF_UP, Decimal
 
 STATUS = ["IDLE", "RUNNING", "SUCCESS", "FAILURE", "SKIPPED"]
 IDLE_TRANSITION = 10
@@ -125,30 +124,17 @@ def name_filter(query):
 # --------------------------------------------------------------------------- #
 # The dashboard's wording
 # --------------------------------------------------------------------------- #
-def fmt_time(t):
-    """The Log's time column: local time of day to the µs (a narrow space
-    between the ms and the µs digits)."""
-    us = f"{t % 1_000_000:06d}"
-    return time.strftime("%H:%M:%S", time.localtime(t // 1_000_000)) + f".{us[:3]}\u202f{us[3:]}"
+def fmt_log(dt):
+    """The Log's time column: ``dt`` µs from now (≤ 0), or an opened file's
+    position from its start (≥ 0), in seconds to the ms (docs/ui-rules.md
+    §7.5): "−9.603", "0.000", "12.400"."""
+    ms = math.floor(abs(dt) / 1e3 + 0.5)                # JS Math.round: ties up
+    return ("\u2212" if dt < 0 and ms else "") + f"{ms // 1000}.{ms % 1000:03d}"
 
 
-def _to_fixed(x, digits):
-    """JS ``x.toFixed(digits)`` for x >= 0: the exact double, ties rounded up
-    (Python's format rounds ties to even: 1.25 -> "1.2" where JS says "1.3")."""
-    return str(Decimal(x).quantize(Decimal(1).scaleb(-digits), ROUND_HALF_UP))
-
-
-def fmt_delta(us):
-    """The Log's Δ column."""
-    if us < 1e3:
-        return f"{us} µs"
-    if us < 1e4:
-        return f"{_to_fixed(us / 1e3, 1)} ms"
-    if us < 1e6:
-        return f"{math.floor(us / 1e3 + 0.5)} ms"      # JS Math.round: ties up
-    if us < 6e7:
-        return f"{_to_fixed(us / 1e6, 2 if us < 1e7 else 1)} s"
-    return f"{_to_fixed(us / 6e7, 1)} min"
+def change_words(before, after):
+    """A Log row's change, sentence case: "Idle → Running"."""
+    return f"{before.capitalize()} \u2192 {after.capitalize()}"
 
 
 def _tenths(tenths):
@@ -289,12 +275,14 @@ class Model:
         return {uid: decode(state[int(uid)]) for uid in uids}
 
     def rows(self, needle=""):
-        """((seg, seq), [time, Δ, subtree, node, from, to], t, uid) of each Log
-        row the search field's filter keeps for ``needle`` (``name_filter``:
-        its node or subtree name matches); Δ is to the row above as listed,
-        or "new tree" / "resumed" at a segment's first."""
+        """((seg, seq), [time, node, change, note], t, uid) of each Log row the
+        search field's filter keeps for ``needle`` (``name_filter``: its node
+        or subtree name matches). The time is relative to the head's
+        (``fmt_log``), the change "Idle → Running" (``change_words``), and the
+        note "new tree" / "resumed" on a segment's first row after another,
+        else empty."""
         keep = name_filter(needle)
-        out, prev = [], None
+        out, prev, now = [], None, self.head_time()
         for seg, (s, records) in self.segments.items():
             table = self.names[seg]
             st = bytearray(s["start_state"])
@@ -304,15 +292,13 @@ class Model:
                 name, sub = table[uid]
                 if keep and not keep(name, sub):
                     continue
-                if prev is None:
-                    delta = ""
-                elif prev[0]["id"] != s["id"]:
-                    delta = "new tree" if prev[0]["layout_id"] != s["layout_id"] else "resumed"
-                else:
-                    delta = fmt_delta(ts - prev[1])
-                out.append(((s["id"], seq), [fmt_time(ts), delta, sub, name, before, STATUS[status]],
+                note = ""
+                if prev is not None and prev["id"] != s["id"]:
+                    note = "new tree" if prev["layout_id"] != s["layout_id"] else "resumed"
+                out.append(((s["id"], seq),
+                            [fmt_log(ts - now), name, change_words(before, STATUS[status]), note],
                             ts, uid))
-                prev = (s, ts)
+                prev = s
         return out
 
     def bb_at(self, seg, t):

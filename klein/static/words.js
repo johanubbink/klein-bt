@@ -4,7 +4,7 @@
 // Log's first line, the Timeline's left edge), the banner for a cursor
 // moved off an evicted moment (evictedNote), and an overview strip's hover
 // tooltip (stripTip): a tree reload, or a stretch's time with what
-// happened in it.
+// happened in it; and a Log row's change (changeWords).
 // Pure: no DOM. Checked by gjs vectors (tests/make_vectors.py, words_vectors).
 // See docs/architecture.md, "The bar and strips".
 
@@ -74,4 +74,11 @@ function stretchFacts(rec, s, a, b, fails) {
     return words;
 }
 
-export { keptSpan, droppedNote, evictedNote, stripTip };
+// A Log row's change, its statuses in sentence case (docs/ui-rules.md
+// §9.2): "Idle → Running".
+function changeWords(from, to) {
+    const word = (s) => s[0] + s.slice(1).toLowerCase();
+    return `${word(from)} → ${word(to)}`;
+}
+
+export { keptSpan, droppedNote, evictedNote, stripTip, changeWords };

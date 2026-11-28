@@ -106,12 +106,12 @@ Hover never changes size, weight, border width or content.
 | 9 | **Status mark** | 14 px in rows, 26 px cap on nodes | **Filled disc = finished:** Success ✓, Failure ✕, Skipped –. **Empty:** Running = ¾ arc, spinning only live with fresh data; Idle = ring. "was X" = a plain dashed ring in X's colour. | Wherever a status is shown. Never a filled text pill. |
 | 10 | **Mode mark** | 8 px dot + word, fs-2/500 | Live = filled success dot. Paused = accent ring. Offline = muted slashed ring. File = muted square. | The bar only. |
 | 11 | **List row** | 22 high, padding 0 8, indent 14 per level | Hover; selected = `--selected` fill; selected with keyboard focus = plus 1 px accent inset; search non-match = 35 % opacity | Blackboard keys, search results (grouped under `Nodes` / `Keys`), Timeline labels. |
-| 12 | **Table row** | 22, mono times right-aligned, status mark column | As list row, plus a **cursor row** marked by a 2 px accent bar on the left | The Log. Selected row and cursor row can differ. |
+| 12 | **Table row** | 22, mono times right-aligned, status mark column | As list row, plus a **cursor row** marked by a 2 px accent bar on the left | The Log: `s` (seconds from now), the new status's mark, Node, Change ("Idle → Running"), a sticky head row. The selected node's rows are filled; selected rows and cursor row can differ. |
 | 13 | **Panel header** | 32 high, padding 0 4 0 12, fs-2/600, then count badge, flexible space, icon buttons; 1 px `--rule` below | No uppercase, no boxed cards; sections inside a panel are divided by 1 px `--rule` | Every panel (Blackboard, Inspector, Log). One header per panel. |
 | 14 | **Tooltip** | fs-1, padding 4 8, r4, inverted (`--text-main` bg, `--panel-bg` text), max 240 px | After **500 ms**, gone on leave; never interactive | Names, keys, absolute times, full text of truncated labels, sizes. |
 | 15 | **Popover** | `--panel-bg`, 1 px border, r6, `--shadow`, padding 8 | Click popover only (settings, `?` sheet, search list): stays until Esc, outside click or the same trigger. **No hover popovers**; node details live in the inspector. | Details or choices that would otherwise be permanent clutter. |
 | 16 | **Node** | 28 high, as wide as its name (truncated), r6, 1.5 px outline, neutral body (`--node-fill`) | Outline in status colour (`--border-color` Idle, `--color-TRANSITION` "was X"). Cap left (filled only when finished; Success toned to `--cap-SUCCESS`), then category glyph and name; nothing else on the card (type, when it differs from the name, `#uid` and ports are in the inspector). **"was X":** a plain dashed ring in X's colour on an empty cap. **Selected:** 2 px accent ring, 2 px gap. **Writer / reader:** 1.5 px accent outline, solid / dashed. **Match:** accent underline on matched characters. **Non-match:** 35 %. **Stale / offline:** 20 % saturation, 70 % opacity, edges too. **SubTree:** pink outer ring. **Truncated name:** full name in a 500 ms tooltip. | The canvas only. The tree map uses dot + name with the same states. |
-| 17 | **Fold toggle** | 16 px, on the parent's outgoing connector (bottom centre vertical, right middle horizontal), inside the gap between levels | **Open:** a `−` knob, shown on hover or while the parent is selected. **Folded:** `+N`, always shown, ringed in the worst status inside, same spot; accent underline when search matches are hidden inside (the count stays in the search list). A click toggles both ways and never selects. Tooltip: `+N hidden`, then the running and failed nodes inside. **First folds:** a new tree opens unfolded when the whole of it fits the canvas with names at 11 px or more; otherwise its SubTree cards fold (horizontal: only the innermost). Timeline rows keep the left chevron and show the same ringed `+N` after the name when folded. | Every container on the canvas. |
+| 17 | **Fold toggle** | 16 px, on the parent's outgoing connector (bottom centre vertical, right middle horizontal), inside the gap between levels | **Open:** a `−` knob, shown on hover or while the parent is selected. **Folded:** `+N`, always shown, ringed in the worst status inside, same spot; accent underline when search matches are hidden inside (the count stays in the search list). A click toggles both ways and never selects. Tooltip: `+N hidden`, then the running and failed nodes inside. **First folds:** a new tree opens unfolded when the whole of it fits the canvas with names at 11 px or more; otherwise its SubTree cards fold (horizontal: only the innermost). Timeline rows keep the left chevron and show the same ringed `+N` after the name when folded; their folds are their own (§4.5). | Every container on the canvas. |
 | 18 | **Edge** | 1.5 px `--link-color`; dashed stub into a `+N` | **Running path:** edges whose child is Running (root to every running node, and into a `+N` hiding one) in `--color-RUNNING` at 2 px, at the cursor's moment (live: now). Static: no flowing dashes, no pulse. Stale: desaturated with the nodes. | The canvas and the Timeline tree map. |
 
 ## 4. Interaction grammar
@@ -135,15 +135,15 @@ Rules:
 2. An unfolded parent shows its `−` toggle on its outgoing connector on hover or while selected. A folded one always shows `+N` in the same spot.
 3. d3's `dblclick.zoom` is off. Canvas wheel pans and Ctrl+wheel zooms, so canvas, Timeline and strip agree and trackpad pinch works.
 4. A 3 px threshold separates click from drag on every surface.
-5. Folds belong to the canvas. Timeline rows follow the tree's fold only where a design says so; no other view changes another view's fold.
+5. Folds belong to their view: the canvas has its own, the Timeline's rows theirs (a new tree's rows start from the canvas's first folds). No view changes another view's folds; selecting reveals in the view shown, and the other view reveals the selection when it is opened (§5.2).
 6. No gesture is the only route: every hover and double-click action is also on a key, in the inspector, or both.
-7. The Timeline view's header holds the one visible zoom control, a compact `− 30 s +` (the window's length between the buttons). Ctrl+wheel and R remain; no other view has zoom buttons.
+7. The Timeline view's header, the corner left of its axis, holds the one visible zoom control, a compact `− 30 s +` (the window's length between the buttons). Ctrl+wheel and R remain; no other view has zoom buttons, nor a fit button (R fits).
 
 ## 5. Selection, focus and cross-linking
 
 1. **One selection**, a node or a key, shared by Tree view, Timeline view, tree map, Log, blackboard, search and inspector.
-2. **Selecting reveals, once.** It unfolds the target's ancestors. Those unfolds stay; nothing re-folds them later, including Esc after a search.
-3. **The camera moves only if the target is off-screen**: 300 ms ease, panning and zooming only as much as needed. Lists scroll only if the row is out of view. A key's target is its row: selecting a key unfolds nothing and moves no camera (its writers and readers are outlined where shown, a folded one on its `+N` card), and the cards the opening inspector covers stay covered, for a key as for a node; R fits beside the inspector.
+2. **Selecting reveals, once.** It unfolds the target's ancestors, in the view shown: cards on the canvas, rows in the Timeline (a key's row: its board's node too). Those unfolds stay; nothing re-folds them later, including Esc after a search.
+3. **The camera moves only if the target is off-screen**: 300 ms ease, panning and zooming only as much as needed. Lists scroll only if the row is out of view. A key's target is its row: selecting a key unfolds no card and moves no camera (its writers and readers are outlined where shown, a folded one on its `+N` card), and the cards the opening inspector covers stay covered, for a key as for a node; R fits beside the inspector.
 4. **Selection survives time.** Scrubbing, playing and going live keep it. A node that no longer exists (new tree) drops the selection silently.
 5. **Hover previews, click commits.** A hover outline disappears on leave; a selection outline stays until replaced or cleared. The search list's ↑ / ↓ preview the same way: the match is outlined (on the `+N` card that hides it, if folded) and brought into view if off-screen, but nothing is selected and nothing unfolds; Enter or a row's click commits it, which selects and so reveals it.
 6. **Esc, in this fixed order, one step per press:**
@@ -169,9 +169,9 @@ Rules:
 | Space | play / pause (a focused button keeps Space) |
 | Home / End | oldest / live (file: start / end) |
 | Esc | the chain in §5.6 |
-| F | follow the action (camera to the running node) |
+| F | follow the action (camera to the running node; Timeline view: the running rows unfolded and scrolled into view, the canvas untouched) |
 | R | show everything in the current view (Tree: fit; Timeline: the whole recording) |
-| V | "What ran": fold the tree down to what ran in the zoomed-in strip's window (live: the last window; past/file: the window around the cursor). Ran = any status but Idle inside the window. Ran nodes and their ancestors stay open; every other container folds; the camera refits once. A second press with the same window changes nothing |
+| V | "What ran": fold the tree down to what ran in the zoomed-in strip's window (live: the last window; past/file: the window around the cursor). Ran = any status but Idle inside the window. Ran nodes and their ancestors stay open; every other container folds; the camera refits once. A second press with the same window changes nothing. In the Timeline view it folds the rows the same way, in its window |
 | `/`, Ctrl/Cmd+F | focus search (Ctrl+F again in the field goes to the browser). One field, one query in both views: Search (ranked results) in the Tree view, Filter (the Timeline's and the Log's rows, by node or subtree name, with the same fuzzy matcher and smart case; `is:` filters nothing there) in the Timeline view |
 | Enter / Shift+Enter (in search) | next / previous match, which leaves the field (so n / N and every other key work at once) |
 | ↑ / ↓ (in search) | move through the list and preview |
@@ -184,7 +184,7 @@ Rules:
 **Rules:**
 1. The `?` sheet (plus tooltips) is the only place that lists keys.
 2. No hint bar, watermark or legend on screen.
-3. A key with nothing to do does nothing and is left to the browser (no preventDefault).
+3. A key with nothing to do does nothing and is left to the browser (no preventDefault). **Exception:** ←/↑ at the first Log row and →/↓ at the last stay preventDefaulted, so holding an arrow doesn't scroll the Log.
 4. Each key does exactly what a visible control does.
 5. Clicking the active view's rail icon toggles that view's side panel (Tree: the Blackboard, tooltip "Blackboard"). A collapsed side panel takes 0 px; there is no collapsed strip. A panel inside a view (the Log) folds to its header, which keeps its fold button.
 
@@ -194,8 +194,8 @@ Rules:
 2. **Absolute wall time** (`10:28:06.7 · 2026-11-28`) only in tooltips, never in the bar or on axes.
 3. **File:** position from the file's start over its length, `0:12.4 / 0:47.3`.
 4. **Offline:** the clock counts time since last seen, `12 s`, muted.
-5. **Log times:** relative seconds with 3 decimals (`−9.603`); column header `s`.
-6. **Axes and ticks:** relative (`−30 s`, `−20 s`, `now`).
+5. **Log times:** relative seconds with 3 decimals (`−9.603`); column header `s`. An opened file's from its start (`12.400`).
+6. **Axes and ticks:** relative (`−30 s`, `−20 s`, `now`); an opened file's from its start (`0:05`). The Timeline numbers the root's runs above its ticks (no `#`).
 7. **Durations:** `340 ms` below 1 s, `9.6 s` below 1 min, `2:03` above.
 8. **The bar**, one 32 px row: transport · 8 px · failure stepper slot (pin-shaped arrows; reserved with no failures) · 20 px · mode slot (76 px) · clock (left-aligned, sized to `−2:03.4`) · overview strip to the right edge. Only the file clock (`0:24.8 / 0:47.3`) may push the strip, and only between sessions. The bar's window box always equals the zoomed-in strip's range; in the Timeline view it is the brush. The zoomed-in strip spans the whole width above the bar (Tree view only). The stepper reads `n/N` only while the cursor is on failure n, else `N`. A cursor moved out of the window in the past or a file (a step, a failure, a Log row) brings the window along with the cursor two thirds into it, so a stepped-to pin is never on the edge; playing re-centres it. A failure's pin stands for the last leaf that failed in that root run (docs/architecture.md, "Failures").
 9. **The recorder lives in the rail**, a fixed-height stack above `?` and settings: dot (neutral: red means Failure) · length (`2:27`; from 1 h `1.0 h` / `12 h`, full time in the tooltip) · Save icon. Offline: slashed ring + length, tooltip "Not recording · 2:27". File: file icon (name in the tooltip), length and Save rows blank but reserved.

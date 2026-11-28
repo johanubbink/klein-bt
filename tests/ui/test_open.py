@@ -7,7 +7,8 @@ independent reader, and against Python's ``state_at`` on the same file:
 
 * the bar's mode says File and the rail's recorder shows a file icon, the
   file's name in its tooltip, with no warning;
-* the Log lists exactly the file's records (time, node, from → to);
+* the Log lists exactly the file's records (time, node, from → to), their
+  times in seconds from the file's start;
 * every position a stepped cursor reaches shows Python's state on the cards,
   the sidecar's values on the blackboard panel, and the static change mark
   on exactly the keys changed within a sample; the board with no lines
@@ -16,8 +17,8 @@ independent reader, and against Python's ``state_at`` on the same file:
   Esc and End return to the file's last state, where ▶ is off (nothing to
   pause); the mode stays File throughout and nothing in the bar moves;
 * the Timeline's window, longer than the file, ends at the file's end, its
-  start edge marked "Recording starts"; the inspector narrowing it redraws
-  it, though a file sends nothing more;
+  start edge marked "Recording starts"; the inspector opens in the right
+  column under the tree map and leaves the Timeline as it was;
 * hovering every key row and card links exactly what the layout's bindings
   name.
 
@@ -32,7 +33,7 @@ from pathlib import Path
 
 from klein.recording import decode_state
 from tests.harness import btlog_ref
-from tests.harness.model import BB_SAMPLE, Model, fmt_file, transitions
+from tests.harness.model import BB_SAMPLE, Model, fmt_file, fmt_log, transitions
 from tests.harness.probes import BOARDS, GatewayProbe
 from tests.helpers import T11_BOARDS, T11_SIDECAR, opened, sidecar_at, t11_sidecar
 from tests.ui import LAYOUTS, DashboardCase, mid, overview_span, overview_t
@@ -192,6 +193,14 @@ class OpenFileTest(DashboardCase):
             self.assertEqual((seg, seq, t, uid, frm, to),
                              (0, i, ft, fuid, before, STATUS[fst]), f"row {i}")
             btlog_ref.apply(state, fuid, fst)
+        # The rows in view say their time from the file's start (rules §7.5).
+        self.browser.view("timeline")
+        self.addCleanup(self.browser.view, "tree")
+        shown = self.page.evaluate("""() => [...document.querySelectorAll('#log-rows .log-row:not([hidden])')]
+          .map(r => [Number(r.dataset.seq), r.querySelector('.log-time').textContent])""")
+        self.assertTrue(shown)
+        for seq, text in shown:
+            self.assertEqual(text, fmt_log(self.records[seq][0] - self.first), seq)
 
     # -- a stepped cursor ------------------------------------------------ #
     def test_a_stepped_cursor_shows_python_state_at_every_position(self):
@@ -205,6 +214,7 @@ class OpenFileTest(DashboardCase):
         self.page.evaluate("() => { document.getElementById('log-body').scrollTop = 0; }")
         self.frame()
         self.page.click('#log-rows .log-row[data-seq="0"]:not([hidden])')
+        self.browser.clear_selection()              # the row's node: so Esc goes live, below
         view = self.view()
         self.assertEqual(view["pos"]["seq"], 1)
         self.assertEqual(view["state"], ["file", self.clock(view), False, False],
@@ -265,11 +275,9 @@ class OpenFileTest(DashboardCase):
         self.browser.view("tree")           # the cards and the Blackboard panel
         self.assert_hover_links(layout)     # folded: test_render's live one
 
-    def test_opening_the_inspector_redraws_the_timeline(self):
-        # A file sends nothing more, so only the narrower Timeline itself can
-        # ask for the repaint: the inspector opens after the render that
-        # selected its node painted the Timeline. Without it the axis keeps
-        # its old pixel positions.
+    def test_opening_the_inspector_keeps_the_timeline(self):
+        # The inspector opens in the Timeline view's right column, under the
+        # tree map: the Timeline keeps its width and its ticks their places.
         ticks = """() => { const t = document.getElementById('tl-ruler-track').getBoundingClientRect();
           return [...document.querySelectorAll('.tl-tick')]
             .map(e => (e.getBoundingClientRect().left - t.left) / t.width); }"""
@@ -283,13 +291,12 @@ class OpenFileTest(DashboardCase):
         start = self.page.evaluate(width)
         try:
             self.browser.select(PICKLOCK)
-            self.page.wait_for_function(f"({width})() < {start}")
-            # The repaint can take a frame or two under load; without it the
-            # first tick never comes back to its place on the narrower track.
-            self.page.wait_for_function(
-                f"(() => {{ const t = ({ticks})(); return t.length"
-                f" && Math.abs(t[0] - {before[0]}) < 0.005; }})()", timeout=5000)
-            self.assertLessEqual(max(self.page.evaluate(ticks)), 1.0)
+            self.frame()
+            inspector, side = self.browser.inspector()["box"], self.page.locator("#tl-side").bounding_box()
+            self.assertAlmostEqual(inspector["left"], side["x"], delta=1, msg="in the right column")
+            self.assertGreater(inspector["top"], self.browser.treemap()["box"]["top"], "under the map")
+            self.assertEqual(self.page.evaluate(width), start)
+            self.assertEqual(self.page.evaluate(ticks), before)
             # The 9 s file in the 30 s window: it ends at the file's end, its start marked.
             self.assertEqual(self.assert_timeline_starts("Recording starts", "an opened file")["tMin"],
                              self.first)

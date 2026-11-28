@@ -3,7 +3,8 @@
 // after the render's rewrites, the tree, the status and the blackboard
 // panel's input (frame, panel); each blackboard row's change marks
 // (rowMarks) and when they age out (marksAgeOut); what the Timeline's
-// window shows (timelineWindow); which row the Log keeps at its top
+// window shows (timelineWindow), a folded row's ring (foldWorst) and a
+// key lane's levels (keyLevels); which row the Log keeps at its top
 // (anchorAfter); the canvas's rules: how wide a card is (cardGeometry),
 // what a fold's pill says (foldCount), where the horizontal layout's
 // columns start (columnLefts), which cards a new tree opens folded
@@ -327,6 +328,27 @@ function foldCount(n) {
     return `+${formatCount(n)}`;
 }
 
+// A fold's ring (docs/ui-rules.md §3, "Fold toggle"): the most urgent
+// status among the nodes it hides (uids; `status` {uid: {status, from}}),
+// Failure, then Running, Success, Skipped; else Idle ("was X" counts as Idle).
+const FOLD_ORDER = ["FAILURE", "RUNNING", "SUCCESS", "SKIPPED"];
+
+function foldWorst(uids, status) {
+    const seen = new Set(uids.map((uid) => status[uid]?.status));
+    return FOLD_ORDER.find((s) => seen.has(s)) || "IDLE";
+}
+
+// A key lane's step heights (the Timeline): when every value it holds
+// (null for unset aside) is a finite number, each value's level from 0
+// (the least) to 1 (the most), 0.5 for all equal, null where unset; else
+// null (a flat line).
+function keyLevels(values) {
+    const set = values.filter((v) => v !== null);
+    if (!set.length || !set.every((v) => typeof v === "number" && Number.isFinite(v))) return null;
+    const lo = Math.min(...set), hi = Math.max(...set);
+    return values.map((v) => (v === null ? null : hi > lo ? (v - lo) / (hi - lo) : 0.5));
+}
+
 // The horizontal layout's columns, one per depth (docs/ui-rules.md §3,
 // "Fold toggle"): a column is as wide as its widest card and COLUMN.gap
 // from the next, room for a toggle beside any card; wider where a folded
@@ -480,5 +502,5 @@ function portValues(node, boards) {
 export {
     frame, panel, boardsAt, portValues, rowMarks, marksAgeOut, timelineWindow, anchorAfter,
     cardGeometry, foldCount, columnLefts, defaultFolds, runningPath, shortfall, CARD, COLUMN,
-    foldsToRan, failureAt, failureStep,
+    foldsToRan, failureAt, failureStep, foldWorst, keyLevels,
 };

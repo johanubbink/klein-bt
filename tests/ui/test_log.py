@@ -7,19 +7,20 @@ same-tree resume after an outage and eviction of the oldest records
 (``--record-buffer``), then freezes the robot (SIGSTOP) so browser and
 gateway hold exactly the same records:
 
-* every Log row's text across those segments (time, Δ or "new tree" /
-  "resumed", subtree, node, from, to);
+* every Log row's text across those segments (its time from now, node,
+  change in sentence case, and "new tree" / "resumed" on a segment's
+  first row after another);
 * the overview's strip and scrollbar mark the Model's gaps and tree-run
   starts; a click on either shows the Model's state there, in the Tree view
   too, and
   with no window the strip follows the cursor;
-* random row clicks: cards = ``state_at_seq``, blackboard panel =
-  ``BlackboardTrack.at(t)``, the row's "to" on its card, nothing fading
+* random row clicks: the row's node selected, cards = ``state_at_seq``,
+  blackboard panel = ``BlackboardTrack.at(t)``, the row's "to" on its
+  card, nothing fading
   and the static change mark on exactly the keys the Model calls fresh; the
   bar's clock (its tooltip the moment) and Go live in the mode's place, and
   the canvas's accent edge;
-* the filter across both trees (every cell, Δ to the row above as listed),
-  and a subtree-name click fills it without pausing;
+* the filter across both trees (every cell), and its empty state;
 * playing from a row before a blackboard change fades the key in as the
   change passes, and nothing at the start; a jump to
   it from a paused moment does not fade either;
@@ -58,22 +59,23 @@ from tests.ui import CARD_LABELS, DashboardCase, mid, overview_span, overview_t,
 
 SHOTS = "log"
 WIDTH, HEIGHT = 1400, 900
-ROW = 20
+ROW = 22
 TIMEOUT = 0.5                   # s: the gateway's REQUEST_TIMEOUT here (2 s in klein)
 OUTAGE = 1.0                    # s: each robot pause, twice TIMEOUT
 
-# Every row as drawn, by scrolling the whole list one view at a time.
+# Every row as drawn, by scrolling the whole list one view at a time:
+# [time, node, change, note] (the note after the change words, if any).
 _ALL_ROW_TEXT = """async () => {
   const body = document.getElementById('log-body');
   const next = () => new Promise(r => requestAnimationFrame(r));
   const out = {};
-  for (let y = 0; ; y += body.clientHeight - 2 * 20) {
+  for (let y = 0; ; y += body.clientHeight - 2 * 22) {
     body.scrollTop = y; await next(); await next();
     for (const r of body.querySelectorAll('.log-row:not([hidden])')) {
       const c = r.querySelectorAll(':scope > span');
-      out[r.dataset.seg + ':' + r.dataset.seq] = [c[0].textContent, c[1].textContent,
-        c[2].textContent, c[3].textContent, r.querySelector('.log-from').textContent,
-        r.querySelector('.log-to').textContent];
+      const note = c[3].querySelector('span');
+      out[r.dataset.seg + ':' + r.dataset.seq] = [c[0].textContent, c[2].textContent,
+        c[3].firstChild.textContent, note ? note.textContent : ''];
     }
     if (y >= body.scrollHeight - body.clientHeight) break;
   }
@@ -84,7 +86,7 @@ _ALL_ROW_TEXT = """async () => {
 # transport's clock and Live / Go live button, the cards and the
 # blackboard panel (BOARDS: each row's text by board/key).
 _VIEW = """() => {
-  const sel = document.querySelector('#log-rows .log-row.selected:not([hidden])');
+  const sel = document.querySelector('#log-rows .log-row[data-cursor]:not([hidden])');
   const { boards, marked, fading } = (""" + BOARDS + """)();
   const body = document.getElementById('log-body');
   return {
@@ -270,9 +272,9 @@ class LogTest(LogView, DashboardCase):
 
     def assert_at(self, row, log=True):
         """The page shows the moment just after Log row ``row`` (a Model.rows
-        item); its row selected, unless ``log`` is false (the Timeline shown)."""
+        item); its row the cursor's, unless ``log`` is false (the Timeline shown)."""
         key, cells, t, uid = row
-        to = cells[5]
+        to = cells[2].split(" \u2192 ")[1].upper()
         v = self.view()
         seg, seq = key
         if log:
@@ -314,10 +316,10 @@ class LogTest(LogView, DashboardCase):
         self.assertEqual(len(drawn), len(expected))
         for key, cells, _t, _u in expected:
             self.assertEqual(drawn[f"{key[0]}:{key[1]}"], cells, key)
-        boundaries = [c[1] for _k, c, _t, _u in expected if c[1] in ("new tree", "resumed")]
+        boundaries = [c[3] for _k, c, _t, _u in expected if c[3]]
         self.assertIn("new tree", boundaries)
         self.assertIn("resumed", boundaries)
-        i = next(i for i, (_k, c, *_r) in enumerate(expected) if c[1] == "resumed")
+        i = next(i for i, (_k, c, *_r) in enumerate(expected) if c[3] == "resumed")
         self.scroll_to(i - 4)
         self.browser.screenshot(SHOTS, "segments_boundary")
 
@@ -429,6 +431,7 @@ class LogTest(LogView, DashboardCase):
         for row in picks:
             self.click(row[0])
             self.assert_at(row)
+            self.assertEqual(self.browser.selection(), {"kind": "node", "uid": row[3]})
         marked = next(cands[k] for i in edges for k in (i, i + 1) if fresh[k])
         self.click(marked[0])
         self.assert_at(marked)
@@ -454,25 +457,15 @@ class LogTest(LogView, DashboardCase):
             rows = self.model.rows(needle)
             exp = [k for k, *_ in rows]
             self.assertEqual(self.listed(), exp, needle)
-            if exp:             # every cell, Δ to the row above as listed
+            if exp:             # every cell, the note where the listed rows change segment
                 self.assertFalse(self.page.is_visible("#log-empty"), needle)
                 drawn = self.page.evaluate(_ALL_ROW_TEXT)
                 self.assertEqual(drawn, {f"{k[0]}:{k[1]}": c for k, c, *_ in rows}, needle)
+                if needle == "door":
+                    self.browser.screenshot(SHOTS, "filtered")
             else:
                 self.assertTrue(self.page.is_visible("#log-empty"), needle)
-        # A subtree name click fills the filter, and only filters.
-        self.browser.search("")
-        self.frame()
-        key = next(k for k, c, *_ in self.model.rows() if c[2] not in subs[:1])
-        self.scroll_to(self.listed().index(key))
-        cell = f'.log-row[data-seg="{key[0]}"][data-seq="{key[1]}"] .log-subtree'
-        sub = self.page.text_content(cell)
-        self.page.click(cell)
-        self.frame()
-        self.assertEqual(self.browser.find()["query"], sub)
-        self.assertEqual(self.listed(), [k for k, *_ in self.model.rows(sub)])
-        self.assertFalse(self.view()["past"], "a subtree click only filters")
-        self.browser.screenshot(SHOTS, "filtered")
+                self.assertEqual(self.page.text_content("#log-empty"), "No matches")
 
     def test_a_change_fades_only_as_it_passes(self):
         """Played from a row before a (not streaming) change, the key fades
@@ -542,6 +535,7 @@ class LogTest(LogView, DashboardCase):
         self.page.keyboard.press("Escape")
         self.assertEqual(self.view()["selected"], list(rows[b - 1][0]))
         self.page.evaluate("() => document.activeElement.blur()")
+        self.browser.clear_selection()              # a row's click selects: Esc would clear that first
         self.page.keyboard.press("Escape")
         self.assertFalse(self.view()["past"])
         # From live, ↑ takes the newest row.
@@ -549,7 +543,7 @@ class LogTest(LogView, DashboardCase):
         self.assert_at(rows[-1])
         self.page.keyboard.press("Escape")
         # Filtered, ↓ goes to the next matching record, not the next seq.
-        for needle in sorted({c[3] for _k, c, *_ in rows}):      # a node with a gap
+        for needle in sorted({c[1] for _k, c, *_ in rows}):      # a node with a gap
             picks = self.model.rows(needle)
             i = next((i for i in range(len(picks) - 1)
                       if picks[i + 1][0] != (picks[i][0][0], picks[i][0][1] + 1)), None)
@@ -631,6 +625,7 @@ class LogTest(LogView, DashboardCase):
                 self.page.keyboard.press(" ")
                 self.assertEqual(mode(), "paused")
         self.page.evaluate("() => document.activeElement.blur()")
+        self.browser.clear_selection()              # so Esc goes live
         head = lambda: self.page.evaluate("() => { const s = kleinDebug().segments.at(-1);"
                                           " return [s.id, s.headSeq]; }")
         at = lambda: self.page.evaluate("() => { const p = KleinCursor.cursorPos(clock, 0,"
@@ -729,6 +724,7 @@ class BackToLiveTest(LogView, DashboardCase):
         for how in ("button", "Escape", "Escape in the rail"):
             self.click(self.listed()[-4])
             self.assertTrue(self.view()["past"])
+            self.browser.clear_selection()          # the row's click selected its node
             if how == "button":
                 self.page.click(BACK_TO_LIVE)
             elif how == "Escape":

@@ -12,8 +12,10 @@
 //   fileTick an opened file's strip tick: "0:05"
 //   range    a strip's stretch under the pointer: "−32.4 – −31.2 s"
 //   fileRange the same in a file: "0:12.4 – 0:13.6"
-// and the Log's, the Timeline's and the recorder's older words (formatClock
-// and the rest, below).
+//   logTime  the Log's time column, seconds to the ms from now: "−9.603";
+//            an opened file's from its start: "12.400"
+// and the Timeline's and the recorder's older words (formatWindow and the
+// rest, below).
 // Pure: no DOM. Checked by gjs vectors (tests/make_vectors.py, format_vectors).
 // See docs/architecture.md, "The bar and strips".
 
@@ -128,35 +130,17 @@ function fileRange(a, b) {
     return `${file(a)} – ${file(b)}`;
 }
 
+// The Log's time column (docs/ui-rules.md §7.5): dt µs from now (≤ 0) in
+// seconds to the ms, "−9.603", "0.000"; an opened file's position from its
+// start (≥ 0), "12.400".
+function logTime(dt) {
+    const ms = Math.round(Math.abs(dt) / 1e3);
+    return (dt < 0 && ms ? MINUS : "") + (ms / 1e3).toFixed(3);
+}
+
 // ------------------------------------------------------------------ //
-// The Log's, the Timeline's and the recorder's words
+// The Timeline's and the recorder's words
 // ------------------------------------------------------------------ //
-// Robot time of day (the recording's timestamps are absolute wall-clock µs,
-// as in the saved file names): "14:03:22" and `digits` (0 to 6) of the second,
-// the µs grouped in threes, a narrow no-break space between: "14:03:22.201 030"
-// at 6. Without `hours`, from the minutes on: "03:22.5".
-function formatClock(t, digits, hours = true) {
-    const d = new Date(Math.floor(t / 1000));
-    const fraction = String(t % 1e6).padStart(6, "0").slice(0, digits);
-    return (hours ? `${two(d.getHours())}:` : "") + `${two(d.getMinutes())}:${two(d.getSeconds())}`
-        + (digits ? "." : "")
-        + (fraction.length > 3 ? `${fraction.slice(0, 3)}\u202f${fraction.slice(3)}` : fraction);
-}
-
-// A transition's time in the Log: "14:03:22.201 030".
-function formatTime(t) {
-    return formatClock(t, 6);
-}
-
-// The gap to the previous row: "16 µs", "2.5 ms", "500 ms", "1.20 s", "3.5 min".
-function formatDelta(us) {
-    if (us < 1e3) return `${us} µs`;
-    if (us < 1e4) return `${(us / 1e3).toFixed(1)} ms`;
-    if (us < 1e6) return `${Math.round(us / 1e3)} ms`;
-    if (us < 6e7) return `${(us / 1e6).toFixed(us < 1e7 ? 2 : 1)} s`;
-    return `${(us / 6e7).toFixed(1)} min`;
-}
-
 // The Timeline's window length: "10 s", "500 ms", "1.25 s", "200 µs", "10 min".
 function formatWindow(us) {
     const short = (v) => String(Number(v.toPrecision(3)));
@@ -192,6 +176,6 @@ function formatBytes(bytes) {
 }
 
 export {
-    rel, file, since, dur, railLen, hms, abs, tick, fileTick, range, fileRange,
-    formatClock, formatTime, formatDelta, formatWindow, formatKept, formatCount, formatBytes,
+    rel, file, since, dur, railLen, hms, abs, tick, fileTick, range, fileRange, logTime,
+    formatWindow, formatKept, formatCount, formatBytes,
 };

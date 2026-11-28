@@ -15,7 +15,7 @@
 //   logTime  the Log's time column, seconds to the ms from now: "−9.603";
 //            an opened file's from its start: "12.400"
 // and the Timeline's and the recorder's older words (formatWindow and the
-// rest, below).
+// rest, below), and escapeHtml for the markup they go into.
 // Pure: no DOM. Checked by gjs vectors (tests/make_vectors.py, format_vectors).
 // See docs/architecture.md, "The bar and strips".
 
@@ -168,6 +168,12 @@ function formatCount(n) {
     return `${(Math.round(n / 1e5) / 10).toFixed(1)}M`;
 }
 
+// Text made safe inside HTML markup or an attribute: & < > and " escaped.
+// The search list and the Timeline's key lanes write their markup with it.
+function escapeHtml(text) {
+    return String(text).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+}
+
 function formatBytes(bytes) {
     if (bytes < 500) return "<1 kB";        // rounds to 0 kB: there is something
     if (bytes < 1e6) return `${Math.round(bytes / 1e3)} kB`;
@@ -177,5 +183,5 @@ function formatBytes(bytes) {
 
 export {
     rel, file, since, dur, railLen, hms, abs, tick, fileTick, range, fileRange, logTime,
-    formatWindow, formatKept, formatCount, formatBytes,
+    formatWindow, formatKept, formatCount, formatBytes, escapeHtml,
 };

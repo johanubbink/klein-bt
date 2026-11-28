@@ -215,11 +215,12 @@ def window(rec, seg, t0, t1, most):
     """``timelineWindow``, from its definition: the transitions in the window
     (counted by the harness Model); each segment in it, to its end (else the
     next one's begin, else the head's time), as its marks per uid when it ran
-    seg's layout and the window holds at most ``most``, else as a band; the
-    gaps it overlaps; the recording's start when inside it."""
+    seg's layout and the window holds at most ``most`` (the root's bars
+    also as runs, with their segment), else as a band; the gaps it
+    overlaps; the recording's start when inside it."""
     model = Model(dump(rec))
     count = model.count_in(t0, t1)
-    per, bands = {}, []
+    per, runs, bands = {}, [], []
     for i, s in enumerate(rec.segments):
         later = rec.segments[i + 1:]
         end = s.t_end if s.t_end is not None else later[0].t_begin if later else model.head_time()
@@ -235,10 +236,12 @@ def window(rec, seg, t0, t1, most):
             for uid in s.layout.uids:
                 for kind, shapes in marks(intervals(s, uid, t0, min(t1, end))).items():
                     per.setdefault(uid, {}).setdefault(kind, []).extend(shapes)
+                    if uid == s.layout.tree["uid"] and kind == "bars":
+                        runs += [{"t0": b["t0"], "t1": b["t1"], "seg": s.id} for b in shapes]
     bands += [{"from": a, "to": b, "kind": "gap", "label": kind, "title": f"Not recorded ({kind})"}
               for a, b, kind in rec.gaps if b >= t0 and a <= t1]
     return {"count": count, "tooMany": count > most, "per": [[u, m] for u, m in sorted(per.items())],
-            "bands": bands, "edge": rec.t_min if t0 <= rec.t_min <= t1 else None}
+            "runs": runs, "bands": bands, "edge": rec.t_min if t0 <= rec.t_min <= t1 else None}
 
 
 def window_cases(rec):
@@ -345,6 +348,54 @@ def run_vectors():
     return {"modules": {"KleinRecording": str(STATIC / "recording.js")}, "cases": cases}, rec, history
 
 
+def _shape(kind, cls, left, width=None, status=None):
+    """One shape of a node's track, as lanes.js writes it."""
+    data = f'data-shape="{kind}"' + ("" if status is None else f' data-status="{status}"')
+    size = "" if width is None else f";width:{width}px"
+    return f'<i class="{cls}" {data} style="left:{left}px{size}"></i>'
+
+
+def lane_shape_vectors():
+    """``lanes.js`` by hand: a node's track (a bar ended by Success and its
+    cap, an open bar at its 2 px least, a single Failure mark, two changes
+    below it in one pixel drawn once, a failure inside it; nothing at all),
+    and a key's lane on a BlackboardTrack: numbers as levels with a removal
+    (a hollow dot, no line), a string flat with its value written beside
+    its dot (escaped) where there is room, and no dots once there are more
+    than one per 4 px."""
+    own = {"bars": [{"t0": 1000, "t1": 1500, "end": 2}, {"t0": 1200, "t1": 1210, "end": None}],
+           "marks": [{"t": 1300, "status": 3}], "failures": [], "changes": []}
+    node = [
+        ({"own": own, "kids": [1400, 1401], "fails": [1600]},
+         _shape("bar", "tl-bar s-2", "0.00", "50.00", 2) + _shape("cap", "tl-cap s-2", "47.00", status=2)
+         + _shape("bar", "tl-bar s-1", "20.00", "2.00", 1) + _shape("mark", "tl-mark s-3", "28.50", status=3)
+         + _shape("kid", "tl-sub kid", "39.00") + _shape("fail", "tl-sub s-3", "59.00", status=3)),
+        ({"own": None, "kids": [], "fails": []}, ""),
+    ]
+    cases = [{"name": f"nodeTrack {i}", "call": "KleinLanes.nodeTrack", "args": [shown, 1000, 0.1],
+              "expect": want} for i, (shown, want) in enumerate(node)]
+    cases.append({"name": "a track", "call": "KleinRecording.createTrack", "args": [], "save": "track"})
+    for t, boards in ((1000, {"B": {"n": 1, "s": "go"}}), (2000, {"B": {"n": 3, "s": "go"}}),
+                      (3000, {"B": {"s": "a<b"}})):
+        cases.append({"name": f"sample at {t}", "call": "$track.addBoards", "args": [t, boards],
+                      "save": "_"})
+    svg = '<svg class="tl-steps" width="{}" height="22"><path class="tl-step" d="{}"/>{}</svg>'
+    lanes = [
+        ("n", 40, svg.format(40, "M0.0 16H8.0M8.0 6H24.0M8.0 16V6",
+                             '<circle class="tl-dot" cx="8.0" cy="6" r="2.5"/>'
+                             '<circle class="tl-dot unset" cx="24.0" cy="16" r="2.5"/>')),
+        ("s", 400, svg.format(400, "M0.0 11H240.0M240.0 11H320.0M240.0 11V11",
+                              '<circle class="tl-dot" cx="240.0" cy="11" r="2.5"/>'
+                              '<text class="tl-vtext" x="245.0" y="8">a&lt;b</text>')),
+        ("n", 4, svg.format(4, "M0.0 16H0.8M0.8 6H2.4M0.8 16V6", "")),
+    ]
+    cases += [{"name": f"keyTrack {key} {width} px", "call": "KleinLanes.keyTrack",
+               "args": [{"$ref": "track"}, "B", key, 1500, 4000, width, 3500], "expect": want}
+              for key, width, want in lanes]
+    return {"modules": {"KleinRecording": str(STATIC / "recording.js"),
+                        "KleinLanes": str(STATIC / "lanes.js")}, "cases": cases}
+
+
 class TimelineModelTest(unittest.TestCase):
     def test_reference_rules_bite(self):
         """The written-out references say what the docstring claims."""
@@ -382,12 +433,16 @@ class TimelineModelTest(unittest.TestCase):
                           "The robot ran another tree: PatrolTree", "Not recorded (outage)"})
         self.assertEqual({w["edge"] for w in got}, {None, rec.t_min})
         self.assertEqual({bool(w["per"]) for w in got}, {True, False})
+        self.assertGreater(len({r["seg"] for w in got for r in w["runs"]}), 1, "runs in two segments")
         self.assertEqual({w["tooMany"] for w in got}, {True, False})
         lanes = [c["expect"] for c in data["cases"] if ": keyLane " in c["name"]]
         self.assertTrue({True, False} == {bool(lane["changes"]) for lane in lanes}
                         and any(lane["start"] is None for lane in lanes)
                         and any(c["value"] is None for lane in lanes for c in lane["changes"]))
         assert_vectors_pass(self, data)
+
+    def test_lane_shapes_by_hand(self):
+        assert_vectors_pass(self, lane_shape_vectors())
 
     @mock.patch.object(recording, "CHUNK_SIZE", 8)
     def test_run_numbers_count_the_evicted_runs(self):

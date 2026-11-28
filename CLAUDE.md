@@ -60,8 +60,9 @@ browser dashboard.
   `find.js` (the search field, top right: its list and keys), `renderers.js`, `ui.js`
   (toolkit: drag, panes, writes, storage), `log.js` (the Log, in the Timeline view),
   `bar.js` (the bottom bar: buttons, failure stepper, mode slot, clock, the
-  cursor keys' actions), `timeline.js` (the Timeline view's Timeline: rows,
-  key lanes, their own folds), `treemap.js` (the Timeline view's tree map),
+  cursor keys' actions), `timeline.js` (the Timeline view's Timeline: painting
+  and gestures) over `rows.js` (its rows, their own folds, reveal) and
+  `tracks.js` (bars, bands, axis), `treemap.js` (the Timeline view's tree map),
   `overview.js` (the overview strips: the bar's and the zoomed-in one). Pure,
   DOM-free and checked by gjs vectors: `recording.js` + `cursor.js` (browser
   mirror of the recording and the shared cursor), `window.js` (the Timeline's
@@ -69,9 +70,9 @@ browser dashboard.
   window contents and key levels, the Log's anchor, card widths, first
   folds, fold rings, the running path, a node's ports with their values), `keys.js` (the key table, what a
   press means and the `?` sheet: `chord`, `resolve`, `sheet`), `format.js`
-  (the words for relative times, durations, lengths and counts), `search.js`
+  (the words for relative times, durations, lengths and counts; `escapeHtml`), `search.js`
   (what a query finds: the fuzzy matcher, ranked results, the Timeline's
-  filter), `words.js`
+  filter), `lanes.js` (the Timeline's lanes as markup), `words.js`
   (what is kept, the strips' tooltip, a Log row's change),
   `selection.js` (the one selection: a
   click, the double-click that undoes it). `styles.css` (the Dim and Crisp theme blocks: all

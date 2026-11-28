@@ -897,6 +897,8 @@ FORMAT_TABLE = {
     "formatCount": [(0, "0"), (999, "999"), (4800, "4800"), (9999, "9999"),
                     (10_000, "10.0k"), (12_345, "12.3k"), (999_949, "999.9k"),
                     (999_950, "1.0M"), (3_500_000, "3.5M")],
+    # Markup-safe text: the four characters HTML and its attributes care about.
+    "escapeHtml": [('a<b> & "c"', "a&lt;b&gt; &amp; &quot;c&quot;"), ("plain 'x'", "plain 'x'"), (12, "12")],
 }
 
 

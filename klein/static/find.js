@@ -25,6 +25,7 @@ import * as KleinSearch from "./search.js";
 import * as KleinIcons from "./icons.js";
 import * as KleinRail from "./rail.js";
 import { setText } from "./ui.js";
+import { escapeHtml } from "./format.js";
 
 // The most rows the list shows per group; the count says how many match.
 const LIST_MAX = 50;
@@ -160,10 +161,6 @@ function paintList() {
             + shownKeys.map((r, i) => keyRow(r, results.nodes.length + i)).join("");
     }
     list.innerHTML = html;
-}
-
-function escapeHtml(text) {
-    return String(text).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 }
 
 // A name with its matched characters marked.

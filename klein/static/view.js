@@ -238,11 +238,12 @@ function treeBand(s, seg, end) {
 }
 
 // Segment s's marks from t0 to t1 (KleinRecording.timelineMarks), joined
-// uid by uid to those per holds already.
-function addMarks(per, s, t0, t1) {
+// uid by uid to those per holds already; its root's bars added to runs.
+function addMarks(per, runs, s, t0, t1) {
     const all = R.intervalsAll(s, s.uids, t0, t1);
     for (const uid of s.uids) {
         const marks = R.timelineMarks(all[uid]);
+        if (uid === s.rootUid) runs.push(...marks.bars.map((b) => ({ t0: b.t0, t1: b.t1, seg: s.id })));
         const into = per.get(uid);
         if (!into) per.set(uid, marks);
         else for (const k of Object.keys(marks)) into[k].push(...marks[k]);
@@ -257,6 +258,8 @@ function addMarks(per, s, t0, t1) {
 //   per       Map uid -> timelineMarks over every segment of that tree in
 //             the window (a resume after an outage is the same tree),
 //             oldest first; empty when tooMany
+//   runs      the root's bars among them, [{t0, t1, seg}] with the id of
+//             the segment each is in (its run number's: KleinRecording.runNumber)
 //   bands     [{from, to, kind, label, title}] over every row, the bands
 //             the window overlaps: kind "tree" where the robot ran another
 //             tree (or another run of it), then kind "gap" for each gap
@@ -267,19 +270,20 @@ function timelineWindow(rec, seg, t0, t1, maxRecords) {
     const count = R.countIn(rec, [t0, t1])[0];
     const tooMany = count > maxRecords;
     const per = new Map();
+    const runs = [];
     const bands = [];
     rec.segments.forEach((s, i) => {
         const end = segmentEnd(rec, i);
         if (end < t0 || s.tBegin > t1) return;
         if (!R.sameTree(s, seg)) bands.push(treeBand(s, seg, end));
-        else if (!tooMany) addMarks(per, s, t0, Math.min(t1, end));
+        else if (!tooMany) addMarks(per, runs, s, t0, Math.min(t1, end));
     });
     for (const gap of R.gapsIn(rec, t0, t1)) {
         bands.push({ from: gap.tFrom, to: gap.tTo, kind: "gap", label: gap.kind,
                      title: `Not recorded (${gap.kind})` });
     }
     const edge = rec.tMin >= t0 && rec.tMin <= t1 ? rec.tMin : null;
-    return { count, tooMany, per, bands, edge };
+    return { count, tooMany, per, runs, bands, edge };
 }
 
 // ------------------------------------------------------------------ //

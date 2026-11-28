@@ -240,9 +240,10 @@ class OpenFileTest(DashboardCase):
             self.assertEqual(view["state"], ["end", "End", True], how)
             self.assert_view_at(view)
         self.assertEqual(self.page.evaluate(_JUMP), [True, overview_left], "nothing beside it moved")
-        # At the end nothing advances, so nothing pauses: ▶ is off, Space does nothing.
+        # At the end nothing advances, so nothing pauses: ▶ is off, Space does
+        # nothing and is left to the browser.
         self.assertTrue(self.page.is_disabled("#tr-play"))
-        self.browser.key(" ")
+        self.assertFalse(self.browser.key_acted(" "), "Space at the end: nothing to do")
         self.assertTrue(self.view()["pos"]["live"])
 
     def test_hovering_links_keys_and_cards(self):

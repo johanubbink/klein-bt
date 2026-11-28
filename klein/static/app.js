@@ -3,7 +3,8 @@
 // the WebSocket, the one render path (KleinView.frame decides what a render
 // shows; the tree canvas, the blackboard panel, the drawer, the Timeline and
 // the overview paint it), the connection line and the banners, the
-// sidebar's pane, and the page globals the tests and scripts use.
+// sidebar's pane, the one key listener (keys.js names a press's action), and
+// the page globals the tests and scripts use.
 // See docs/architecture.md.
 
 import * as KleinRenderers from "./renderers.js";

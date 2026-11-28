@@ -157,7 +157,11 @@ Groot2 request on its own socket, for driving a target without klein.
   from every frame `statusCount` counts, not an animation frame behind),
   `status_frames(first, last)` (status frames by number; the page keeps the
   latest 50, for checks that allow a poll of lag), `klein_debug()`
-  (`window.kleinDebug()`), `click`, `drag`, `key`, and
+  (`window.kleinDebug()`), `click`, `drag`, `key`, `key_acted(key)` (whether
+  the dashboard acted on a press: `preventDefault`ed it),
+  `focus_control(name)`, `click_control(name)` and `focus_released()` (the
+  panes' controls by what they are, `CONTROLS`, to put the focus where the
+  keys must still work), and
   `screenshot(group, name)`. Also `open(fresh=True)` (localStorage cleared
   first: the default panels and tab), `next_frame()` (the next frame
   painted), `go_live()`, `feed(frames)` (recording frames, as

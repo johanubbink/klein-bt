@@ -40,8 +40,8 @@ Read every changed hunk, with enough context to judge it. In order:
 4. **Module design**, not only function complexity:
    - **Placement:** new code lives in the module whose job it is, per
      `CLAUDE.md`'s Layout list. Pure, DOM-free logic goes into the pure
-     modules (`view.js`, `recording.js`, `cursor.js`, `window.js`, or a new
-     pure module) with gjs vectors, not into DOM modules. A new module is
+     modules (`view.js`, `recording.js`, `cursor.js`, `window.js`, `keys.js`,
+     or a new pure module) with gjs vectors, not into DOM modules. A new module is
      justified and added to the Layout list.
    - **Deep modules, narrow interfaces:** a module exports a small interface
      that hides real work. Flag shallow pass-through wrappers, exports used

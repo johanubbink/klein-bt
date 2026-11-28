@@ -474,22 +474,19 @@ class CameraTest(_PanelsCase):
         b.key("r")
         self.settle()
         fitted = b.page.evaluate(_TRANSFORM)
-        b.page.evaluate("() => { document.getElementById('bb-groups')"
-                        ".querySelector('button').id = 'test-board'; }")
-        for where in ("#drawer-tab-log", "#tr-play", "#sidebar-collapse", "#legend summary",
-                      'input[name="layout"]:checked', "#test-board"):
+        for where in ("drawer tab", "transport button", "sidebar fold", "legend",
+                      "layout choice", "board disclosure"):
             with self.subTest(focus=where):
                 b.page.evaluate("() => zoomBehavior.translateBy(svg, 120, 80)")
                 self.assertNotEqual(b.page.evaluate(_TRANSFORM), fitted)
-                b.page.focus(where)
+                b.focus_control(where)
                 b.key("r")
                 self.settle()
                 self.assertEqual(b.page.evaluate(_TRANSFORM), fitted)
-        for where in ("#legend summary", 'input[name="layout"]:checked + span', "#test-board"):
+        for where in ("legend", "layout choice", "board disclosure"):
             with self.subTest(click=where):
-                b.page.click(where)
-                self.assertTrue(b.page.evaluate("document.activeElement === document.body"),
-                                where)
+                b.click_control(where)
+                self.assertTrue(b.focus_released(), where)
 
 
 class ChipTest(_PanelsCase):

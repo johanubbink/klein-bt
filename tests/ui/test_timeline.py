@@ -413,6 +413,10 @@ class TimelineTest(DashboardCase):
     def test_zoom_keeps_the_playhead_and_pans(self):
         # − shortens the window, + lengthens it (by their labels, as read).
         shorter, longer = "#tl-zoom button:text-is('−')", "#tl-zoom button:text-is('+')"
+        # A recording of 6 s at least, run alone too: the first window a
+        # second shorter than it (below) is then longer than 2 s.
+        self.page.wait_for_function(
+            "() => kleinDebug().head - kleinDebug().tMin >= 6e6", timeout=15000)
         # Zoomed out past the recording, live the window ends at the head:
         # the time before the oldest record is empty, its start edge marked,
         # and the playhead is the axis's right end. Paused, it holds still

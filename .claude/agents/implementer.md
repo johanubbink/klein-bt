@@ -28,7 +28,8 @@ make the smallest sensible call, then report it rather than redesigning.
 3. Implement until they pass. Keep the change to what the plan needs.
 
 Pick the tier that observes the behaviour: `tests/unit` for logic and the JS
-models (gjs vectors for `recording.js`, `cursor.js`, `window.js`, `view.js`),
+models (gjs vectors for `recording.js`, `cursor.js`, `window.js`, `view.js`,
+`keys.js`),
 `tests/ui` for what the dashboard shows, `tests/integration` for real robots.
 Never loosen an oracle, widen a tolerance or add a skip to get green without
 saying why in your report.
@@ -37,7 +38,8 @@ saying why in your report.
 
 `CLAUDE.md` is loaded for you; its rules apply (docs in the same change,
 colours only from the theme tokens in `styles.css`, CHANGELOG, lean tests). Also: the pure dashboard
-modules (`recording.js`, `cursor.js`, `window.js`, `view.js`) stay DOM-free.
+modules (`recording.js`, `cursor.js`, `window.js`, `view.js`, `keys.js`) stay
+DOM-free.
 UI work follows `docs/ui-rules.md`. Put code where `CLAUDE.md`'s Layout says
 it belongs; keep modules deep with narrow interfaces; pure logic in pure
 modules.

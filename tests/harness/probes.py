@@ -726,6 +726,42 @@ class BrowserProbe:
     def key(self, key):
         self.page.keyboard.press(key)
 
+    def key_acted(self, key):
+        """Press ``key`` (an ``event.key`` value) with the focus on the page
+        and say whether the dashboard acted on it: a key with nothing to do
+        is left to the browser, not ``preventDefault``-ed."""
+        return self.page.evaluate(
+            "(key) => !document.body.dispatchEvent(new KeyboardEvent('keydown',"
+            " { key, bubbles: true, cancelable: true }))", key)
+
+    # The panes' controls that can hold the focus, by what they are: the keys
+    # work, or the control keeps them, wherever the focus is. Each is a
+    # selector to focus and one to click as a person does (a radio by its
+    # label).
+    CONTROLS = {
+        "drawer tab": ("#drawer-tab-log", "#drawer-tab-log"),
+        "transport button": ("#tr-play", "#tr-play"),
+        "sidebar fold": ("#sidebar-collapse", "#sidebar-collapse"),
+        "legend": ("#legend summary", "#legend summary"),
+        "layout choice": ('input[name="layout"]:checked',
+                          'label:has(input[name="layout"]:checked)'),
+        "board disclosure": ("#bb-groups button[aria-expanded]",
+                             "#bb-groups button[aria-expanded]"),
+        "filter": ("#drawer-filter", "#drawer-filter"),
+    }
+
+    def focus_control(self, name):
+        """Give the keyboard focus to the pane control ``name`` (``CONTROLS``)."""
+        self.page.locator(self.CONTROLS[name][0]).first.focus()
+
+    def click_control(self, name):
+        """Click the pane control ``name`` (``CONTROLS``) with the mouse."""
+        self.page.locator(self.CONTROLS[name][1]).first.click()
+
+    def focus_released(self):
+        """Whether no element holds the keyboard focus (it is on the page)."""
+        return self.page.evaluate("document.activeElement === document.body")
+
     def wait_settled(self, timeout=5.0):
         """Wait until the camera stops moving: the canvas group's transform is
         unchanged across two reads 150 ms apart (zoom/pan transitions run 250+ ms)."""

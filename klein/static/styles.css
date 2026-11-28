@@ -1010,10 +1010,11 @@ body.viewing-past .fold-toggle.running .fold-pill { animation: none; }
 /* A button group (rules §3, row 4): joined, no gaps, no outer border. */
 .button-group { display: flex; flex: none; align-items: center; }
 /* The failure stepper (rules §7.8): the pin-shaped arrows round the
-   failure mark and "n/N"; with no failures its slot stays, empty. */
+   failure mark and "n/N"; with no failures its slot stays, empty. Wide
+   enough for "9999/9999". */
 #tr-steps {
     flex: none;
-    width: 112px;
+    width: 128px;
     margin-left: var(--sp-2);
     display: flex;
     align-items: center;

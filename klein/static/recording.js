@@ -583,6 +583,7 @@ function bbChange(track, board, key, t) {
 // uid -> {name, subtree} for one layout tree. A node's subtree is the nearest
 // SubTree node at or above it (a SubTree card belongs to the region it opens),
 // else the main tree's ID. Cached per layout: segments of one tree share it.
+// The Log's rows and the overview strips' tooltip (a pin's node) read it.
 const NAMES = new WeakMap();
 
 function nodeNames(layout) {
@@ -829,14 +830,13 @@ function firstFailure(seg, from, to) {
     return null;
 }
 
-// A failure as kept, or null once its record is evicted. If eviction took
-// the start of its run, only the kept part counts: a failing leaf there is
-// still the last one; without one, the first kept failure.
+// A kept failure (its root's record kept) as failures() lists it. If
+// eviction took the start of its run, only the kept part counts: a failing
+// leaf there is still the last one; without one, the run's first failure if
+// kept (it is never later than its last leaf), else the first kept one.
 function keptFailure(seg, f) {
     const { t, segId, seq } = f, from = seg.startSeq;
-    if (seq <= from) return null;
-    let uid = f.leafSeq >= from ? f.leaf : f.firstSeq >= from ? f.first : null;
-    if (f.leafSeq < from && f.firstSeq >= 0 && f.firstSeq < from) uid = firstFailure(seg, from, seq);
+    const uid = f.leafSeq >= from ? f.leaf : f.firstSeq >= from ? f.first : firstFailure(seg, from, seq);
     return { t, segId, seq, uid };
 }
 
@@ -964,4 +964,5 @@ export {
     bbAt, bbChange, BB_RECENT, describe, logRows, intervalsAll, timelineMarks,
     timelineSections, historyDropped, gapsIn, treeName, eachNode, sameTree, treeRuns,
     visitedUids, nodeChange, countIn, busiestColumn, createStore, createTrack, ranIn, failures,
+    nodeNames,
 };

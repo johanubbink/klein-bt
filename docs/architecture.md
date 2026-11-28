@@ -1013,7 +1013,7 @@ nothing moves between modes but an opened file's wider clock:
   blackboard sample, so `bbAt(seg, t)` keeps it). Play plays on from there.
   At an opened file's end play is off. Without a recording all four are
   off.
-- **The failure stepper**, 8 px after it in a 112 px slot: the
+- **The failure stepper**, 8 px after it in a 128 px slot (`9999/9999` fits): the
   pin-shaped previous and next icons (Shift+← / Shift+→) round the failure
   mark and the count, `n/N` while the cursor is on failure n, else `N`.
   With no failures the slot stays, empty, so the bar never moves. A step
@@ -1276,8 +1276,10 @@ a header with the view's name, the filter they share and the window's zoom
     release, as any paused window does. A click on the lanes without a drag
     does the same; a drag starting off the line pans.
     Stepping and playing are the bar's (see
-    [The bar](#the-bar)). A cursor moved elsewhere (a Log row, a step,
-    playing) that leaves the window re-centres the window on it.
+    [The bar](#the-bar)). A cursor moved elsewhere (a Log row, a step, a
+    failure) that leaves the window brings the window along with the
+    cursor two thirds into it, so what led up to it shows; playing, the
+    window re-centres on the cursor, so as much lies ahead as behind.
   - **F** in the Timeline view scrolls the first row of the running
     frontier into view, under the axis and its section's header, only if
     it is out of view (rules §5.3); so does opening the view on a selected

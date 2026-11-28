@@ -13,10 +13,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   previous and next change; Esc or a click on the background clears the
   selection. Selecting a node folded away unfolds the way to it, and the
   camera moves only if the node is out of view, never under the inspector.
-- **V shows what ran**: it folds the tree down to the nodes that have run
-  in the recording (or on screen, without one) and the way to them, folding
-  every branch where nothing ran.
-- Overview strips show activity, failure pins and run numbers, a zoomed strip spans the Tree view, Shift+arrows step through failures, and V opens what ran in the visible window.
+- **V shows what ran** in the zoomed-in strip's window, folding every
+  branch where nothing ran.
+- **Overview strips**: activity, failure pins and run numbers in the bar,
+  and a zoomed-in strip across the Tree view.
+- **Shift+← / Shift+→ step through failures**; a pin's click goes to one.
 - **`klein-bt-mock --tree nested`**: a third mock tree, with a subtree
   inside a subtree and branches that never run.
 - **Development**: the dashboard's UI rules in `docs/ui-rules.md`, and

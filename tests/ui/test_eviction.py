@@ -19,17 +19,20 @@ eviction drops its oldest chunk:
   recording and after eviction, its box the zoomed-in strip's range (the
   Timeline's window), and a drag of the box pans the window;
 * Shift+arrows step through the root's failures (the synthetic tree fails
-  often), the stepper says which, a pin's click goes there, and a step out
-  of a short window brings the cursor two thirds along it.
+  often), the stepper says which, a pin's click on either strip goes there
+  and its tooltip names them, a step out of a short window brings the
+  cursor two thirds along it, and one into an earlier tree run selects the
+  node once that tree is drawn.
 
 Skipped when Playwright is missing.
 """
+import math
 import random
 import unittest
 
 from klein.recording import Recording
 from klein.streaming import Streamer
-from tests.harness.model import Model, fmt_span, names
+from tests.harness.model import Model, fmt_range, fmt_span, names, transitions
 from tests.helpers import layout
 from tests.ui import LAYOUTS, OVERVIEW, DashboardCase, mid, overview_x
 
@@ -314,9 +317,13 @@ class EvictionTest(DashboardCase):
         live, Shift+← pauses on the last failure, its node selected and its
         pin emphasised on both strips, the stepper saying "N/N"; Shift+← and
         Shift+→ step on, and → (a transition) leaves the failure: the count
-        alone again. A pin's click goes to its failure. Shift+→ at the last
-        failure does nothing. A step out of a short window brings the
-        cursor two thirds along it. The stepper never moves the bar."""
+        alone again. A pin's click goes to its failure, on either strip
+        (on the bar's, inside its box), and the zoomed-in strip's tooltip
+        names the failures in the stretch under the pointer. Shift+→ at the
+        last failure does nothing. A step out of a short window brings the
+        cursor two thirds along it. The stepper never moves the bar. A step
+        back into an earlier tree run draws its tree, then selects the
+        failing node."""
         page, b = self.page, self.browser
         b.view("tree")
         self.addCleanup(b.view, "timeline")
@@ -360,12 +367,35 @@ class EvictionTest(DashboardCase):
         self.frame()
         self.assertEqual(page.text_content("#tr-fail-count"), str(len(fails)), "off the failure")
         self.assertEqual(page.evaluate(OVERVIEW)["bar"]["current"], [])
-        # A pin's click, on the bar's strip.
+        # A pin's click, on the bar's strip (inside its box: a click on the box).
         v = page.evaluate(OVERVIEW)
         i = len(fails) // 2
         strip = page.locator("#overview .ov-strip").bounding_box()
         page.mouse.click(round(overview_x(v, fails[i][2])), strip["y"] + strip["height"] / 2)
         assert_on(i, "a pin's click")
+        # On the zoomed-in strip, a pin clear of the others: its tooltip
+        # names the failures in its stretch, and a click goes there.
+        v = page.evaluate(OVERVIEW)
+        zx = [overview_x(v, t, "zoomed") for _seg, _seq, t, _uid in fails]
+        zoomed = v["zoomed"]["ov"]
+        j = next(k for k, x in enumerate(zx) if k != i and zoomed["left"] + 10 < x
+                 < zoomed["left"] + zoomed["width"] - 10 and all(abs(x - o) > 6 for o in zx[:k] + zx[k + 1:]))
+        box = page.locator("#zoomed .ov-strip").bounding_box()
+        at, y = round(zx[j]), box["y"] + box["height"] / 2
+        page.mouse.move(at, y)
+        page.wait_for_function("!document.querySelector('#zoomed .ov-tip').hidden", timeout=3000)
+        tip = page.text_content("#zoomed .ov-tip")
+        w = (zoomed["t1"] - zoomed["t0"]) / 25
+        a = zoomed["t0"] + math.floor((zoomed["t0"] + (at - zoomed["left"]) * 25 * w / zoomed["width"]
+                                       - zoomed["t0"]) / w) * w
+        named = [model.names[seg][uid][0] for seg, _seq, t, uid in fails if a < t <= a + w]
+        words = f"{len(named)} failure{'' if len(named) == 1 else 's'}: " + ", ".join(dict.fromkeys(named))
+        self.assertEqual(tip, f"{fmt_range(a - zoomed['end'], a + w - zoomed['end'])}"
+                              f" · {transitions(model.count_in(a, a + w))} · {words}")
+        page.mouse.click(at, y)
+        assert_on(j, "a pin's click on the zoomed-in strip")
+        page.mouse.move(100, 100)
+        i = j
         # A 200 ms window ending well after the cursor: a step out of it
         # brings the cursor two thirds along it.
         page.evaluate("() => KleinWindow.set(KleinWindow.get().t1, 200000)")
@@ -375,6 +405,24 @@ class EvictionTest(DashboardCase):
         assert_on(i - 1, "stepped out of the window")
         self.assertEqual(page.evaluate("KleinWindow.get()")["t1"], round(fails[i - 1][2] + 200_000 / 3))
         self.assertEqual(page.evaluate(mode_left), before, "the stepper never moves the bar")
+        # A new tree run (the tree loaded again: new node ids): from live,
+        # Shift+← steps back across it to the earlier run's last failure,
+        # whose tree is drawn first, then its node selected.
+        def reloaded(node):
+            return {**node, "id": f"{node['id']}-2", "children": [reloaded(c) for c in node["children"]]}
+        synth.rec.begin_segment(layout(tree=reloaded(self.tree), uids=names(self.tree), generation=2),
+                                synth.t, bytes(synth.layout.size))
+        synth.grow(300)
+        self.feed(synth)
+        b.go_live()
+        model = Model(synth.rec.debug_dump(), page.evaluate(LAYOUTS))
+        fails = model.failures()
+        first_run = synth.rec.segments[0].id
+        last = max(k for k, f in enumerate(fails) if f[0] == first_run)
+        self.assertLess(last, len(fails) - 1, "the new run fails too")
+        for _ in range(len(fails) - last):
+            self.assertTrue(b.key_acted("ArrowLeft", shift=True))
+        assert_on(last, "back across a tree run")
         b.go_live()
 
     def test_a_whole_dropped_segment_is_marked_too(self):

@@ -45,18 +45,10 @@ function niceStep(us) {
     }
 }
 
-// A failure's pin node by name (the tooltip), from its segment's layout;
-// the names are read once per layout.
-const NAMES = new WeakMap();
+// A failure's pin node by name (the tooltip), from its segment's layout.
 function nodeName(rec, f) {
     const tree = rec.segment(f.segId)?.layout;
-    if (!tree) return `#${f.uid}`;
-    if (!NAMES.has(tree)) {
-        const names = new Map();
-        R.eachNode(tree, (node) => names.set(node.uid, node.name));
-        NAMES.set(tree, names);
-    }
-    return NAMES.get(tree).get(f.uid) ?? `#${f.uid}`;
+    return (tree && R.nodeNames(tree).get(f.uid)?.name) ?? `#${f.uid}`;
 }
 
 function create(el, { zoomed = false } = {}) {

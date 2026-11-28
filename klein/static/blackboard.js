@@ -176,7 +176,7 @@ function paintGroupHeader(group, count) {
     group.group.classList.toggle("is-empty", isEmpty);
     group.toggle.disabled = isEmpty;
     group.toggle.title = isEmpty
-        ? `${group.board}\nNo values of its own — its ports are remapped to the parent board.`
+        ? `${group.board}\nNo values of its own · ports remapped to the parent board`
         : group.board;
 }
 
@@ -240,7 +240,7 @@ function paintTabStop() {
 // kept a mark that time ends (streaming, or the static mark): see
 // KleinView.marksAgeOut, and docs/architecture.md, "Rendering".
 function render(boards, { track = frameTrack, t = track.tLast, mode = "live",
-                         empty = "This robot reports no blackboards." } = {}) {
+                         empty = "No blackboards" } = {}) {
     const painting = track === frameTrack ? "frames" : mode;
     const rule = { t, mode, primed: painting === bbLastMode, reducedMotion: reducedMotion() };
     bbLastMode = painting;

@@ -63,7 +63,7 @@ _AT = """(ask) => { const R = KleinRecording, rec = shownRecording();
 _PANEL = """() => ({
   empty: (e => e.hidden ? null : e.textContent)(document.getElementById('bb-empty')),
   groups: document.querySelectorAll('#bb-groups .bb-group').length })"""
-NO_BOARD = {"empty": "No blackboard in this file.", "groups": 0}
+NO_BOARD = {"empty": "No blackboard in this file", "groups": 0}
 
 _PILLS = """() => [...document.querySelectorAll('#banner-stack .banner')]
   .map(b => ({ key: b.dataset.key, text: b.textContent }))"""

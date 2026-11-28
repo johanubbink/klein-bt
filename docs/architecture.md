@@ -450,7 +450,7 @@ the file formats). All GET; with `--record-buffer 0` they 404.
 | `/log/runs` | JSON `[{run, tree_id, t_begin, t_end, filename, blackboard}]` (`run_entries(runs)`), oldest run first: `t_begin` is the run's retained start (µs), `t_end` its end or `null` while it records, `tree_id` the main tree's ID, `filename` `<tree_id>_<YYYY-MM-DD>_<HH-MM-SS>.btlog` from `t_begin` in the gateway machine's local time (a name already used by an earlier run gets `_2`, `_3`… before `.btlog`), `blackboard` whether the run has any blackboard sample |
 | `/log.zip` | every run in `/log/runs` in one zip (`application/zip`, `Content-Disposition: attachment; filename="klein_<YYYY-MM-DD>_<HH-MM-SS>.zip"`, the local time of the request): per run its `filename` and, when `blackboard`, the `.bb.jsonl` beside it, each byte for byte the two routes below |
 | `/log.btlog?run=N` | run `N`'s `.btlog` (`application/octet-stream`, `Content-Disposition: attachment` with that filename) |
-| `/log.bb.jsonl?run=N` | run `N`'s blackboard sidecar, with the matching `.bb.jsonl` name; a 404 when the run has no blackboard (a file opened without its sidecar, or a run that ended before the first 2 Hz poll), since a header-only sidecar would reopen as empty boards instead of "No blackboard in this file." |
+| `/log.bb.jsonl?run=N` | run `N`'s blackboard sidecar, with the matching `.bb.jsonl` name; a 404 when the run has no blackboard (a file opened without its sidecar, or a run that ended before the first 2 Hz poll), since a header-only sidecar would reopen as empty boards instead of "No blackboard in this file" |
 
 An unknown `N` is a 404. Run indices count from the oldest retained run, so
 they shift by one each time eviction drops a whole run: an index means the
@@ -812,7 +812,11 @@ inspector.
   (plus 12 px) wholly in `visibleViewport()`, at the same zoom, over
   `--t-camera` (`KleinCamera.bringIntoView`, by the pure
   `KleinView.shortfall` on each axis); a card already in view leaves the
-  camera be.
+  camera be. Selecting a key reveals nothing and leaves the camera be: its
+  row is where it was clicked, its writers and readers are outlined where
+  they are shown (a hidden one on its folded ancestor's card), and their
+  buttons in the inspector select and reveal a node. The cards the opening
+  inspector covers stay covered, as for a node; R fits the tree beside it.
 - **The inspector** ([`klein/static/inspector.js`](../klein/static/inspector.js);
   rules §3) is open only while something is selected: `--inspector-width`
   (300 px) wide on the right, from 40 px below the top to the bar. The
@@ -1028,8 +1032,8 @@ until the first sample (or why there is none).
   half the window, and re-clamped when the window resizes. The Tree icon in
   the rail, clicked while the Tree view is shown, the header's collapse
   button or a double-click on the edge folds it to nothing (0 px, no
-  strip: rules §6.5), and the icon or the edge back to the chosen width;
-  folded, only the rail's icon brings it back. Width and
+  strip: rules §6.5); folded, only the rail's icon brings it back to the
+  chosen width. Width and
   folded state are kept in `localStorage` (`klein.sidebar`); without storage
   it starts at 320 px every time. In the Timeline view it is hidden.
 - **Who follows.** The shown width (0 folded) is the `--sidebar-width`
@@ -1247,10 +1251,10 @@ a header with the view's name, the filter they share and the window's zoom
   transition, at `(seg, seq + 1)`: the tree shows `stateAtSeq`, and the
   blackboard `bbAt` at the row's time, nothing fading but the keys fresh at
   that time marked statically (see Painting above). A moment before its segment's first sample
-  shows no boards, only "No blackboard sample yet at this moment"; a moment
+  shows no boards, only "No blackboard sample yet"; a moment
   whose blackboard history eviction dropped (it is cut at the exact cutoff,
   transitions only by whole chunks, so the oldest kept rows can be older)
-  says "Blackboard history from this moment was dropped." instead
+  says "Blackboard history dropped" instead
   (`Segment.bbDropped` in the mirror). Live keeps what it shows. The row is
   highlighted, the bar's clock says how long before now (`−9.6 s`) and
   **Go live** takes the mode's place, and the canvas gets its accent edge. Recording goes on

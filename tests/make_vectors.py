@@ -1260,10 +1260,10 @@ FRAMES_STATUS = {"1": {"status": "RUNNING", "from": "IDLE"}}
 FRAMES_BOARDS = {"Main": {"x": 1}}
 FRAMES_T = 42_000_000
 # What the blackboard panel says when it lists no board.
-NONE_TEXT = "This robot reports no blackboards."
-EARLY_TEXT = "No blackboard sample yet at this moment."
-DROPPED_TEXT = "Blackboard history from this moment was dropped."
-FILE_TEXT = "No blackboard in this file."
+NONE_TEXT = "No blackboards"
+EARLY_TEXT = "No blackboard sample yet"
+DROPPED_TEXT = "Blackboard history dropped"
+FILE_TEXT = "No blackboard in this file"
 WAITING_TEXT = "No values"
 
 

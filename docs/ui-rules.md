@@ -143,7 +143,7 @@ Rules:
 
 1. **One selection**, a node or a key, shared by Tree view, Timeline view, tree map, Log, blackboard, search and inspector.
 2. **Selecting reveals, once.** It unfolds the target's ancestors. Those unfolds stay; nothing re-folds them later, including Esc after a search.
-3. **The camera moves only if the target is off-screen**: 300 ms ease, panning and zooming only as much as needed. Lists scroll only if the row is out of view.
+3. **The camera moves only if the target is off-screen**: 300 ms ease, panning and zooming only as much as needed. Lists scroll only if the row is out of view. A key's target is its row: selecting a key unfolds nothing and moves no camera (its writers and readers are outlined where shown, a folded one on its `+N` card), and the cards the opening inspector covers stay covered, for a key as for a node; R fits beside the inspector.
 4. **Selection survives time.** Scrubbing, playing and going live keep it. A node that no longer exists (new tree) drops the selection silently.
 5. **Hover previews, click commits.** A hover outline disappears on leave; a selection outline stays until replaced or cleared.
 6. **Esc, in this fixed order, one step per press:**

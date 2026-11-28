@@ -884,7 +884,7 @@ class AfterATreeSwapTest(LogView, DashboardCase):
         self.assertTrue(view["past"])
         self.assertEqual(view["boards"], {})
         self.assertEqual(self.page.text_content("#bb-empty"),
-                         "No blackboard sample yet at this moment.")
+                         "No blackboard sample yet")
         self.assertTrue(self.page.is_visible("#bb-empty"))
         stack = self.page.evaluate(self._STACK)
         self.assertEqual(stack["keys"][:1], ["notice"])

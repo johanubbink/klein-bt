@@ -454,7 +454,7 @@ class EvictionTest(DashboardCase):
                                "moved to the oldest kept transition")
         # Its blackboard was cut at the exact cutoff, after that record: dropped.
         self.assertEqual(self.page.text_content("#bb-empty"),
-                         "Blackboard history from this moment was dropped.")
+                         "Blackboard history dropped")
         bar = self.browser.bar()
         self.assertEqual((bar["mode"], bar["pastEdge"]), ("past", True))
         self.browser.screenshot(SHOTS, "clamped_cursor_pill")

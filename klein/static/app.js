@@ -60,10 +60,16 @@ const SIDEBAR_MIN = 200;                    // px; at most half the window
 // The rail's width (--rail), left of everything.
 const RAIL = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--rail"));
 
+// The Blackboard panel's header button folds it too (folded, the button
+// is gone with the panel, so only its "Collapse" label is ever seen).
+const collapseButton = document.getElementById("bb-collapse");
+collapseButton.innerHTML = KleinIcons.icon("panelLeft");
+
 // Right is wider. Resized or folded, the canvas changed width with it, so
 // a render follows.
 const sidebarPane = KleinUI.pane({
-    el: sidebar, handle: document.getElementById("sidebar-handle"),
+    el: sidebar, handle: document.getElementById("sidebar-handle"), button: collapseButton,
+    labels: ["Collapse Blackboard", "Expand Blackboard"], ariaLabel: true,
     key: "klein.sidebar", sizeName: "width", cssVar: "--sidebar-width", axis: "x", grow: 1,
     initial: SIDEBAR_DEFAULT, strip: () => 0,
     clamp: (w) => Math.round(Math.max(SIDEBAR_MIN, Math.min(w, window.innerWidth / 2))),
@@ -74,10 +80,6 @@ const sidebarPane = KleinUI.pane({
         if (KleinTree.hierarchy()) KleinCamera.nudge((sidebarPane.shown() - before) / 2);
     },
 });
-
-const collapseButton = document.getElementById("bb-collapse");
-collapseButton.innerHTML = KleinIcons.icon("panelLeft");
-collapseButton.addEventListener("click", () => sidebarPane.toggle());
 
 // How much of the viewport's left edge the rail and the pane cover. The
 // canvas spans the whole window, so this is what keeps the tree out from

@@ -9,7 +9,7 @@
 // zoomed-in strip's window); the
 // displayed state and the selection on the cards (paintStatus,
 // paintSelection); and what the camera (camera.js) is shown: the whole tree
-// (R), the running frontier (F), the selection revealed, a board's locate.
+// (R), the running frontier (F), the selection revealed.
 // app.js shows a tree (show, then draw once the blackboard panel has its
 // hierarchy), paints each render's state and selection, and connects the
 // hooks below (KleinTree.connect). The blackboard panel (blackboard.js)

@@ -116,10 +116,10 @@ function frame({ rec, clock, nowMs, frames, support, online }) {
 // What the blackboard panel says when it lists no board, by why: a sample
 // holding none, or nothing to show at this moment.
 const NO_BOARDS = {
-    none: "This robot reports no blackboards.",
-    file: "No blackboard in this file.",
-    dropped: "Blackboard history from this moment was dropped.",
-    early: "No blackboard sample yet at this moment.",
+    none: "No blackboards",
+    file: "No blackboard in this file",
+    dropped: "Blackboard history dropped",
+    early: "No blackboard sample yet",
     waiting: "No values",
 };
 

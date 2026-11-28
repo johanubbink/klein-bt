@@ -9,8 +9,9 @@ streaming mark, others fade in once (or, with reduced motion, hold a static
 mark), and no mark fills its row; paused, exactly the Model's fresh keys
 are marked. Hovering a key row or a card links exactly what
 the layout's bindings name, a folded subtree standing for what it hides;
-a selected key stays outlined, and the inspector shows it. Checked in a real browser (Playwright) against the mock; skipped when
-Playwright is missing.
+a selected key stays outlined, and the inspector shows it. Checked in a
+real browser (Playwright) against the mock; skipped when Playwright is
+missing.
 """
 import contextlib
 import random
@@ -1037,6 +1038,7 @@ class RenderTest(DashboardCase):
                 self.assertEqual((sorted(got["writers"]), sorted(got["readers"])),
                                  (sorted(u for u, r in want.items() if r == "write"),
                                   sorted(u for u, r in want.items() if r == "read")))
+                b.page.mouse.move(5, 5)     # off the row: the selection outlines, not a hover
                 cards = {uid: role for uid, role, _dash in b.page.evaluate(LINKS)["cards"] if role}
                 self.assertEqual(cards, want, "the selected key's writers and readers, outlined")
         b.click_key("MainTree", "door_open")

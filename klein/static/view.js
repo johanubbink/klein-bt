@@ -18,7 +18,7 @@
 // body classes, the banners, the rows' classes, the lanes, the scroll
 // position.
 // Pure: no DOM, no d3.
-// See docs/architecture.md, "Rendering" and "The bar".
+// See docs/architecture.md, "Rendering" and "The bar and strips".
 
 import * as R from "./recording.js";
 import * as C from "./cursor.js";

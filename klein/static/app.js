@@ -519,7 +519,7 @@ KleinConnection.open({
 // overview strips (bar, zoomed), each with its debug().
 Object.assign(window, {
     KleinRenderers, KleinRecording, KleinCursor, KleinWindow, KleinView, KleinUI, KleinTree,
-    KleinBlackboard, KleinLog, KleinBar, KleinTimeline, KleinOverview, KleinRail, KleinSettings,
+    KleinBlackboard, KleinLog, KleinBar, KleinTimeline, KleinRail, KleinSettings,
     KleinRecorder, KleinFormat,
     kleinDebug, recordingStore, shownRecording, seek, frames, frameTrack: KleinFrames.track,
     onGatewayMessage, strips,

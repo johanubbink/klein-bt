@@ -7,7 +7,7 @@
 // and keeps no state of its own. The bar, the recorder, the Log, the
 // Timeline, the overview, the tree, the blackboard panel, the rail, its
 // popovers, the inspector and app.js import it; it imports nothing.
-// See docs/architecture.md, "The sidebar", "Views" and "The bar".
+// See docs/architecture.md, "The sidebar", "Views" and "The bar and strips".
 
 // ------------------------------------------------------------------ //
 // Pointer drags and panels

@@ -13,7 +13,7 @@
 // bar's box a drag pans the window; the wheel pans the window and
 // Ctrl+wheel zooms it. The hover tooltip states the stretch under the
 // pointer: its time, transitions and failures. The window is KleinWindow's
-// (window.js). See docs/architecture.md, "The bar".
+// (window.js). See docs/architecture.md, "The bar and strips".
 
 import * as R from "./recording.js";
 import * as C from "./cursor.js";

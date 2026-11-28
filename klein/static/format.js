@@ -15,7 +15,7 @@
 // and the Log's, the Timeline's and the recorder's older words (formatClock
 // and the rest, below).
 // Pure: no DOM. Checked by gjs vectors (tests/make_vectors.py, format_vectors).
-// See docs/architecture.md, "The bar".
+// See docs/architecture.md, "The bar and strips".
 
 const MINUS = "−";
 const S = 1e6;                      // µs per second

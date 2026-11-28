@@ -7,7 +7,7 @@ eviction drops its oldest chunk:
 
 * the Log's first line and the Timeline's start edge say that history older
   than the kept span was dropped, with the span the recording really keeps
-  (head back to the oldest record, as the recorder pill; before that, the
+  (head back to the oldest record, as the recorder; before that, the
   edge says where the recording starts); zoom to fit (\\) shows
   exactly that span, and Home pauses at its oldest moment;
 * a paused cursor on a dropped record moves to the oldest kept record (its
@@ -150,7 +150,7 @@ class EvictionTest(DashboardCase):
         super().setUpClass()
         with cls.gw.watch() as ws:
             cls.tree = ws.wait_for(lambda w: w.of_type("layout"))[0]["data"]
-        # The recorder pill as with a recording robot.
+        # The recorder as with a recording robot.
         cls.page.evaluate("() => { recordingSupport = 'on'; }")
 
     def setUp(self):

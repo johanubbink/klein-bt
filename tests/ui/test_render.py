@@ -3,7 +3,7 @@
 While klein records, the cards show the browser's recording mirror at the
 cursor (live = the head); without a recording (``--record-buffer 0``, or a
 robot that answers ``r`` with an error) they show the latest status frames,
-the recorder pill says why, and Save is greyed out. Live, the blackboard panel marks
+the recorder says why, and Save is greyed out. Live, the blackboard panel marks
 a change softly: a key changing at every sample settles into a steady
 streaming mark, others fade in once (or, with reduced motion, hold a static
 mark), and no mark fills its row; paused, exactly the Model's fresh keys

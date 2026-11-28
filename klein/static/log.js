@@ -287,8 +287,8 @@ function update(recording, position) {
 }
 
 // The row one up (-1) or down (+1) the Log as filtered from a cursor at
-// `position`, whichever tab is shown: the transport's |◀ ▶| and ↑/↓. From
-// live, up takes the newest row. On the Log's tab it is scrolled into view.
+// `position`, whichever view is shown: the transport's |◀ ▶| and ↑/↓. From
+// live, up takes the newest row. In the Timeline view it is scrolled into view.
 // Returns it ({seg, seq, …}); null at either end, where the cursor stays put;
 // false when the step does nothing here.
 function step(position, dir) {

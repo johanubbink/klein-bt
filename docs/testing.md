@@ -231,17 +231,18 @@ the dashboard through globals that `app.js` puts on `window` for them, in
 one block at its end ("Page globals"): the modules as app.js imports them
 (`KleinRecording`, `KleinCursor`, `KleinWindow`, `KleinView`, `KleinUI`,
 `KleinFormat`, `KleinTree`, `KleinBlackboard`, `KleinLog` (its `debugRows`),
-`KleinTransport` (the bar: its `goLive`), `KleinTimeline`, `KleinOverview`
-(its `create`; the two strips are `strips.bar` and `strips.zoomed`, each
-with `debug()` and `range()`),
-`KleinRail`, `KleinRecorder` (its `summary`, `show`), `KleinRenderers`), `kleinDebug`, app.js's
-own state and functions (`clock`, `selection`, `selectNode`,
-`clearSelection`, `seek`, `render`, `recordingStore`, …),
+`KleinBar` (the bar: its `goLive`), `KleinTimeline`, `KleinRail` (its
+`view`), `KleinSettings` (its `treeLayout`), `KleinRecorder` (its
+`summary`, `show`), `KleinRenderers`), `kleinDebug`, the two overview
+strips (`strips.bar` and `strips.zoomed`, each with `debug()` and
+`range()`), app.js's own state and functions (`clock`, `selection`,
+`selectNode`, `clearSelection`, `seek`, `render`, `recordingStore`, …),
 and a few names that now live in a module but keep the name the tests know:
 the canvas's (`rootNodeSnapshot`, `runningFrontier`: tree.js; `svg`,
 `zoomBehavior`, `visibleViewport`: camera.js), the blackboard panel's (`bbGroupEls`,
-`bbGroupOpen`, `renderBlackboards`, `resetBlackboards`, `frameTrack`:
-blackboard.js). The modules share nothing through `window`, so a name a
+`bbGroupOpen`, `renderBlackboards`, `resetBlackboards`: blackboard.js),
+the latest frames' (`frames`, `frameTrack`: frames.js) and the banners'
+(`banners`, `showBanner`, `hideBanner`: banners.js). The modules share nothing through `window`, so a name a
 test needs goes in that block.
 Variables are accessors; a test can set `recordingSupport` or swap `render`,
 `requestRender`, `showTree` or `paintStatus` (app.js's binding of the
@@ -337,16 +338,18 @@ against the harness `Model`'s own `failures` and `ran_in`, written without
 klein code: on `build_named`, on the visited scenario, and on a hand-made
 failure scenario asked as it grows and is evicted, with a Parallel, an
 Inverter and a run whose start is evicted;
-`nodeChange`, the stops of `[` and `]`, from every cursor seq of
-`build_named` against `Model.changes`, whose times are checked against
-`Model.intervals`),
+`ranInTree`, `ranIn` joined over a tree's segments, against the same;
+`nodeChange`, the stops of `[` and `]`, and `nodeChanges`, both at once,
+from every cursor seq of `build_named` against `Model.changes`, whose
+times are checked against `Model.intervals`),
 and for `window.js`: a table of the window's moves, each step's window
 expected. `view.js`'s `frame` and `panel` get a case per situation (live,
 paused, playing on and reaching the head, a pause whose moment was evicted,
 the robot gone and back unable to record, a tree swap, no recording, an
-opened file without a sidecar): which source shows and the flags and the
-panel's words written out by hand, the position, state and boards from the
-Python model. Its `rowMarks` gets a table of behaviours written out by hand
+opened file without a sidecar, paused on its failure): which source shows
+and the flags and the panel's words written out by hand, the position,
+state, boards and failures (and the one the cursor is on) from the Python
+model and the harness `Model`. Its `rowMarks` gets a table of behaviours written out by hand
 (the fade matrix: moving or paused, primed, shown, first paint, streaming,
 reduced motion, the 0.5 s and 1.8 s edges), and, beside the `bbChange`
 vectors, every key at every time against the harness `Model`: paused, the
@@ -368,7 +371,8 @@ AltGr), and what a focused text field, choice or button keeps. The
 selection (`selection.js`) and the inspector's ports
 (`KleinView.portValues`) are hand tables too (`inspector_vectors`): a
 click, its double-click putting back what it replaced, other selecting
-forgetting it; a literal, a pointer resolved, missing, remapped to
+forgetting it, a selection deferred to the next tree taken once; a
+literal, a pointer resolved, missing, remapped to
 another board, `{=}`, a script. The canvas's rules (`canvas_vectors`) are hand
 tables too: `KleinView.runningPath` (nothing running, one leaf, two branches,
 a Running node in a fold and a fold in a fold, "was Running" unlit),
@@ -383,7 +387,12 @@ clock (the minus sign U+2212, `now`, the 1 min and 1 h edges after
 rounding), an opened file's position, durations (340 ms, 9.6 s, 2:03), the
 rail's length (`2:27`, `1.0 h`, `12 h`), the offline count and counts
 (`4800`, then `12.3k`); the wall time and the Log's time against the
-harness `Model`'s wording. `KleinView.frame` (`frame_vectors`) also expects
+harness `Model`'s wording. `words.js` (`words_vectors`), on `build_named`
+and a recording kept whole: the kept span, the dropped-history line, the
+eviction banner and the strips' tooltip (a tree run's tab and just off it,
+a sweep past both ends online and offline, a stretch that is exactly the
+outage gap, one over everything with more than three failing nodes),
+expected by hand from the harness `Model`. `KleinView.frame` (`frame_vectors`) also expects
 the bar's mode in each situation: live, the past (even with the robot
 gone), offline and an opened file. `python -m tests.make_vectors FILE.json` writes
 the replay vectors out, to read a failure.

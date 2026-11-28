@@ -40,9 +40,11 @@ The code:
   streams it to dashboards, and [`klein/btlog.py`](../klein/btlog.py) saves and
   loads it as `.btlog` files.
 - [`klein/static/`](../klein/static/): the dashboard. `app.js` is its
-  composition root: the WebSocket, the one render path, the one selection,
-  the two links' state, the canvas's waiting line, the banners and the
-  sidebar's pane. `tree.js` is the
+  composition root: it connects the modules' hooks and holds the one render
+  path, the shared cursor, the one selection, the sidebar's pane and the
+  key listener. `connection.js` holds the WebSocket and the two links'
+  state (and the canvas's waiting line), `frames.js` the latest frames for
+  when there is no recording, `banners.js` the banners. `tree.js` is the
   tree canvas (cards, gestures, folding), `camera.js` its camera (pan and
   zoom by hand, and every move the dashboard makes, in boxes tree.js hands
   it; see [The camera](#the-camera)) and `icons.js` the
@@ -50,18 +52,20 @@ The code:
   `selection.js` is the selection's store and `inspector.js` the panel that
   shows the selected node (see [Selection](#selection));
   `blackboard.js` the sidebar's blackboard panel and its links to the cards; `ui.js` the toolkit the views share (drags,
-  panels, writes); `format.js` the words times, lengths and counts are
-  written in (pure); `renderers.js` formats blackboard values;
+  panels, stored choices, writes); `format.js` the words times, lengths and
+  counts are written in, and `words.js` the sentences about a recording
+  (what is kept, a strip's tooltip; both pure); `renderers.js` formats
+  blackboard values;
   `recording.js` and `cursor.js` mirror the recording (see
   [Browser model](#browser-model)); `window.js` is the Timeline's window,
   which the Timeline and the overview both show and move; `view.js` decides
   what each render shows (see [Rendering](#rendering)); `keys.js` is the
   key table, what a press means and the `?` sheet's rows (see
-  [Keys](#keys)); `rail.js` is the rail: the view shown, the
-  key sheet and the settings (see [The rail](#the-rail)), and
-  `recorder.js` its recorder and Save. `transport.js` is the bar (its
-  buttons, mode, clock and the cursor keys' actions) and `overview.js` the
-  overview at its end (see [The bar](#the-bar)). The Timeline view holds
+  [Keys](#keys)); `rail.js` is the rail: the view shown and its popovers,
+  `keysheet.js` and `settings.js` (see [The rail](#the-rail)), and
+  `recorder.js` its recorder and Save. `bar.js` is the bar (its buttons,
+  stepper, mode, clock and the cursor keys' actions) and `overview.js` the
+  overview strips (see [The bar and strips](#the-bar-and-strips)). The Timeline view holds
   `timeline.js` (the Timeline) over `log.js` (the Log; see
   [Views](#views)). They are native ES modules with no build step: `index.html`
   loads D3 as a classic script (the modules use its global `d3`) and
@@ -423,7 +427,7 @@ with no gateway.
 The page opens its WebSocket straight away on load, but when the WebSocket
 closes it reconnects only after `GET /ping` has answered `klein` and the
 build its page was served with (every 2 s until then; `reconnectWhenUp` in
-`app.js`). An answer of `klein` with another build is a klein serving a
+`connection.js`). An answer of `klein` with another build is a klein serving a
 changed dashboard: the page reloads instead of running its old code against
 it. Any other answer (an error, a timeout, another app on the port, a 403)
 means: keep asking.
@@ -533,7 +537,7 @@ here as app.js imports it (`import * as KleinRecording from
   plays on (`playing`), `pos`, `source` (`"recording"` or `"frames"`),
   `seg`, `tree`, `status`, the time and the cursor's mode (`clockMode`)
   the blackboard is shown at, the bar's `mode` (`"live"`, `"past"`,
-  `"offline"` or `"file"`; see [The bar](#the-bar)), `viewingPast` and
+  `"offline"` or `"file"`; see [The bar and strips](#the-bar-and-strips)), `viewingPast` and
   `noBoards`. `panel(view, frames, wasLive)` is the
   blackboard panel's input at it, `{boards, opts}` for `KleinBlackboard.render`
   (`opts.empty` the panel's words when it lists no board), or null to leave
@@ -550,14 +554,15 @@ here as app.js imports it (`import * as KleinRecording from
   seq}` is once the rows are listed again: its index, or null when it is no
   longer listed.
 
-`app.js` routes binary frames and the recording's message types to the store.
+`app.js` routes binary frames (handed over by `connection.js`) and the
+recording's message types to the store.
 
 ### Rendering
 
 There is one render path. A WebSocket message only stores what it carries
-(into the store, or as "the latest `layout`/`status` frame" and the current
-blackboard, a snapshot with the changes since applied) and
-asks for a frame; `render()` runs on the next `requestAnimationFrame`.
+(into the store, or into `frames.js`: "the latest `layout`/`status` frame"
+and the current blackboard, a snapshot with the changes since applied,
+with its track) and asks for a frame; `render()` runs on the next `requestAnimationFrame`.
 `KleinView.frame` decides what is displayed, by the rules below, and
 `render()` applies it (the painters, the body classes, the banners); the
 board panel's input is `KleinView.panel`'s:
@@ -669,8 +674,8 @@ board panel's input is `KleinView.panel`'s:
   the window: `KleinRecording.ranIn(rec, seg, t0, t1)` (the state at `t0`,
   or at the segment's kept start for an earlier `t0`, plus every record in
   `(t0, t1]` to a status other than IDLE), joined over the drawn tree's
-  segments in the window (app.js: those whose layout is the drawn tree and
-  that had not ended before `t0`). `KleinView.foldsToRan(tree, ran)` gives
+  segments in the window (`KleinRecording.ranInTree(rec, treeId, t0, t1)`:
+  those whose layout is the drawn tree and that had not ended before `t0`). `KleinView.foldsToRan(tree, ran)` gives
   the containers to fold: the nodes that ran and their ancestors are open,
   every other container is folded, nested ones too (the root too, when
   nothing ran). V sets the folds exactly and refits the camera once (as R
@@ -713,20 +718,25 @@ board panel's input is `KleinView.panel`'s:
   (`body[data-mode=past]`: not an opened file) draws a 2 px accent edge
   round the view shown (right of the side panel, above the bar:
   `#past-edge`). Which moment is shown is the bar's clock, beside its
-  **Go live** (see [The bar](#the-bar)).
-- **The bar, the recorder and the Timeline view** (see [The bar](#the-bar)):
+  **Go live** (see [The bar and strips](#the-bar-and-strips)).
+- **The bar, the recorder and the Timeline view** (see
+  [The bar and strips](#the-bar-and-strips)):
   `KleinRecorder.show(rec, support, online)`,
-  `KleinTransport.update(rec, pos, mode, {detail, offlineSince, fails, at})` and
+  `KleinBar.update(rec, pos, mode, {detail, offline, fails, at})` and
   `KleinLog.update(rec, pos)` run on
   every render (they read `pos.mode` and keep no clock of their own), then,
   once the cursor's tree is
   on the canvas, `KleinWindow.sync(rec, pos)` (the Timeline's window),
   `KleinTimeline.update(rec, pos, hierarchy)` and
   each overview strip's `update(rec, pos, {offline, fails, at})`, which
-  paint that window. `fails` is `KleinRecording.failures(rec)` and `at` the
-  one the cursor is on (`KleinView.failureAt`), worked out once per render
-  for the stepper and both strips. They move
-  the cursor through one `seek(clock)` (`KleinTransport.connect`,
+  paint that window. `fails` and `at` are the frame's `fails` and `failAt`:
+  `KleinRecording.failures(rec)` while the recording is the source (else
+  none) and the one the cursor is on (`KleinView.failureAt`), worked out
+  once per render for the stepper and both strips. `offline` is the time
+  since the robot was last seen (`KleinConnection.offlineFor()`, µs) while
+  the mode is Offline, else 0: the bar's clock counts it and both strips
+  run on by it, so offline app.js renders once a second (one timer). They move
+  the cursor through one `seek(clock)` (`KleinBar.connect`,
   `KleinTimeline.connect`, each strip's `connect`; the Log's row clicks go
   through the transport's, `KleinLog.onPick`),
   which sets the clock and asks for a render, and the window through
@@ -735,8 +745,9 @@ board panel's input is `KleinView.panel`'s:
   same `toggleFold` a card's double-click and its fold toggle use. The
   Timeline and the Log are painted only while the Timeline view is shown
   (`KleinRail.view()`), the Log only while its panel is open, so a change of
-  view renders at once (`KleinRail.onView`; the view is painted when the
-  click returns) and a fold on the next frame. The zoomed-in strip is
+  view renders at once (`KleinRail.onView`, then app.js brings the
+  selection into the view; the view is painted when the click returns)
+  and a fold on the next frame. The zoomed-in strip is
   painted only in the Tree view.
 
 `window.kleinDebug()` is read-only, for the test harness: the mirror's
@@ -810,7 +821,8 @@ canvas's ring (`KleinTree.paintSelection`) and the inspector.
   frames))`: the entry is the node's binding for that port, so a key
   remapped into a subtree reads the board it lives on; a literal or a
   script shows as written); and ◀ Change ▶, each disabled when the node has
-  no change that way (the same `nodeChange` as `[` and `]`, kept for the
+  no change that way (`KleinRecording.nodeChanges(seg, uid, seq)`, both
+  ways of the same `nodeChange` as `[` and `]`, kept per segment for the
   position it was asked at, since it is asked on every render). It is rewritten only when what
   it says changed. Data hooks: `#inspector[data-uid]`, `#insp-open[data-view]`, each path button's
   `data-uid`, each port's `data-port` and, with a value, `data-value`.
@@ -825,7 +837,11 @@ canvas's ring (`KleinTree.paintSelection`) and the inspector.
   included). The inspector's ◀ ▶ are the same.
 - **Time and trees.** Scrubbing, playing and going live keep the
   selection. A new tree drops it (`showTree`); a same-tree restart or a
-  reconnect to the same tree doesn't redraw, so it keeps it.
+  reconnect to the same tree doesn't redraw, so it keeps it. A failure's
+  node in another tree run than the one drawn (Shift+arrows, a pin) waits
+  for its tree: `selection.defer(sel)` holds it, and the next render takes
+  it (`takeDeferred`), selecting it once that render has drawn the new
+  tree; a render that draws none drops it.
 
 The page globals `selection` (read-only), `selectNode(uid)` and
 `clearSelection()` are for the tests.
@@ -858,7 +874,10 @@ change fade.
 The rail ([`klein/static/rail.js`](../klein/static/rail.js); `docs/ui-rules.md`
 §3, §6) runs down the window's left edge, `--rail` (40 px) wide: the two
 views' icons at the top; at the bottom the recorder (`recorder.js`, see
-[The recorder](#the-recorder)), the key sheet (`?`) and the settings.
+[The recorder](#the-recorder)), the key sheet (`?`, `keysheet.js`) and the
+settings (`settings.js`). Choices kept in `localStorage` (the view, the
+settings, the panels' sizes) go through `ui.js`'s `stored` and `store`,
+which fall back to the default when storage is missing or throws.
 
 ### Views
 
@@ -868,20 +887,22 @@ view** (the Timeline over the Log). `KleinRail.view()` says which is shown;
 `setView` changes it, writes `body[data-view]` (the stylesheet shows one
 view and hides the other) and `localStorage["klein.view"]` (the Tree view
 without storage), and tells the listeners (`onView`: the Log forgets what
-it last painted, then app.js renders at once). The view hidden is laid out
+it last painted, then app.js renders at once and brings the selection into
+the new view). The view hidden is laid out
 but `visibility: hidden`: the canvas keeps measuring a tree drawn
 meanwhile, and the Timeline and the Log keep their scroll positions.
 
 A rail icon, the inspector's other-view button and the keys `1` / `2` all go
-through `openView(v)` in app.js: the selection and the cursor stay, and the
-selected node is brought into the new view (rules §5.8), its row in the
+through `KleinRail.setView(v)`: the selection and the cursor stay, and
+app.js's `onView` listener brings the selected node into the new view
+(rules §5.8, `revealSelection`), its row in the
 Timeline (`KleinTimeline.revealRows`) or its card on the canvas
 (`KleinTree.reveal`), each moved only if it is out of view. The shown
 view's key does nothing. Clicking the shown view's icon toggles that view's
 side panel (rules §6.5): the Tree view's is the Blackboard panel (its
-tooltip then reads "Blackboard"; see [The sidebar](#the-sidebar)); the
-Timeline view has none yet. The icons are `aria-pressed` for the view
-shown.
+tooltip and aria-label then read "Blackboard"; see
+[The sidebar](#the-sidebar)); the Timeline view has none yet. The icons
+are `aria-pressed` for the view shown.
 
 **The Timeline view** (`#timeline-view`) covers the canvas right of the
 rail, above the bar and left of the open inspector: under its header
@@ -898,9 +919,11 @@ Log isn't painted.
 ### The key sheet and the settings
 
 Both are click popovers (rules §3, row 15): one at a time, beside its rail
-button with its bottom level with the button's, until Esc (the first step
-of Esc's chain), a press outside it, or its button again (`togglePopover`,
-`closePopover`); `?` toggles the key sheet too. Data hooks:
+button with its bottom level with the button's (placed again when the
+window resizes), fading in over `--t-move` (rules §8.5), until Esc (the
+first step of Esc's chain), a press outside it, or its button again
+(`togglePopover`, `closePopover`); `?` toggles the key sheet too. rail.js
+opens them; their content is `keysheet.js`'s and `settings.js`'s `build()`. Data hooks:
 `#popover[data-popover]` (`keys` or `settings`), each trigger's
 `aria-expanded`.
 
@@ -915,7 +938,9 @@ of Esc's chain), a press outside it, or its button again (`togglePopover`,
   §3, row 5: only here): an ARIA radio group whose arrows move the choice
   (a focused segment keeps its arrows and Space, so no key is trapped
   elsewhere). Each is kept in `localStorage` (`klein.theme`, `klein.layout`;
-  Auto and Vertical without storage) and applied at once; the theme also
+  Auto and Vertical without storage) and applied at once (app.js reads the
+  layout, `KleinSettings.treeLayout()`, and hears of a change through its
+  `layout` hook); the theme also
   before the first paint, by `index.html`'s head script. Data hooks:
   `[data-setting]` on each group, `[data-value]` and `aria-checked` on each
   segment.
@@ -950,7 +975,7 @@ adds the size-limit notes on a second line of the tooltip:
 **Save** is one download of everything kept: it fetches `/log.zip` as a
 blob and saves it through an `<a download>` under the name in the
 gateway's `Content-Disposition`, which is how the banner afterwards
-("Saved klein_2026-10-02_12-36-26.zip", for 4 s) knows the name (rules
+("Saved klein_2026-10-02_12-36-26.zip", fading after 4 s) knows the name (rules
 §8.10: it writes at once, no dialog). One download means no "download
 multiple files" prompt. Its tooltip counts the tree runs in the mirror
 (segments split where the layout changes, as `Recording.runs()`) and the
@@ -958,7 +983,10 @@ size: "Save recording · 3 tree runs · 60 kB". It is disabled until the
 mirror has a head ("Nothing recorded yet") and while klein doesn't record
 (the tooltip then says why); offline, what was kept can still be saved. An
 opened file has none: its row stays blank (the gateway still serves
-`/log.zip`). If the fetch fails, a banner reads "Save failed".
+`/log.zip`). If the fetch fails, a banner reads "Save failed" and stays
+until dismissed or replaced. What is kept in words (`keptSpan`, and the
+dropped-history line the Log and the Timeline show, `droppedNote`) is
+`words.js`'s, which the recorder's summary uses too.
 
 ## The sidebar
 
@@ -986,9 +1014,9 @@ the rail over the canvas's left edge, from the top down to the bar (`app.js`,
   the dragged-edge, foldable, remembered panel both are, and the grip's CSS.
   Each panel keeps its own state and storage.
 
-## The bar
+## The bar and strips
 
-The bar ([`klein/static/transport.js`](../klein/static/transport.js);
+The bar ([`klein/static/bar.js`](../klein/static/bar.js);
 `docs/ui-rules.md` §7.8) is one 32 px row along the bottom, right of the
 rail, in both views; in the Tree view the zoomed-in overview strip spans
 the width above it (`--zoom-strip`, 64 px). The Timeline view ends above
@@ -1019,9 +1047,10 @@ nothing moves between modes but an opened file's wider clock:
   With no failures the slot stays, empty, so the bar never moves. A step
   (`KleinView.failureStep`, in (segment, seq) order; live, every failure
   lies before the cursor) pauses just after the root's failing record and
-  selects the failure's node (`KleinTransport.goToFailure`); if that
+  selects the failure's node (`KleinBar.goToFailure`); if that
   failure is in another tree run, the node is selected once the next
-  render has drawn its tree. The count's `n` is derived from the position
+  render has drawn its tree (a deferred selection, see
+  [Selection](#selection)). The count's `n` is derived from the position
   each render (`KleinView.failureAt`), so it clears as soon as the cursor
   leaves the failure. An arrow with nothing that way is disabled. An
   opened file counts only its own failures, from 1. Failures are
@@ -1037,8 +1066,11 @@ nothing moves between modes but an opened file's wider clock:
   | `file` | an opened file, wherever its cursor is | a muted square and `File` | `0:12.4 / 0:47.3` |
 
   The word's tooltip is the connection in words: the `robot` frame's
-  `detail`, or "klein gateway offline — reconnecting…". Data hooks:
-  `#tr-mode[data-mode]` and `body[data-mode]`.
+  `detail`, or "klein gateway offline — reconnecting…"
+  (`KleinConnection.detail()`). Offline at the head the play button stays
+  pause: the cursor still follows the head, and pausing there works. Data
+  hooks: `#tr-mode[data-mode]`, `body[data-mode]`, and the stepper's
+  `#tr-steps[data-empty]` with no failures.
 - **The clock**, 8 px after the slot, left-aligned in tabular monospace and
   at least as wide as `−2:03.4`. In the past it says how long before now
   the moment shown is (`format.js`'s `rel`: one decimal, `−2:03.4` from a
@@ -1046,7 +1078,7 @@ nothing moves between modes but an opened file's wider clock:
   clock is its position from its first moment over its length (`file`),
   the only wider one, and the same width all through one file; offline it
   counts the whole seconds since klein or the robot went away (`since`),
-  repainting itself once a second. Absolute wall time (`abs`,
+  repainted by app.js's one render a second while offline. Absolute wall time (`abs`,
   `10:28:06.7 · 2026-11-28`) is only its tooltip ("Last seen …" offline,
   the head's). Without a recording it says `now`.
 - **The overview strips** ([`klein/static/overview.js`](../klein/static/overview.js);
@@ -1084,7 +1116,9 @@ nothing moves between modes but an opened file's wider clock:
     `−32.4 – −31.2 s · 49 transitions · 4 failures: navigate, fetchSteps`
     (the failures' pin nodes, three names at most), or `· Not recorded`,
     `· Offline`; over a run tab, `Tree reloaded · PatrolTree · −32.4 s`.
-    No instruction, and no absolute time.
+    No instruction, and no absolute time. The words are
+    `KleinWords.stripTip` (pure, checked by gjs vectors against the harness
+    Model).
   - **A press** puts the cursor there (`KleinCursor.pauseAt`) and a drag
     scrubs, with the window held still (`KleinWindow.hold`); after a scrub
     on the bar's strip the cursor counts as moved (`KleinWindow.reveal`),
@@ -1098,7 +1132,11 @@ nothing moves between modes but an opened file's wider clock:
 
   A mouse press doesn't focus a strip, so R and F keep working; they have
   no keys of their own. Without a recording (`--record-buffer 0`, or a
-  robot that can't record) both are bare strips that ignore presses.
+  robot that can't record) both are bare strips that ignore presses. Data
+  hooks: `[data-part]` (`strip`, `box`, `cursor`, `tip`, `tick`) and the
+  marks' `[data-mark]` (`gap`, `offline`, `run` with `data-run`, `pin`
+  with `data-current` on the one the cursor is on); `[data-empty]` on a
+  strip with nothing to show.
 A mouse click on any of the bar's buttons lets go of the focus, so the
 keys work at once.
 
@@ -1276,7 +1314,7 @@ a header with the view's name, the filter they share and the window's zoom
     release, as any paused window does. A click on the lanes without a drag
     does the same; a drag starting off the line pans.
     Stepping and playing are the bar's (see
-    [The bar](#the-bar)). A cursor moved elsewhere (a Log row, a step, a
+    [The bar and strips](#the-bar-and-strips)). A cursor moved elsewhere (a Log row, a step, a
     failure) that leaves the window brings the window along with the
     cursor two thirds into it, so what led up to it shows; playing, the
     window re-centres on the cursor, so as much lies ahead as behind.
@@ -1295,7 +1333,7 @@ vectors): `KEYS` lists each key's action, `chord` names a press from
 `event.key` and its modifiers, and `resolve(press, {focus})` gives the
 action or null. `app.js` has the page's only `keydown` listener: it
 resolves the press and runs the action's handler, which says whether it
-acted. The cursor's handlers are `KleinTransport.actions`, the canvas's
+acted. The cursor's handlers are `KleinBar.actions`, the canvas's
 `KleinTree.actions`; each does what its button does, in either view:
 
 | Key | Does | Button |
@@ -1349,7 +1387,7 @@ Esc while live) is left to the browser.
 A banner is only for a one-off event that needs a reaction (rules §8.3); a
 persistent state is the bar's mode: a link down is Offline (its word's
 tooltip says which), not a banner. Until a tree is drawn the canvas shows
-one muted line instead (`#canvas-waiting`, rules §8.1): `Waiting for robot ·
+one muted line instead (`#canvas-waiting`, `KleinConnection.paintWaiting`; rules §8.1): `Waiting for robot ·
 tcp://127.0.0.1:1667` (the `robot` frame's `endpoint`), or `Waiting for klein
 · host:port` while the page can't reach klein.
 
@@ -1358,14 +1396,17 @@ and centred over the view shown: right of the rail and the sidebar at its
 current width (`--side`; the rail alone when the sidebar is folded or in the
 Timeline view). Each is 34 px high, drawn as a popover is, with a dismiss ✕
 at its end; a line too long for the canvas ends in "…", its tooltip the
-whole. `showBanner(key, text, {kind, timeout})` in `app.js` adds or
-replaces the banner for `key`; `hideBanner(key)` (and its ✕) removes it. A
+whole. `show(key, text, {kind, timeout})` in `banners.js` (the page
+global `showBanner`) adds or replaces the banner for `key`; `hide(key)`
+(`hideBanner`, and its ✕) removes it. A banner that asks for a reaction
+stays until dismissed or replaced; a purely informational one is given a
+`timeout` and fades (rules §8.3). A
 banner's kind is its dot colour and its place in the stack:
 
 | kind | dot | order | used for |
 | --- | --- | --- | --- |
-| `error` | red (`--color-FAILURE`) | then | "Save failed" |
-| `info` | blue (`--accent`) | last | notices, e.g. "The robot loaded a new behaviour tree — reloaded." (fades after 4 s), "Saved klein_….zip", or the cursor moved off a dropped moment (6 s) |
+| `error` | red (`--color-FAILURE`) | then | "Save failed" (stays) |
+| `info` | blue (`--accent`) | last | notices, e.g. "The robot loaded a new behaviour tree — reloaded." (fades after 4 s), "Saved klein_….zip" (4 s), or the cursor moved off a dropped moment (6 s, `KleinWords.evictedNote`) |
 
 The stack is an `aria-live="polite"` status region, so new banners are
 announced. It lets pointer events through to the canvas, except on the

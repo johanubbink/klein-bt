@@ -60,6 +60,9 @@ class ReplayVectorsTest(unittest.TestCase):
     def test_times_lengths_and_counts_read_as_the_rules_write_them(self):
         assert_vectors_pass(self, make_vectors.format_vectors())
 
+    def test_the_kept_history_and_the_strips_tooltip_say_what_is_kept(self):
+        assert_vectors_pass(self, make_vectors.words_vectors())
+
     def test_the_running_path_card_widths_and_first_folds_follow_the_rules(self):
         assert_vectors_pass(self, make_vectors.canvas_vectors())
 

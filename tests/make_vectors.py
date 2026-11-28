@@ -26,6 +26,7 @@ subtrees, for the Log's and the Timeline's helpers (``test_log_rows``,
 """
 import base64
 import json
+import math
 import random
 import time
 from pathlib import Path
@@ -34,7 +35,8 @@ from unittest import mock
 from klein import recording
 from klein.recording import BlackboardTrack, Recording, apply_transition, decode_state
 from klein.streaming import Streamer
-from tests.harness.model import BB_RECENT, BB_STREAMING, Model, fmt_time
+from tests.harness.model import (BB_RECENT, BB_STREAMING, Model, fmt_range, fmt_rel, fmt_span, fmt_time,
+                                 transitions)
 from tests.helpers import layout
 
 STATIC = Path(__file__).resolve().parents[1] / "klein" / "static"
@@ -785,6 +787,87 @@ def format_vectors():
     return {"modules": {"KleinFormat": str(STATIC / "format.js")}, "cases": cases}
 
 
+def _strip_tip(rec, model, s, t, stretch, reach):
+    """``stripTip`` by hand from docs/architecture.md, "The bar and strips":
+    on a tree run's tab (after the first) the reload; else the stretch round
+    t, on a grid from r0, and what happened in it."""
+    for run in model.runs()[1:]:
+        seg = next(x for x in rec.segments if x.id == run[0])
+        if abs(seg.t_begin - t) <= reach:
+            tree = seg.layout.tree
+            return (f"Tree reloaded · {tree.get('root_tree_id') or tree['name']}"
+                    f" · {fmt_rel(seg.t_begin - s['end'])}")
+    a = s["r0"] + math.floor((t - s["r0"]) / stretch) * stretch
+    b = a + stretch
+    if a >= s["head"] and s["end"] > s["head"]:
+        facts = "Offline"
+    elif b <= s["tMin"] or a >= s["head"] or any(g0 <= a and g1 >= b for g0, g1, _k in rec.gaps):
+        facts = "Not recorded"
+    else:
+        facts = transitions(model.count_in(a, b))
+        inside = [(seg, uid) for seg, _q, ts, uid in model.failures() if a < ts <= b]
+        if inside:
+            names = list(dict.fromkeys(model.names[seg][uid][0] for seg, uid in inside))
+            facts += (f" · {len(inside)} failure{'' if len(inside) == 1 else 's'}: "
+                      + ", ".join(names[:3]) + (", …" if len(names) > 3 else ""))
+    return f"{fmt_range(a - s['end'], b - s['end'])} · {facts}"
+
+
+def words_vectors():
+    """``words.js`` on ``build_named`` (evicted, a restart, a swap, an
+    outage gap, failures) and on the ``visited`` recording (nothing
+    dropped): the kept span, the dropped-history line, the eviction banner
+    and the strips' tooltip, online and offline, at every tree run's tab,
+    just off it and over a sweep past both ends; expected by hand from the
+    harness Model."""
+    with mock.patch.object(recording, "CHUNK_SIZE", CHUNK_SIZE):
+        rec, frames = build_named()
+        cases = store_cases("named", frames)
+        kept = fmt_span(rec.head - rec.t_min)
+        ref = {"$ref": "named_rec"}
+        cases += [
+            {"name": "named: keptSpan", "call": "KleinWords.keptSpan", "args": [ref], "expect": kept},
+            {"name": "named: droppedNote", "call": "KleinWords.droppedNote", "args": [ref],
+             "expect": f"Transitions older than the kept {kept} were dropped"},
+            {"name": "nothing: droppedNote", "call": "KleinWords.droppedNote", "args": [None],
+             "expect": None},
+            {"name": "named: evictedNote", "call": "KleinWords.evictedNote", "args": [ref],
+             "expect": f"Older than the kept {kept}: moved to the oldest kept transition"}]
+        model = Model(dump(rec), _layouts(rec))
+        fails = _failures(model)
+        tabs = [next(x for x in rec.segments if x.id == run[0]).t_begin for run in model.runs()[1:]]
+        reach = 50
+        for offline in (0, 3_000):
+            s = {"r0": rec.t_min, "tMin": rec.t_min, "head": rec.head, "end": rec.head + offline}
+            for stretch in (200, 1_500):
+                lo, hi = rec.t_min - 2 * stretch, s["end"] + 2 * stretch
+                sweep = [lo + (hi - lo) * i // 40 for i in range(41)]
+                for t in sorted({*tabs, *(x + reach + 1 for x in tabs), *sweep}):
+                    want = _strip_tip(rec, model, s, t, stretch, reach)
+                    cases.append({"name": f"named: stripTip at {t - T0} (offline {offline}, {stretch})",
+                                  "call": "KleinWords.stripTip",
+                                  "args": [ref, s, t, {"fails": fails, "stretch": stretch,
+                                                       "reach": reach}],
+                                  "expect": want})
+        # One stretch exactly the outage gap, and one over everything kept.
+        (g0, g1, _kind), = rec.gaps
+        whole = rec.head - rec.t_min + 1
+        for r0, stretch in ((g0, g1 - g0), (rec.t_min - 1, whole)):
+            s = {"r0": r0, "tMin": rec.t_min, "head": rec.head, "end": rec.head}
+            cases.append({"name": f"named: stripTip over {r0 - T0}+{stretch}", "call": "KleinWords.stripTip",
+                          "args": [ref, s, r0 + 1, {"fails": fails, "stretch": stretch, "reach": reach}],
+                          "expect": _strip_tip(rec, model, s, r0 + 1, stretch, reach)})
+        assert cases[-2]["expect"].endswith("Not recorded") and ", …" in cases[-1]["expect"]
+        tips = [c["expect"] for c in cases if "stripTip" in c["name"]]
+        for kind in ("Tree reloaded", "· Offline", "· Not recorded", "failure", "transitions"):
+            assert any(kind in tip for tip in tips), kind
+        cases += store_cases("whole", _visited_recording()[1])
+        cases.append({"name": "whole: droppedNote", "call": "KleinWords.droppedNote",
+                      "args": [{"$ref": "whole_rec"}], "expect": None})
+    return {"modules": {"KleinRecording": str(STATIC / "recording.js"),
+                        "KleinWords": str(STATIC / "words.js")}, "cases": cases}
+
+
 def _marks_age_out_cases():
     """``marksAgeOut``: a tick repaints the panel only while its last paint
     left a mark that can age out, at most once per sample of time shown."""
@@ -906,13 +989,9 @@ def _visited_cases(name, rec):
             for g in [*generations, max(generations) + 1]]
 
 
-def _visited_scenario():
-    """``visitedUids`` where it tells nodes apart: a tree run twice around
-    a swap. In its first segment uid 2 starts "was SUCCESS" (it ran), uid 3
-    starts at the 10 + IDLE a publisher writes for an IDLE on an idle node
-    (it never ran), uid 1 runs and idles, uid 4 is SKIPPED, uid 5 only gets
-    an IDLE; the other tree runs uid 6; and the tree's second segment runs
-    uid 6, which its first never did."""
+def _visited_recording():
+    """``(recording, frames)``: a tree run twice around a swap, kept whole
+    (``_visited_scenario``)."""
     a, b = _layout(1, [1, 2, 3, 4, 5, 6]), _layout(2, [1, 2, 6])
     rec = Recording(keep_us=10**9)
     frames = []
@@ -925,6 +1004,17 @@ def _visited_scenario():
         rec.append([(t + i, uid, status) for i, (uid, status) in enumerate(records)])
         t += 100
         rec.advance_head(t)
+    return rec, frames
+
+
+def _visited_scenario():
+    """``visitedUids`` where it tells nodes apart: a tree run twice around
+    a swap. In its first segment uid 2 starts "was SUCCESS" (it ran), uid 3
+    starts at the 10 + IDLE a publisher writes for an IDLE on an idle node
+    (it never ran), uid 1 runs and idles, uid 4 is SKIPPED, uid 5 only gets
+    an IDLE; the other tree runs uid 6; and the tree's second segment runs
+    uid 6, which its first never did."""
+    rec, frames = _visited_recording()
     cases = store_cases("visited", frames)
     want = {1: [1, 2, 4, 6], 2: [6], 3: []}
     cases += [{"name": f"visited: visitedUids of tree {g}", "call": "KleinRecording.visitedUids",

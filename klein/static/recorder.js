@@ -4,14 +4,14 @@
 // doesn't: the robot gone, --record-buffer 0, a robot that can't record; a
 // file icon for an opened file), the length kept (`2:27`, `1.0 h`) and Save.
 // Its tooltip says the rest (summary). An opened file leaves the length and
-// Save blank, their rows kept. Also what is kept in words (keptSpan,
-// droppedNote), which the Log, the Timeline and app.js's banner use.
+// Save blank, their rows kept.
 // app.js calls KleinRecorder.show on every render, and connects a hook to
 // show a banner (KleinRecorder.connect).
 // See docs/architecture.md, "The recorder".
 
 import * as R from "./recording.js";
 import * as F from "./format.js";
+import { keptSpan } from "./words.js";
 import * as KleinIcons from "./icons.js";
 import { blurOnClick, setText, setAttr } from "./ui.js";
 
@@ -28,18 +28,6 @@ let hooks = { showBanner() {} };
 // Whether rec holds anything to show yet: a segment, and a head.
 function hasRecords(rec) {
     return Boolean(rec) && rec.segments.length > 0 && rec.head !== null;
-}
-
-// The span actually kept, head back to the oldest record: "10 min".
-function keptSpan(rec) {
-    return F.formatKept(rec.head - rec.tMin);
-}
-
-// What marks where the kept history starts, once eviction dropped some (the
-// Log's first line, the Timeline's left edge); null while nothing was dropped.
-function droppedNote(rec) {
-    return rec && rec.head !== null && R.historyDropped(rec)
-        ? `Transitions older than the kept ${keptSpan(rec)} were dropped` : null;
 }
 
 // What a size cap, not the time window, cut short: "transitions: last 3 min
@@ -160,4 +148,4 @@ function connect(h) {
     hooks = { ...hooks, ...h };
 }
 
-export { show, summary, keptSpan, droppedNote, connect };
+export { show, summary, connect };

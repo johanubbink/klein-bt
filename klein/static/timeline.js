@@ -18,7 +18,7 @@ import * as C from "./cursor.js";
 import * as W from "./window.js";
 import * as V from "./view.js";
 import { catMark, icon } from "./icons.js";
-import * as KleinRecorder from "./recorder.js";
+import { droppedNote } from "./words.js";
 import * as KleinRail from "./rail.js";
 import { drag, blurOnClick } from "./ui.js";
 import { formatClock, formatWindow } from "./format.js";
@@ -300,7 +300,7 @@ function paintAxis({ t0, t1, span }, k) {
 function paintBars() {
     const w = W.get();
     const width = trackWidth();
-    const dropped = KleinRecorder.droppedNote(rec);
+    const dropped = droppedNote(rec);
     const key = barsKeyOf(w, width, dropped);
     if (key === barsKey || !rebuildNow(pos.live && w.follow)) return;
     const started = performance.now();

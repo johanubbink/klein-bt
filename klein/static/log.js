@@ -11,7 +11,7 @@
 
 import * as R from "./recording.js";
 import * as V from "./view.js";
-import * as KleinRecorder from "./recorder.js";
+import { droppedNote } from "./words.js";
 import * as KleinRail from "./rail.js";
 import * as KleinIcons from "./icons.js";
 import { pane, setText } from "./ui.js";
@@ -251,7 +251,7 @@ function paintEmpty() {
 // away from the newest row, the row at the top stays there, or the list
 // shows its top when that row went (KleinView.anchorAfter).
 function refreshRows() {
-    const dropped = KleinRecorder.droppedNote(rec);
+    const dropped = droppedNote(rec);
     const key = filterInput.value + "|" + dropped + "|"
         + (rec ? rec.segments.map((s) => `${s.id}:${s.startSeq}:${s.headSeq}`).join(",") : "");
     if (rec === rowsRec && key === rowsKey) return;

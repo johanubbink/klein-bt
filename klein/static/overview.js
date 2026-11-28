@@ -19,6 +19,7 @@ import * as R from "./recording.js";
 import * as C from "./cursor.js";
 import * as W from "./window.js";
 import * as F from "./format.js";
+import * as KleinWords from "./words.js";
 import * as KleinRail from "./rail.js";
 import { drag, setStyle } from "./ui.js";
 
@@ -43,12 +44,6 @@ function niceStep(us) {
         const step = STEPS.map((m) => m * p).find((s) => s >= us);
         if (step) return step;
     }
-}
-
-// A failure's pin node by name (the tooltip), from its segment's layout.
-function nodeName(rec, f) {
-    const tree = rec.segment(f.segId)?.layout;
-    return (tree && R.nodeNames(tree).get(f.uid)?.name) ?? `#${f.uid}`;
 }
 
 function create(el, { zoomed = false } = {}) {
@@ -245,42 +240,6 @@ function create(el, { zoomed = false } = {}) {
     let tipTimer = null;
     let tipReady = false;               // the delay has passed while over the strip
 
-    // The words for time t: a tab's reload, else the stretch around it (a
-    // 50th of the bar's strip, a 25th of the zoomed-in one) and what
-    // happened in it.
-    function tipText(s, t) {
-        const runs = R.treeRuns(rec);
-        const reload = runs.findIndex((run, i) => i > 0
-            && Math.abs((rec.segment(run[0]).tBegin - t) * s.k) <= PIN_REACH);
-        if (reload > 0) {
-            const seg = rec.segment(runs[reload][0]);
-            return `Tree reloaded · ${R.treeName(seg.layout)} · ${F.rel(seg.tBegin - s.end)}`;
-        }
-        const w = (s.r1 - s.r0) / (zoomed ? 25 : 50);
-        const a = s.r0 + Math.floor((t - s.r0) / w) * w, b = a + w;
-        const words = rec.source === "file" ? F.fileRange(a - s.tMin, b - s.tMin)
-                                            : F.range(a - s.end, b - s.end);
-        return `${words} · ${stretchFacts(s, a, b)}`;
-    }
-
-    // What happened in (a, b]: offline or not recorded, else the
-    // transitions and the failures with their nodes' names.
-    function stretchFacts(s, a, b) {
-        if (a >= s.head && s.end > s.head) return "Offline";
-        if (b <= s.tMin || a >= s.head || R.gapsIn(rec, a, b).some((g) => g.tFrom <= a && g.tTo >= b)) {
-            return "Not recorded";
-        }
-        const count = R.countIn(rec, [a, b])[0];
-        let words = `${count} transition${count === 1 ? "" : "s"}`;
-        const fails = ctx.fails.filter((f) => f.t > a && f.t <= b);
-        if (fails.length) {
-            const names = [...new Set(fails.map((f) => nodeName(rec, f)))];
-            words += ` · ${fails.length} failure${fails.length === 1 ? "" : "s"}: `
-                + names.slice(0, 3).join(", ") + (names.length > 3 ? ", …" : "");
-        }
-        return words;
-    }
-
     function showTip(event) {
         const s = shown;
         const r = strip.getBoundingClientRect();
@@ -288,7 +247,11 @@ function create(el, { zoomed = false } = {}) {
             tip.hidden = true;
             return;
         }
-        tip.textContent = tipText(s, s.r0 + (event.clientX - r.left) / s.k);
+        // The stretch stated: a 50th of the bar's strip, a 25th of the
+        // zoomed-in one.
+        tip.textContent = KleinWords.stripTip(rec, s, s.r0 + (event.clientX - r.left) / s.k, {
+            fails: ctx.fails, stretch: (s.r1 - s.r0) / (zoomed ? 25 : 50), reach: PIN_REACH / s.k,
+        });
         tip.hidden = false;
         const half = tip.offsetWidth / 2, left = el.getBoundingClientRect().left;
         tip.style.left = px(r.left - left + clamp(event.clientX - r.left, half, width - half));

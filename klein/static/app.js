@@ -19,6 +19,7 @@ import * as KleinView from "./view.js";
 import * as KleinUI from "./ui.js";
 import * as KleinFormat from "./format.js";
 import * as KleinRecorder from "./recorder.js";
+import * as KleinWords from "./words.js";
 import * as KleinIcons from "./icons.js";
 import * as KleinLog from "./log.js";
 import * as KleinTransport from "./transport.js";
@@ -481,8 +482,7 @@ function render() {
                                    support: recordingSupport, online: online() });
     clock = view.clock;
     if (view.evicted) {             // say so, rather than jump silently
-        showBanner("evicted", `Older than the kept ${KleinRecorder.keptSpan(rec)}: `
-                   + "moved to the oldest kept transition", { kind: "info", timeout: 6000 });
+        showBanner("evicted", KleinWords.evictedNote(rec), { kind: "info", timeout: 6000 });
     }
     if (view.playing) requestRender({ boards: true });     // playing moves on every frame
     if (view.source !== displaySource) boardsDirty = true;

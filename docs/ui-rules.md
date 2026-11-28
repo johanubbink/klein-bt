@@ -173,7 +173,7 @@ Rules:
 | R | show everything in the current view (Tree: fit; Timeline: the whole recording) |
 | V | "What ran": fold the tree down to what ran in the zoomed-in strip's window (live: the last window; past/file: the window around the cursor). Ran = any status but Idle inside the window. Ran nodes and their ancestors stay open; every other container folds; the camera refits once. A second press with the same window changes nothing |
 | `/`, Ctrl/Cmd+F | focus search (Ctrl+F again in the field goes to the browser). One field, one query in both views: Search (ranked results) in the Tree view, Filter (the Timeline's and the Log's rows, by node or subtree name, with the same fuzzy matcher and smart case; `is:` filters nothing there) in the Timeline view |
-| Enter / Shift+Enter (in search) | next / previous match |
+| Enter / Shift+Enter (in search) | next / previous match, which leaves the field (so n / N and every other key work at once) |
 | ↑ / ↓ (in search) | move through the list and preview |
 | n / N | next / previous match while a search is committed |
 | 1 / 2 | Tree view / Timeline view |

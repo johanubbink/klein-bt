@@ -763,12 +763,12 @@ SEARCH_KEYS = [{"board": "FetchMission", "key": "held"},
 
 
 def _fuzzy_cases():
-    """``fuzzy``: where a match lands (word starts, humps), smart case, and
-    what finds nothing."""
+    """``fuzzy``: where a match lands (word starts, humps, after a separator,
+    a run beating an earlier start), smart case, and what finds nothing."""
     found = [("cg", "CloseGripper", [0, 5]), ("fs", "fetchSteps", [0, 5]),
              ("grip", "OpenGripper", [4, 5, 6, 7]), ("suc", "retrySuction", [5, 6, 7]),
              ("ok", "BatteryOk", [7, 8]), ("Grip", "OpenGripper", [4, 5, 6, 7]),
-             ("grip", "GRIP", [0, 1, 2, 3])]
+             ("grip", "GRIP", [0, 1, 2, 3]), ("ri", "Regrip", [3, 4]), ("o", "door_open", [5])]
     cases = []
     for i, (q, text, pos) in enumerate(found):
         cases += [{"name": f"fuzzy {q!r} in {text!r}", "call": "KleinSearch.fuzzy",

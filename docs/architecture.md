@@ -1388,7 +1388,7 @@ acted. The cursor's handlers are `KleinBar.actions`, the canvas's
 | F | follow the action (see [The camera](#the-camera)) | — |
 | R | show everything in the view shown: fit the tree, or zoom the Timeline's window to everything kept | the Timeline view's fit |
 | `/`, Ctrl/Cmd+F | focus the search field, its text selected (Ctrl+F again in it is the browser's) | the field |
-| Enter / Shift+Enter (in the field) | commit the next / previous match (Tree view) | a result's row |
+| Enter / Shift+Enter (in the field) | commit the next / previous match and leave the field (Tree view) | a result's row |
 | ↑ / ↓ (in the field) | move through the results and preview (Tree view) | — |
 | n / N | the next / previous match while a search is committed (Tree view) | — |
 | V | fold the tree down to what ran in the zoomed-in strip's window, refitting once | — |
@@ -1469,12 +1469,15 @@ what it finds is [`klein/static/search.js`](../klein/static/search.js)
   its card (or the folded card that hides it) is outlined in the accent
   and brought into view if it is off-screen, a key's writers and readers
   outlined as a hovered row does; nothing is selected and nothing unfolds.
-  **Enter** commits the active result, then the next one; **Shift+Enter**
-  the previous; so does a row's click. Committing selects it, which for a
-  node reveals it (its folded ancestors unfold, the camera moves only if
-  it is off-screen; see [Selection](#selection)) even when it was
-  selected already, and closes the list. Once committed, **n / N** step on
-  and back with the focus elsewhere; otherwise they are the browser's.
+  **Enter** commits the active result (once one is committed, the next
+  one); **Shift+Enter** the previous; so does a row's click. Committing
+  selects it, which for a node reveals it (its folded ancestors unfold,
+  the camera moves only if it is off-screen; see [Selection](#selection))
+  even when it was selected already, closes the list and leaves the field
+  (vim's `/`), so **n / N** step on and back at once and every other key
+  works again; before a commit n / N are the browser's. `/` goes back to
+  the field with the query selected; Esc clears the query from anywhere
+  (the Esc steps above).
   On the canvas (`KleinTree.paintSearch`, on every render and relayout) a
   card that doesn't match, and the edge into it, drops to 35 %; a matching
   card underlines its matched characters (those its truncated label still

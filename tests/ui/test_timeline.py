@@ -477,7 +477,7 @@ class TimelineTest(DashboardCase):
                                  [(1, True), (DOOR_CLOSED, True), (PICKLOCK, False)])
                 shot(self.browser, "filtered")
         self.assertTrue(self.page.is_visible("#tl-empty"))
-        self.assertEqual(self.page.text_content("#tl-empty"), "No nodes match “zzz”.")
+        self.assertEqual(self.page.text_content("#tl-empty"), "No matches")
 
     def test_zoom_keeps_the_playhead_and_pans(self):
         # − shortens the window, + lengthens it.

@@ -8,12 +8,14 @@
 //     through it and preview the match (outlined, its card brought into
 //     view, nothing unfolded: app.js's preview hook); Enter / Shift+Enter
 //     commit the next / previous one, as does a row's click (app.js
-//     selects it, which reveals a node); once committed, n / N step on
-//     with the focus elsewhere. The canvas dims what doesn't match and
-//     underlines what does (app.js reads hits()).
+//     selects it, which reveals a node), and leave the field, so n / N
+//     step on at once and every other key is the app's again. The canvas
+//     dims what doesn't match and underlines what does (app.js reads
+//     hits()).
 //   Timeline view ("Filter"): the same query filters the Timeline's rows
 //     and the Log's (search.js's nameFilter, read through query()); the
-//     count is the nodes it keeps. No list.
+//     count is the nodes it keeps (filtering() says whether it keeps any
+//     out). No list.
 // Esc closes the list, then clears the query and leaves the field (app.js's
 // Esc steps: closeList, clear). app.js's keys reach it through actions;
 // the Timeline and the Log hear of a new query (onChange).
@@ -52,6 +54,7 @@ let results = KleinSearch.searchAll([], [], "");
 let items = [];
 let hitMap = null;
 let keyRefs = null;
+let kept = 0;                       // the nodes the Timeline view's filter keeps
 let resultsKey = null;
 let listKey = null;
 
@@ -77,6 +80,8 @@ function refresh() {
     const searching = Boolean(query.trim());
     hitMap = searching ? new Map(results.nodes.map((r) => [r.uid, r.pos])) : null;
     keyRefs = searching ? new Set(results.keys.map((r) => `${r.board}\0${r.key}`)) : null;
+    const keep = KleinSearch.nameFilter(query);
+    kept = keep ? subjects.nodes.filter((n) => keep(n.name, n.subtree)).length : 0;
     active = Math.min(active, Math.max(items.length - 1, 0));
 }
 
@@ -96,6 +101,12 @@ function keyHits() {
 // nameFilter reads it).
 function current() {
     return query;
+}
+
+// Whether the query filters the Timeline's and the Log's rows (it has a
+// word: a status prefix alone filters nothing there).
+function filtering() {
+    return KleinSearch.parse(query).terms.length > 0;
 }
 
 // ------------------------------------------------------------------ //
@@ -123,10 +134,7 @@ function paint() {
 // the Timeline view; "0" for none; nothing without a query.
 function countText(tree) {
     if (!query.trim()) return "";
-    if (!tree) {
-        const keep = KleinSearch.nameFilter(query);
-        return String(keep ? subjects.nodes.filter((n) => keep(n.name, n.subtree)).length : 0);
-    }
+    if (!tree) return String(kept);
     return items.length ? `${active + 1}/${items.length}` : "0";
 }
 
@@ -233,18 +241,20 @@ input.addEventListener("blur", () => {
     hooks.preview(null, { camera: false });
 });
 clearButton.addEventListener("click", () => clear());
-// A row's mousedown keeps the focus in the field; its click commits it.
+// A row's mousedown keeps the focus in the field until its click commits it.
 list.addEventListener("mousedown", (event) => event.preventDefault());
 list.addEventListener("click", (event) => {
     const row = event.target.closest(".find-row");
     if (row) commitAt(Number(row.dataset.i));
 });
 
+// Commit result i: the list closes and the focus leaves the field.
 function commitAt(i) {
     if (!items.length) return false;
     active = (i + items.length) % items.length;
     committed = true;
     open = false;
+    input.blur();
     paint();
     hooks.preview(null, { camera: false });
     hooks.commit(items[active]);
@@ -275,7 +285,8 @@ function matchStep(dir) {
     return commitAt(active + dir);
 }
 
-// / and Ctrl/Cmd+F: the focus in the field, its text selected.
+// / and Ctrl/Cmd+F: the focus in the field, its text selected (Enter then
+// commits the next match once one is committed).
 function focus() {
     input.focus();
     input.select();
@@ -350,5 +361,5 @@ function connect(h) {
     hooks = { ...hooks, ...h };
 }
 
-export { update, hits, keyHits, current as query, setQuery, closeList, clear, actions, onChange, debug,
+export { update, hits, keyHits, current as query, filtering, setQuery, closeList, clear, actions, onChange, debug,
          connect };

@@ -211,17 +211,6 @@ body[data-view="timeline"] { --bottom: var(--bar-edge); }
 /* The attribute always hides, whatever display a rule gives the element. */
 [hidden] { display: none !important; }
 
-/* Visible to screen readers, not on screen. */
-.sr-only {
-    position: absolute;
-    width: 1px; height: 1px;
-    padding: 0; margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-    border: 0;
-}
-
 /* ------------------------------------------------------------------ */
 /* Sidebar — full-height pane over the canvas                          */
 /* ------------------------------------------------------------------ */

@@ -240,9 +240,8 @@ function topAnchor() {
 
 // What the Log says when it lists no row.
 function paintEmpty() {
-    const filter = KleinFind.query().trim();
-    setText(logEmpty, filter ? `No transitions match “${filter}”.`
-                             : rec ? "No transitions recorded yet." : "Nothing recorded.");
+    setText(logEmpty, KleinFind.filtering() ? "No matches"
+                      : rec ? "No transitions recorded yet." : "Nothing recorded.");
     logEmpty.hidden = rows.count > 0;
 }
 

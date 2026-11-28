@@ -439,11 +439,13 @@ class RenderTest(DashboardCase):
         cards that don't match, underlines the matched characters and
         never unfolds: a fold hiding matches underlines its +N. ↓ previews
         a match hidden in a fold (its folded card outlined, nothing
-        selected or unfolded); Enter commits it: selected and revealed.
-        Enter and Shift+Enter step on and back, and so do n and N with the
-        focus elsewhere (left to the browser before a commit). Esc closes
-        the list, then clears the query and leaves the field, then clears
-        the selection. Ctrl+F focuses the field too. The field never moves:
+        selected or unfolded); Enter commits it: selected and revealed, and
+        the focus leaves the field, so n and N step on and back at once
+        (left to the browser before a commit); back in the field, Enter and
+        Shift+Enter step too. Enter on a key's result selects the key. Esc
+        clears the query from anywhere; in the field it closes the list,
+        then clears the query and leaves the field, then clears the
+        selection. Ctrl+F focuses the field too. The field never moves:
         typing, selecting, or in the Timeline view."""
         with self.shared() as gw:
             b = self._open(gw, "recording")
@@ -502,29 +504,43 @@ class RenderTest(DashboardCase):
         return ranking, hidden, rest["box"]
 
     def _search_commits_and_steps(self, b, ranking, i, box):
-        b.key("Enter")                                  # commit: select and reveal
+        b.key("Enter")                                  # commit: select, reveal, leave
         b.settle()
         self.assertEqual(b.selection(), {"kind": "node", "uid": ranking[i]})
         self.assertIn(ranking[i], {n["uid"] for n in b.nodes()}, "committing reveals")
-        self.assertFalse(b.find()["open"])
-        b.key("Enter")
-        self.assertEqual(b.selection()["uid"], ranking[i + 1], "Enter steps on")
-        b.key("Shift+Enter")
-        self.assertEqual(b.selection()["uid"], ranking[i], "Shift+Enter steps back")
-        b.page.evaluate("() => document.activeElement?.blur()")
+        got = b.find()
+        self.assertEqual((got["open"], got["focused"], got["committed"]), (False, False, True),
+                         "a commit closes the list and leaves the field")
         b.key("n")
-        self.assertEqual(b.selection()["uid"], ranking[i + 1], "n steps on")
+        self.assertEqual(b.selection()["uid"], ranking[i + 1], "n steps on at once")
         b.key("Shift+N")
         self.assertEqual(b.selection()["uid"], ranking[i], "N steps back")
+        b.key("/")                                      # back in the field, the query kept
+        b.key("Enter")
+        self.assertEqual(b.selection()["uid"], ranking[i + 1], "Enter steps on")
+        b.key("/")
+        b.key("Shift+Enter")
+        self.assertEqual(b.selection()["uid"], ranking[i], "Shift+Enter steps back")
         self.assertEqual(b.find()["box"], box, "the inspector open, the field stays")
         b.screenshot(SHOTS, "search_committed")
         b.view("timeline")
         self.assertEqual((b.find()["box"], b.find()["placeholder"]), (box, "Filter"))
         b.view("tree")
+        b.key("/")                                      # a key's result: the keyboard's route to it
+        b.page.keyboard.type("door_open")
+        b.next_frame()
+        b.key("Enter")
+        sel = b.selection()
+        self.assertEqual((sel["kind"], sel.get("key")), ("key", "door_open"), "Enter selects a key")
 
     def _search_esc_chain(self, b):
         sel = b.selection()
+        b.key("Escape")
+        self.assertEqual((b.find()["query"], b.selection()), ("", sel),
+                         "Esc clears the query from anywhere, the selection kept")
         b.key("Control+f")
+        b.page.keyboard.type("door")
+        b.next_frame()
         self.assertTrue(b.find()["focused"], "Ctrl+F focuses the field")
         self.assertTrue(b.find()["open"], "the list opens with the focus")
         b.key("Escape")

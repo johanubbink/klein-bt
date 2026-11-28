@@ -333,9 +333,8 @@ function paint() {
     lanes.hidden = !ready;
     empty.hidden = ready;
     if (!ready) {
-        const filter = KleinFind.query().trim();
-        empty.textContent = filter && pos ? `No nodes match “${filter}”.`
-                                          : rec ? "No transitions recorded yet." : "Nothing recorded.";
+        empty.textContent = KleinFind.filtering() && pos ? "No matches"
+            : rec ? "No transitions recorded yet." : "Nothing recorded.";
         return;
     }
     paintBars();

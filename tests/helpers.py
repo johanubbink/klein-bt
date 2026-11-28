@@ -18,6 +18,7 @@ from klein.groot2_protocol import (HEADER_FORMAT, PROTOCOL_ID, REQ_BLACKBOARD, R
                                    STATUS_RECORD_FORMAT, encode_transition)
 from klein.layout import TreeLayout
 from klein.robot_link import Reply, RobotRefused, RobotTimeout
+from tests.harness import btlog_ref
 
 # The UUID the mock publishes by default, and one that is deliberately not it.
 UUID_A = mock_robot.DEFAULT_TREE_UUID
@@ -116,6 +117,35 @@ def opened(path):
     gw = KleinGateway("127.0.0.1", 1, 0)
     gw.open_file(path)
     return gw
+
+
+def write_large_tree(path, actions=400):
+    """Write a ``.btlog`` of a big tree to ``path``: a Sequence of ``actions``
+    actions and two different SubTrees, ``actions + 9`` nodes in all, the root
+    and the first action run once. Opened with ``klein-bt --open-log``."""
+    leaves = "".join(f'<Step name="Step{i}" _uid="{i + 2}"/>' for i in range(actions))
+    dock, report = actions + 2, actions + 6
+    xml = f"""<root BTCPP_format="4" main_tree_to_execute="MainTree">
+  <BehaviorTree ID="MainTree" _fullpath="">
+    <Sequence name="Mission" _uid="1">{leaves}
+      <SubTree ID="Dock" _fullpath="Dock::{dock}" _uid="{dock}"/>
+      <SubTree ID="Report" _fullpath="Report::{report}" _uid="{report}"/>
+    </Sequence>
+  </BehaviorTree>
+  <BehaviorTree ID="Dock" _fullpath="Dock::{dock}">
+    <Sequence name="dock" _uid="{dock + 1}">
+      <Approach _uid="{dock + 2}"/><Latch _uid="{dock + 3}"/>
+    </Sequence>
+  </BehaviorTree>
+  <BehaviorTree ID="Report" _fullpath="Report::{report}">
+    <Fallback name="report" _uid="{report + 1}">
+      <Publish _uid="{report + 2}"/><Log _uid="{report + 3}"/>
+    </Fallback>
+  </BehaviorTree>
+</root>"""
+    records = [(0, 1, 1), (10, 2, 1), (20, 2, 2)]           # (t, uid, status)
+    with open(path, "wb") as out:
+        out.write(btlog_ref.build(xml, 1_700_000_000_000_000, records))
 
 
 def answer(routes, path):

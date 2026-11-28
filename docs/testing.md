@@ -134,9 +134,9 @@ Groot2 request on its own socket, for driving a target without klein.
   missions and swaps run ~10x faster while request timeouts stay real time.
 - **`BrowserProbe(url)`**: Playwright against the dashboard. `open()`,
   `wait_for_nodes(count)` (that many cards, and no card or link left in a d3
-  transition; `unfold=True` also opens every fold it meets, since a tree
-  opens with its SubTree cards folded, and `open(unfold=True)` and
-  `unfold_all()` use it), `wait_connected()`, `nodes()` (each card's uid from its d3
+  transition; `unfold=True` also opens every fold it meets, with one
+  relayout (`KleinTree.unfoldAll()`), since a tree opens with its SubTree
+  cards folded, and `open(unfold=True)` and `unfold_all()` use it), `wait_connected()`, `nodes()` (each card's uid from its d3
   datum, name, pill label, classes, stroke), `state()` (`{uid: {status, from}}`
   as painted), `snapshot()` (cards, the last `status` frame the page received,
   `statusCount`, the connection dot, and `kleinDebug`'s

@@ -117,6 +117,9 @@ _PAUSED_MARKS = """() => {
 _CHANGES = """(f) => onGatewayMessage({type: 'blackboard_changes', t: frameTrack.tLast + 1,
                                      changes: [], removed: [], boards: [], ...f})"""
 
+_TRANSFORM = "() => document.querySelector('#canvas g.draw-group').getAttribute('transform')"
+# Whether each card on the canvas carries the mark a test put on it.
+_KEPT_CARDS = "() => [...document.querySelectorAll('#canvas g.node')].map(g => g.__kept === true)"
 # Click a card through d3's handler and read the cards back in the same task, so
 # no status frame or animation frame can repaint in between.
 _CLICK = ("const g = [...document.querySelectorAll('#canvas g.node')]"
@@ -314,8 +317,8 @@ class RenderTest(DashboardCase):
             b = self._open(gw, "recording")
             segments = len(b.klein_debug()["segments"])
             # Mark every card and blackboard group, and move the camera off its
-            # reset position: a redraw would replace the board groups and reset
-            # the camera (the cards' ids match, so d3 keeps them either way).
+            # reset position: a redraw would replace the cards and the board
+            # groups, and reset the camera.
             b.page.evaluate("() => { document.querySelectorAll('#canvas g.node, .bb-group')"
                             ".forEach(el => { el.__kept = true; });"
                             " svg.call(zoomBehavior.transform,"
@@ -776,13 +779,28 @@ class RenderTest(DashboardCase):
             b.page.wait_for_timeout(50)
         self.assertGreaterEqual(len(pings), 2, "the page stopped retrying")
 
+    def _mark_cards_and_move_camera(self, b):
+        """Mark every card and move the camera off its reset position; the
+        camera's transform."""
+        b.page.evaluate("() => { document.querySelectorAll('#canvas g.node')"
+                        ".forEach(el => { el.__kept = true; });"
+                        " svg.call(zoomBehavior.transform,"
+                        " d3.zoomIdentity.translate(30, 40).scale(0.5)); }")
+        return b.page.evaluate(_TRANSFORM)
+
     def test_while_klein_is_down_the_page_asks_over_http_not_websocket(self):
         # Firefox delays a WebSocket to an endpoint that failed, for up to a
         # minute and for new tabs too; only a success clears it. So while
         # klein is down the page probes /ping, and opens one WebSocket once
         # klein answers, with the same dashboard: no reload.
-        with MockTarget() as robot, GatewayProbe(robot.port) as gw:
-            b = self._open(gw, "recording")
+        # Back with the same tree, the page keeps its folds and camera; back
+        # with another tree, it redraws, though the new process's generation
+        # restarts at 1 and so the root ids match.
+        with MockTarget() as robot, GatewayProbe(robot.port) as gw, \
+                MockTarget(tree="patrol") as patrol:
+            b = self._open(gw, "recording")         # DoorClosed unfolded: 13 cards
+            moved = self._mark_cards_and_move_camera(b)
+            statuses = b.page.evaluate("() => __kleinProbe.types.status || 0")
             with self._requests(b) as (sockets, pings):
                 self._stop_until_pinged(b, gw, pings)
                 self.assertEqual(sockets, [], "a WebSocket while klein is down")
@@ -791,6 +809,29 @@ class RenderTest(DashboardCase):
                 self.assertEqual(len(sockets), 1, sockets)
                 self.assertTrue(b.page.evaluate("window.__sameDocument === true"),
                                 "the page reloaded for the same dashboard")
+            b.wait_for_status_frames(statuses + 1)  # the tree comes before it
+            b.next_frame()                          # and a render after both
+            self.assertEqual(b.page.evaluate(_KEPT_CARDS), [True] * 13,
+                             "a reconnect to the same tree redrew or refolded it")
+            self.assertEqual(b.page.evaluate(_TRANSFORM), moved,
+                             "a reconnect to the same tree reset the camera")
+
+            gw.stop()
+            gw.robot_port = patrol.port
+            gw.restart()
+            b.wait_connected(timeout=10)
+            b.page.wait_for_function(f"!({_KEPT_CARDS})().includes(true)", timeout=10000)
+            self.assertEqual(b.page.evaluate("() => rootNodeSnapshot.data.name"),
+                             "ReactiveSequence")
+            names = b.page.evaluate("() => [...document.querySelectorAll('#canvas g.node')]"
+                                    ".map(g => [g.__data__.data.name,"
+                                    " g.querySelector('.node-name').textContent])")
+            for name, shown in names:               # a long name ends in "…"
+                self.assertTrue(name.startswith(shown.rstrip("…")),
+                                f"another tree's card shows {shown!r} for {name!r}")
+            b.page.wait_for_function("!document.getElementById('canvas').__transition")
+            self.assertNotEqual(b.page.evaluate(_TRANSFORM), moved,
+                                "another tree kept the old tree's camera")
 
     def test_a_tab_reloads_when_klein_comes_back_with_a_changed_dashboard(self):
         # Old JS must not talk to a new gateway: klein restarted with changed

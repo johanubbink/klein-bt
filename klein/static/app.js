@@ -202,10 +202,13 @@ const frames = { tree: null, status: {}, boards: null, track: frameTrack };
 // The canvas's painter, as a binding a test can swap (Page globals).
 let paintStatus = KleinTree.paintStatus;
 
-// The root id of the tree on the canvas. Node ids are generation-prefixed (see
-// tree.js, updateNodes), so an equal id is the same tree: a `segment` and a
-// `layout` frame for one tree draw it once, and a same-tree restart not at all.
-let drawnTreeId = null;
+// The tree on the canvas, and its JSON. Node ids are generation-prefixed (see
+// tree.js, updateNodes), so within one klein an equal root id is the same tree:
+// a `segment` and a `layout` frame for one tree draw it once, and a same-tree
+// robot restart not at all. A restarted klein counts generations from 1 again,
+// so a reconnect also compares the JSON (sameTree).
+let drawnTree = null;
+let drawnTreeJson = null;
 let displaySource = "frames";
 let renderQueued = false;
 let boardsDirty = false;
@@ -215,10 +218,10 @@ let boardPaints = 0;            // the board panel's paints so far (for the test
 
 // The uids the drawn tree has run in the recording, at any moment kept: its
 // segments are those whose layout is the drawn tree (an equal root id is the
-// same tree, see drawnTreeId), all of one layout id.
+// same tree, see drawnTree), all of one layout id.
 function visitedInRecording() {
     const rec = shownRecording();
-    const seg = rec?.segments.find((s) => s.layout.id === drawnTreeId);
+    const seg = rec?.segments.find((s) => s.layout.id === drawnTree?.id);
     return seg ? KleinRecording.visitedUids(rec, seg.layoutId) : [];
 }
 
@@ -237,11 +240,22 @@ function requestRender({ boards = false } = {}) {
 // A new tree: rebuild the hierarchy, then the board list and the key links
 // on it, then the cards and the camera.
 function showTree(treeData) {
-    drawnTreeId = treeData.id;
+    drawnTree = treeData;
+    drawnTreeJson = JSON.stringify(treeData);
     KleinBlackboard.show(KleinTree.show(treeData));
     KleinTree.draw();
     boardsDirty = true;
     boardsPainted = null;       // its rows are gone, and their marks with them
+}
+
+// Whether tree is the one on the canvas: the same object, or (a reconnect
+// re-sends everything, maybe from a restarted klein) the same id and JSON,
+// which keeps the reader's folds and camera.
+function sameTree(tree) {
+    if (tree === drawnTree) return true;
+    if (tree.id !== drawnTree?.id || JSON.stringify(tree) !== drawnTreeJson) return false;
+    drawnTree = tree;           // the same tree, sent again
+    return true;
 }
 
 // Also run at once on a tab switch (drawer.js): a render already asked for
@@ -266,7 +280,7 @@ function render() {
     KleinTransport.update(view.pos && rec, view.pos);
     KleinLog.update(view.pos && rec, view.pos);
 
-    if (view.tree && view.tree.id !== drawnTreeId) showTree(view.tree);
+    if (view.tree && !sameTree(view.tree)) showTree(view.tree);
     // What the Timeline's window and its views show.
     const drawerRec = view.source === "recording" ? rec : null;
     KleinWindow.sync(drawerRec, view.pos);
@@ -340,9 +354,8 @@ function connectGatewayPipeline() {
     ws.onopen = () => {
         gatewayConnected = true;
         updateConnectionUI();       // klein sends the robot's state right after
-        // klein re-sends everything, and the first tree it names redraws the
-        // canvas.
-        drawnTreeId = null;
+        // klein re-sends everything; the first tree it names redraws the
+        // canvas only if it is another tree (sameTree).
         frames.tree = null;
         frames.status = {};
         frames.boards = null;

@@ -409,17 +409,20 @@ function placeFoldToggles(cards) {
     });
 }
 
+// Fold a node (its children move to _children, so it has no cards below
+// it) or open it, if it isn't so already; the caller lays the tree out.
+function setFolded(node, folded) {
+    const [from, to] = folded ? ["children", "_children"] : ["_children", "children"];
+    if (!node[from]) return;
+    node[to] = node[from];
+    node[from] = null;
+}
+
 // Fold or unfold one node: its card's double-click, its fold toggle, and
 // its Timeline row's chevron. The Timeline lists the canvas's own fold, so it
 // follows on the next render.
 function toggleFold(d) {
-    if (d.children) {
-        d._children = d.children;
-        d.children = null;
-    } else {
-        d.children = d._children;
-        d._children = null;
-    }
+    setFolded(d, Boolean(d.children));
     updateTreeLayout(d);
     hooks.requestRender();
 }
@@ -430,15 +433,8 @@ function toggleFold(d) {
 function foldOthers(d) {
     const keep = new Set(d.ancestors());
     KleinRecording.eachNode(rootNodeSnapshot, (node) => {
-        if (keep.has(node)) {
-            if (node._children) {
-                node.children = node._children;
-                node._children = null;
-            }
-        } else if (node.data.is_subtree_root && node.children) {
-            node._children = node.children;
-            node.children = null;
-        }
+        if (keep.has(node)) setFolded(node, false);
+        else if (node.data.is_subtree_root) setFolded(node, true);
     });
     updateTreeLayout(rootNodeSnapshot);
     hooks.requestRender();
@@ -451,8 +447,7 @@ function unfoldAll() {
     if (!rootNodeSnapshot) return opened;
     KleinRecording.eachNode(rootNodeSnapshot, (node) => {
         if (!node._children) return;
-        node.children = node._children;
-        node._children = null;
+        setFolded(node, false);
         opened++;
     });
     if (opened) {
@@ -471,10 +466,7 @@ function foldAtFirst(root) {
     const fit = KleinCamera.fitScale(cardBounds(root.descendants()));
     const folds = new Set(KleinView.defaultFolds(root.data, fit, orientation));
     KleinRecording.eachNode(root, (node) => {
-        if (folds.has(node.data.id) && node.children) {
-            node._children = node.children;
-            node.children = null;
-        }
+        if (folds.has(node.data.id)) setFolded(node, true);
     });
 }
 
@@ -792,11 +784,9 @@ function revealAncestors(nodes) {
     let reopened = false;
     for (const node of nodes) {
         for (let ancestor = node.parent; ancestor; ancestor = ancestor.parent) {
-            if (ancestor._children) {
-                ancestor.children = ancestor._children;
-                ancestor._children = null;
-                reopened = true;
-            }
+            if (!ancestor._children) continue;
+            setFolded(ancestor, false);
+            reopened = true;
         }
     }
     return reopened;

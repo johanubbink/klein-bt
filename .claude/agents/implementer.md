@@ -38,6 +38,9 @@ saying why in your report.
 `CLAUDE.md` is loaded for you; its rules apply (docs in the same change,
 `:root` colour tokens, CHANGELOG, lean tests). Also: the pure dashboard
 modules (`recording.js`, `cursor.js`, `window.js`, `view.js`) stay DOM-free.
+UI work follows `docs/ui-rules.md`. Put code where `CLAUDE.md`'s Layout says
+it belongs; keep modules deep with narrow interfaces; pure logic in pure
+modules.
 
 ## Verify
 

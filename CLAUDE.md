@@ -14,6 +14,9 @@ browser dashboard.
   subtree unrolling, single-port HTTP + WebSocket serving.
 - `docs/testing.md` — the test tiers, the harness, and the lint and
   complexity gate.
+- `docs/ui-rules.md` — the dashboard's UI rules (tokens, components,
+  gestures, selection, keys, time and mode, copy, don'ts); every change under
+  `klein/static/` follows them.
 
 ## Layout
 
@@ -77,8 +80,9 @@ browser dashboard.
   `python scripts/check.py` lists the repo's hotspots.
 - Tests are few, real regression tests: extend an existing table or scenario
   before adding a class, and name tests by the behaviour they guard.
-- UI colours come from the `:root` tokens in `klein/static/styles.css`; never
-  hard-code a hex value.
+- UI colours come from the theme blocks' tokens in `klein/static/styles.css`
+  (`docs/ui-rules.md` §2); never hard-code a hex, rgb or hsl value elsewhere.
+  `scripts/check.py` lists them, and `--diff` fails on a new one.
 - Manual run without a robot: `klein-bt-mock --port 1777` in one shell,
   `klein-bt --robot-port 1777` in another.
 - Protocol questions are settled by the BehaviorTree.CPP source

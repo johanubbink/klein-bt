@@ -12,6 +12,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   every branch where nothing ran. The camera stays put.
 - **`klein-bt-mock --tree nested`**: a third mock tree, with a subtree
   inside a subtree and branches that never run.
+- **Development**: the dashboard's UI rules in `docs/ui-rules.md`, and
+  `scripts/check.py` lists colour literals outside the theme blocks
+  (`--diff` fails on a new one).
 
 ### Changed
 - **`--open` is now `--open-log`**, to say what it opens. `--open` still

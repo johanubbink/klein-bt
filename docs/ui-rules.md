@@ -1,0 +1,251 @@
+# klein UI rules
+
+These rules hold for every screen of the dashboard (`klein/static/`). Every
+change under `klein/static/` is reviewed against them. Where a design brief or
+mockup disagrees on a generic rule, this document wins; change it here first
+if a rule has to move.
+
+## 1. Principles
+
+1. **Data is loud, chrome is quiet.** Saturated colour, weight and motion belong to the robot's state. Controls are grey until you use them.
+2. **One gesture means one thing everywhere.** Click selects, a container folds, a drag moves the view, Ctrl+wheel zooms, on every surface.
+3. **One selection, one cursor.** Every view shows the same selected thing at the same moment.
+4. **You always know when and what you're looking at.** Mode (Live, Paused, Offline, File) and time are always on screen, in words and shapes, not colour alone.
+5. **Nothing moves unless you asked.** Layout, folds and camera change only because of your action, and only as much as needed.
+
+## 2. Visual tokens
+
+All tokens live in `klein/static/styles.css`. Dim is the default `:root`
+block; Crisp is the light block (`:root[data-theme=light]`). **Only the theme
+blocks contain colour literals**; `scripts/check.py` enforces it (§10.2).
+
+**Type** (one size per role, no uppercase tracking):
+1. `--font-ui`: `system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`. No web fonts.
+2. `--font-mono`: `ui-monospace, "SF Mono", "Cascadia Mono", "DejaVu Sans Mono", monospace`, for keys, values, times, `#uid`, ports.
+3. `--fs-1` 11 px / 16: meta (uid, axis ticks, counts, tooltips).
+4. `--fs-2` 12 px / 16: default (controls, rows, values).
+5. `--fs-3` 14 px / 18, weight 600: emphasis (node names, the clock, the one view title).
+6. Weights 400 and 500 in chrome, 600 for emphasis only. Numbers always `tabular-nums`.
+
+**Size:**
+1. 4 px grid: `--sp-1..6` = 4, 8, 12, 16, 24. No other padding values.
+2. `--ctl` 24: every button, field and segmented control.
+3. `--row` 22: list, table and Timeline rows.
+4. `--bar` 32: panel headers and the bottom bar row. Nodes are 28 px.
+5. Radii: `--r-1` 4 for controls, `--r-2` 6 for nodes, popovers and panels, 999 px for dots and counts only.
+6. Lines: 1 px in chrome (`--rule` between regions, `--border-color` around controls); 1.5 px on the canvas (node outline, edges); 2 px for focus, selection and the running path only.
+7. Icons: 16 px Lucide geometry, 1.75 stroke, `currentColor`, inline SVG, ISC licence in a header comment. Status marks 14 px, category glyphs 12 px, both SVG. No Unicode glyphs or emoji as icons.
+8. Category glyphs point nowhere unless they mean flow: Action is a small filled square. Triangles and chevrons are reserved for folding.
+
+**Colour roles** (Crisp / Dim):
+
+| Role | Tokens | Crisp | Dim |
+|---|---|---|---|
+| Canvas, page | `--bg-color` | #eef1f5 | #22272e |
+| Panels, popovers | `--panel-bg` | #ffffff | #2b3139 |
+| Node body (neutral, every node) | `--node-fill` = `--subtree-fill-0` | #fff | #323943 |
+| Subtree region fill | `--subtree-fill-1..3` | #fbf0f6 → #f0d2e5 | #41394a → #5c4563 |
+| Control border | `--border-color` | #d0d7de | #444c56 |
+| Region divider | `--rule` | #e4e8ee | #38404a |
+| Edges, fold stub | `--link-color` | #7d8590 | #6e7a88 |
+| Text | `--text-main` / `--text-muted` / `--text-faint` | #1f2328 / #59636e / #656e78 | #d5dee8 / #aab5c1 / #909ca8 |
+| Accent | `--accent` | #0969da | #5aa5f5 |
+| Status | `--color-RUNNING/SUCCESS/FAILURE/SKIPPED/IDLE` | #b35900 #1a7f37 #cf222e #0550ae #6e7781 | #e0913a #4cb865 #f47a72 #74a2f2 #949fac |
+| "was X" outline | `--color-TRANSITION` | #afb8c1 | #56606b |
+| Glyph on a filled mark | `--on-status` | #ffffff | #16191d |
+| Category ink | `--type-Control/Decorator/Condition/Action/SubTree` | #6639ba #7d4e00 #0b6e66 #424a53 #a3306f | #c4b5fd #f6d06a #6ce0cc #cbd5e1 #f4a6d0 |
+| Popover shadow | `--shadow` | rgba(31,35,40,.12) | rgba(0,0,0,.35) |
+
+Derived (shared by both themes, `color-mix` of the above): `--hover` = text
+7 %, `--pressed` = text 12 %, `--selected` = accent 16 %; `--changed` =
+`--accent`; `--cap-SUCCESS` = Success 60 % on `--node-fill`; `--density` =
+`--text-faint` 30 %, `--density-line` = `--text-faint` 85 %; `--hatch` as today.
+
+- **Dropped:** `--font-symbol` (glyphs are SVG); `--drawer-height` goes with the drawer.
+- **Kept as is:** `--fade`, `--sidebar-width`. Existing token names stay; no renames.
+- **Retired:** the Classic theme (the old dark palette).
+- **Contrast:** every text and mark pair above meets 4.5:1 (text) or 3:1 (marks, density line) on its background in both themes.
+
+**Colour budget.** Only these may use saturated colour:
+1. Status: marks, node outlines, Timeline bars, failure pins, edges on the running path.
+2. Accent: focus, selection, time cursor and playhead, the past (Go live, the canvas frame), search matches, changed values, the active view, the one primary button.
+3. Category ink: on the 12 px glyph only, never on text or fills.
+4. Subtree pink: region fills and the SubTree ring only. Node bodies are neutral; a Success cap is toned down (`--cap-SUCCESS`) so Running outlines and Failure dominate.
+
+Everything else is neutral: run tabs, the recorder dot, chrome. No new hues, no gradients, no tinted chrome.
+
+## 3. Components
+
+Every interactive component has these states:
+- **Rest.**
+- **Hover:** `--hover` fill, text to `--text-main`.
+- **Active:** `--pressed`.
+- **Focus:** 2 px `--accent` ring, `:focus-visible` only.
+- **Disabled:** 40 % opacity, no hover.
+- **Selected:** `--selected` fill, accent text or icon.
+
+Hover never changes size, weight, border width or content.
+
+| # | Component | Size | Specifics | Use it when / instead of |
+|---|---|---|---|---|
+| 1 | **Icon button** | 24×24, 16 px icon, r4, no border | Tooltip gives name and key: "Previous transition ←" | Frequent action with a well-known icon (transport, Save, fit, close, panel toggle). Otherwise a text button. |
+| 2 | **Text button** | 24 high, padding 0 8, fs-2/500, no border | Same states | Rare or unclear action. 1–3 words. |
+| 3 | **Primary button** | as text button, `--accent` fill, `--panel-bg` text | One on screen at a time | Only **Go live** while in the past. |
+| 4 | **Button group** | joined buttons, no gaps, no outer border | — | Transport; the Timeline view's zoom `− 30 s +`. |
+| 5 | **Segmented control** | 24 high, 2 px inset, r4, `--bg-color` track; chosen segment `--panel-bg` + 1 px border | Arrows move within it (ARIA radio group) | 2–3 exclusive options. **Only inside the settings popover**, so arrow keys never get trapped elsewhere. |
+| 6 | **Text field** | 24 high, padding 0 8, r4, `--bg-color`, 1 px `--border-color`; leading search icon | Hover: border `--text-faint`. Focus: border + 1 px accent ring. Filled: ✕ clear icon. Match count ("1/5") inside on the right, fs-1 faint. Key chip (`/`) only while empty and unfocused. | Search and Filter. One-word placeholder. |
+| 7 | **Badge** | 16 high, padding 0 6, r999, `--hover` fill, fs-1 muted | Never coloured | Counts only ("3", "+6"). |
+| 8 | **Key chip** (`kbd`) | 14 high, mono fs-1, 1 px border | — | Only in tooltips, the `?` sheet and the empty search field. |
+| 9 | **Status mark** | 14 px in rows, 26 px cap on nodes | **Filled disc = finished:** Success ✓, Failure ✕, Skipped –. **Empty:** Running = ¾ arc, spinning only live with fresh data; Idle = ring. "was X" = a plain dashed ring in X's colour. | Wherever a status is shown. Never a filled text pill. |
+| 10 | **Mode mark** | 8 px dot + word, fs-2/500 | Live = filled success dot. Paused = accent ring. Offline = muted slashed ring. File = muted square. | The bar only. |
+| 11 | **List row** | 22 high, padding 0 8, indent 14 per level | Hover; selected = `--selected` fill; selected with keyboard focus = plus 1 px accent inset; search non-match = 35 % opacity | Blackboard keys, search results (grouped under `Nodes` / `Keys`), Timeline labels. |
+| 12 | **Table row** | 22, mono times right-aligned, status mark column | As list row, plus a **cursor row** marked by a 2 px accent bar on the left | The Log. Selected row and cursor row can differ. |
+| 13 | **Panel header** | 32 high, padding 0 4 0 12, fs-2/600, then count badge, flexible space, icon buttons; 1 px `--rule` below | No uppercase, no boxed cards; sections inside a panel are divided by 1 px `--rule` | Every panel (Blackboard, Inspector, Log). One header per panel. |
+| 14 | **Tooltip** | fs-1, padding 4 8, r4, inverted (`--text-main` bg, `--panel-bg` text), max 240 px | After **500 ms**, gone on leave; never interactive | Names, keys, absolute times, full text of truncated labels, sizes. |
+| 15 | **Popover** | `--panel-bg`, 1 px border, r6, `--shadow`, padding 8 | Click popover only (settings, `?` sheet, search list): stays until Esc, outside click or the same trigger. **No hover popovers**; node details live in the inspector. | Details or choices that would otherwise be permanent clutter. |
+| 16 | **Node** | 28 high, as wide as its name (truncated), r6, 1.5 px outline, neutral body (`--node-fill`) | Outline in status colour (`--border-color` Idle, `--color-TRANSITION` "was X"). Cap left (filled only when finished; Success toned to `--cap-SUCCESS`), then category glyph and name; nothing else on the card (type, when it differs from the name, `#uid` and ports are in the inspector). **"was X":** a plain dashed ring in X's colour on an empty cap. **Selected:** 2 px accent ring, 2 px gap. **Writer / reader:** 1.5 px accent outline, solid / dashed. **Match:** accent underline on matched characters. **Non-match:** 35 %. **Stale / offline:** 20 % saturation, 70 % opacity, edges too. **SubTree:** pink outer ring. **Truncated name:** full name in a 500 ms tooltip. | The canvas only. The tree map uses dot + name with the same states. |
+| 17 | **Fold toggle** | 16 px, on the parent's outgoing connector (bottom centre vertical, right middle horizontal), inside the gap between levels | **Open:** a `−` knob, shown on hover or while the parent is selected. **Folded:** `+N`, always shown, ringed in the worst status inside, same spot; accent underline when search matches are hidden inside (the count stays in the search list). A click toggles both ways and never selects; Alt+click folds every other container. Timeline rows keep the left chevron and show the same ringed `+N` after the name when folded. | Every container on the canvas. |
+| 18 | **Edge** | 1.5 px `--link-color`; dashed stub into a `+N` | **Running path:** edges whose child is Running (root to every running node, and into a `+N` hiding one) in `--color-RUNNING` at 2 px, at the cursor's moment (live: now). Static: no flowing dashes, no pulse. Stale: desaturated with the nodes. | The canvas and the Timeline tree map. |
+
+## 4. Interaction grammar
+
+The basic split: **data items select, containers fold.** Data items: nodes, keys, Log rows, Timeline bars, pins. Containers: group headers, chevrons, the fold toggle (`−` / `+N`).
+
+| Gesture | Means | Tree node | Blackboard key | Log row | Timeline row / bar | Overview strip | Container (`+N`, chevron, group header) |
+|---|---|---|---|---|---|---|---|
+| **Click** | Select what's under the pointer; if it's a moment, the cursor goes there too | select node | select key | select node + seek | label: select node; bar: select + seek; empty lane: seek | seek; pin: select failing node + seek | fold / unfold |
+| **Double-click** | Fold/unfold the item if it has children, keeping the previous selection; otherwise as click | toggle fold, selection unchanged | — | — | toggle fold | — | — |
+| **Hover** | Preview, never commit: outline linked items wherever visible; tooltip after 500 ms | outline its keys; show its `−` toggle; full name if truncated | outline writers and readers | outline its node | outline its node | tooltip (range, transitions, failures; "Tree reloaded" on a reload tab) | tooltip "+6 hidden" |
+| **Alt+click** | Fold every other container, keep this one open | — | — | — | on a chevron | — | on `+N` or a chevron |
+| **Click empty space** | Clear the selection | canvas background | — | — | — | — | — |
+| **Drag** | Move the view; on a time axis, scrub | pan canvas | — | — | lanes: pan time; ruler/playhead: scrub | box: pan window; elsewhere: scrub | — |
+| **Wheel** | Scroll / pan (Shift = sideways) | pan | scroll | scroll | scroll rows; Shift: pan time | pan window | — |
+| **Ctrl/Cmd+wheel, pinch** | Zoom around the pointer | zoom | — | — | zoom time | zoom window | — |
+| **Right-click** | Browser default; no context menus | | | | | | |
+| **Edge drag / double-click** | Resize / collapse a pane | | | | | | |
+
+Rules:
+1. A click never folds a data item. Only a container (the fold toggle, a chevron, a group header) or a double-click folds; a click on the toggle never selects, and a double-click restores the selection the first click changed.
+2. An unfolded parent shows its `−` toggle on its outgoing connector on hover or while selected. A folded one always shows `+N` in the same spot.
+3. d3's `dblclick.zoom` is off. Canvas wheel pans and Ctrl+wheel zooms, so canvas, Timeline and strip agree and trackpad pinch works.
+4. A 3 px threshold separates click from drag on every surface.
+5. Folds belong to the canvas. Timeline rows follow the tree's fold only where a design says so; no other view changes another view's fold.
+6. No gesture is the only route: every hover and double-click action is also on a key, in the inspector, or both.
+7. The Timeline view's header holds the one visible zoom control, a compact `− 30 s +` (the window's length between the buttons). Ctrl+wheel and R remain; no other view has zoom buttons.
+
+## 5. Selection, focus and cross-linking
+
+1. **One selection**, a node or a key, shared by Tree view, Timeline view, tree map, Log, blackboard, search and inspector.
+2. **Selecting reveals, once.** It unfolds the target's ancestors. Those unfolds stay; nothing re-folds them later, including Esc after a search.
+3. **The camera moves only if the target is off-screen**: 300 ms ease, panning and zooming only as much as needed. Lists scroll only if the row is out of view.
+4. **Selection survives time.** Scrubbing, playing and going live keep it. A node that no longer exists (new tree) drops the selection silently.
+5. **Hover previews, click commits.** A hover outline disappears on leave; a selection outline stays until replaced or cleared.
+6. **Esc, in this fixed order, one step per press:**
+   1. close the open popover, sheet or search list;
+   2. clear the search query and leave the field;
+   3. clear the selection;
+   4. go live.
+7. **Focus:** `blurOnClick` on every button in every pane, so keys reach the app after a mouse click. Focus ring only on keyboard focus. Tab moves between regions, Enter activates.
+8. "Open in Timeline" / "Open in Tree" and the view keys keep the selection and cursor, and scroll the selected row into view.
+9. Blackboard boards have no locate button: search and a key's writer and reader links find the nodes.
+
+## 6. Keyboard
+
+**When keys work:** everywhere except text fields and an open segmented control, including the side panel and inspector. Match on `event.key`, so `/ ? [ ] \` work on AltGr and Shift layouts. Ctrl/Cmd+key belongs to the browser except Ctrl/Cmd+F.
+
+**Modifiers:** plain = next event; **Shift = next failure**; `[` `]` = next change of the selection. No Alt with arrows (Alt+← is browser Back).
+
+| Key | Action |
+|---|---|
+| ← / → (↑ / ↓ the same) | previous / next transition |
+| Shift+← / Shift+→ | previous / next failure |
+| `[` / `]` | previous / next change of the selected node or key |
+| Space | play / pause (a focused button keeps Space) |
+| Home / End | oldest / live (file: start / end) |
+| Esc | the chain in §5.6 |
+| F | follow the action (camera to the running node) |
+| R | show everything in the current view (Tree: fit; Timeline: the whole recording) |
+| V | "What ran": fold the tree down to what ran in the zoomed-in strip's window (live: the last window; past/file: the window around the cursor). Ran = any status but Idle inside the window. Ran nodes and their ancestors stay open; every other container folds; the camera refits once. A second press with the same window changes nothing |
+| `/`, Ctrl/Cmd+F | focus search (Ctrl+F again in the field goes to the browser) |
+| Enter / Shift+Enter (in search) | next / previous match |
+| ↑ / ↓ (in search) | move through the list and preview |
+| n / N | next / previous match while a search is committed |
+| 1 / 2 | Tree view / Timeline view |
+| ? | the key sheet |
+
+**Not bound:** T (theme lives in settings), P, `\` (merged into R), Ctrl+K, regex and case toggles, Alt+Enter.
+
+**Rules:**
+1. The `?` sheet (plus tooltips) is the only place that lists keys.
+2. No hint bar, watermark or legend on screen.
+3. A key with nothing to do does nothing and is left to the browser (no preventDefault).
+4. Each key does exactly what a visible control does.
+5. Clicking the active view's rail icon toggles that view's side panel (Tree: the Blackboard, tooltip "Blackboard"). A collapsed panel takes 0 px; there is no collapsed strip.
+
+## 7. Time and mode
+
+1. **Time is relative to now**, with the minus sign U+2212: `now`; `−9.6 s` below 1 min (one decimal); `−2:03.4` from 1 min up.
+2. **Absolute wall time** (`10:28:06.7 · 2026-11-28`) only in tooltips, never in the bar or on axes.
+3. **File:** position from the file's start over its length, `0:12.4 / 0:47.3`.
+4. **Offline:** the clock counts time since last seen, `12 s`, muted.
+5. **Log times:** relative seconds with 3 decimals (`−9.603`); column header `s`.
+6. **Axes and ticks:** relative (`−30 s`, `−20 s`, `now`).
+7. **Durations:** `340 ms` below 1 s, `9.6 s` below 1 min, `2:03` above.
+8. **The bar**, one 32 px row: transport · 8 px · failure stepper slot (pin-shaped arrows; reserved with no failures) · 20 px · mode slot (76 px) · clock (left-aligned, sized to `−2:03.4`) · overview strip to the right edge. Only the file clock (`0:24.8 / 0:47.3`) may push the strip, and only between sessions. The bar's window box always equals the zoomed-in strip's range; in the Timeline view it is the brush. The zoomed-in strip spans the whole width above the bar (Tree view only).
+9. **The recorder lives in the rail**, a fixed-height stack above `?` and settings: dot (neutral: red means Failure) · length (`2:27`; from 1 h `1.0 h` / `12 h`, full time in the tooltip) · Save icon. Offline: slashed ring + length, tooltip "Not recording · 2:27". File: file icon (name in the tooltip), length and Save rows blank but reserved.
+10. **Mode is always one word plus a dot shape**, in the same place in the bar, with a second cue besides colour. **One control, one slot:** in the past the mode word is replaced in place by the Go live button, so the status and the action to leave it are the same control, fixed width in every mode. The past is drawn in the accent, never in Running's amber.
+
+| Mode | Word | Mark | Clock | Other cues |
+|---|---|---|---|---|
+| Live | Live | filled dot (success) | `now` | running caps spin |
+| Past | — (the slot is the **Go live** primary button; tooltip "Paused · End") | — | `−9.6 s` | accent inset frame on the canvas; spin stops |
+| Offline | Offline | slashed ring (muted) | `12 s` since seen | canvas stale styling; outage hatch grows; rail recorder shows the slashed ring |
+| File | File | square (muted) | `0:12.4 / 0:47.3` | opens at the start, ▶ ready; no spin; no recorder |
+
+## 8. Feedback and states
+
+1. **Loading / waiting:** the canvas shows one muted line, `Waiting for robot · tcp://host:port`, nothing else.
+2. **Empty:** a few words where the content would be (`No matches`, `Nothing recorded`). No instructions.
+3. **Error:** the mode word carries persistent states (Offline). A banner only for a one-off event that needs a reaction (tree changed, save failed): one line, a dismiss ✕, stays until dismissed or replaced.
+4. **Stale** (offline or frozen frame): data at 20 % saturation and 70 % opacity; layout and colours unchanged.
+5. **Motion:**
+
+   | What | Duration | Token |
+   |---|---|---|
+   | Colour or state change | 100 ms | `--t-fast` |
+   | Fold, layout, popover | 200 ms ease-out | `--t-move` |
+   | Camera | 300 ms ease-out | `--t-camera` |
+   | Value-changed fade | 1.8 s | `--fade` |
+   | Tooltip delay | 500 ms | |
+
+6. **Animate only to show cause and effect** (unfolded, camera moved, value changed). Nothing animates at rest.
+7. **Pulse and spin only for genuinely running things** (a running cap, the `+N` hiding one), only live with fresh data. They stop in past, offline, file and stale states.
+8. `prefers-reduced-motion`: all durations 0, static ¾ arc, fade off.
+9. **No layout shift:** changing numbers (clock, recorder length, counts) get tabular figures and a fixed `min-width`; hover and state never change a control's width; optional parts reserve their space or appear at the end of a row.
+10. **Undo, not confirm:** klein has no destructive actions; never a confirmation dialog. Save writes immediately; its tooltip or banner names the file.
+
+## 9. Copy
+
+1. **Sentence case everywhere:** "Blackboard", "Open in Timeline", "Live". No ALL-CAPS labels.
+2. **Status words in the UI are sentence case:** Running, Success, Failure, Idle, Skipped; "Idle → Running" in the Log. Raw caps only where BT.CPP's own text is quoted (`is:failure` is case-insensitive).
+3. **Labels 1–3 words**, no sentences, periods or "please" in the chrome. Tooltips: "Name ⟨key⟩".
+4. **Units:** a space before the unit (`9.6 s`, `340 ms`, `107 kB`), SI symbols. `#12` for a uid; run numbers without `#`. `+6` for hidden nodes.
+5. **Numbers:** tabular figures; no thousands separator below 10 000; then `12.3k`.
+6. **Truncation:** names get an end ellipsis `…` at the component's max width; paths and file names a middle ellipsis (a key's board shows as in the panel, the full path in the tooltip); never truncate numbers, times or status; full text always in the tooltip.
+7. **Placeholders** are one word: `Search`, `Filter`.
+
+## 10. Don'ts
+
+1. A filled colour pill or chip for a normal state (Live, Running, Recording).
+2. A hex, rgb or hsl literal outside the theme blocks of `styles.css`. `python scripts/check.py` lists them; `--diff` fails on a new one.
+3. A new hue or colour family, a gradient, or category/subtree colour on text.
+4. Text or hover that changes a control's width.
+5. The same gesture meaning different things on different surfaces, or a click that folds a data item.
+6. An explanatory sentence, hint bar, watermark, legend or onboarding paragraph in the UI.
+7. A key that silently stops working because focus is in a pane.
+8. Absolute wall time outside a tooltip.
+9. Motion that doesn't explain a change, or a pulse on something not running now.
+10. Unicode glyphs or emoji as icons, a second icon set, or a web font.
+11. A sixth control height, a fourth type size, or padding off the 4 px grid.
+12. Colour as the only signal for a status or mode.
+13. A hover popover; node and key details live in the inspector.

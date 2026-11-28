@@ -13,8 +13,11 @@ and you say so in your report.
 
 - `git diff main...HEAD --stat` and `git status` show the scope; the
   uncommitted work counts too.
-- `python scripts/check.py --diff main`: ruff findings and the complexity
-  ratchet (changed functions over a limit that are new or got worse).
+- `python scripts/check.py --diff main`: ruff findings, the complexity
+  ratchet (changed functions over a limit that are new or got worse) and the
+  colour check (a colour literal added outside the theme blocks).
+- `wc -l` of every touched file, at the base and now: module sizes go in the
+  report.
 - `python scripts/check.py`: the repo's hotspots. Only the ones in files this
   change touched are in scope.
 
@@ -29,10 +32,37 @@ Read every changed hunk, with enough context to judge it. In order:
 3. **Tests**: does each new or changed test fail without the change? Check
    that for **new or changed tests only**, by reverting the relevant code
    hunk briefly (mutation). Tests should extend existing tables and scenarios,
-   be named by behaviour, and not be duplicated by another test.
-4. **Simplification**: duplication with existing helpers, dead code, names
+   be named by behaviour, and not be duplicated by another test. Flag UI
+   tests or probes that couple to markup or styling (classes, structural
+   selectors, exact pixels, copy text where a data hook would do) or that
+   query the DOM outside `tests/harness/probes.py`; the fix is a `data-*`
+   hook plus a probe method (`docs/testing.md`, "Writing UI tests").
+4. **Module design**, not only function complexity:
+   - **Placement:** new code lives in the module whose job it is, per
+     `CLAUDE.md`'s Layout list. Pure, DOM-free logic goes into the pure
+     modules (`view.js`, `recording.js`, `cursor.js`, `window.js`, or a new
+     pure module) with gjs vectors, not into DOM modules. A new module is
+     justified and added to the Layout list.
+   - **Deep modules, narrow interfaces:** a module exports a small interface
+     that hides real work. Flag shallow pass-through wrappers, exports used
+     only internally, and leaked internals that make callers depend on
+     details. Flag growth of `app.js`'s "Page globals" beyond what tests and
+     scripts need.
+   - **No catch-all modules:** a module doing several unrelated jobs, or
+     growing well past its peers, is split along real seams. Code ported
+     from a mockup (e.g. one `components.js` behind a global) goes into
+     klein's existing modules, never in as one blob.
+   - **Dependencies:** no import cycles; pure modules don't import DOM
+     modules; the direction stays `app.js` → feature modules → pure models.
+5. **Simplification**: duplication with existing helpers, dead code, names
    that don't say what things are, functions doing two jobs, and anything
    that breaks a `CLAUDE.md` rule.
+6. **UI rules**, for any change under `klein/static/`: check it against
+   `docs/ui-rules.md`: tokens and sizes (§2), component states (§3),
+   gestures (§4), selection and Esc (§5), keys (§6), time and mode (§7),
+   feedback and motion (§8), copy (§9) and the don'ts (§10). The colour
+   check in `check.py` must pass. Open the step brief's design references
+   next to `KLEIN_SHOTS=1` screenshots of the touched UI and compare them.
 
 ## 3. Refactor
 
@@ -52,4 +82,5 @@ Read every changed hunk, with enough context to judge it. In order:
 - Findings you fixed: one line each, with file:line.
 - Findings you didn't fix, and why (out of scope, needs a decision, unsure).
 - Complexity before -> after for every function you refactored.
+- Module sizes: lines before -> after for every touched file.
 - The commands you ran and their results.

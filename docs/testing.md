@@ -192,6 +192,29 @@ Variables are accessors; a test can set `recordingSupport` or swap `render`,
 canvas's painter), and app.js uses the new one. A module's exports can't be
 swapped.
 
+### Writing UI tests
+
+UI tests catch real problems without pinning today's markup, so the redesign
+and later changes don't break them for nothing:
+1. **Assert what the user sees:** the selected uid, the mode, the clock's
+   text, a node's status, folded or not, the inspector's subject. Never CSS
+   classes, element nesting, or text inside a particular span.
+2. **Read it through test hooks:** `data-*` attributes meant for tests
+   (`data-uid`, `data-status`, `data-mode`, `data-act`, …) and app.js's
+   "Page globals". Styling classes are not a test interface; new UI adds the
+   data hooks its tests need.
+3. **DOM knowledge lives in one place:** `tests/harness/probes.py` (and
+   `tests/ui/__init__.py`'s helpers). Tests call probe methods, so a UI
+   change is fixed there once.
+4. **Pure logic is tested without a browser:** it goes into the DOM-free
+   modules, checked by gjs vectors (`tests/make_vectors.py`).
+5. **Layout is asserted as the rules' invariants, not pixels:** positions
+   equal across modes (nothing shifts), no overlap (the inspector never
+   covers the selection), inside the viewport. No hard-coded coordinates and
+   no screenshot comparisons; `KLEIN_SHOTS` is for human eyes.
+6. **Every new test fails without the change**; the reviewer checks it by
+   mutation.
+
 ### The debug dump — `model.py`
 
 `Model(dump)` reads a gateway's `GET /debug/state` independently: each

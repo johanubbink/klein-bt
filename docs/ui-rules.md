@@ -28,7 +28,7 @@ blocks contain colour literals**; `scripts/check.py` enforces it (§10.2).
 6. Weights 400 and 500 in chrome, 600 for emphasis only. Numbers always `tabular-nums`.
 
 **Size:**
-1. 4 px grid: `--sp-1..6` = 4, 8, 12, 16, 24. No other padding values.
+1. 4 px grid: `--sp-1` to `--sp-4` and `--sp-6` = 4, 8, 12, 16, 24 (no `--sp-5`). No other padding values.
 2. `--ctl` 24: every button, field and segmented control.
 3. `--row` 22: list, table and Timeline rows.
 4. `--bar` 32: panel headers and the bottom bar row. Nodes are 28 px.
@@ -228,7 +228,7 @@ Rules:
 
 1. **Sentence case everywhere:** "Blackboard", "Open in Timeline", "Live". No ALL-CAPS labels.
 2. **Status words in the UI are sentence case:** Running, Success, Failure, Idle, Skipped; "Idle → Running" in the Log. Raw caps only where BT.CPP's own text is quoted (`is:failure` is case-insensitive).
-3. **Labels 1–3 words**, no sentences, periods or "please" in the chrome. Tooltips: "Name ⟨key⟩".
+3. **Labels 1–3 words**, no sentences, periods or "please" in the chrome. Tooltips: "Name ⟨key⟩", facts only, never an instruction ("click to …").
 4. **Units:** a space before the unit (`9.6 s`, `340 ms`, `107 kB`), SI symbols. `#12` for a uid; run numbers without `#`. `+6` for hidden nodes.
 5. **Numbers:** tabular figures; no thousands separator below 10 000; then `12.3k`.
 6. **Truncation:** names get an end ellipsis `…` at the component's max width; paths and file names a middle ellipsis (a key's board shows as in the panel, the full path in the tooltip); never truncate numbers, times or status; full text always in the tooltip.

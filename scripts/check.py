@@ -4,7 +4,7 @@ dashboard's JS, and colour literals outside the theme blocks of styles.css
 (docs/ui-rules.md). Tools come from ``pip install -e '.[dev]'``; see
 docs/testing.md, "Lint and complexity".
 
-    .venv/bin/python scripts/check.py                 # ruff + hotspot report
+    .venv/bin/python scripts/check.py                 # ruff + hotspots + colour literals
     .venv/bin/python scripts/check.py --diff main     # gate a branch against main
 
 Without ``--diff`` it fails only on ruff and lists the functions over the
@@ -139,7 +139,7 @@ def added_lines(base, path):
     """Line numbers of path added since base (all of an untracked file's)."""
     if not git("ls-files", path).strip():
         return None
-    diff = git("diff", "-U0", base, "--", path)
+    diff = git("diff", "--no-color", "--no-ext-diff", "-U0", base, "--", path)
     lines = set()
     for m in re.finditer(r"^@@ -\S+ \+(\d+)(?:,(\d+))? @@", diff, re.M):
         start, count = int(m.group(1)), int(m.group(2) or 1)
@@ -230,7 +230,8 @@ def ratchet(ref):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--diff", metavar="REF",
-                        help="gate the complexity of files changed since the merge base with REF")
+                        help="gate the complexity of files changed, and colour literals added, "
+                             "since the merge base with REF")
     args = parser.parse_args()
     ok = ruff()
     if args.diff:

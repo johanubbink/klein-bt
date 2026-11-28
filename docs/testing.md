@@ -84,9 +84,12 @@ python scripts/check.py --diff main   # ruff, the complexity and colour ratchets
   change that touches one is a good moment to split it.
 - **Colour literals**: a hex, `rgb(a)(` or `hsl(a)(` colour in
   `klein/static/` (CSS, JS, HTML; vendored D3 excluded) belongs only in the
-  theme blocks of `styles.css` (`:root` and `:root[data-theme=…]`;
+  theme blocks of `styles.css` (`:root`, `:root[data-theme=…]` and
+  `:root:not([data-theme=…])`, also inside an `@media` block;
   `docs/ui-rules.md` §2). CSS comments and selectors don't count, and a hex
   run followed by a name character (`#add-key`, `#bb-groups`) isn't a colour.
+  In JS and HTML every other match counts, strings too: an id that reads as
+  hex (`"#face"`) gets another name.
   Without `--diff` the ones outside are listed; with `--diff REF` one on a
   line added since the merge base fails, so the existing ones don't block
   anything but no new one gets in.
@@ -200,7 +203,7 @@ and later changes don't break them for nothing:
    text, a node's status, folded or not, the inspector's subject. Never CSS
    classes, element nesting, or text inside a particular span.
 2. **Read it through test hooks:** `data-*` attributes meant for tests
-   (`data-uid`, `data-status`, `data-mode`, `data-act`, …) and app.js's
+   (`data-uid`, `data-status`, `data-state`, `data-key`, …) and app.js's
    "Page globals". Styling classes are not a test interface; new UI adds the
    data hooks its tests need.
 3. **DOM knowledge lives in one place:** `tests/harness/probes.py` (and

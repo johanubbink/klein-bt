@@ -130,10 +130,7 @@ class _PanelsCase(DashboardCase):
     def toggle(self, panel):
         """Fold or unfold a panel by its toggle: the Log's button, the
         sidebar's rail icon."""
-        if panel == "log":
-            self.browser.page.click(PANELS[panel]["button"])
-        else:
-            self.browser.toggle_panel()
+        self.browser.toggle_panel(panel)
 
     def assert_size(self, panel, expected, msg=None):
         """The panel's size; for the sidebar, the camera's left edge agrees
@@ -301,37 +298,29 @@ class PanelsTest(_PanelsCase):
         """Blocked storage: the panels at their defaults, the Tree view, the
         vertical layout and the theme Auto, so a dark system shows Dim; each
         still changes, unsaved."""
-        page = self.browser.browser.new_page(viewport={"width": WIDTH, "height": HEIGHT},
-                                             color_scheme="dark")
-        errors = []
-        page.on("pageerror", lambda e: errors.append(str(e)))
+        b = self.browser.new_page(color_scheme="dark", init_script=(
+            "Object.defineProperty(window, 'localStorage',"
+            " { get() { throw new Error('storage blocked'); } });"))
+        b.base_url = self.gw.url
         try:
-            page.add_init_script("Object.defineProperty(window, 'localStorage',"
-                                 " { get() { throw new Error('storage blocked'); } });")
-            page.goto(self.gw.url)
-            # CrossDoor as it opens: it fits, so unfolded.
-            page.wait_for_function("document.querySelectorAll('#canvas g.node').length === 13")
-            self.assertEqual(page.evaluate(THEME), "dark")
-            self.assertEqual(page.evaluate("() => [document.body.dataset.view,"
-                                           " KleinSettings.treeLayout()]"), ["tree", "vertical"])
+            b.open(wait_nodes=13)                   # CrossDoor as it opens: it fits, so unfolded
+            self.assertEqual(b.page.evaluate(THEME), "dark")
+            self.assertEqual((b.shown_view(), b.tree_layout()), ("tree", "vertical"))
             for panel, p in PANELS.items():
                 with self.subTest(panel):
-                    if p["view"] != "tree":                             # saving throws too
-                        page.click(f'#rail [data-view="{p["view"]}"]')
-                    self.assertEqual(page.evaluate("() => document.body.dataset.view"), p["view"])
-                    size = (f"() => document.getElementById('{ELEMENT[panel]}')"
-                            f".{'offsetHeight' if panel == 'log' else 'offsetWidth'}")
-                    self.assertEqual(page.evaluate(size), p["default"])
-                    page.dblclick(p["handle"])
-                    self.assertEqual(page.evaluate(size), p["collapsed"])
+                    b.view(p["view"])                           # saving throws too
+                    self.assertEqual(b.shown_view(), p["view"])
+                    self.assertEqual(b.panel_size(panel), p["default"])
+                    b.page.dblclick(p["handle"])
+                    self.assertEqual(b.panel_size(panel), p["collapsed"])
             with self.subTest("settings"):
-                page.click('#rail [data-popover="settings"]')
-                page.click('#popover [data-setting="theme"] [data-value="light"]')
-                page.click('#popover [data-setting="layout"] [data-value="horizontal"]')
-                self.assertEqual(page.evaluate(THEME), "light")
-                self.assertEqual(page.evaluate("() => KleinSettings.treeLayout()"), "horizontal")
+                b.set_setting("theme", "light")
+                b.set_setting("layout", "horizontal")
+                self.assertEqual(b.page.evaluate(THEME), "light")
+                self.assertEqual(b.tree_layout(), "horizontal")
+            errors = b.page_errors()
         finally:
-            page.close()
+            b.close()
         self.assertEqual(errors, [])
 
     def test_a_stored_theme_wins_before_the_first_paint_and_auto_follows_the_system(self):
@@ -585,9 +574,9 @@ class RecorderTest(_PanelsCase):
         b = self.browser
         b.page.wait_for_function("document.getElementById('rec-info').title"
                                  ".includes('transitions')")
-        r, count = b.page.evaluate(
-            f"() => [({_RECORDER})(),"
-            " window.kleinDebug().segments.reduce((n, s) => n + s.headSeq - s.startSeq, 0)]")
+        r = b.recorder()
+        count = b.page.evaluate(
+            "() => window.kleinDebug().segments.reduce((n, s) => n + s.headSeq - s.startSeq, 0)")
         got = re.match(r"^Recording · (\d+:\d\d) · ([\d.]+)(k?) transitions · \d+ kB$", r["title"])
         self.assertTrue(got, r["title"])
         # The rail: the length kept, as in the tooltip (m:ss below an hour).
@@ -646,6 +635,25 @@ class RecorderTest(_PanelsCase):
              "length": ""},
         ])
 
+    def fits(self):
+        """Per view, live and paused: the page's scroll width, the window's,
+        the boxes of the bar's parts in order (transport, the stepper's slot,
+        the mode, the clock, the overview) and the bar's box."""
+        b, out = self.browser, []
+        for view in ("timeline", "tree"):
+            b.view(view)
+            for past in (False, True):
+                b.page.evaluate("(past) => { const s = recordingStore.recording.segments.at(-1);"
+                                " seek(past ? KleinCursor.pause(s.id, s.headSeq - 1) : KleinCursor.live()); }",
+                                past)
+                b.next_frame()
+                bar = b.bar()
+                widths = b.page.evaluate("() => [document.scrollingElement.scrollWidth, innerWidth]")
+                out.append([view, past, *widths,
+                            [bar["parts"][name] for name in ("transport", "stepper", "mode", "clock",
+                                                             "overview")], bar["box"]])
+        return out
+
     def test_one_width_whatever_it_says_and_the_bar_stays_one_row(self):
         """A 12 h capped recording: the rail's length reads "12 h", uncut, at
         the recorder's one width, which hovering doesn't change either; the
@@ -664,13 +672,13 @@ class RecorderTest(_PanelsCase):
               render = () => { draw(); show(fake, "on", true); };
               show(fake, "on", true);
             }""")
-            rest = b.page.evaluate(_RECORDER)
+            rest = b.recorder()
             hovered = {}
             for part in ("#rec-info", "#rec-save"):
                 b.page.hover(part)
-                hovered[part] = b.page.evaluate(_RECORDER)
+                hovered[part] = b.recorder()
             b.page.set_viewport_size({"width": 700, "height": HEIGHT})
-            fits = b.page.evaluate(_FITS)
+            fits = self.fits()
             b.screenshot(SHOTS, "narrow_700")
         finally:
             b.page.reload()
@@ -694,45 +702,6 @@ class RecorderTest(_PanelsCase):
                                            b_["top"] + b_["height"] / 2, delta=1, msg="one row")
                 self.assertLessEqual(items[-1]["right"], bar["right"] + 0.5)
                 self.assertGreaterEqual(items[-1]["width"], 24, "the overview keeps 24 px")
-
-
-# The recorder as painted: its state and mark, its tooltip, its length (and
-# whether it is cut), Save, and the boxes of the recorder and its parts.
-_RECORDER = """() => {
-  const r = document.getElementById('recorder'), len = document.getElementById('rec-len');
-  const save = document.getElementById('rec-save');
-  const mark = r.querySelector('#rec-mark [data-mark]');
-  return {
-    state: r.dataset.state, mark: mark ? mark.dataset.mark : null,
-    title: document.getElementById('rec-info').title,
-    length: len.textContent, lengthCut: len.scrollWidth > len.clientWidth,
-    save: { disabled: save.disabled, hidden: save.hidden, title: save.title },
-    boxes: [r, len, save, document.getElementById('rail')].map(e => {
-      const b = e.getBoundingClientRect(); return [b.left, b.top, b.width, b.height]; }),
-  };
-}"""
-
-# Per view, live and paused: the page's scroll width, the window's, each of
-# the bar's parts in order (transport, the stepper's slot, the mode, the
-# clock, the overview) and the bar's box.
-_FITS = """async () => {
-  const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-  const out = [];
-  for (const view of ['timeline', 'tree']) {
-    document.querySelector(`#rail [data-view="${view}"]`).click();
-    for (const past of [false, true]) {
-      const s = recordingStore.recording.segments.at(-1);
-      seek(past ? KleinCursor.pause(s.id, s.headSeq - 1) : KleinCursor.live());
-      await frame();
-      const bar = document.getElementById('bar');
-      out.push([view, past, document.scrollingElement.scrollWidth, innerWidth,
-        ['transport', 'tr-steps', 'tr-mode', 'tr-clock', 'overview'].map(id =>
-          document.getElementById(id).getBoundingClientRect().toJSON()),
-        bar.getBoundingClientRect().toJSON()]);
-    }
-  }
-  return out;
-}"""
 
 
 # -- size limits ------------------------------------------------------------ #

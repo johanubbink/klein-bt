@@ -1025,7 +1025,7 @@ body.viewing-past .fold-toggle.running .fold-pill { animation: none; }
     align-items: center;
     gap: 2px;
 }
-#tr-steps.none { visibility: hidden; }
+#tr-steps[data-empty] { visibility: hidden; }
 #tr-fail-mark { display: inline-flex; }
 #tr-fail-mark .mk { width: 14px; height: 14px; }
 #tr-fail-count {
@@ -1184,7 +1184,7 @@ body.viewing-past .fold-toggle.running .fold-pill { animation: none; }
 .ov-tick.start { transform: none; }
 .ov-tick.end { transform: translateX(-100%); }
 /* Without a recording, a bare strip that ignores presses. */
-.ov.empty { cursor: default; }
+.ov[data-empty] { cursor: default; }
 /* The tooltip (rules §3, row 14), above the strip; placed by overview.js. */
 .ov-tip {
     position: absolute;

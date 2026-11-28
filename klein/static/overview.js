@@ -48,12 +48,13 @@ function niceStep(us) {
 
 function create(el, { zoomed = false } = {}) {
     el.classList.add("ov", zoomed ? "ov-zoomed" : "ov-bar");
-    el.innerHTML = '<div class="ov-strip"><svg class="ov-density" aria-hidden="true">'
+    // The data-part and data-mark hooks are for the tests (probes.py).
+    el.innerHTML = '<div class="ov-strip" data-part="strip"><svg class="ov-density" aria-hidden="true">'
         + '<path class="ov-area"></path></svg><div class="ov-marks"></div>'
-        + (zoomed ? "" : '<div class="ov-box" hidden></div>')
-        + '<div class="ov-cursor" hidden></div></div>'
+        + (zoomed ? "" : '<div class="ov-box" data-part="box" hidden></div>')
+        + '<div class="ov-cursor" data-part="cursor" hidden></div></div>'
         + (zoomed ? '<div class="ov-ticks" aria-hidden="true"></div>' : "")
-        + '<div class="ov-tip" hidden></div>';
+        + '<div class="ov-tip" data-part="tip" hidden></div>';
     const strip = el.querySelector(".ov-strip");
     const area = el.querySelector(".ov-area");
     const marks = el.querySelector(".ov-marks");
@@ -147,16 +148,20 @@ function create(el, { zoomed = false } = {}) {
                                ctx.fails.length, ctx.fails[0]?.seq, ctx.at])) return;
         const x = (t) => (t - s.r0) * s.k;
         const out = [];
-        const gap = (from, to, cls) => {
+        const gap = (from, to, mark) => {
             const left = Math.max(0, x(from)), right = Math.min(width, x(to));
-            if (right > left) out.push(`<i class="${cls}" style="left:${px(left)};width:${px(right - left)}"></i>`);
+            if (right > left) {
+                out.push(`<i class="ov-gap${mark === "offline" ? " ov-offline" : ""}" data-mark="${mark}"`
+                         + ` style="left:${px(left)};width:${px(right - left)}"></i>`);
+            }
         };
-        for (const g of R.gapsIn(rec, s.r0, s.r1)) gap(g.tFrom, g.tTo, "ov-gap");
-        if (s.end > s.head) gap(s.head, s.end, "ov-gap ov-offline");
+        for (const g of R.gapsIn(rec, s.r0, s.r1)) gap(g.tFrom, g.tTo, "gap");
+        if (s.end > s.head) gap(s.head, s.end, "offline");
         runs.forEach((run, i) => {
             const t = rec.segment(run[0]).tBegin;
             if (i > 0 && t >= s.r0 && t <= s.r1) {
-                out.push(`<i class="ov-run" style="left:${px(x(t))}"><b>${i + 1}</b></i>`);
+                out.push(`<i class="ov-run" data-mark="run" data-run="${i + 1}" style="left:${px(x(t))}">`
+                         + `<b>${i + 1}</b></i>`);
             }
         });
         // A pin per pixel at most (a tree failing every tick fails thousands
@@ -166,7 +171,8 @@ function create(el, { zoomed = false } = {}) {
             const at = Math.round(x(f.t)), current = i === ctx.at;
             if (f.t < s.r0 || f.t > s.r1 || (taken.has(at) && !current)) return;
             taken.add(at);
-            out.push(`<i class="ov-pin${current ? " current" : ""}" data-i="${i}" style="left:${px(x(f.t))}"></i>`);
+            out.push(`<i class="ov-pin${current ? " current" : ""}" data-mark="pin"${current ? " data-current" : ""}`
+                     + ` style="left:${px(x(f.t))}"></i>`);
         });
         marks.innerHTML = out.join("");
     }
@@ -184,7 +190,7 @@ function create(el, { zoomed = false } = {}) {
             const x = (t - s.r0) * s.k;
             const label = file ? F.fileTick(t - base, step) : F.tick(t - base, step);
             const edge = x < 20 ? " start" : x > width - 20 ? " end" : "";
-            out.push(`<span class="ov-tick${edge}" style="left:${px(x)}">${label}</span>`);
+            out.push(`<span class="ov-tick${edge}" data-part="tick" style="left:${px(x)}">${label}</span>`);
         }
         ticks.innerHTML = out.join("");
     }
@@ -203,7 +209,7 @@ function create(el, { zoomed = false } = {}) {
     function paint() {
         if (zoomed && KleinRail.view() !== "tree") return;     // shown in the Tree view only
         const s = shown = layout();
-        el.classList.toggle("empty", !s);
+        el.toggleAttribute("data-empty", !s);
         if (!s) {
             clear();
             return;

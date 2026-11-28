@@ -54,7 +54,7 @@ from klein.streaming import backfill_frames
 from tests.harness.model import (STATUS, Model, card_label, fmt_abs, fmt_range, fmt_rel, names, transitions)
 from tests.harness.probes import BACK_TO_LIVE, NEXT_FRAME, SETTLED
 from tests.helpers import layout
-from tests.ui import CARD_LABELS, OVERVIEW, DashboardCase, mid, overview_span, overview_t, overview_x
+from tests.ui import CARD_LABELS, DashboardCase, mid, overview_span, overview_t, overview_x
 
 SHOTS = "log"
 WIDTH, HEIGHT = 1400, 900
@@ -343,8 +343,7 @@ class LogTest(LogView, DashboardCase):
         self.addCleanup(self.browser.view, "timeline")
 
         def y(where):
-            box = page.locator(f"#{where} .ov-strip").bounding_box()
-            return box["y"] + box["height"] / 2
+            return self.browser.strip_box(where)["y_mid"]
 
         self.addCleanup(self.set_span, 30_000_000)
         self.set_span(1_000_000)
@@ -358,7 +357,7 @@ class LogTest(LogView, DashboardCase):
         self.assertGreater(self.state["segments"][0]["id"], 0, "eviction dropped the oldest")
         self.assertTrue(v["bar"]["gaps"] and v["bar"]["runs"], v)
         self.assertEqual(self.model.failures(), [])
-        self.assertTrue(page.evaluate("document.getElementById('tr-steps').classList.contains('none')"))
+        self.assertFalse(self.browser.bar()["stepper"]["shown"])
         [(left, right)] = v["bar"]["offline"]
         self.assertAlmostEqual(left, x(head), delta=1)
         self.assertAlmostEqual(right, bar["left"] + bar["width"], delta=1)
@@ -367,27 +366,23 @@ class LogTest(LogView, DashboardCase):
         # under the pointer and its transitions, read with the strip it was
         # worded from (offline, the strip moves on every second).
         at = round(x(t_min + 0.37 * (head - t_min)))
-        page.mouse.move(at, y("overview"))
-        page.wait_for_function("!document.querySelector('#overview .ov-tip').hidden", timeout=3000)
-        text, ov = page.evaluate("""([x, y]) => {
-            document.getElementById('overview').dispatchEvent(
-                new PointerEvent('pointermove', {clientX: x, clientY: y, bubbles: true}));
-            return [document.querySelector('#overview .ov-tip').textContent, strips.bar.debug()];
-        }""", [at, y("overview")])
+        self.browser.hover_strip("bar", at)
+        tip = self.browser.strip_tip("bar", at)
+        text, ov = tip["text"], tip["ov"]
         w = (ov["t1"] - ov["t0"]) / 50
         a = ov["t0"] + math.floor((ov["t0"] + (at - ov["left"]) * (ov["t1"] - ov["t0"]) / ov["width"]
                                    - ov["t0"]) / w) * w
         n = self.model.count_in(a, a + w)
         self.assertEqual(text, f"{fmt_range(a - ov['end'], a + w - ov['end'])} · {transitions(n)}")
-        page.mouse.move(bar["left"] - 40, y("overview"))     # and gone off the strip
-        self.assertTrue(page.evaluate("document.querySelector('#overview .ov-tip').hidden"))
+        page.mouse.move(bar["left"] - 40, y("bar"))           # and gone off the strip
+        self.assertIsNone(self.browser.strip_tip("bar")["text"])
 
         def click(where, f, what):
             """Click the bar's or the zoomed-in strip at f of its kept part:
             paused there, the Model's state shown, its cursor line there.
             Offline the strips run on to now once a second: the click may
             meet them a second further on."""
-            before = page.evaluate(OVERVIEW)
+            before = self.browser.overview()
             t0, t1 = overview_span(before, where)
             lo, hi = max(t0, t_min), min(t1, head)
             at = round(overview_x(before, lo + f * (hi - lo), where))
@@ -395,9 +390,9 @@ class LogTest(LogView, DashboardCase):
             later = 0
             if ov["end"] > ov["tMax"]:              # offline: a second on, at x
                 later = 1_100_000 * ((at + 1 - ov["left"]) / ov["width"] if where == "bar" else 1)
-            page.mouse.click(at, y("overview" if where == "bar" else "zoomed"))
+            page.mouse.click(at, y(where))
             view = self.view()
-            after = page.evaluate(OVERVIEW)
+            after = self.browser.overview()
             pos = page.evaluate("() => KleinCursor.cursorPos(clock, performance.now(), "
                                 "shownRecording())")
             self.assertTrue(view["past"], what)
@@ -917,8 +912,8 @@ class AfterATreeSwapTest(LogView, DashboardCase):
 _PLAYHEAD = """() => {
   const tl = KleinTimeline.debug(), p = document.getElementById('tl-playhead');
   const x = p.getBoundingClientRect().left;
-  const line = document.querySelector('#overview .ov-cursor'), c = line.getBoundingClientRect();
-  const strip = document.querySelector('#overview .ov-strip').getBoundingClientRect();
+  const line = document.querySelector('#overview [data-part="cursor"]'), c = line.getBoundingClientRect();
+  const strip = document.querySelector('#overview [data-part="strip"]').getBoundingClientRect();
   const k = (c.left + c.right) / 2;
   return [!p.hidden && x >= tl.left - 1 && x <= tl.left + tl.width + 1,
           !line.hidden && k >= strip.left - 1 && k <= strip.right + 1];

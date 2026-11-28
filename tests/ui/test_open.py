@@ -42,7 +42,7 @@ FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
 T11 = FIXTURES / "t11_filelogger2.btlog"
 PICKLOCK = 11
 
-# The cursor and what the page shows for it, in one task.
+# The cursor and the blackboard panel at it, in one task.
 _READ_VIEW = """() => {
   const rec = shownRecording();
   const pos = KleinCursor.cursorPos(clock, performance.now(), rec);
@@ -56,33 +56,13 @@ _READ_VIEW = """() => {
     counts[name] = g.count.textContent;
   }
   const empty = document.getElementById('bb-empty');
-  return { pos, boards, counts, empty: empty.hidden ? null : empty.textContent, marked,
-           state: [document.getElementById('tr-mode').dataset.mode,
-                   document.getElementById('tr-clock').textContent,
-                   document.getElementById('tr-jump').getClientRects().length > 0,
-                   getComputedStyle(document.getElementById('past-edge')).display !== 'none'] };
+  return { pos, boards, counts, empty: empty.hidden ? null : empty.textContent, marked };
 }"""
-
-# Where each part of the bar starts: nothing moves while the file plays.
-_BAR = """() => ['tr-mode', 'tr-clock', 'overview'].map(id =>
-  document.getElementById(id).getBoundingClientRect().left)"""
 
 # Every Log row, as the Log computes it (the DOM holds only the rows in view).
 _ALL_ROWS = """() => { const rows = KleinRecording.logRows(shownRecording());
   return Array.from({length: rows.count}, (_, i) => { const r = rows.at(i);
     return [r.seg, r.seq, r.t, r.uid, r.from, r.to]; }); }"""
-
-_RECORDER = """() => ({ text: document.getElementById('rec-info').title,
-  state: document.getElementById('recorder').dataset.state,
-  icon: !!document.querySelector('#rec-mark svg.icon'),
-  length: document.getElementById('rec-len').textContent,
-  save: document.getElementById('rec-save').getClientRects().length > 0,
-  rows: ['rec-mark', 'rec-len', 'rec-save-slot'].map(id =>
-    document.getElementById(id).getBoundingClientRect().height),
-  mode: document.getElementById('tr-mode').dataset.mode,
-  word: document.getElementById('tr-mode-word').textContent,
-  detail: document.getElementById('tr-mode-word').title,
-  banners: [...document.querySelectorAll('#banner-stack [data-key]')].map(b => b.dataset.key) })"""
 
 STATUS = {0: "IDLE", 1: "RUNNING", 2: "SUCCESS", 3: "FAILURE", 4: "SKIPPED"}
 
@@ -107,7 +87,7 @@ class OpenFileTest(DashboardCase):
         cls.browser.view("timeline")            # the Log is the Timeline view's
         cls.page.wait_for_function("KleinLog.debugRows().count > 0")
         cls.frame()
-        cls.opened = cls.page.evaluate(_READ_VIEW)          # before any test moves it
+        cls.opened = cls.read_view()                         # before any test moves it
         cls.opened_play = [cls.page.get_attribute("#tr-play", "aria-label"),
                            cls.page.is_disabled("#tr-play")]
         cls.browser.screenshot(SHOTS, "opened_log")
@@ -120,9 +100,24 @@ class OpenFileTest(DashboardCase):
         # --robot-port names nothing: with --open-log klein never talks to a robot.
         return GatewayProbe(robot_port, extra_args=["--open-log", str(cls.path)])
 
+    @classmethod
+    def read_view(cls):
+        """The cursor, the blackboard panel at it (``_READ_VIEW``) and the
+        bar's ``state``: its mode, its clock, whether Go live shows and
+        whether the past's edge does."""
+        view = cls.page.evaluate(_READ_VIEW)
+        bar = cls.browser.bar()
+        return {**view, "state": [bar["mode"], bar["clock"], bar["goLive"], bar["pastEdge"]]}
+
     def view(self):
         self.frame()
-        return self.page.evaluate(_READ_VIEW)
+        return self.read_view()
+
+    def bar_lefts(self):
+        """Where the bar's mode, clock and overview start: nothing moves
+        while the file plays."""
+        parts = self.browser.bar()["parts"]
+        return [parts[name]["left"] for name in ("mode", "clock", "overview")]
 
     def clock(self, view):
         """The bar's clock at the cursor: the position over the file's
@@ -153,14 +148,15 @@ class OpenFileTest(DashboardCase):
 
     # -- the mode and the recorder ---------------------------------------- #
     def test_the_mode_says_file_and_the_recorder_names_it_and_nothing_warns(self):
-        r = self.page.evaluate(_RECORDER)
+        r, bar = self.browser.recorder(), self.browser.bar()
         span = (self.end - self.first) // 1_000_000
-        self.assertEqual(r["text"], f"{T11.name} · 0:{span:02d} · {len(self.records)} transitions")
-        self.assertEqual((r["state"], r["icon"], r["length"], r["save"]), ("file", True, "", False))
+        self.assertEqual(r["title"], f"{T11.name} · 0:{span:02d} · {len(self.records)} transitions")
+        self.assertEqual((r["state"], r["mark"], r["length"], r["save"]["shown"]),
+                         ("file", "icon", "", False))
         self.assertEqual(r["rows"], [16, 16, 24], "the length and Save rows blank but kept")
-        self.assertEqual((r["mode"], r["word"]), ("file", "File"))
-        self.assertEqual(r["detail"], f"No robot — viewing {T11.name}")
-        self.assertEqual(r["banners"], [])
+        self.assertEqual((bar["mode"], bar["word"]), ("file", "File"))
+        self.assertEqual(bar["detail"], f"No robot — viewing {T11.name}")
+        self.assertEqual(self.browser.banners(), [])
 
     def test_the_overview_spans_the_file(self):
         """The bar's strip runs from the file's first timestamp to its last
@@ -182,19 +178,17 @@ class OpenFileTest(DashboardCase):
         self.assertEqual((bar["tMin"], bar["tMax"], bar["end"]), (self.first, end, end))
         self.assertEqual((v["bar"]["gaps"], v["bar"]["runs"], v["bar"]["pins"]), ([], [], []))
         self.assertEqual(model.failures(), [])
-        self.assertTrue(self.page.evaluate("document.getElementById('tr-steps').classList.contains('none')"))
+        self.assertFalse(self.browser.bar()["stepper"]["shown"])
         self.assertAlmostEqual(mid(v["zoomed"]["cursor"]), zoomed["left"] + zoomed["width"], delta=1)
         ticks = v["zoomed"]["ticks"]
         self.assertTrue(ticks and ticks[0] in ("0:00", "0:01", "0:02", "0:05"), ticks)
         self.assertEqual(len(set(ticks)), len(ticks), "none before the file starts")
-        strip = self.page.locator("#overview .ov-strip").bounding_box()
         at = round(x((self.first + end) / 2))
-        self.page.mouse.move(at, strip["y"] + strip["height"] / 2)
-        self.page.wait_for_function("!document.querySelector('#overview .ov-tip').hidden", timeout=3000)
+        self.browser.hover_strip("bar", at)
         t0, t1 = overview_span(v)
         w = (t1 - t0) / 50
         a = t0 + math.floor((overview_t(v, at) - t0) / w) * w
-        self.assertEqual(self.page.text_content("#overview .ov-tip"),
+        self.assertEqual(self.browser.strip_tip("bar")["text"],
                          f"{fmt_file(a - self.first)} – {fmt_file(a + w - self.first)}"
                          f" · {transitions(model.count_in(a, a + w))}")
 
@@ -226,7 +220,7 @@ class OpenFileTest(DashboardCase):
         self.assertEqual(view["pos"]["seq"], 1)
         self.assertEqual(view["state"], ["file", self.clock(view), False, False],
                          "a file has no live and no past: File, no Go live, no edge")
-        bar = self.page.evaluate(_BAR)
+        bar = self.bar_lefts()
         seen = []
         while not seen or view["pos"]["seq"] != seen[-1]:   # the last row: it stays put
             seen.append(view["pos"]["seq"])
@@ -235,7 +229,7 @@ class OpenFileTest(DashboardCase):
             self.browser.key("ArrowDown")
             view = self.view()
         self.assertEqual(seen, list(range(1, len(self.records) + 1)))
-        self.assertEqual(self.page.evaluate(_BAR), bar, "nothing in the bar moved")
+        self.assertEqual(self.bar_lefts(), bar, "nothing in the bar moved")
         # Home: the file's first moment, Python's state_at there.
         self.browser.key("Home")
         view = self.view()
@@ -270,7 +264,7 @@ class OpenFileTest(DashboardCase):
             self.assertEqual(view["pos"]["seq"], len(self.records), how)
             self.assertEqual(view["state"], ["file", self.clock(view), False, False], how)
             self.assert_view_at(view)
-        self.assertEqual(self.page.evaluate(_BAR), bar, "nothing in the bar moved")
+        self.assertEqual(self.bar_lefts(), bar, "nothing in the bar moved")
         # At the end nothing advances, so nothing pauses: ▶ is off, Space does
         # nothing and is left to the browser.
         self.assertTrue(self.page.is_disabled("#tr-play"))

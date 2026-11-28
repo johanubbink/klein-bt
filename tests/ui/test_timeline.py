@@ -52,7 +52,7 @@ from pathlib import Path
 from tests.harness.model import Model, fmt_abs, names
 from tests.harness.probes import BACK_TO_LIVE, NEXT_FRAME
 from tests.harness.targets import ReplayTarget
-from tests.ui import CARD_LABELS, LAYOUTS, OVERVIEW, DashboardCase, mid, overview_t, overview_x
+from tests.ui import CARD_LABELS, LAYOUTS, DashboardCase, mid, overview_t, overview_x
 
 SHOTS = "timeline"
 FIXTURE = Path(__file__).resolve().parent.parent / "fixtures" / "t11_filelogger2.btlog"
@@ -607,8 +607,7 @@ class TimelineTest(DashboardCase):
         scrubs with the window held still; after the release the window
         shows the cursor. A click on the box puts the cursor there."""
         page, mouse, overview = self.page, self.page.mouse, self.overview
-        strip = page.locator("#overview .ov-strip").bounding_box()
-        y = strip["y"] + strip["height"] / 2
+        y = self.browser.strip_box("bar")["y_mid"]
         lanes = page.locator("#tl-lanes").bounding_box()
 
         def ctrl_wheel(x, y, dy):
@@ -655,10 +654,10 @@ class TimelineTest(DashboardCase):
             still = set()
             try:
                 for x in (at + 3, at - 6):
-                    was = page.evaluate(OVERVIEW)
+                    was = self.browser.overview()
                     mouse.move(x, y)
                     self.frame()
-                    held = page.evaluate(OVERVIEW)
+                    held = self.browser.overview()
                     t = held["tl"]["pos"]["t"]
                     self.assertFalse(held["tl"]["pos"]["live"])
                     self.assertGreaterEqual(t, overview_t(was, x - 1))

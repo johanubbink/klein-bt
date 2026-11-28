@@ -520,6 +520,72 @@ _READ_CONNECTION = """
 MODE = "document.getElementById('tr-mode').dataset.mode"
 
 
+# The two overview strips as drawn, in one task, and the Timeline's debug
+# (its window, the cursor): per strip ("bar", the bar's; "zoomed", the
+# zoomed-in one) its own debug (place and range), the box's and the cursor
+# line's boxes (null when hidden), every gap's, offline hatch's, run tab's
+# and pin's [left, right], the run tabs' numbers, the current pin's, and the
+# ticks' labels. From the strips' data hooks (data-part, data-mark).
+OVERVIEW = """() => {
+  const strip = (id, name) => {
+    const el = document.getElementById(id);
+    const box = (part) => { const e = el.querySelector(`[data-part="${part}"]`);
+                            return !e || e.hidden ? null : e.getBoundingClientRect().toJSON(); };
+    const marks = (sel) => [...el.querySelectorAll(sel)].map(e => {
+      const b = e.getBoundingClientRect(); return [b.left, b.right]; });
+    return { ov: strips[name].debug(), box: box('box'), cursor: box('cursor'),
+             gaps: marks('[data-mark="gap"]'), offline: marks('[data-mark="offline"]'),
+             runs: marks('[data-mark="run"]'),
+             numbers: [...el.querySelectorAll('[data-mark="run"]')].map(e => e.dataset.run),
+             pins: marks('[data-mark="pin"]'), current: marks('[data-mark="pin"][data-current]'),
+             ticks: [...el.querySelectorAll('[data-part="tick"]')].map(t => t.textContent) };
+  };
+  return { bar: strip('overview', 'bar'), zoomed: strip('zoomed', 'zoomed'),
+           tl: KleinTimeline.debug() };
+}"""
+# The overview strips' elements, by the name the probes use.
+STRIPS = {"bar": "overview", "zoomed": "zoomed"}
+
+# The bar as shown: its mode (data-mode), the mode's word and its tooltip,
+# the clock and its tooltip, whether Go live shows, the failure stepper
+# (shown, and its count), and the boxes of the bar and its parts in order.
+_READ_BAR = """() => {
+  const id = (i) => document.getElementById(i);
+  const box = (e) => e.getBoundingClientRect().toJSON();
+  const steps = id('tr-steps');
+  return {
+    mode: id('tr-mode').dataset.mode, word: id('tr-mode-text').textContent,
+    detail: id('tr-mode-word').title, clock: id('tr-clock').textContent,
+    clockTip: id('tr-clock').title, goLive: id('tr-jump').getClientRects().length > 0,
+    stepper: { shown: !steps.hasAttribute('data-empty'), count: id('tr-fail-count').textContent },
+    pastEdge: getComputedStyle(id('past-edge')).display !== 'none',
+    box: box(id('bar')),
+    parts: Object.fromEntries([['transport', 'transport'], ['stepper', 'tr-steps'],
+                               ['mode', 'tr-mode'], ['clock', 'tr-clock'], ['overview', 'overview']]
+                              .map(([name, i]) => [name, box(id(i))])),
+  };
+}"""
+
+# The rail's recorder as shown: its state (data-state), its mark
+# (data-mark, or "icon" for an opened file's icon), its tooltip, the length
+# kept (and whether it is cut), Save, the heights of its three rows and the
+# boxes of the recorder, its length, Save and the rail.
+_READ_RECORDER = """() => {
+  const id = (i) => document.getElementById(i);
+  const r = id('recorder'), len = id('rec-len'), save = id('rec-save');
+  const mark = id('rec-mark');
+  const box = (e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.width, b.height]; };
+  return {
+    state: r.dataset.state,
+    mark: mark.querySelector('[data-mark]')?.dataset.mark ?? (mark.querySelector('svg') ? 'icon' : null),
+    title: id('rec-info').title, length: len.textContent, lengthCut: len.scrollWidth > len.clientWidth,
+    save: { shown: save.getClientRects().length > 0, disabled: save.disabled, hidden: save.hidden,
+            title: save.title },
+    rows: ['rec-mark', 'rec-len', 'rec-save-slot'].map(i => id(i).getBoundingClientRect().height),
+    boxes: [r, len, save, id('rail')].map(box),
+  };
+}"""
+
 # Resolves once the next frame has been painted (the first rAF reaches the
 # frame, the second runs after it rendered).
 NEXT_FRAME = "() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))"
@@ -593,11 +659,32 @@ class BrowserProbe:
         if self.browser is None:
             self._pw.stop()
             raise unittest.SkipTest("no browser Playwright can launch: " + "; ".join(errors))
-        self.page = self.browser.new_page(viewport=self.viewport, color_scheme=COLOR_SCHEME)
+        self._new_page(COLOR_SCHEME)
+        return self
+
+    def _new_page(self, color_scheme, init_script=None):
+        """A page of the browser for this probe, the WebSocket tapped, its
+        console and errors kept; ``init_script`` runs before the page's own."""
+        self.page = self.browser.new_page(viewport=self.viewport, color_scheme=color_scheme)
         self.page.add_init_script(_CAPTURE_WS)
+        if init_script:
+            self.page.add_init_script(init_script)
         self.page.on("console", lambda m: self.console.append(f"{m.type}: {m.text}"))
         self.page.on("pageerror", lambda e: self.console.append(f"pageerror: {e}"))
-        return self
+
+    def new_page(self, init_script=None, color_scheme=COLOR_SCHEME):
+        """Another page of this browser, as a probe of its own (same base
+        URL and viewport), with ``init_script`` run before the page's own
+        (storage that throws, say). End it with ``close()``, not ``stop()``,
+        which would close the shared browser."""
+        other = BrowserProbe(self.base_url, (self.viewport["width"], self.viewport["height"]))
+        other.browser = self.browser
+        other._new_page(color_scheme, init_script)
+        return other
+
+    def close(self):
+        """Close this probe's page (one from ``new_page``)."""
+        self.page.close()
 
     def stop(self):
         if self.browser is not None:
@@ -885,10 +972,28 @@ class BrowserProbe:
             self.page.click(f'#rail [data-view="{name}"]')
         self.next_frame()
 
-    def toggle_panel(self):
-        """Fold or unfold the Tree view's side panel: its rail icon, again."""
+    def toggle_panel(self, panel="sidebar"):
+        """Fold or unfold a panel by its toggle, its view shown first: the
+        Tree view's side panel (``"sidebar"``) by its rail icon, again; the
+        Log (``"log"``) by its fold button."""
+        if panel == "log":
+            self.view("timeline")
+            self.page.click("#log-collapse")
+            return
         self.view("tree")
         self.page.click('#rail [data-view="tree"]')
+
+    def panel_size(self, panel):
+        """A panel's size as shown, px: the side panel's width
+        (``"sidebar"``), the Log's height (``"log"``)."""
+        return self.page.evaluate(
+            "(p) => p === 'log' ? document.getElementById('log-panel').offsetHeight"
+            " : document.getElementById('sidebar').offsetWidth", panel)
+
+    def tree_layout(self):
+        """The tree's layout as the canvas lays it out, ``"vertical"`` or
+        ``"horizontal"``."""
+        return self.page.evaluate("() => KleinSettings.treeLayout()")
 
     def popover(self):
         """The rail popover open, ``"keys"`` or ``"settings"``, or ``None``."""
@@ -908,6 +1013,63 @@ class BrowserProbe:
           const b = document.querySelector(`#rail [data-popover="${p.dataset.popover}"]`);
           return { popover: p.getBoundingClientRect().toJSON(),
                    button: b.getBoundingClientRect().toJSON() }; }""")
+
+    # -- the bar and the strips -------------------------------------------- #
+    def bar(self):
+        """The bar as shown (``_READ_BAR``): ``mode``, ``word``, ``detail``,
+        ``clock``, ``clockTip``, ``goLive``, ``stepper`` (``{"shown",
+        "count"}``: "n/N" on failure n, else N), ``pastEdge`` (the past's
+        frame round the view), and the boxes of the bar (``box``) and of
+        its ``parts`` (transport, stepper, mode, clock, overview)."""
+        return self.page.evaluate(_READ_BAR)
+
+    def recorder(self):
+        """The rail's recorder as shown (``_READ_RECORDER``): ``state``,
+        ``mark``, ``title`` (its tooltip), ``length``, ``lengthCut``, ``save``
+        (``{"shown", "disabled", "hidden", "title"}``), the heights of its
+        ``rows`` and the ``boxes`` of the recorder, its length, Save and the
+        rail."""
+        return self.page.evaluate(_READ_RECORDER)
+
+    def overview(self):
+        """Both overview strips as drawn, and the Timeline's debug
+        (``OVERVIEW``)."""
+        return self.page.evaluate(OVERVIEW)
+
+    def strip_box(self, where):
+        """The screen box of the bar's strip (``where="bar"``) or the
+        zoomed-in one (``"zoomed"``), and its middle height ``y``."""
+        box = self.page.locator(f'#{STRIPS[where]} [data-part="strip"]').bounding_box()
+        return {**box, "y_mid": box["y"] + box["height"] / 2}
+
+    def hover_strip(self, where, x):
+        """The pointer over a strip at ``x`` (its middle height), until its
+        tooltip shows (after its delay)."""
+        self.page.mouse.move(x, self.strip_box(where)["y_mid"])
+        self.page.wait_for_function(
+            f"!document.querySelector('#{STRIPS[where]} [data-part=\"tip\"]').hidden", timeout=3000)
+
+    def strip_tip(self, where, x=None):
+        """A strip's tooltip, ``{"text", "ov"}``: its words (``None`` while
+        hidden) with the strip's debug, read in one task. With ``x``, the
+        pointer moves there first, in the same task (offline the strip moves
+        on every second, so the words and the strip they were worded from
+        are read together)."""
+        return self.page.evaluate("""([id, x, y]) => {
+          const el = document.getElementById(id), tip = el.querySelector('[data-part="tip"]');
+          if (x !== null) el.dispatchEvent(new PointerEvent('pointermove',
+                                           {clientX: x, clientY: y, bubbles: true}));
+          return { text: tip.hidden ? null : tip.textContent,
+                   ov: strips[id === 'overview' ? 'bar' : 'zoomed'].debug() }; }""",
+            [STRIPS[where], x, self.strip_box(where)["y_mid"] if x is not None else 0])
+
+    def strips_bare(self):
+        """Whether both strips are empty: ``[[empty, marks drawn]]`` per strip
+        (bar, zoomed) and each one's debug (``None`` with nothing shown)."""
+        return self.page.evaluate("""() => ['overview', 'zoomed'].map(id => {
+          const e = document.getElementById(id);
+          return [e.hasAttribute('data-empty'), e.querySelectorAll('[data-mark]').length]; })
+          .concat([strips.bar.debug(), strips.zoomed.debug()])""")
 
     def banners(self):
         """The banners shown, in order: ``[{"key", "text", "fades"}]``,

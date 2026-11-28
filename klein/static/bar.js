@@ -153,7 +153,7 @@ function paintBar() {
 // disabled with nothing that way.
 function paintSteps() {
     const { fails, at } = shown;
-    steps.classList.toggle("none", !pos || fails.length === 0);
+    steps.toggleAttribute("data-empty", !pos || fails.length === 0);
     setText(failCount, at >= 0 ? `${at + 1}/${fails.length}` : String(fails.length));
     failPrev.disabled = !KleinView.failureStep(fails, pos, -1);
     failNext.disabled = !KleinView.failureStep(fails, pos, 1);

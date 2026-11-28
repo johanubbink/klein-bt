@@ -5,29 +5,6 @@ import unittest
 from tests.harness.probes import BrowserProbe, GatewayProbe
 from tests.harness.targets import MockTarget
 
-# The two overview strips as drawn, in one task, and the Timeline's debug
-# (its window, the cursor): per strip ("bar", the bar's; "zoomed", the
-# zoomed-in one) its own debug (place and range), the box's and the cursor
-# line's boxes (null when hidden), every gap's, offline hatch's, run tab's
-# and pin's [left, right], the run tabs' numbers, the current pin's, and the
-# ticks' labels.
-OVERVIEW = """() => {
-  const strip = (id, name) => {
-    const el = document.getElementById(id);
-    const box = (sel) => { const e = el.querySelector(sel);
-                           return !e || e.hidden ? null : e.getBoundingClientRect().toJSON(); };
-    const marks = (sel) => [...el.querySelectorAll(sel)].map(e => {
-      const b = e.getBoundingClientRect(); return [b.left, b.right]; });
-    return { ov: strips[name].debug(), box: box('.ov-box'), cursor: box('.ov-cursor'),
-             gaps: marks('.ov-gap:not(.ov-offline)'), offline: marks('.ov-offline'),
-             runs: marks('.ov-run'), numbers: [...el.querySelectorAll('.ov-run b')].map(b => b.textContent),
-             pins: marks('.ov-pin'), current: marks('.ov-pin.current'),
-             ticks: [...el.querySelectorAll('.ov-tick')].map(t => t.textContent) };
-  };
-  return { bar: strip('overview', 'bar'), zoomed: strip('zoomed', 'zoomed'),
-           tl: KleinTimeline.debug() };
-}"""
-
 # The layouts of the shown recording's segments, {str(id): layout}, as the
 # harness Model takes them (for failures).
 LAYOUTS = """() => Object.fromEntries(shownRecording().segments.map(s => [String(s.id), s.layout]))"""
@@ -145,7 +122,7 @@ FOLD_ORDER = ("FAILURE", "RUNNING", "SUCCESS", "SKIPPED")    # a fold's ring: mo
 
 def overview_span(v, where="bar"):
     """The times at the left and right ends of an overview strip, the bar's
-    or (``where="zoomed"``) the zoomed-in one, in ``v`` (``OVERVIEW``'s result)."""
+    or (``where="zoomed"``) the zoomed-in one, in ``v`` (``BrowserProbe.overview``'s result)."""
     ov = v[where]["ov"]
     return ov["t0"], ov["t1"]
 
@@ -350,13 +327,13 @@ class DashboardCase(unittest.TestCase):
         self.assertFalse(errors, errors)
 
     def assert_overview(self, model, gaps=(), what=""):
-        """Both overview strips as drawn (``OVERVIEW``) against ``model`` (a
+        """Both overview strips as drawn (``BrowserProbe.overview``) against ``model`` (a
         harness ``Model`` given the page's ``LAYOUTS``) and its ``gaps``
         (``[t_from, t_to, kind]``): a hatched band per gap, a tab numbered
         2, 3, … where each tree run after the first starts, and a pin per
         failure (``Model.failures``; at most one per pixel), all to ±1 px.
         Returns the view and the bar's time -> x."""
-        v = self.page.evaluate(OVERVIEW)
+        v = self.browser.overview()
         starts = [model.segments[run[0]][0]["t_begin"] for run in model.runs()]
         fails = [t for _seg, _seq, t, _uid in model.failures()]
         for where in ("bar", "zoomed"):
@@ -385,15 +362,15 @@ class DashboardCase(unittest.TestCase):
         self.page.evaluate("(s) => { const w = KleinWindow.get(); if (w) KleinWindow.set(w.t1, s); }", span)
 
     def overview(self, what=""):
-        """The overview after the next frame (``OVERVIEW``), its box checked
-        (``assert_box``). Returns the view."""
+        """The overview after the next frame (``BrowserProbe.overview``), its
+        box checked (``assert_box``). Returns the view."""
         self.frame()
-        v = self.page.evaluate(OVERVIEW)
+        v = self.browser.overview()
         self.assert_box(v, what)
         return v
 
     def assert_box(self, v, what=""):
-        """The strips in ``v`` (``OVERVIEW``) show the Timeline's window: the
+        """The strips in ``v`` (``BrowserProbe.overview``) show the Timeline's window: the
         bar's box spans it, and the zoomed-in strip is it (in the Tree view;
         offline both shifted on to now). The bar's strip runs from the
         oldest kept moment (or the window's start, if earlier) to now. Live

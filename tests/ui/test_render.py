@@ -77,21 +77,6 @@ _PULSE = """() => ({
   stale: document.body.classList.contains('telemetry-stale'),
 })"""
 
-# The recorder's state and tooltip and the Save button, read in one task.
-_RECORDER_AND_SAVE = """() => { const save = document.getElementById('rec-save');
-  return { state: document.getElementById('recorder').dataset.state,
-           text: document.getElementById('rec-info').title,
-           disabled: save.disabled, title: save.title }; }"""
-
-# The bar's mode, its word, the clock and its tooltip, and whether Go live shows.
-_BAR = """() => ({ mode: document.getElementById('tr-mode').dataset.mode,
-  word: document.getElementById('tr-mode-text').textContent,
-  clock: document.getElementById('tr-clock').textContent,
-  clockTip: document.getElementById('tr-clock').title,
-  goLive: document.getElementById('tr-jump').getClientRects().length > 0,
-  recorder: document.getElementById('recorder').dataset.state,
-  recorderMark: document.querySelector('#rec-mark [data-mark]').dataset.mark })"""
-
 # Log the watched blackboard rows after every change the panel makes, in the
 # task that made it (a MutationObserver's callback runs before any animation
 # could end): [ms, key, text, classes, background, segment, the change time the
@@ -279,20 +264,17 @@ class RenderTest(DashboardCase):
                     b.page.wait_for_function(
                         "(t) => document.getElementById('rec-info').title === t",
                         arg=reason, timeout=10000)
-                    self.assertEqual(b.page.evaluate(_RECORDER_AND_SAVE),
-                                     {"state": "off", "text": reason, "disabled": True, "title": reason})
+                    r = b.recorder()
+                    self.assertEqual((r["state"], r["title"], r["save"]["disabled"], r["save"]["title"]),
+                                     ("off", reason, True, reason))
                     # Both overview strips are bare and ignore presses; no
                     # failures to step through.
                     b.page.click("#overview")
-                    self.assertEqual(b.page.evaluate(
-                        "() => ['overview', 'zoomed'].map(id => document.getElementById(id))"
-                        ".map(e => [e.classList.contains('empty'), e.querySelectorAll('i').length])"
-                        ".concat([strips.bar.debug(), strips.zoomed.debug(),"
-                        " document.getElementById('tr-steps').classList.contains('none')])"),
-                        [[True, 0], [True, 0], None, None, True])
+                    self.assertEqual(b.strips_bare(), [[True, 0], [True, 0], None, None])
+                    self.assertFalse(b.bar()["stepper"]["shown"])
                     # ...and the transport has nothing to step through:
                     # Live, now, no Go live and no zoom.
-                    bar = b.page.evaluate(_BAR)
+                    bar = b.bar()
                     self.assertEqual({k: bar[k] for k in ("mode", "word", "clock", "goLive")},
                                      {"mode": "live", "word": "Live", "clock": "now",
                                       "goLive": False})
@@ -1082,17 +1064,16 @@ class RenderTest(DashboardCase):
                 stale = b.page.evaluate(_PULSE)
                 self.assertTrue(stale["stale"])
                 self.assertEqual(set(stale["animations"]) - {"none"}, set(), "still pulsing")
-                offline = b.page.evaluate(_BAR)
-                self.assertEqual({k: offline[k] for k in ("mode", "word", "goLive", "recorder",
-                                                          "recorderMark")},
-                                 {"mode": "offline", "word": "Offline", "goLive": False,
-                                  "recorder": "offline", "recorderMark": "slashed"})
+                offline, rec = b.bar(), b.recorder()
+                self.assertEqual({k: offline[k] for k in ("mode", "word", "goLive")},
+                                 {"mode": "offline", "word": "Offline", "goLive": False})
+                self.assertEqual((rec["state"], rec["mark"]), ("offline", "slashed"))
                 self.assertRegex(offline["clock"], r"^\d+ s$")
                 self.assertRegex(offline["clockTip"], r"^Last seen \d\d:\d\d:\d\d\.\d · ")
                 b.page.wait_for_function(
                     "(c) => document.getElementById('tr-clock').textContent !== c",
                     arg=offline["clock"], timeout=3000)
-                later = int(b.page.evaluate(_BAR)["clock"].split()[0])
+                later = int(b.bar()["clock"].split()[0])
                 self.assertGreater(later, int(offline["clock"].split()[0]), "the clock counts on")
                 # No step back: the last state painted stays painted, and it is
                 # the recording's head.

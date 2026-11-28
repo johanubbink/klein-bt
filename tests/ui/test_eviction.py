@@ -34,7 +34,7 @@ from klein.recording import Recording
 from klein.streaming import Streamer
 from tests.harness.model import Model, fmt_range, fmt_span, names, transitions
 from tests.helpers import layout
-from tests.ui import LAYOUTS, OVERVIEW, DashboardCase, mid, overview_x
+from tests.ui import LAYOUTS, DashboardCase, mid, overview_x
 
 SHOTS = "eviction"
 ROW = 20
@@ -93,11 +93,9 @@ _SYNTH_JS = """([n, uids]) => {
 }"""
 
 
-# The overview's readout hidden, and how far the page and the bar could
-# scroll sideways.
-_OVERFLOW = """() => [document.querySelector('#overview .ov-tip').hidden,
-  ...[document.documentElement, document.getElementById('bar')]
-      .map(e => e.scrollWidth - e.clientWidth)]"""
+# How far the page and the bar could scroll sideways.
+_OVERFLOW = """() => [document.documentElement, document.getElementById('bar')]
+      .map(e => e.scrollWidth - e.clientWidth)"""
 
 
 class Synthetic:
@@ -268,8 +266,7 @@ class EvictionTest(DashboardCase):
         follow = "() => KleinWindow.set(KleinCursor.headTime(shownRecording()))"
         self.addCleanup(page.evaluate, follow)
         self.addCleanup(self.zoom_to, 30_000_000)
-        strip = page.locator("#overview .ov-strip").bounding_box()
-        y = strip["y"] + strip["height"] / 2
+        y = self.browser.strip_box("bar")["y_mid"]
 
         for seconds, span in ((5, 30_000_000), (40, 30_000_000), (180, 30_000_000),
                               (40, 2_000_000)):
@@ -299,14 +296,12 @@ class EvictionTest(DashboardCase):
                 page.evaluate(follow)
                 drag((at, y), (bar["left"] - 50, y))
                 self.assertEqual(view("dragged to the oldest")["tl"]["t0"], T0)
-                at = mid(page.evaluate(OVERVIEW)["bar"]["box"])
+                at = mid(self.browser.overview()["bar"]["box"])
                 drag((at, y), (bar["left"] + bar["width"] + 50, y))
                 self.assertEqual(view("dragged back to the head")["tl"]["t1"], head)
                 # The tooltip at the strip's end: no sideways scroll.
-                page.mouse.move(bar["left"] + bar["width"] - 1, y)
-                page.wait_for_function("!document.querySelector('#overview .ov-tip').hidden",
-                                       timeout=3000)
-                self.assertEqual(page.evaluate(_OVERFLOW), [False, 0, 0])
+                self.browser.hover_strip("bar", bar["left"] + bar["width"] - 1)
+                self.assertEqual(page.evaluate(_OVERFLOW), [0, 0])
                 page.mouse.move(100, 100)
                 page.keyboard.press("r")
                 view("zoomed to fit")
@@ -328,8 +323,8 @@ class EvictionTest(DashboardCase):
         b.view("tree")
         self.addCleanup(b.view, "timeline")
         self.addCleanup(self.set_span, 30_000_000)
-        mode_left = "document.getElementById('tr-mode').getBoundingClientRect().left"
-        before = page.evaluate(mode_left)
+        mode_left = lambda: b.bar()["parts"]["mode"]["left"]        # noqa: E731
+        before = mode_left()
         synth = self.start()
         self.set_span(2_000_000)
         self.frame()
@@ -337,8 +332,8 @@ class EvictionTest(DashboardCase):
         fails = model.failures()
         self.assertGreater(len(fails), 10)
         v, _x = self.assert_overview(model, synth.rec.debug_dump()["gaps"], "failures")
-        self.assertEqual(page.evaluate(mode_left), before, "the stepper's slot is kept")
-        self.assertEqual(page.text_content("#tr-fail-count"), str(len(fails)))
+        self.assertEqual(mode_left(), before, "the stepper's slot is kept")
+        self.assertEqual(b.bar()["stepper"], {"shown": True, "count": str(len(fails))})
         self.assertEqual((v["bar"]["current"], v["zoomed"]["current"]), ([], []))
 
         def assert_on(i, what):
@@ -348,8 +343,8 @@ class EvictionTest(DashboardCase):
             self.frame()
             self.assertEqual(page.evaluate("clock"), {"mode": "paused", "seg": seg, "seq": seq}, what)
             self.assertEqual(b.selection(), {"kind": "node", "uid": uid}, what)
-            self.assertEqual(page.text_content("#tr-fail-count"), f"{i + 1}/{len(fails)}", what)
-            v = page.evaluate(OVERVIEW)
+            self.assertEqual(b.bar()["stepper"]["count"], f"{i + 1}/{len(fails)}", what)
+            v = b.overview()
             for where in ("bar", "zoomed"):
                 [(left, right)] = v[where]["current"]
                 self.assertAlmostEqual((left + right) / 2, overview_x(v, t, where), delta=1, msg=what)
@@ -365,26 +360,23 @@ class EvictionTest(DashboardCase):
         assert_on(len(fails) - 1, "Shift+→")
         self.assertTrue(b.key_acted("ArrowLeft"))
         self.frame()
-        self.assertEqual(page.text_content("#tr-fail-count"), str(len(fails)), "off the failure")
-        self.assertEqual(page.evaluate(OVERVIEW)["bar"]["current"], [])
+        self.assertEqual(b.bar()["stepper"]["count"], str(len(fails)), "off the failure")
+        self.assertEqual(b.overview()["bar"]["current"], [])
         # A pin's click, on the bar's strip (inside its box: a click on the box).
-        v = page.evaluate(OVERVIEW)
+        v = b.overview()
         i = len(fails) // 2
-        strip = page.locator("#overview .ov-strip").bounding_box()
-        page.mouse.click(round(overview_x(v, fails[i][2])), strip["y"] + strip["height"] / 2)
+        page.mouse.click(round(overview_x(v, fails[i][2])), b.strip_box("bar")["y_mid"])
         assert_on(i, "a pin's click")
         # On the zoomed-in strip, a pin clear of the others: its tooltip
         # names the failures in its stretch, and a click goes there.
-        v = page.evaluate(OVERVIEW)
+        v = b.overview()
         zx = [overview_x(v, t, "zoomed") for _seg, _seq, t, _uid in fails]
         zoomed = v["zoomed"]["ov"]
         j = next(k for k, x in enumerate(zx) if k != i and zoomed["left"] + 10 < x
                  < zoomed["left"] + zoomed["width"] - 10 and all(abs(x - o) > 6 for o in zx[:k] + zx[k + 1:]))
-        box = page.locator("#zoomed .ov-strip").bounding_box()
-        at, y = round(zx[j]), box["y"] + box["height"] / 2
-        page.mouse.move(at, y)
-        page.wait_for_function("!document.querySelector('#zoomed .ov-tip').hidden", timeout=3000)
-        tip = page.text_content("#zoomed .ov-tip")
+        at, y = round(zx[j]), b.strip_box("zoomed")["y_mid"]
+        b.hover_strip("zoomed", at)
+        tip = b.strip_tip("zoomed")["text"]
         w = (zoomed["t1"] - zoomed["t0"]) / 25
         a = zoomed["t0"] + math.floor((zoomed["t0"] + (at - zoomed["left"]) * 25 * w / zoomed["width"]
                                        - zoomed["t0"]) / w) * w
@@ -404,7 +396,7 @@ class EvictionTest(DashboardCase):
         self.assertTrue(b.key_acted("ArrowLeft", shift=True))
         assert_on(i - 1, "stepped out of the window")
         self.assertEqual(page.evaluate("KleinWindow.get()")["t1"], round(fails[i - 1][2] + 200_000 / 3))
-        self.assertEqual(page.evaluate(mode_left), before, "the stepper never moves the bar")
+        self.assertEqual(mode_left(), before, "the stepper never moves the bar")
         # A new tree run (the tree loaded again: new node ids): from live,
         # Shift+← steps back across it to the earlier run's last failure,
         # whose tree is drawn first, then its node selected.
@@ -463,8 +455,8 @@ class EvictionTest(DashboardCase):
         # Its blackboard was cut at the exact cutoff, after that record: dropped.
         self.assertEqual(self.page.text_content("#bb-empty"),
                          "Blackboard history from this moment was dropped.")
-        self.assertEqual(self.page.get_attribute("#tr-mode", "data-mode"), "past")
-        self.assertTrue(self.page.is_visible("#past-edge"))
+        bar = self.browser.bar()
+        self.assertEqual((bar["mode"], bar["pastEdge"]), ("past", True))
         self.browser.screenshot(SHOTS, "clamped_cursor_pill")
         # Once clamped, the cursor stays put: no second notice as more is dropped
         # while it is still kept.

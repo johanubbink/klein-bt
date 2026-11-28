@@ -181,12 +181,24 @@ Groot2 request on its own socket, for driving a target without klein.
   keys must still work; a setting opens the settings first, the filter
   shows the Timeline view),
   `view(name)` and `shown_view()` (the Tree or the Timeline view, by its
-  rail icon), `toggle_panel()` (the Tree view's side panel, by its rail
-  icon again), `popover()` and `toggle_popover(name)` (the key sheet or the
-  settings), `setting(name)`, `set_setting(setting, value)` and
-  `set_layout(value)` (a choice in the settings, as shown and as a person
-  makes it), and
-  `screenshot(group, name)`. Also `open(fresh=True)` (localStorage cleared
+  rail icon), `rail_icon(view)` (its tooltip, aria-label and pressed
+  state), `toggle_panel(panel)` (the Tree view's side panel by its rail
+  icon again, or the Log by its fold button) and `panel_size(panel)`,
+  `popover()`, `toggle_popover(name)` and `popover_boxes()` (the key sheet
+  or the settings, and where it sits by its button), `setting(name)`,
+  `set_setting(setting, value)`, `set_layout(value)` and `tree_layout()`
+  (a choice in the settings, as shown and as a person makes it), `bar()`
+  (the mode, its word and tooltip, the clock and its tooltip, Go live, the
+  failure stepper, the past's edge and the boxes of the bar's parts),
+  `recorder()` (the rail's recorder: state, mark, tooltip, length, Save,
+  rows and boxes), `banners()` (key, text, whether it fades),
+  `overview()` (both strips as drawn, from their `data-part` and
+  `data-mark` hooks, with the Timeline's debug), `strip_box(where)`,
+  `hover_strip(where, x)`, `strip_tip(where, x=None)` and `strips_bare()`
+  (a strip, `"bar"` or `"zoomed"`, its tooltip and its empty state), and
+  `screenshot(group, name)`. `new_page(init_script)` opens another page of
+  the same browser as a probe of its own (storage that throws, say),
+  ended with `close()`. Also `open(fresh=True)` (localStorage cleared
   first: the default panels, view and settings), `next_frame()` (the next frame
   painted), `go_live()`, `feed(frames)` (recording frames, as
   `klein.streaming` makes them, straight into the page's store),

@@ -1214,12 +1214,31 @@ def _default_fold_cases():
             for what, fit, orientation, want in table]
 
 
+def _shortfall_cases():
+    """``shortfall(a, b, lo, hi)``: the least move that puts the span [a, b]
+    in [lo, hi] (docs/ui-rules.md §5: the camera moves only if the card is
+    off-screen, only as far as that takes), or centres a span too big."""
+    table = [
+        ("inside: no move", (20, 40, 0, 100), 0),
+        ("touching both edges: no move", (0, 100, 0, 100), 0),
+        ("past the low edge: moved up to it", (-30, -10, 0, 100), 30),
+        ("past the high edge: moved back to it", (90, 120, 0, 100), -20),
+        ("partly past the low edge", (-5, 15, 0, 100), 5),
+        ("too big: centred", (-50, 150, 0, 60), -20),
+        ("too big by a pixel: centred", (10, 111, 0, 100), -10.5),
+    ]
+    return [{"name": f"shortfall: {what}", "call": "KleinView.shortfall", "args": list(args),
+             "expect": want} for what, args, want in table]
+
+
 def canvas_vectors():
     """The canvas's rules (``runningPath``, ``cardGeometry``,
-    ``defaultFolds``), each as a hand-written table."""
+    ``defaultFolds``, the camera's ``shortfall``), each as a hand-written
+    table."""
     return {"modules": {"KleinView": str(STATIC / "view.js"),
                         "Measure": str(Path(__file__).parent / "js" / "measure.js")},
-            "cases": _running_path_cases() + _card_geometry_cases() + _default_fold_cases()}
+            "cases": _running_path_cases() + _card_geometry_cases() + _default_fold_cases()
+            + _shortfall_cases()}
 
 
 # The selection (selection.js) and the inspector's ports (view.js), by hand

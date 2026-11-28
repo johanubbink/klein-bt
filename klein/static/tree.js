@@ -2,36 +2,35 @@
 // its name: status cap, category glyph, name) and the edges between them,
 // lit along the running path; its gestures (docs/ui-rules.md §4: a card's
 // click selects, a double-click folds and keeps the selection, a click on
-// the background clears it, a drag or the wheel pans, Ctrl/Cmd+wheel or a
-// pinch zooms); folding, by a toggle on each container's outgoing
-// connector that says +N while folded (a new tree opens unfolded when it
-// fits with readable names, else with its SubTree cards folded; V folds it
-// down to what has run); the displayed state and the selection on the cards
-// (paintStatus, paintSelection); and the camera (R, F, revealing the
-// selection, a board's locate, the sidebar's nudge) aimed at the part of
-// the window the canvas can be seen in. app.js shows a tree (show, then
-// draw once the blackboard panel has its hierarchy), paints each render's
-// state and selection, and connects the hooks below (KleinTree.connect).
-// The blackboard panel (blackboard.js) paints its key outlines onto the
-// cards (cards) and is told when they move or are hovered.
+// the background clears it; panning and zooming are camera.js's); folding,
+// by a toggle on each container's outgoing connector that says +N while
+// folded (a new tree opens unfolded when it fits with readable names, else
+// with its SubTree cards folded; V folds it down to what has run); the
+// displayed state and the selection on the cards (paintStatus,
+// paintSelection); and what the camera (camera.js) is shown: the whole tree
+// (R), the running frontier (F), the selection revealed, a board's locate.
+// app.js shows a tree (show, then draw once the blackboard panel has its
+// hierarchy), paints each render's state and selection, and connects the
+// hooks below (KleinTree.connect). The blackboard panel (blackboard.js)
+// paints its key outlines onto the cards (cards) and is told when they move
+// or are hovered.
 // See docs/architecture.md, "Rendering", "Selection" and "The camera".
 
 import * as KleinRecording from "./recording.js";
 import * as KleinView from "./view.js";
 import * as KleinIcons from "./icons.js";
+import * as KleinCamera from "./camera.js";
 import { restartClass } from "./ui.js";
 
 // app.js: ask for a render (the Timeline lists the fold), bring the
-// Timeline's rows for these nodes into view (F), the sidebar's width and
-// the inspector's (the camera's left and right edges), the blackboard
-// panel's marks on the cards: put them on whichever cards stand for their
-// nodes after a relayout, and a card hovered or left; the uids of this tree
-// the recording has seen run (V); and the selection's gestures: a card
-// clicked (by uid), the double-click that click started (put back what it
+// Timeline's rows for these nodes into view (F), the blackboard panel's
+// marks on the cards: put them on whichever cards stand for their nodes
+// after a relayout, and a card hovered or left; the uids of this tree the
+// recording has seen run (V); and the selection's gestures: a card clicked
+// (by uid), the double-click that click started (put back what it
 // replaced), the background clicked.
-let hooks = { requestRender() {}, revealRows() {}, sidebarWidth: () => 0, rightInset: () => 0,
-              cardsMoved() {}, cardHovered() {}, visited: () => [], cardClicked() {},
-              restoreSelection() {}, backgroundClicked() {} };
+let hooks = { requestRender() {}, revealRows() {}, cardsMoved() {}, cardHovered() {},
+              visited: () => [], cardClicked() {}, restoreSelection() {}, backgroundClicked() {} };
 
 // The tree on the canvas: d3's hierarchy of its layout, folds and all (a
 // folded node keeps its children in _children). Null before the first tree.
@@ -129,56 +128,10 @@ function nodeClasses(d) {
 // ------------------------------------------------------------------ //
 // The canvas: edges, nodes and cards, and folding
 // ------------------------------------------------------------------ //
-// Setup scalable D3 viewport selections: the edges under the cards.
-const svg = d3.select("#canvas");
-const gContainer = svg.append("g").attr("class", "draw-group");
-const gLinks = gContainer.append("g").attr("class", "links");
-const gNodes = gContainer.append("g").attr("class", "nodes");
-
-// Pan and zoom (docs/ui-rules.md §4): a drag past 3 px pans (shorter is a
-// click), the wheel pans (Shift: sideways), Ctrl/Cmd+wheel and a trackpad's
-// pinch zoom round the pointer, and a double-click is no zoom: it folds. The
-// zoom stops at MIN_ZOOM, or further out on a tree that only fits there
-// (resetCamera).
-const MIN_ZOOM = 0.1;
-
-// The events d3's zoom takes: the wheel only with Ctrl/Cmd (a pinch arrives
-// as a Ctrl+wheel), a press of the main button without Ctrl (a Mac's
-// right-click), never a double-click.
-function zoomFilter(event) {
-    if (event.type === "wheel") return event.ctrlKey || event.metaKey;
-    return !event.button && !event.ctrlKey && event.type !== "dblclick";
-}
-
-// How far a zooming wheel step scales: d3's rate for the delta's unit; a
-// pinch's small steps ten times as far, a mouse notch with Ctrl not.
-function wheelDelta(event) {
-    const unit = event.deltaMode === 1 ? 0.05 : event.deltaMode ? 1 : 0.002;
-    return -event.deltaY * unit * (Math.abs(event.deltaY) < 40 ? 10 : 1);
-}
-
-const zoomBehavior = d3.zoom()
-    .scaleExtent([MIN_ZOOM, 3])
-    .clickDistance(3)
-    .filter(zoomFilter)
-    .wheelDelta(wheelDelta)
-    .on("zoom", (event) => {
-        gContainer.attr("transform", event.transform);
-    });
-svg.call(zoomBehavior).on("dblclick.zoom", null);
-
-// The wheel without Ctrl/Cmd pans by its deltas (lines count 16 px); with
-// Shift, a mouse's vertical wheel pans sideways.
-svg.on("wheel.pan", (event) => {
-    if (event.ctrlKey || event.metaKey) return;
-    event.preventDefault();
-    const unit = event.deltaMode === 1 ? 16 : 1;
-    const sideways = event.shiftKey && !event.deltaX;
-    const dx = (sideways ? event.deltaY : event.deltaX) * unit;
-    const dy = (sideways ? 0 : event.deltaY) * unit;
-    const k = d3.zoomTransform(svg.node()).k;
-    zoomBehavior.translateBy(svg, -dx / k, -dy / k);
-}, { passive: false });
+// The edges under the cards, in the group the camera moves.
+const gLinks = KleinCamera.stage.append("g").attr("class", "links");
+const gNodes = KleinCamera.stage.append("g").attr("class", "nodes");
+const svg = KleinCamera.svg;
 
 // The selection's gestures on the canvas. A card's click selects it (the
 // second click of a double-click doesn't count again); a click on the
@@ -515,7 +468,7 @@ function unfoldAll() {
 // fold, so unfolding one shows the ones inside it still folded.
 function foldAtFirst(root) {
     layOut(root);
-    const fit = fitScale(cardBounds(root.descendants()), visibleViewport());
+    const fit = KleinCamera.fitScale(cardBounds(root.descendants()));
     const folds = new Set(KleinView.defaultFolds(root.data, fit, orientation));
     KleinRecording.eachNode(root, (node) => {
         if (folds.has(node.data.id) && node.children) {
@@ -547,25 +500,19 @@ function showVisited() {
     hooks.requestRender();
 }
 
-// The hierarchy node with this layout id, folded away or not.
-function nodeById(id) {
+// The hierarchy node whose layout node has this `field` (its id or uid)
+// equal to `value`, folded away or not, or null (also before the first tree).
+function findNode(field, value) {
     let found = null;
+    if (value == null || !rootNodeSnapshot) return found;
     KleinRecording.eachNode(rootNodeSnapshot, (node) => {
-        if (node.data.id === id) found = node;
+        if (node.data[field] === value) found = node;
     });
     return found;
 }
 
-// The hierarchy node with this uid, folded away or not, or null (also before
-// the first tree).
-function nodeByUid(uid) {
-    let found = null;
-    if (uid == null || !rootNodeSnapshot) return found;
-    KleinRecording.eachNode(rootNodeSnapshot, (node) => {
-        if (node.data.uid === uid) found = node;
-    });
-    return found;
-}
+const nodeById = (id) => findNode("id", id);
+const nodeByUid = (uid) => findNode("uid", uid);
 
 // The ids of the folded nodes, shown or not.
 function foldedIds() {
@@ -605,7 +552,7 @@ function diagonalCurve({ source, target }) {
 function show(treeData) {
     // The old tree's cards go: a restarted klein numbers its trees from 1
     // again, so their ids may be this tree's, and d3 would keep their labels.
-    gContainer.selectAll("g.node, path.link").remove();
+    KleinCamera.stage.selectAll("g.node, path.link").remove();
     rootNodeSnapshot = d3.hierarchy(treeData);
     rootNodeSnapshot.x0 = 0;
     rootNodeSnapshot.y0 = 0;
@@ -624,7 +571,7 @@ function show(treeData) {
 // layout selector.
 function draw() {
     updateTreeLayout(rootNodeSnapshot);
-    resetCamera();
+    fitTree();
 }
 
 // The hierarchy on the canvas, or null before the first tree: what the
@@ -799,128 +746,43 @@ function reveal(uid) {
         updateTreeLayout(rootNodeSnapshot);         // sets node.x/y
         hooks.requestRender();
     }
-    bringIntoView(node);
-}
-
-// Room kept round a revealed card, in screen px.
-const REVEAL_PAD = 12;
-
-// Pan the least that puts node's card (plus REVEAL_PAD) in the visible
-// viewport; a card too big for it is centred on that axis.
-function bringIntoView(node) {
-    const view = visibleViewport();
-    const t = d3.zoomTransform(svg.node());
-    const [x, y] = orientation === "vertical" ? [node.x, node.y] : [node.y, node.x];
-    const [x0, y0] = t.apply([x - node.w / 2, y - NODE_H / 2]);
-    const [x1, y1] = t.apply([x + node.w / 2, y + NODE_H / 2]);
-    const dx = shortfall(x0 - REVEAL_PAD, x1 + REVEAL_PAD, view.left, view.left + view.width);
-    const dy = shortfall(y0 - REVEAL_PAD, y1 + REVEAL_PAD, view.top, view.top + view.height);
-    if (!dx && !dy) return;
-    fly(d3.zoomIdentity.translate(t.x + dx, t.y + dy).scale(t.k));
-}
-
-// How far to move [a, b] so it lies in [lo, hi] (0 when it does), or to
-// centre it there when it can't fit.
-function shortfall(a, b, lo, hi) {
-    if (b - a > hi - lo) return (lo + hi - a - b) / 2;
-    if (a < lo) return lo - a;
-    return b > hi ? hi - b : 0;
+    KleinCamera.bringIntoView(cardBox(node));
 }
 
 // ------------------------------------------------------------------ //
-// The camera
+// What the camera is shown (camera.js)
 // ------------------------------------------------------------------ //
-// Move the view dx px across without throwing away the reader's zoom/pan:
-// the sidebar was folded or unfolded, and half the change keeps the tree
-// centred in the space that is actually visible.
-function nudge(dx) {
-    if (!rootNodeSnapshot) return;
-    const current = d3.zoomTransform(svg.node());
-    fly(d3.zoomIdentity.translate(current.x + dx, current.y).scale(current.k));
+// A node's place on screen axes (x across, y down, layout units): layout
+// coords are (sibling, depth), swapped as nodeTransform() swaps them.
+function screenPoint(node) {
+    return orientation === "vertical" ? [node.x, node.y] : [node.y, node.x];
 }
 
-// Every camera move: to `transform` over --t-camera (docs/ui-rules.md §8,
-// 300 ms; 0 with reduced motion), easing out.
-function fly(transform) {
-    svg.transition().duration(cameraMs()).ease(d3.easeCubicOut)
-        .call(zoomBehavior.transform, transform);
+// The box of a node's card alone (cards are centre-anchored).
+function cardBox(node) {
+    const [x, y] = screenPoint(node);
+    return { minX: x - node.w / 2, maxX: x + node.w / 2, minY: y - NODE_H / 2, maxY: y + NODE_H / 2 };
 }
 
-// The part of the window the canvas can actually be seen in: right of the
-// sidebar, below the banner strip and above the drawer. The svg spans the
-// whole window under them, so every camera move aims at this instead. Its bottom is the top of the hint
-// line (#watermark), which rides just above the drawer: a fitted tree would
-// otherwise put its last row under it.
-const watermark = document.getElementById("watermark");
-
-// The top strip is always kept clear for one banner pill (#banner-stack:
-// 12px from the top, a 34px pill, plus a margin), so the camera never puts
-// the tree under a pill (a connection warning, a saved file) and a pill
-// coming or going doesn't move it. A second pill at once may overlap the
-// tree's top for a moment.
-const BANNER_INSET = 12 + 34 + 10;
-
-function visibleViewport() {
-    const left = hooks.sidebarWidth();
-    return { left, top: BANNER_INSET, width: window.innerWidth - left - hooks.rightInset(),
-             height: watermark.getBoundingClientRect().top - BANNER_INSET };
-}
-
-// Breathing room around a framed group, in layout units, so the framed
-// cards never sit against the window edge.
-const framePad = 24;
-
-// The screen-oriented box (x across, y down, layout units) around these
-// cards, a folded card's +N included. Cards are centre-anchored, and layout
-// coords are (sibling, depth) — the swap to screen coords is the same one
-// nodeTransform() makes.
+// The box round these cards, a folded card's +N included.
 function cardBounds(nodes) {
     const vertical = orientation === "vertical";
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
     for (const node of nodes) {
-        const [x, y] = vertical ? [node.x, node.y] : [node.y, node.x];
+        const box = cardBox(node);
         const reach = node._children ? FOLD_REACH[orientation] : 0;
-        minX = Math.min(minX, x - node.w / 2);
-        maxX = Math.max(maxX, x + node.w / 2 + (vertical ? 0 : reach));
-        minY = Math.min(minY, y - NODE_H / 2);
-        maxY = Math.max(maxY, y + NODE_H / 2 + (vertical ? reach : 0));
+        minX = Math.min(minX, box.minX);
+        maxX = Math.max(maxX, box.maxX + (vertical ? 0 : reach));
+        minY = Math.min(minY, box.minY);
+        maxY = Math.max(maxY, box.maxY + (vertical ? reach : 0));
     }
     return { minX, maxX, minY, maxY };
 }
 
-// How long the camera flies: --t-camera, which reduced motion zeroes.
-function cameraMs() {
-    return parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--t-camera")) || 0;
-}
-
-// The scale at which a box (plus framePad all round) just fits the view.
-function fitScale(box, view) {
-    return Math.min(view.width / (box.maxX - box.minX + framePad * 2),
-                    view.height / (box.maxY - box.minY + framePad * 2));
-}
-
-// Fit the whole (unfolded) tree into the visible viewport, with the root at
-// the conventional entry point: the tree's top edge at the top, centred
-// across, for vertical trees; its left edge at the left, centred down, for
-// horizontal ones. Never zooms in past 1:1, so a small tree isn't blown up.
-// A tree too big to fit at MIN_ZOOM lowers the zoom floor to its fit, so the
-// whole tree always fits; the floor moves only here (R, a new tree, the layout
-// selector), so after unfolding more the wheel stops at the old floor until R.
-function resetCamera() {
-    const view = visibleViewport();
-    const box = cardBounds(rootNodeSnapshot.descendants());
-    const fit = fitScale(box, view);
-    // The floor set before the scale, which it then never clamps: d3 silently
-    // clamps the transform it stores, which would leave the translate below
-    // computed for another scale.
-    zoomBehavior.scaleExtent([Math.min(MIN_ZOOM, fit), 3]);
-    const scale = Math.min(1, fit);
-    const target = orientation === "vertical"
-        ? d3.zoomIdentity.translate(view.left + view.width / 2 - (box.minX + box.maxX) / 2 * scale,
-                                    view.top + (framePad - box.minY) * scale)
-        : d3.zoomIdentity.translate(view.left + (framePad - box.minX) * scale,
-                                    view.top + view.height / 2 - (box.minY + box.maxY) / 2 * scale);
-    fly(target.scale(scale));
+// R, a new tree and the layout selector: the whole tree, folds and all, fitted
+// with its root at the entry point (KleinCamera.fit).
+function fitTree() {
+    KleinCamera.fit(cardBounds(rootNodeSnapshot.descendants()), orientation);
 }
 
 // Open every collapsed ancestor of these nodes, so each one has a card again.
@@ -940,18 +802,14 @@ function revealAncestors(nodes) {
     return reopened;
 }
 
-// Fly the camera to one node and pulse its card — the blackboard panel's answer
-// to "where is this subtree?". Collapsed ancestors are reopened first, since a
-// board can belong to a subtree the reader has folded away.
+// Fly the camera to one node, at 0.9, and pulse its card — the blackboard
+// panel's answer to "where is this subtree?". Collapsed ancestors are
+// reopened first, since a board can belong to a subtree the reader has folded
+// away.
 function focusNode(node) {
     if (!node || !rootNodeSnapshot) return;
     if (revealAncestors([node])) updateTreeLayout(rootNodeSnapshot);   // sets node.x/y
-
-    const scale = 0.9;
-    const [x, y] = orientation === "vertical" ? [node.x, node.y] : [node.y, node.x];
-    const view = visibleViewport();
-    fly(d3.zoomIdentity.translate(view.left + view.width / 2 - x * scale,
-                                  view.top + view.height / 2 - y * scale).scale(scale));
+    KleinCamera.centre(screenPoint(node), 0.9);
     pulseNodes([node]);
 }
 
@@ -978,23 +836,6 @@ function runningFrontier(statusMap = lastStatusMap) {
     return frontier;
 }
 
-// Fit a set of cards in the visible canvas. Unlike focusNode this keeps the
-// reader's zoom whenever the group already fits, and only ever zooms *out* —
-// a single running leaf should not throw the reader to 3x, and holding the
-// scale makes a second press a no-op rather than a lurch.
-function frameNodes(nodes) {
-    if (!nodes.length) return;
-    const view = visibleViewport();
-    const box = cardBounds(nodes);
-    const [minScale] = zoomBehavior.scaleExtent();      // see resetCamera
-    const scale = Math.max(minScale, Math.min(d3.zoomTransform(svg.node()).k, fitScale(box, view)));
-
-    const centerX = (box.minX + box.maxX) / 2;
-    const centerY = (box.minY + box.maxY) / 2;
-    fly(d3.zoomIdentity.translate(view.left + view.width / 2 - centerX * scale,
-                                  view.top + view.height / 2 - centerY * scale).scale(scale));
-}
-
 // Take the camera to whatever the robot is doing right now. A finished tree has
 // no frontier, so go to where it last had one; a tree that has never run has
 // nothing truer to show than the whole tree.
@@ -1003,11 +844,11 @@ function focusAction() {
     let frontier = runningFrontier();
     if (!frontier.length) frontier = runningFrontier(lastActiveStatusMap);
     if (!frontier.length) {
-        resetCamera();
+        fitTree();
         return;
     }
     if (revealAncestors(frontier)) updateTreeLayout(rootNodeSnapshot);   // sets x/y
-    frameNodes(frontier);
+    KleinCamera.frame(cardBounds(frontier));
     pulseNodes(frontier);
     hooks.revealRows(frontier.map(node => node.data.id));
 }
@@ -1032,7 +873,7 @@ function pulseNodes(nodes) {
 // there is nothing to do.
 const actions = {
     followAction: () => onTree(focusAction),
-    fit: () => onTree(resetCamera),
+    fit: () => onTree(fitTree),
     whatRan: () => onTree(showVisited),
 };
 
@@ -1072,6 +913,5 @@ function connect(h) {
 
 export {
     show, draw, hierarchy, paintStatus, paintSelection, reveal, displayed, nodeById, nodeByUid,
-    toggleFold, foldOthers, unfoldAll, cards, focusNode, nudge, visibleViewport, runningFrontier,
-    svg, zoomBehavior, actions, connect,
+    toggleFold, foldOthers, unfoldAll, cards, focusNode, runningFrontier, actions, connect,
 };

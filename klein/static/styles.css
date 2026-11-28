@@ -42,6 +42,9 @@
     /* Set by drawer.js: the drawer's height, which the hint line
        (#watermark) rises by. Initially the collapsed height. */
     --drawer-height: 49px;
+    /* The inspector's width, which the camera keeps clear while it is open
+       (inspector.js). */
+    --inspector-width: 300px;
 }
 
 /* Dim: the default, a soft dark grey. */
@@ -903,14 +906,14 @@ body.inspecting #watermark { visibility: hidden; }
 /* ------------------------------------------------------------------ */
 /* Inspector — the selected node (inspector.js; rules §3, rows 1, 13)   */
 /* ------------------------------------------------------------------ */
-/* 300 px wide (inspector.js WIDTH, which the camera keeps clear), from the
-   top strip down to the drawer; sections divided by --rule, no boxes. */
+/* --inspector-width wide (which the camera keeps clear), from the top strip
+   down to the drawer; sections divided by --rule, no boxes. */
 #inspector {
     position: absolute;
     top: 40px;
     right: 0;
     bottom: var(--drawer-height);
-    width: 300px;
+    width: var(--inspector-width);
     box-sizing: border-box;
     z-index: 15;
     display: flex;

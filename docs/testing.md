@@ -213,8 +213,8 @@ one block at its end ("Page globals"): the modules as app.js imports them
 own state and functions (`clock`, `selection`, `selectNode`,
 `clearSelection`, `seek`, `render`, `recordingStore`, …),
 and a few names that now live in a module but keep the name the tests know:
-the canvas's (`svg`, `zoomBehavior`, `rootNodeSnapshot`, `visibleViewport`,
-`runningFrontier`: tree.js), the blackboard panel's (`bbGroupEls`,
+the canvas's (`rootNodeSnapshot`, `runningFrontier`: tree.js; `svg`,
+`zoomBehavior`, `visibleViewport`: camera.js), the blackboard panel's (`bbGroupEls`,
 `bbGroupOpen`, `renderBlackboards`, `resetBlackboards`, `frameTrack`:
 blackboard.js), and `KleinDrawer`, which is drawer.js plus the Log's
 `debugRows` (log.js), the transport's `goLive` (transport.js) and the
@@ -345,8 +345,9 @@ another board, `{=}`, a script. The canvas's rules (`canvas_vectors`) are hand
 tables too: `KleinView.runningPath` (nothing running, one leaf, two branches,
 a Running node in a fold and a fold in a fold, "was Running" unlit),
 `cardGeometry` (measured by `tests/js/measure.js`, a monospace stand-in for
-the canvas's text measure) and `defaultFolds` (fits, the 11/14 edge,
-vertical and horizontal). `python -m tests.make_vectors FILE.json` writes
+the canvas's text measure), `defaultFolds` (fits, the 11/14 edge,
+vertical and horizontal) and the camera's `shortfall` (in view, past
+either edge, too big and centred). `python -m tests.make_vectors FILE.json` writes
 the replay vectors out, to read a failure.
 
 ### Fixtures — `tests/fixtures/`

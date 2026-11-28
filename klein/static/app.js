@@ -20,6 +20,7 @@ import * as KleinTransport from "./transport.js";
 import * as KleinTimeline from "./timeline.js";
 import * as KleinOverview from "./overview.js";
 import * as KleinTree from "./tree.js";
+import * as KleinCamera from "./camera.js";
 import * as KleinBlackboard from "./blackboard.js";
 import * as KleinKeys from "./keys.js";
 import * as KleinSelection from "./selection.js";
@@ -43,7 +44,7 @@ let recordingSupport = null;
 // ------------------------------------------------------------------ //
 // The shown width lives in --sidebar-width on <html>, so the drawer's left
 // edge and the banner stack's centre follow it in CSS alone; the camera reads
-// sidebarWidth() (visibleViewport). Collapsed, a strip as wide as the
+// sidebarWidth() (KleinCamera.viewport). Collapsed, a strip as wide as the
 // drawer's transport row is tall keeps the fold button, as the collapsed drawer
 // keeps its transport row. See docs/architecture.md, "The sidebar".
 const sidebar = document.getElementById("sidebar");
@@ -64,7 +65,9 @@ const sidebarPane = KleinUI.pane({
     onResize: () => requestRender(),
     // Folded or unfolded: nudge the view by half the change, so the tree
     // stays centred in the space that is actually visible.
-    onFold: (before) => KleinTree.nudge((sidebarWidth() - before) / 2),
+    onFold: (before) => {
+        if (KleinTree.hierarchy()) KleinCamera.nudge((sidebarWidth() - before) / 2);
+    },
 });
 
 // How much of the viewport's left edge the pane covers. The canvas spans the
@@ -189,14 +192,16 @@ KleinTimeline.connect({
     toggleFold: (id) => { const d = KleinTree.nodeById(id); if (d) KleinTree.toggleFold(d); },
     foldOthers: (id) => { const d = KleinTree.nodeById(id); if (d) KleinTree.foldOthers(d); },
 });
-// The canvas asks for a render after a fold, scrolls the Timeline on F, keeps
-// the camera right of the sidebar and left of the inspector, tells the
-// blackboard panel when its cards move or are hovered (the panel's outlines
-// are on them), asks what the drawn tree has run in the recording (V), and
-// hands over the selection's gestures.
+// The canvas asks for a render after a fold, scrolls the Timeline on F, tells
+// the blackboard panel when its cards move or are hovered (the panel's
+// outlines are on them), asks what the drawn tree has run in the recording
+// (V), and hands over the selection's gestures. The camera keeps right of
+// the sidebar and left of the inspector.
+KleinCamera.connect({
+    sidebarWidth, rightInset: () => (selection.get() ? KleinInspector.width() : 0),
+});
 KleinTree.connect({
-    requestRender: () => requestRender(), revealRows: KleinTimeline.revealRows, sidebarWidth,
-    rightInset: () => (selection.get() ? KleinInspector.WIDTH : 0),
+    requestRender: () => requestRender(), revealRows: KleinTimeline.revealRows,
     cardsMoved: KleinBlackboard.cardsMoved, cardHovered: KleinBlackboard.linkCardRows,
     visited: () => visitedInRecording(),
     cardClicked: (uid) => selectNode(uid, { click: true }),
@@ -598,8 +603,8 @@ Object.assign(window, {
     selectNode: (uid) => selectNode(uid), clearSelection,
     banners, showBanner, hideBanner,
     sidebarWidth,
-    svg: KleinTree.svg, zoomBehavior: KleinTree.zoomBehavior,
-    visibleViewport: KleinTree.visibleViewport, runningFrontier: KleinTree.runningFrontier,
+    svg: KleinCamera.svg, zoomBehavior: KleinCamera.zoomBehavior,
+    visibleViewport: KleinCamera.viewport, runningFrontier: KleinTree.runningFrontier,
     bbGroupEls: KleinBlackboard.bbGroupEls, bbGroupOpen: KleinBlackboard.bbGroupOpen,
     renderBlackboards: KleinBlackboard.render, resetBlackboards: KleinBlackboard.reset,
 });

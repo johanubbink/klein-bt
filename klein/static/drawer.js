@@ -10,7 +10,7 @@
 //
 // The drawer's height lives in the --drawer-height custom property on <html>,
 // so the hint line (#watermark) rises with it in CSS alone; the camera
-// (tree.js, visibleViewport) reads the drawer's top edge. app.js calls
+// (camera.js, viewport) reads the hint line's top edge. app.js calls
 // KleinDrawer.showRecording on every render, and the drawer calls back
 // through the hooks app.js connects (KleinDrawer.connect): to render, and to
 // show a banner.

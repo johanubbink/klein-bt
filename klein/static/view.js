@@ -6,9 +6,10 @@
 // window shows (timelineWindow); which row the Log keeps at its top
 // (anchorAfter); the canvas's rules: how wide a card is (cardGeometry),
 // which cards a new tree opens folded (defaultFolds) and which edges the
-// running path lights (runningPath); and the boards at the moment shown
+// running path lights (runningPath), how far the camera pans to bring a
+// card into view (shortfall); and the boards at the moment shown
 // (boardsAt) with what a node's ports point at there (portValues), for the
-// inspector. app.js, tree.js, blackboard.js,
+// inspector. app.js, tree.js, camera.js, blackboard.js,
 // timeline.js and log.js compute them and then apply them: the painters, the
 // body classes, the banners, the rows' classes, the lanes, the scroll
 // position.
@@ -349,6 +350,15 @@ function runningPath(tree, status, folded) {
     return { edges, stubs };
 }
 
+// How far to move the span [a, b] so it lies in [lo, hi] (0 when it does),
+// or to centre it there when it can't fit: the camera's least pan that
+// brings a card into view, one axis at a time.
+function shortfall(a, b, lo, hi) {
+    if (b - a > hi - lo) return (lo + hi - a - b) / 2;
+    if (a < lo) return lo - a;
+    return b > hi ? hi - b : 0;
+}
+
 // ------------------------------------------------------------------ //
 // The inspector: a node's ports with what they point at
 // ------------------------------------------------------------------ //
@@ -378,5 +388,5 @@ function portValues(node, boards) {
 
 export {
     frame, panel, boardsAt, portValues, rowMarks, marksAgeOut, timelineWindow, anchorAfter,
-    cardGeometry, defaultFolds, runningPath, CARD,
+    cardGeometry, defaultFolds, runningPath, shortfall, CARD,
 };

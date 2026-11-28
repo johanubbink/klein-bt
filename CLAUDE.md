@@ -48,7 +48,8 @@ browser dashboard.
 - `klein/static/` — dashboard, native ES modules, no build step: `index.html`
   sets the theme and loads D3, then `app.js` (the root: WebSocket, `render`, banners, the one key listener, the one
   selection, and the one "Page globals" block the tests and scripts use), which imports the rest:
-  `tree.js` (the canvas: cards, gestures, folds, camera), `icons.js` (its
+  `tree.js` (the canvas: cards, gestures, folds), `camera.js` (its pan, zoom and
+  camera moves, aimed at the visible part of the canvas), `icons.js` (its
   status and category marks and the buttons' icons as SVG strings, Lucide
   geometry, ISC header), `inspector.js` (the selected node's panel),
   `blackboard.js` (the panel),

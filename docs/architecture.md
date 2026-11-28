@@ -42,7 +42,9 @@ The code:
 - [`klein/static/`](../klein/static/): the dashboard. `app.js` is its
   composition root: the WebSocket, the one render path, the one selection,
   the connection line, the banners and the sidebar's pane. `tree.js` is the
-  tree canvas (cards, gestures, folding, the camera) and `icons.js` the
+  tree canvas (cards, gestures, folding), `camera.js` its camera (pan and
+  zoom by hand, and every move the dashboard makes, in boxes tree.js hands
+  it; see [The camera](#the-camera)) and `icons.js` the
   marks it draws (status and category, as SVG) and the buttons' icons;
   `selection.js` is the selection's store and `inspector.js` the panel that
   shows the selected node (see [Selection](#selection));
@@ -775,11 +777,13 @@ canvas's ring (`KleinTree.paintSelection`) and the inspector.
   restore) reveals it (`KleinTree.reveal`): its folded ancestors unfold,
   and stay unfolded, then the camera pans the least that puts its card
   (plus 12 px) wholly in `visibleViewport()`, at the same zoom, over
-  `--t-camera`; a card already in view leaves the camera be.
+  `--t-camera` (`KleinCamera.bringIntoView`, by the pure
+  `KleinView.shortfall` on each axis); a card already in view leaves the
+  camera be.
 - **The inspector** ([`klein/static/inspector.js`](../klein/static/inspector.js);
-  rules §3) is open only while something is selected: 300 px wide on the
-  right, from 40 px below the top to the drawer. The camera keeps it clear
-  (`rightInset`, so `visibleViewport()` ends at its left edge: R, F and
+  rules §3) is open only while something is selected: `--inspector-width`
+  (300 px) wide on the right, from 40 px below the top to the drawer. The
+  camera keeps it clear (`rightInset`, read from the same token, so `visibleViewport()` ends at its left edge: R, F and
   revealing all frame the space beside it), and the hint line hides while
   it is open. Its header is the node's status cap (its words in the
   tooltip, sentence case) and name, a hidden "Open in Timeline" slot and ✕;
@@ -849,9 +853,9 @@ full-height pane over the canvas's left edge, and behaves like the drawer
   `--sidebar-width` custom property on `<html>`: the drawer's left edge and
   the banner stack's centre follow it in CSS alone, live while dragging.
   `sidebarWidth()` returns the same width, which app.js hands the camera
-  (`KleinTree.connect`) for `visibleViewport()`, so R and F frame the space
+  (`KleinCamera.connect`) for `visibleViewport()`, so R and F frame the space
   right of it. Folding nudges the camera by half the change
-  (`KleinTree.nudge`) so the tree stays centred; dragging leaves it be. A change of width also
+  (`KleinCamera.nudge`, with a tree shown) so the tree stays centred; dragging leaves it be. A change of width also
   asks for a render, so the Timeline redraws its bars for the drawer's new
   width.
 - **Shared with the drawer:** `pane(...)` in `ui.js` (the dashboard's
@@ -1234,9 +1238,15 @@ with no RUNNING node below it. Parents like `Sequence` are RUNNING whenever a
 child is, so only the frontier tells you what the robot is actually doing. A
 `Parallel` can have several, so `F` frames all of them.
 
-The camera is tree.js's. Both keys aim at `visibleViewport()`, the part of
-the canvas you can see: right of the sidebar (`sidebarWidth()`, which app.js
-hands it), left of the inspector while it is open (`rightInset`), below a
+The camera is [`klein/static/camera.js`](../klein/static/camera.js). It
+knows boxes, not cards: tree.js hands it the screen-oriented box of the cards
+to show (`cardBounds`, a folded card's +N included) and draws into the group
+it moves (`stage`). Its moves are `fit` (R), `frame` (F), `centre` (a
+board's locate), `bringIntoView` (the selection) and `nudge` (the sidebar
+folding). Every move aims at `viewport()` (the page global
+`visibleViewport()`), the part of the canvas you can see: right of the
+sidebar (`sidebarWidth()`, which app.js hands it), left of the inspector
+while it is open (`rightInset`), below a
 56 px strip kept clear for one banner
 pill (always, so the tree never sits under a pill and a pill coming or going
 doesn't move the camera; a second pill at once may overlap the tree's top for

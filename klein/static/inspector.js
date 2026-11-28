@@ -15,8 +15,12 @@ import * as KleinView from "./view.js";
 import { renderValue } from "./renderers.js";
 import { blurOnClick } from "./ui.js";
 
-// Its width, which the camera keeps clear while it is open (app.js).
-const WIDTH = 300;
+// Its width, --inspector-width, which the camera keeps clear while it is
+// open (app.js): read from the token, since the camera asks before the
+// panel is shown.
+function width() {
+    return parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--inspector-width"));
+}
 
 // app.js: select a node (a path button), close (clear the selection), step
 // to the selected node's previous (-1) or next (+1) change.
@@ -127,4 +131,4 @@ function connect(h) {
     hooks = { ...hooks, ...h };
 }
 
-export { show, connect, WIDTH };
+export { show, connect, width };

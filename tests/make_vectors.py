@@ -1026,12 +1026,12 @@ def _visited_scenario():
     # no failure; in the first segment "was SUCCESS" is not running, a
     # SKIPPED record is.
     cases = cases + _failure_and_ran_cases("visited", rec)
-    assert cases[-len(rec.segments) * 6 - 1]["expect"] == []
+    assert next(c for c in cases if c["name"] == "visited: failures")["expect"] == []
     return cases
 
 
 def _node_change_cases():
-    """``nodeChange(seg, uid, seq, dir)`` on ``build_named`` (eviction, a
+    """``nodeChange(seg, uid, seq, dir)`` (and ``nodeChanges``, both ways) on ``build_named`` (eviction, a
     restart, a swap, duplicate timestamps), from every cursor seq of every
     segment, for every uid, both ways: the cursor seq just past the next
     (dir 1) or previous (dir -1) record that changed uid's state, or null.
@@ -1057,6 +1057,10 @@ def _node_change_cases():
                     cases.append({"name": f"{ref}: nodeChange uid {uid} from {seq} dir {direction}",
                                   "call": "KleinRecording.nodeChange",
                                   "args": [{"$ref": ref}, uid, seq, direction], "expect": want})
+                # Both at once, asked twice (the second answer kept).
+                cases += [{"name": f"{ref}: nodeChanges uid {uid} from {seq} ({ask})",
+                           "call": "KleinRecording.nodeChanges", "args": [{"$ref": ref}, uid, seq],
+                           "expect": [prev, nxt]} for ask in ("asked", "again")]
     return cases
 
 
@@ -1090,6 +1094,17 @@ def _failure_and_ran_cases(name, rec):
                           "call": "KleinRecording.ranIn",
                           "args": [ref, {"$ref": f"{name}_s{s.id}"}, t0, t1],
                           "expect": sorted(model.ran_in(s.id, t0, t1))})
+    # ranInTree: per tree drawn, over the segments of that tree that had
+    # not ended before the window.
+    for tree_id in dict.fromkeys(s.layout.tree["id"] for s in rec.segments):
+        mine = [s for s in rec.segments if s.layout.tree["id"] == tree_id]
+        for t0, t1 in ((rec.t_min, rec.head), (mine[0].t_begin, mine[0].t_begin + 100),
+                       (mine[-1].t_end or rec.head, rec.head + 1000)):
+            want = set().union(*(model.ran_in(s.id, t0, t1) for s in mine
+                                 if s.t_end is None or s.t_end >= t0))
+            cases.append({"name": f"{name}: ranInTree {tree_id} {t0 - T0}..{t1 - T0}",
+                          "call": "KleinRecording.ranInTree", "args": [ref, tree_id, t0, t1],
+                          "expect": sorted(want)})
     return cases
 
 
@@ -1257,17 +1272,22 @@ def _status(segment, seq):
 
 def _of_recording(rec, clock, now):
     """What a frame shows of ``rec`` at ``clock``: the position (cursor_pos),
-    its segment, tree and state."""
+    its segment, tree and state, the failures (the harness Model's) and the
+    one the cursor is on."""
     pos = cursor_pos(clock, now, rec)
     segment = next(s for s in rec.segments if s.id == pos["seg"])
+    fails = _failures(Model(dump(rec), _layouts(rec)))
+    at = next((i for i, f in enumerate(fails) if not pos["live"]
+               and (f["segId"], f["seq"]) == (pos["seg"], pos["seq"])), -1)
     return {"pos": pos, "source": "recording", "seg.id": segment.id,
-            "tree.id": segment.layout.tree["id"], "status": _status(segment, pos["seq"])}
+            "tree.id": segment.layout.tree["id"], "status": _status(segment, pos["seq"]),
+            "fails": fails, "failAt": at}
 
 
 # What a frame of the latest frames shows (the cursor aside).
 OF_FRAMES = {"source": "frames", "seg": None, "tree": FRAMES_TREE, "status": FRAMES_STATUS,
              "t": FRAMES_T, "clockMode": "live", "mode": "live", "viewingPast": False,
-             "noBoards": False}
+             "noBoards": False, "fails": [], "failAt": -1}
 
 
 def _frame_cases(name, rec, clock, expect, panels=(), now=0, support="on", frames=None,
@@ -1417,19 +1437,22 @@ def _frame_scenario():
         **_of_recording(rec, live, 0), "t": at(4100), "viewingPast": False}, panels=[
         (True, None), (False, {"boards": {}, "opts.empty": WAITING_TEXT, "opts.mode": "live"})])
 
-    # An opened file without a .bb.jsonl sidecar.
+    # An opened file without a .bb.jsonl sidecar, whose root fails at its end.
     opened, sent_file = Recording(), []
     c = _layout(3, [1, 2])
     opened.begin_segment(c, T0, bytearray(c.size))
-    opened.append([(at(10), 1, 1), (at(20), 2, 1), (at(30), 2, 2)])
+    opened.append([(at(10), 1, 1), (at(20), 2, 1), (at(30), 2, 3), (at(30), 1, 3)])
     opened.advance_head(at(30))
     opened.end_segment(at(30))
     Streamer(opened, lambda clients, f: sent_file.append(f), source="file",
              name="alone.btlog").subscribe("file")
     cases += store_cases("opened", sent_file)
     file_ref, end = {"$ref": "opened_rec"}, {"mode": "paused", "seg": 0, "seq": 2}
+    failed = {"mode": "paused", "seg": 0, "seq": 4}
+    assert _of_recording(opened, failed, 0)["failAt"] == 0
     for name, clock, past in (("a file without a sidecar, at its end", live, False),
-                              ("a file without a sidecar, paused", end, True)):
+                              ("a file without a sidecar, paused", end, True),
+                              ("a file without a sidecar, paused on its failure", failed, True)):
         cases += _frame_cases(name, file_ref, clock, {
             **_of_recording(opened, clock, 0), "viewingPast": past, "noBoards": True,
             "mode": "file"}, support="file", online=False, panels=[(True, {"boards": {}, "opts.empty": FILE_TEXT,
@@ -1621,7 +1644,8 @@ def canvas_vectors():
 def _selection_cases():
     """The one selection: a click selects and remembers what it replaced, so
     the double-click it starts can put that back; any other selecting
-    forgets it; clearing says whether there was anything to clear."""
+    forgets it; clearing says whether there was anything to clear; a
+    selection deferred to the next tree is taken once."""
     node = lambda uid: {"kind": "node", "uid": uid}          # noqa: E731
     key = {"kind": "key", "board": "MainTree", "key": "goal"}
     steps = [
@@ -1647,9 +1671,15 @@ def _selection_cases():
         ("so a restore has nothing to put back", "restore", [], False),
         ("clear", "clear", [], True),
         ("cleared", "get", [], None),
+        ("nothing deferred", "takeDeferred", [], None),
+        ("a node for the next tree", "defer", [node(6)], "returns nothing"),
+        ("is not selected yet", "get", [], None),
+        ("taken once", "takeDeferred", [], node(6)),
+        ("then forgotten", "takeDeferred", [], None),
     ]
     cases = [{"name": "selection: a store", "call": "KleinSelection.create", "save": "sel"}]
-    cases += [{"name": f"selection: {what}", "call": f"$sel.{method}", "args": args, "expect": want}
+    cases += [{"name": f"selection: {what}", "call": f"$sel.{method}", "args": args,
+               **({"save": "nothing"} if want == "returns nothing" else {"expect": want})}
               for what, method, args, want in steps]
     same = [("one node", node(3), node(3), True), ("two nodes", node(3), node(4), False),
             ("a node and a key", node(3), key, False), ("one key", key, dict(key), True),

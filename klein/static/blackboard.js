@@ -2,14 +2,15 @@
 // order, its rows' values and change marks (KleinView.rowMarks); and the keys
 // linked to the cards on the canvas: a hovered key row outlines the cards
 // that write and read it, and a hovered card rings its keys' rows. app.js
-// shows a new tree's boards (show), the boards at each render (render), and fills frameTrack from the
-// blackboard frames; the tree's card hover and relayout reach here through
+// shows a new tree's boards (show) and the boards at each render (render);
+// the tree's card hover and relayout reach here through
 // its hooks (linkCardRows, cardsMoved). The cards are tree.js's
 // (KleinTree.cards).
 // See docs/architecture.md, "Rendering".
 
 import * as KleinRenderers from "./renderers.js";
 import * as KleinRecording from "./recording.js";
+import * as KleinFrames from "./frames.js";
 import * as KleinView from "./view.js";
 import * as KleinTree from "./tree.js";
 import { restartClass, syncKeyed, reducedMotion } from "./ui.js";
@@ -36,11 +37,9 @@ const bbCount = document.getElementById("bb-count");
 const bbEmpty = document.getElementById("bb-empty");
 const sidebar = document.getElementById("sidebar");
 
-// The blackboard frames' changes over the last KleinRecording.BB_RECENT, for
-// when there is no recording to show: app.js adds each snapshot's boards and
-// each changes frame, timed by the gateway (`t`), and the panel marks changes from it as from a
-// segment's track.
-const frameTrack = KleinRecording.createTrack();
+// The blackboard frames' changes, for when there is no recording to show
+// (frames.js): the panel marks changes from it as from a segment's track.
+const frameTrack = KleinFrames.track;
 
 // The panel names a board by its last path segment, minus the ::uid suffix
 // BehaviorTree.CPP appends to unnamed instances — "MuteRearScannerAndMoveLift",
@@ -423,4 +422,4 @@ function cardsMoved() {
     if (linkedCard) linkCardRows(linkedCard, true);
 }
 
-export { show, render, reset, linkCardRows, cardsMoved, frameTrack, bbGroupEls, bbGroupOpen };
+export { show, render, reset, linkCardRows, cardsMoved, bbGroupEls, bbGroupOpen };

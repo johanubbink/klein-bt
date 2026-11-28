@@ -1,20 +1,21 @@
-// transport.js — the bar (docs/ui-rules.md §7.8), one 32 px row: the
-// transport (oldest, previous, play/pause, next), the failure stepper (the
-// pin-shaped arrows, the failure mark and the count: "n/N" while the cursor
-// is on failure n, else N; its slot kept, empty, with no failures), the mode
-// slot and the clock; the overview strip after them is overview.js's. The mode slot is one control in one place: the mode's mark
-// and word (Live, Offline, File), or in the past the Go live button in its
-// place. The clock is relative to now (`now`, `−9.6 s`), an opened file's
-// position over its length, or offline the time since last seen; the
-// absolute time is only its tooltip. It also has the cursor keys' actions,
-// each doing what its button does (app.js's key listener runs them), and
-// makes the shared cursor's moves from the bar: a step to the Log's
-// previous or next row as filtered, from either view (KleinLog.step), the
-// previous or next failure (Shift+arrows, a pin's click: goToFailure), play
-// and pause, Home, back to live, and a Log row's click (KleinLog.onPick).
-// app.js calls KleinTransport.update on every render and connects its seek
-// (KleinTransport.connect).
-// See docs/architecture.md, "The bar".
+// bar.js — the bar (docs/ui-rules.md §7.8), one 32 px row: the transport
+// (oldest, previous, play/pause, next), the failure stepper (the pin-shaped
+// arrows, the failure mark and the count: "n/N" while the cursor is on
+// failure n, else N; its slot kept, empty, with no failures), the mode slot
+// and the clock; the overview strip after them is overview.js's. The mode
+// slot is one control in one place: the mode's mark and word (Live,
+// Offline, File), or in the past the Go live button in its place. The clock
+// is relative to now (`now`, `−9.6 s`), an opened file's position over its
+// length, or offline the time since last seen; the absolute time is only
+// its tooltip. It also has the cursor keys' actions, each doing what its
+// button does (app.js's key listener runs them), and makes the shared
+// cursor's moves from the bar: a step to the Log's previous or next row as
+// filtered, from either view (KleinLog.step), the previous or next failure
+// (Shift+arrows, a pin's click: goToFailure), play and pause, Home, back to
+// live, and a Log row's click (KleinLog.onPick).
+// app.js calls KleinBar.update on every render and connects its seek
+// (KleinBar.connect).
+// See docs/architecture.md, "The bar and strips".
 
 import * as C from "./cursor.js";
 import * as F from "./format.js";
@@ -27,15 +28,15 @@ import { blurOnClick, setText, setAttr } from "./ui.js";
 let hooks = { seek() {}, selectFailing() {} };
 let rec = null;                     // the recording last shown
 let pos = null;                     // the position last shown, or moved to here since
-let shown = { mode: "offline", detail: "", offlineSince: 0, fails: [], at: -1 };   // update()'s context
+let shown = { mode: "offline", detail: "", offline: 0, fails: [], at: -1 };   // update()'s context
 
 // What the dashboard shows, from app.js's render(): the recording (null
 // without one), the cursor's position (KleinCursor.cursorPos), the bar's
-// mode (KleinView.frame's) and {detail, offlineSince, fails, at}: the
-// connection in words (the mode word's tooltip), when klein or the robot
-// went away (performance.now()), which the offline clock counts from, the
-// failures (KleinRecording.failures) and the index of the one the cursor
-// is on (KleinView.failureAt, -1 for none).
+// mode (KleinView.frame's) and {detail, offline, fails, at}: the
+// connection in words (the mode word's tooltip), how long klein or the
+// robot has been away (µs; the offline clock, which app.js repaints once a
+// second), the failures (KleinRecording.failures) and the index of the one
+// the cursor is on (KleinView.failureAt, -1 for none).
 function update(recording, position, mode, context) {
     rec = recording || null;
     pos = rec ? position : null;
@@ -115,7 +116,6 @@ const failPrev = document.getElementById("tr-fail-prev");
 const failNext = document.getElementById("tr-fail-next");
 const failCount = document.getElementById("tr-fail-count");
 let painted = { pos: null, t: null };   // the position the bar last painted, and its time
-let ticking = null;                     // the offline clock's next repaint
 
 oldestButton.innerHTML = KleinIcons.icon("skipBack");
 prevButton.innerHTML = KleinIcons.icon("chevronLeft");
@@ -181,10 +181,10 @@ function paintMode() {
 
 // The clock's words and tooltip for the mode, at the moment shown.
 function clockWords() {
-    const { mode, offlineSince } = shown;
+    const { mode, offline } = shown;
     const head = rec && rec.head !== null ? C.headTime(rec) : null;
     if (mode === "offline") {
-        return [F.since((performance.now() - offlineSince) * 1e3), "",
+        return [F.since(offline), "",
                 head === null ? "" : `Last seen ${F.abs(head)}`];
     }
     if (!pos) return ["now", "", ""];           // the latest frames: no recording
@@ -200,13 +200,6 @@ function paintClock() {
     if (clockEl.innerHTML !== html) clockEl.innerHTML = html;
     setAttr(clockEl, "title", title);
     if (clockEl.dataset.mode !== shown.mode) clockEl.dataset.mode = shown.mode;
-    tick();
-}
-
-// Offline, the clock counts on by itself, once a second.
-function tick() {
-    clearTimeout(ticking);
-    ticking = shown.mode === "offline" ? setTimeout(paintClock, 1000) : null;
 }
 
 // Pause at the moment shown (live: the head's seq at the time last painted,

@@ -4,6 +4,8 @@
 // as it does the clock. A click selects and remembers what it replaced, so
 // the double-click that click starts can put that back (§4: a double-click
 // folds and keeps the previous selection); any other selecting forgets it.
+// A selection can also wait for the next tree drawn (defer): a failure's
+// node in another tree run than the one shown.
 // Pure: no DOM.
 // See docs/architecture.md, "Selection".
 
@@ -20,9 +22,13 @@ function same(a, b) {
 //   click(s)   a click selected s: as select, remembering what it replaced
 //   restore()  that click's double-click: what it replaced comes back
 //   clear()    select nothing
+//   defer(s)   select s once the next tree is drawn (which drops the
+//              selection): app.js takes it on its next render
+//   takeDeferred()  what defer() asked for, or null; forgotten either way
 function create() {
     let current = null;
     let replaced;               // what the last click replaced; undefined: no click to undo
+    let deferred = null;
     const set = (sel) => {
         const changed = !same(current, sel);
         current = sel || null;
@@ -46,6 +52,14 @@ function create() {
         },
         clear() {
             return this.select(null);
+        },
+        defer(sel) {
+            deferred = sel;
+        },
+        takeDeferred() {
+            const sel = deferred;
+            deferred = null;
+            return sel;
         },
     };
 }

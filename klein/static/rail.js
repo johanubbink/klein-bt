@@ -1,55 +1,30 @@
 // rail.js — the rail down the window's left edge (docs/ui-rules.md §3, §6):
-// the two views, Tree and Timeline, at the top, and the key sheet (?) and
-// the settings at the bottom, each a click popover. It keeps which view is
-// shown (view, setView; body[data-view], localStorage "klein.view"), the
-// open popover (togglePopover, closePopover) and the two settings: the
-// theme (Auto, Light, Dark: <html data-theme>, "klein.theme", which
-// index.html's head script applies before the first paint) and the tree's
-// layout (Vertical, Horizontal: "klein.layout"). The key sheet is built from
-// keys.js's table, the one list of the keys. app.js connects its hooks
-// (connect): open a view (a rail icon, keeping the selection in view),
-// fold the side panel (the active Tree icon) and lay the tree out.
+// the two views, Tree and Timeline, at the top, and the key sheet (?,
+// keysheet.js) and the settings (settings.js) at the bottom, each a click
+// popover; the recorder above them is recorder.js's. It keeps which view
+// is shown (view, setView; body[data-view], localStorage "klein.view") and
+// tells the listeners of a change (onView: app.js renders and keeps the
+// selection in view), and the open popover (togglePopover, closePopover).
+// app.js connects its hook (connect): fold the side panel (the active Tree
+// icon).
 // See docs/architecture.md, "The rail".
 
 import * as KleinIcons from "./icons.js";
-import * as KleinKeys from "./keys.js";
-import { blurOnClick } from "./ui.js";
+import * as KleinKeySheet from "./keysheet.js";
+import * as KleinSettings from "./settings.js";
+import { blurOnClick, stored, store } from "./ui.js";
 
-// app.js: open a view, fold the Tree view's side panel, lay the tree out.
-let hooks = { openView() {}, togglePanel() {}, layout() {} };
+// app.js: fold the Tree view's side panel.
+let hooks = { togglePanel() {} };
 const viewListeners = [];               // onView
 
 const rail = document.getElementById("rail");
 const viewButtons = [...rail.querySelectorAll("[data-view]")];
 const popoverButtons = [...rail.querySelectorAll("[data-popover]")];
 
-// ------------------------------------------------------------------ //
-// Stored choices
-// ------------------------------------------------------------------ //
-// Storage can be missing or throw (a private window, blocked site data):
-// every choice then starts at its default, and still works unsaved.
-function stored(key, values, fallback) {
-    try {
-        const value = localStorage.getItem(key);
-        return values.includes(value) ? value : fallback;
-    } catch (e) {
-        return fallback;
-    }
-}
-
-function store(key, value) {
-    try {
-        localStorage.setItem(key, value);
-    } catch (e) { /* not remembered, still works */ }
-}
-
 const VIEWS = ["tree", "timeline"];
-const THEMES = ["auto", "light", "dark"];
-const LAYOUTS = ["vertical", "horizontal"];
-
-let shownView = stored("klein.view", VIEWS, "tree");
-let theme = stored("klein.theme", THEMES, "auto");
-let layout = stored("klein.layout", LAYOUTS, "vertical");
+const storedView = stored("klein.view");
+let shownView = VIEWS.includes(storedView) ? storedView : "tree";
 
 // ------------------------------------------------------------------ //
 // Views
@@ -71,8 +46,8 @@ function paintViews() {
     }
 }
 
-// Show view v; the listeners (onView) hear of a change before anything
-// paints it. Says whether it changed.
+// Show view v (a rail icon, the inspector's other-view button, 1 and 2);
+// the listeners (onView) hear of a change at once. Says whether it changed.
 function setView(v) {
     if (v === shownView || !VIEWS.includes(v)) return false;
     shownView = v;
@@ -82,7 +57,8 @@ function setView(v) {
     return true;
 }
 
-// Call fn(view) on every change of view, before the render that paints it.
+// Call fn(view) on every change of view, in the order asked: the Log's
+// first (it repaints once shown again), then app.js's, which paints it.
 function onView(fn) {
     viewListeners.push(fn);
 }
@@ -90,7 +66,7 @@ function onView(fn) {
 for (const button of viewButtons) {
     button.innerHTML = KleinIcons.icon(button.dataset.view);
     button.addEventListener("click", () => {
-        if (button.dataset.view !== shownView) hooks.openView(button.dataset.view);
+        if (button.dataset.view !== shownView) setView(button.dataset.view);
         else if (shownView === "tree") hooks.togglePanel();
     });
 }
@@ -107,7 +83,7 @@ popover.setAttribute("role", "dialog");
 popover.hidden = true;
 blurOnClick(popover);
 let openName = null;
-const BUILD = { keys: keySheet, settings };
+const BUILD = { keys: KleinKeySheet.build, settings: KleinSettings.build };
 const GAP = 8;                          // px between the rail and the popover
 
 function trigger(name) {
@@ -164,122 +140,6 @@ document.addEventListener("pointerdown", (event) => {
 
 blurOnClick(rail);
 
-// ------------------------------------------------------------------ //
-// The key sheet
-// ------------------------------------------------------------------ //
-// keys.js's table by group (KleinKeys.sheet), each row its key chips and
-// words; then the status marks and the category marks, named. No sentences.
-function keySheet() {
-    const sheet = el("div", "key-sheet");
-    for (const { group, rows } of KleinKeys.sheet()) {
-        const column = sheet.appendChild(el("div", "key-group"));
-        column.appendChild(el("h3", "", group));
-        const list = column.appendChild(el("div", "key-rows"));
-        for (const { keys, label } of rows) {
-            const chips = list.appendChild(el("span", "key-chips"));
-            for (const key of keys) chips.appendChild(el("kbd", "", key));
-            list.appendChild(el("span", "key-label", label));
-        }
-    }
-    const statuses = ["RUNNING", "SUCCESS", "FAILURE", "SKIPPED", "IDLE"]
-        .map((s) => [KleinIcons.statusMark(s), KleinIcons.statusWord(s)]);
-    statuses.push([KleinIcons.statusMark("IDLE", "SUCCESS"), "Was success"]);
-    const categories = [["Control", "Sequence"], ["Control", "Fallback"], ["Control", "Parallel"],
-                        ["Decorator"], ["Condition"], ["Action"], ["SubTree"]]
-        .map(([cat, type]) => [KleinIcons.catMark(cat, type), type || cat]);
-    for (const marks of [statuses, categories]) {
-        const row = sheet.appendChild(el("div", "key-marks"));
-        for (const [mark, word] of marks) {
-            const item = row.appendChild(el("span", "", word));
-            item.insertAdjacentHTML("afterbegin", mark);
-        }
-    }
-    return sheet;
-}
-
-function el(tag, className, text) {
-    const e = document.createElement(tag);
-    if (className) e.className = className;
-    if (text !== undefined) e.textContent = text;
-    return e;
-}
-
-// ------------------------------------------------------------------ //
-// Settings
-// ------------------------------------------------------------------ //
-// Theme and Layout, each a segmented control (rules §3, row 5: only here):
-// an ARIA radio group whose arrows move the choice, and whose buttons keep
-// the arrows and Space (app.js focusKind), so no key is trapped elsewhere.
-function settings() {
-    const box = el("div", "settings");
-    box.append(el("span", "settings-label", "Theme"),
-               segmented("theme", [["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]], theme,
-                         setTheme),
-               el("span", "settings-label", "Layout"),
-               segmented("layout", [["vertical", "Vertical"], ["horizontal", "Horizontal"]], layout,
-                         setLayout));
-    return box;
-}
-
-function segmented(name, options, value, pick) {
-    const group = el("div", "segmented");
-    group.setAttribute("role", "radiogroup");
-    group.setAttribute("aria-label", name[0].toUpperCase() + name.slice(1));
-    group.dataset.setting = name;
-    const buttons = options.map(([v, label]) => {
-        const b = group.appendChild(el("button", "", label));
-        b.type = "button";
-        b.setAttribute("role", "radio");
-        b.dataset.value = v;
-        return b;
-    });
-    const choose = (i, focus) => {
-        buttons.forEach((b, j) => {
-            b.setAttribute("aria-checked", String(i === j));
-            b.tabIndex = i === j ? 0 : -1;
-        });
-        if (focus) buttons[i].focus();
-        pick(buttons[i].dataset.value);
-    };
-    buttons.forEach((b, i) => {
-        b.setAttribute("aria-checked", String(b.dataset.value === value));
-        b.tabIndex = b.dataset.value === value ? 0 : -1;
-        b.addEventListener("click", () => choose(i, false));
-        b.addEventListener("keydown", (event) => {
-            const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
-            if (!step) return;
-            event.preventDefault();
-            choose((i + step + buttons.length) % buttons.length, true);
-        });
-    });
-    return group;
-}
-
-// The theme on <html> (index.html's head script does the same before the
-// first paint): data-theme "light" or "dark", none for Auto.
-function applyTheme() {
-    if (theme === "auto") delete document.documentElement.dataset.theme;
-    else document.documentElement.dataset.theme = theme;
-}
-
-function setTheme(v) {
-    theme = v;
-    store("klein.theme", v);
-    applyTheme();
-}
-
-// The tree's layout, "vertical" or "horizontal".
-function treeLayout() {
-    return layout;
-}
-
-function setLayout(v) {
-    if (v === layout) return;
-    layout = v;
-    store("klein.layout", v);
-    hooks.layout(v);
-}
-
 paintViews();
 
 // app.js gives its hooks (above).
@@ -287,4 +147,4 @@ function connect(h) {
     hooks = { ...hooks, ...h };
 }
 
-export { view, setView, onView, togglePopover, close as closePopover, treeLayout, connect };
+export { view, setView, onView, togglePopover, close as closePopover, connect };

@@ -51,7 +51,7 @@ const filterInput = document.getElementById("tl-filter");
 
 let rec = null;                     // the recording and position last shown
 let pos = null;
-let pick = () => {};                // transport.js: pause just after a row (onPick)
+let pick = () => {};                // bar.js: pause just after a row (onPick)
 let rows = R.logRows(null);         // KleinRecording.logRows
 let rowsRec = null;
 let rowsKey = null;
@@ -387,7 +387,7 @@ function debugRows() {
     return { count: rows.count, keys, filter: filterInput.value };
 }
 
-// transport.js gives the move a row's click makes: fn(segId, seq) pauses the
+// bar.js gives the move a row's click makes: fn(segId, seq) pauses the
 // shared cursor just after that record.
 function onPick(fn) {
     pick = fn;

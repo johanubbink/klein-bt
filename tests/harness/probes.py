@@ -639,7 +639,7 @@ class BrowserProbe:
 
     def go_live(self):
         """Back to live (what "Go live" and Esc do), unless already live."""
-        self.page.evaluate("() => { if (clock.mode !== 'live') KleinTransport.goLive(); }")
+        self.page.evaluate("() => { if (clock.mode !== 'live') KleinBar.goLive(); }")
         self.page.wait_for_function("!document.body.classList.contains('viewing-past')")
 
     def feed(self, frames):

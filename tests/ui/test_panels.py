@@ -313,7 +313,7 @@ class PanelsTest(_PanelsCase):
             page.wait_for_function("document.querySelectorAll('#canvas g.node').length === 13")
             self.assertEqual(page.evaluate(THEME), "dark")
             self.assertEqual(page.evaluate("() => [document.body.dataset.view,"
-                                           " KleinRail.treeLayout()]"), ["tree", "vertical"])
+                                           " KleinSettings.treeLayout()]"), ["tree", "vertical"])
             for panel, p in PANELS.items():
                 with self.subTest(panel):
                     if p["view"] != "tree":                             # saving throws too
@@ -329,7 +329,7 @@ class PanelsTest(_PanelsCase):
                 page.click('#popover [data-setting="theme"] [data-value="light"]')
                 page.click('#popover [data-setting="layout"] [data-value="horizontal"]')
                 self.assertEqual(page.evaluate(THEME), "light")
-                self.assertEqual(page.evaluate("() => KleinRail.treeLayout()"), "horizontal")
+                self.assertEqual(page.evaluate("() => KleinSettings.treeLayout()"), "horizontal")
         finally:
             page.close()
         self.assertEqual(errors, [])

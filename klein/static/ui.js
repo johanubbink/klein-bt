@@ -1,11 +1,12 @@
 // ui.js — the dashboard's toolkit: the DOM helpers every view uses (a
-// pointer drag, a panel dragged to size and folded to a strip, writes that
-// skip what is unchanged, keyed reconciliation of a list, a restarted
+// pointer drag, a panel dragged to size and folded to a strip, a stored
+// choice that survives blocked storage, writes that skip what is
+// unchanged, a new element, keyed reconciliation of a list, a restarted
 // animation, the reader's reduced-motion preference). The words times,
 // counts and sizes are written in are format.js's. Generic: it knows no view
 // and keeps no state of its own. The bar, the recorder, the Log, the
-// Timeline, the overview, the tree, the blackboard panel, the rail and
-// app.js import it; it imports nothing.
+// Timeline, the overview, the tree, the blackboard panel, the rail, its
+// popovers, the inspector and app.js import it; it imports nothing.
 // See docs/architecture.md, "The sidebar", "Views" and "The bar".
 
 // ------------------------------------------------------------------ //
@@ -73,18 +74,15 @@ function pane({ el, handle, button = null, key, sizeName, cssVar, axis, grow, in
                 onFold = () => {} }) {
     let size = initial;
     let collapsed = false;
-    // Storage can be missing or throw (a private window, blocked site data);
-    // the panel then just starts at its default every time.
+    let saved = null;
     try {
-        const saved = JSON.parse(localStorage.getItem(key));
-        if (saved && Number.isFinite(saved[sizeName])) size = saved[sizeName];
-        if (saved) collapsed = Boolean(saved.collapsed);
-    } catch (e) { /* defaults */ }
+        saved = JSON.parse(stored(key));
+    } catch (e) { /* a stray value: the defaults */ }
+    if (saved && Number.isFinite(saved[sizeName])) size = saved[sizeName];
+    if (saved) collapsed = Boolean(saved.collapsed);
 
     function save() {
-        try {
-            localStorage.setItem(key, JSON.stringify({ [sizeName]: size, collapsed }));
-        } catch (e) { /* not remembered, still works */ }
+        store(key, JSON.stringify({ [sizeName]: size, collapsed }));
     }
 
     const shown = () => (collapsed ? strip() : clamp(size));
@@ -125,6 +123,27 @@ function pane({ el, handle, button = null, key, sizeName, cssVar, axis, grow, in
 }
 
 // ------------------------------------------------------------------ //
+// Stored choices
+// ------------------------------------------------------------------ //
+// localStorage can be missing or throw (a private window, blocked site
+// data): a read then finds nothing and a write is dropped, so every choice
+// starts at its default and still works, unsaved. The panels' sizes, the
+// view and the settings are kept this way.
+function stored(key) {
+    try {
+        return localStorage.getItem(key);
+    } catch (e) {
+        return null;
+    }
+}
+
+function store(key, value) {
+    try {
+        localStorage.setItem(key, value);
+    } catch (e) { /* not remembered, still works */ }
+}
+
+// ------------------------------------------------------------------ //
 // Writes
 // ------------------------------------------------------------------ //
 // The views paint on every render, so these write only what changed: a new
@@ -140,6 +159,14 @@ function setAttr(el, name, value) {
 
 function setStyle(el, name, value) {
     if (el.style[name] !== value) el.style[name] = value;
+}
+
+// A new element: tag, its class (or ""), its text (or none).
+function el(tag, className, text) {
+    const e = document.createElement(tag);
+    if (className) e.className = className;
+    if (text !== undefined) e.textContent = text;
+    return e;
 }
 
 // Add cls to el, restarting its animation if one is in flight.
@@ -185,6 +212,6 @@ function reducedMotion() {
 }
 
 export {
-    drag, dragEdge, blurOnClick, pane, setText, setAttr, setStyle, restartClass, syncKeyed,
-    reducedMotion,
+    drag, dragEdge, blurOnClick, pane, stored, store, setText, setAttr, setStyle, el, restartClass,
+    syncKeyed, reducedMotion,
 };

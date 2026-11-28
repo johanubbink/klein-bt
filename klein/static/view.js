@@ -90,6 +90,9 @@ function barMode(rec, pos, online) {
 //   viewingPast   the cursor isn't live (body.viewing-past)
 //   noBoards      an opened file without a .bb.jsonl sidecar: there is no
 //                 blackboard at any moment (body.no-blackboard)
+//   fails, failAt the failures shown (KleinRecording.failures; none from
+//                 the frames), for the stepper and the strips' pins, and
+//                 the index of the one the cursor is on (failureAt)
 function frame({ rec, clock, nowMs, frames, support, online }) {
     const shown = cursor(rec, clock, nowMs);
     const { pos } = shown;
@@ -98,13 +101,15 @@ function frame({ rec, clock, nowMs, frames, support, online }) {
     if (!fromRecording(pos, seg, support)) {
         return { ...shown, source: "frames", seg: null, tree: frames.tree, status: frames.status,
                  t: frames.track.tLast, clockMode: "live", mode, viewingPast: false,
-                 noBoards: false };
+                 noBoards: false, fails: [], failAt: -1 };
     }
+    const fails = R.failures(rec);
     return {
         ...shown, source: "recording", seg, tree: seg.layout, mode,
         status: R.decodeState(R.stateAtSeq(seg, pos.seq), seg.uids),
         t: C.shownTime(pos, rec), clockMode: pos.mode, viewingPast: !pos.live,
         noBoards: rec.source === "file" && seg.bb.tStart === null,
+        fails, failAt: failureAt(fails, pos),
     };
 }
 

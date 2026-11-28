@@ -657,6 +657,21 @@ function nodeChange(seg, uid, seq, dir) {
     return null;
 }
 
+// Both of uid's neighbouring changes from seq: [previous, next], each a
+// nodeChange. The inspector asks on every render whether its ◀ and ▶ have
+// one, so the last answer per segment is kept until uid, seq or what the
+// segment keeps changes.
+const NODE_CHANGES = new WeakMap();      // seg -> {key, steps}
+
+function nodeChanges(seg, uid, seq) {
+    const key = `${uid} ${seq} ${seg.startSeq} ${seg.headSeq}`;
+    const last = NODE_CHANGES.get(seg);
+    if (last?.key === key) return last.steps;
+    const steps = [nodeChange(seg, uid, seq, -1), nodeChange(seg, uid, seq, 1)];
+    NODE_CHANGES.set(seg, { key, steps });
+    return steps;
+}
+
 // The Log's rows are listed in parts, [{seg, first, seqs}]: part rows
 // first.. come from seg, at seqs (null: every seq from seg.startSeq).
 // Row i of `count`, or null past the ends.
@@ -763,6 +778,19 @@ function ranIn(rec, seg, t0, t1) {
         if (status !== IDLE) out.add(uid);
     }
     return out;
+}
+
+// V's nodes over a window: the uids that ran in [t0, t1] (ranIn) in each
+// segment of the tree whose root id is treeId (an equal root id is the
+// same tree), but for one that ended before t0: an ended segment's last
+// state did not run in a later window.
+function ranInTree(rec, treeId, t0, t1) {
+    const ran = new Set();
+    for (const seg of rec.segments) {
+        if (seg.layout.id !== treeId || (seg.tEnd !== null && seg.tEnd < t0)) continue;
+        for (const uid of ranIn(rec, seg, t0, t1)) ran.add(uid);
+    }
+    return ran;
 }
 
 // ------------------------------------------------------------------ //
@@ -963,6 +991,6 @@ export {
     decodeState, stateAtSeq, seqAtTime, stateAt, timeAtSeq, recordsRange, intervals,
     bbAt, bbChange, BB_RECENT, describe, logRows, intervalsAll, timelineMarks,
     timelineSections, historyDropped, gapsIn, treeName, eachNode, sameTree, treeRuns,
-    visitedUids, nodeChange, countIn, busiestColumn, createStore, createTrack, ranIn, failures,
-    nodeNames,
+    visitedUids, nodeChange, nodeChanges, countIn, busiestColumn, createStore, createTrack, ranIn,
+    ranInTree, failures, nodeNames,
 };

@@ -13,7 +13,7 @@ STYLES = Path(__file__).resolve().parents[2] / "klein" / "static" / "styles.css"
 
 STATUSES = ("RUNNING", "SUCCESS", "FAILURE", "SKIPPED", "IDLE")
 FINISHED = ("SUCCESS", "FAILURE", "SKIPPED")
-DEPTHS = range(4)
+TINTS = (1, 2, 3)                  # --subtree-fill-N: the Timeline sections' tints
 NEED = {"text": 4.5, "mark": 3.0}
 
 
@@ -91,19 +91,19 @@ def ratio(fg, bg):
 
 
 def pairs():
-    """(what, kind, fg token, bg token): the names and marks on a node at
-    every subtree depth, the status caps, then text and marks on the chrome."""
-    out = [(f"name on node, depth {d}", "text", "--text-main", f"--subtree-fill-{d}")
-           for d in DEPTHS]
+    """(what, kind, fg token, bg token): the name and marks on a node (every
+    node has the one neutral body), the status caps, a Timeline section's
+    name at every subtree tint, then text and marks on the chrome."""
+    out = [("name on node", "text", "--text-main", "--node-fill")]
     for s in STATUSES:
         if s in FINISHED:       # the glyph on the filled cap, as styles.css fills it
             cap = "--cap-SUCCESS" if s == "SUCCESS" else f"--color-{s}"
             out.append((f"cap glyph, {s}", "mark", "--on-status", cap))
         else:
-            out += [(f"cap, {s}, depth {d}", "mark", f"--color-{s}", f"--subtree-fill-{d}")
-                    for d in DEPTHS]
-    out += [(f"was-{s} ring, depth {d}", "mark", f"--color-{s}", f"--subtree-fill-{d}")
-            for s in FINISHED for d in DEPTHS]
+            out.append((f"cap, {s}", "mark", f"--color-{s}", "--node-fill"))
+    out += [(f"was-{s} ring", "mark", f"--color-{s}", "--node-fill") for s in FINISHED]
+    out += [(f"name on a Timeline section header, tint {d}", "text", "--text-main",
+             f"--subtree-fill-{d}") for d in TINTS]
     return out + [
         ("muted on panel", "text", "--text-muted", "--panel-bg"),
         ("faint on panel", "text", "--text-faint", "--panel-bg"),

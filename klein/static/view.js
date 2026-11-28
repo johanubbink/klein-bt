@@ -5,7 +5,9 @@
 // (rowMarks) and when they age out (marksAgeOut); what the Timeline's
 // window shows (timelineWindow); which row the Log keeps at its top
 // (anchorAfter); the canvas's rules: how wide a card is (cardGeometry),
-// which cards a new tree opens folded (defaultFolds) and which edges the
+// what a fold's pill says (foldCount), where the horizontal layout's
+// columns start (columnLefts), which cards a new tree opens folded
+// (defaultFolds) and which edges the
 // running path lights (runningPath), how far the camera pans to bring a
 // card into view (shortfall); and the boards at the moment shown
 // (boardsAt) with what a node's ports point at there (portValues), for the
@@ -296,6 +298,34 @@ function cardGeometry(name, measure) {
              truncated: label !== name };
 }
 
+// What a folded card's pill says: +N for the N nodes it hides, as
+// docs/ui-rules.md §9.5 writes numbers (no separator below 10 000; then
+// 12.3k).
+function foldCount(n) {
+    return n < 1e4 ? `+${n}` : `+${(n / 1e3).toFixed(1)}k`;
+}
+
+// The horizontal layout's columns, one per depth (docs/ui-rules.md §3,
+// "Fold toggle"): a column is as wide as its widest card and COLUMN.gap
+// from the next, room for a toggle beside any card; wider where a folded
+// card's +N pill, its stub COLUMN.stub long from the card's right edge,
+// would otherwise come within COLUMN.clear of the next column.
+const COLUMN = { gap: 48, stub: 8, clear: 4 };
+
+// Each column's left edge, from the cards shown: [{depth, width, pill}],
+// `pill` the width of a folded card's pill (else 0).
+function columnLefts(cards) {
+    const width = [], gap = [];
+    for (const c of cards) width[c.depth] = Math.max(width[c.depth] || 0, c.width);
+    for (const c of cards) {
+        const reach = c.pill ? c.width + COLUMN.stub + c.pill + COLUMN.clear - width[c.depth] : 0;
+        gap[c.depth] = Math.max(gap[c.depth] || COLUMN.gap, reach);
+    }
+    const left = [0];
+    for (let i = 1; i < width.length; i++) left[i] = left[i - 1] + width[i - 1] + gap[i - 1];
+    return left;
+}
+
 // Names stay readable at 11 px of their 14: the smallest fit scale at which
 // a new tree opens with nothing folded.
 const READABLE_FIT = 11 / 14;
@@ -387,5 +417,5 @@ function portValues(node, boards) {
 
 export {
     frame, panel, boardsAt, portValues, rowMarks, marksAgeOut, timelineWindow, anchorAfter,
-    cardGeometry, defaultFolds, runningPath, shortfall, CARD,
+    cardGeometry, foldCount, columnLefts, defaultFolds, runningPath, shortfall, CARD, COLUMN,
 };

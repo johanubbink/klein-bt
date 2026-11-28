@@ -51,13 +51,13 @@ const RADIUS = 6;
 
 // The spacing between cards. Vertical: a level every 56 px, so the 28 px gap
 // holds the fold toggle on the connector; siblings 16 px apart, cousins 24.
-// Horizontal: rows 36 px apart, and the columns (each as wide as its widest
-// card) 48 px apart, room for a toggle or a +N pill beside any card.
+// Horizontal: rows 36 px apart, and the columns (KleinView.columnLefts:
+// each as wide as its widest card) 48 px apart, or as far as a +N pill
+// beside a card needs.
 const LEVEL = 56;
 const SIBLING_GAP = 16;
 const COUSIN_GAP = 24;
 const ROW = 36;
-const COLUMN_GAP = 48;
 
 // The fold toggle (docs/ui-rules.md §3, "Fold toggle"): centred 14 px out
 // from the card's outgoing edge (bottom centre vertical, right middle
@@ -68,7 +68,7 @@ const TOGGLE_OUT = 14;
 const KNOB_R = 7.5;
 const PILL_H = 18;
 const PILL_PAD = 14;
-const STUB_GAP = 8;
+const STUB_GAP = KleinView.COLUMN.stub;
 // How far a folded card's pill reaches past its outgoing edge, for framing.
 const FOLD_REACH = { vertical: TOGGLE_OUT + PILL_H / 2, horizontal: STUB_GAP + 44 };
 // The fold's ring: its most urgent hidden status first (an all-idle fold is
@@ -179,8 +179,8 @@ const nodeTransform = (x, y) =>
 
 // Place the cards shown (the hierarchy's open part), in layout coords.
 // Vertical: d3's tree with siblings as far apart as their half widths and a
-// gap. Horizontal: d3's rows, and a column per depth as wide as its widest
-// card, each card at its column's left edge.
+// gap. Horizontal: d3's rows, and a column per depth (KleinView.columnLefts),
+// each card at its column's left edge.
 function layOut(root) {
     if (orientation === "vertical") {
         d3.tree().nodeSize([1, LEVEL])
@@ -188,10 +188,8 @@ function layOut(root) {
         return;
     }
     d3.tree().nodeSize([ROW, 1]).separation((a, b) => (a.parent === b.parent ? 1 : 1.3))(root);
-    const columns = [];
-    root.each((d) => { columns[d.depth] = Math.max(columns[d.depth] || 0, d.w); });
-    const left = [0];
-    for (let i = 1; i < columns.length; i++) left[i] = left[i - 1] + columns[i - 1] + COLUMN_GAP;
+    const left = KleinView.columnLefts(root.descendants().map((d) => (
+        { depth: d.depth, width: d.w, pill: d._children ? pillWidth(d) : 0 })));
     root.each((d) => { d.y = left[d.depth] + d.w / 2; });
 }
 
@@ -383,12 +381,12 @@ function appendFoldToggles(cards) {
         .attr("width", d => pillWidth(d))
         .attr("height", PILL_H)
         .attr("rx", PILL_H / 2);
-    toggle.append("text").attr("class", "fold-count").text(d => `+${d.below}`);
+    toggle.append("text").attr("class", "fold-count").text(d => KleinView.foldCount(d.below));
 }
 
 // A +N pill as wide as its count (11 px, 600) and 7 px a side.
 function pillWidth(d) {
-    return Math.ceil(measureText(`+${d.below}`, "600 11px")) + PILL_PAD;
+    return Math.ceil(measureText(KleinView.foldCount(d.below), "600 11px")) + PILL_PAD;
 }
 
 // The toggle's parts at their places for the orientation, round the point

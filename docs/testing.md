@@ -348,7 +348,9 @@ tables too: `KleinView.runningPath` (nothing running, one leaf, two branches,
 a Running node in a fold and a fold in a fold, "was Running" unlit),
 `cardGeometry` (measured by `tests/js/measure.js`, a monospace stand-in for
 the canvas's text measure), `defaultFolds` (fits, the 11/14 edge,
-vertical and horizontal) and the camera's `shortfall` (in view, past
+vertical and horizontal), `foldCount` (the 10 000 edge) and
+`columnLefts` (a pill that fits, a `+999` that widens its gap, a pill
+beside a narrower card) and the camera's `shortfall` (in view, past
 either edge, too big and centred). `python -m tests.make_vectors FILE.json` writes
 the replay vectors out, to read a failure.
 

@@ -635,14 +635,16 @@ board panel's input is `KleinView.panel`'s:
   its name in full, and only when the card cuts it short. Vertically, d3's tree puts siblings their half
   widths plus 16 px apart (cousins 24) and a level every 56 px; horizontally,
   rows are 36 px apart and each depth is a column as wide as its widest
-  card, 48 px from the next.
+  card, 48 px from the next, or as far as a folded card's `+N` pill needs
+  to stay 4 px clear of it (`KleinView.columnLefts`).
 - **Folds.** A card's double-click folds it (moves `children` to
   `_children`) or unfolds it, keeping the selection (see
   [Selection](#selection)), and so does a click on its **fold toggle**, on
   its outgoing connector (14 px past the bottom centre vertical, the right
   middle horizontal): a "−" knob shown while the card is hovered or
   selected, and while folded a dashed stub
-  to a `+N` pill (N: every node below it, nested folds included), always
+  to a `+N` pill (N: every node below it, nested folds included; `+12.3k`
+  from 10 000, `KleinView.foldCount`), always
   shown, ringed in the most urgent status it hides (Failure, Running,
   Success, Skipped; otherwise like an idle card) and pulsing while a
   Running node hides in it, live. Its tooltip says `+N hidden` and names the

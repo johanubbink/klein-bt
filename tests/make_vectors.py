@@ -1213,6 +1213,33 @@ def _default_fold_cases():
             for what, fit, orientation, want in table]
 
 
+def _fold_pill_cases():
+    """What a fold's pill says (``foldCount``, docs/ui-rules.md §9.5: no
+    separator below 10 000, then 12.3k) and the horizontal layout's columns
+    (``columnLefts``): 48 px apart, wider only where a folded card's pill
+    (8 px of stub, the pill, 4 px clear) would reach the next column."""
+    counts = [(6, "+6"), (999, "+999"), (9999, "+9999"), (10_000, "+10.0k"),
+              (12_345, "+12.3k"), (123_456, "+123.5k")]
+    card = lambda depth, width, pill=0: {"depth": depth, "width": width, "pill": pill}  # noqa: E731
+    table = [
+        ("one column", [card(0, 100)], [0]),
+        ("each column as wide as its widest card, 48 apart",
+         [card(0, 100), card(1, 80), card(1, 120), card(2, 60)], [0, 148, 316]),
+        ("a pill that fits leaves the gap", [card(0, 100, 36), card(1, 80)], [0, 148]),
+        ("a +999 pill on the widest card widens its gap", [card(0, 100, 41), card(1, 80)],
+         [0, 153]),
+        ("a pill beside a narrower card fits in the column's own room",
+         [card(1, 60, 60), card(1, 100), card(0, 90), card(2, 50)], [0, 138, 286]),
+        ("the widest reach sets the gap, the next columns move with it",
+         [card(0, 70), card(1, 100, 41), card(1, 90, 60), card(2, 50), card(3, 40)],
+         [0, 118, 280, 378]),
+    ]
+    return [{"name": f"foldCount: {n}", "call": "KleinView.foldCount", "args": [n],
+             "expect": want} for n, want in counts] + [
+            {"name": f"columnLefts: {what}", "call": "KleinView.columnLefts", "args": [cards],
+             "expect": want} for what, cards, want in table]
+
+
 def _shortfall_cases():
     """``shortfall(a, b, lo, hi)``: the least move that puts the span [a, b]
     in [lo, hi] (docs/ui-rules.md §5: the camera moves only if the card is
@@ -1232,12 +1259,12 @@ def _shortfall_cases():
 
 def canvas_vectors():
     """The canvas's rules (``runningPath``, ``cardGeometry``,
-    ``defaultFolds``, the camera's ``shortfall``), each as a hand-written
-    table."""
+    ``defaultFolds``, ``foldCount``, ``columnLefts``, the camera's
+    ``shortfall``), each as a hand-written table."""
     return {"modules": {"KleinView": str(STATIC / "view.js"),
                         "Measure": str(Path(__file__).parent / "js" / "measure.js")},
             "cases": _running_path_cases() + _card_geometry_cases() + _default_fold_cases()
-            + _shortfall_cases()}
+            + _fold_pill_cases() + _shortfall_cases()}
 
 
 # The selection (selection.js) and the inspector's ports (view.js), by hand

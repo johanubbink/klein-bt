@@ -35,8 +35,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   as a small glyph; the type, ports and uid moved to the inspector, and a
   name cut short shows in full in its tooltip. A fold toggle sits on the
   branch it folds (`−` on hover or while selected, `+N` when folded,
-  ringed in the most urgent state inside), and the edges to the running
-  nodes light up.
+  ringed in the most urgent state inside; `+12.3k` from 10 000 hidden,
+  and in the horizontal layout a long `+N` never runs into the next
+  column), and the edges to the running nodes light up.
 - **A click on a node selects it instead of folding it**: double-click it,
   or use its fold toggle, to fold. **The wheel pans the tree** (Shift:
   sideways); Ctrl+wheel or a pinch zooms. A double-click no longer zooms,

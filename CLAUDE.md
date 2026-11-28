@@ -49,7 +49,8 @@ browser dashboard.
   sets the theme and loads D3, then `app.js` (the root: the hooks, `render`, the one key listener, the one
   selection, and the one "Page globals" block the tests and scripts use), which imports the rest:
   `tree.js` (the canvas: cards, gestures, folds), `camera.js` (its pan, zoom and
-  camera moves, aimed at the visible part of the canvas), `icons.js` (its
+  camera moves, aimed at the visible part of the canvas), `cardtext.js` (its
+  cards' text measure and a search's matches on them), `icons.js` (its
   status and category marks and the buttons' icons as SVG strings, Lucide
   geometry, ISC header), `inspector.js` (the selected node's or key's panel),
   `rail.js` (the rail: Tree and Timeline views), `settings.js` and
@@ -68,7 +69,7 @@ browser dashboard.
   mirror of the recording and the shared cursor), `window.js` (the Timeline's
   window), `view.js` (what a render shows, blackboard marks, the Timeline's
   window contents and key levels, the Log's anchor, card widths, first
-  folds, fold rings, the running path, a node's ports with their values), `keys.js` (the key table, what a
+  folds, fold rings and tooltips, the running path, matches below a fold, a node's ports with their values), `keys.js` (the key table, what a
   press means and the `?` sheet: `chord`, `resolve`, `sheet`), `format.js`
   (the words for relative times, durations, lengths and counts; `escapeHtml`), `search.js`
   (what a query finds: the fuzzy matcher, ranked results, the Timeline's

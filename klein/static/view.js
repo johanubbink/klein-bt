@@ -342,6 +342,35 @@ function foldWorst(uids, status) {
     return FOLD_ORDER.find((s) => seen.has(s)) || "IDLE";
 }
 
+// What a folded card hides (docs/ui-rules.md §3, "Fold toggle"): every node
+// under the layout node `node`, by `status` ({uid: {status, from}}): its
+// ring (worst, foldWorst), whether one runs, and its tooltip: how many it
+// hides, then the running frontier among them (a Running node with none
+// Running below it) and the failed ones, by name in tree order, the first
+// FOLD_NAMES of each.
+const FOLD_NAMES = 4;
+
+function foldSummary(node, status) {
+    const inner = [], running = [], failed = [];
+    // Whether n, or a node under it, is Running.
+    function walk(n) {
+        const s = status[n.uid]?.status || "IDLE";
+        inner.push(n.uid);
+        if (s === "FAILURE") failed.push(n.name);
+        let below = false;
+        for (const child of n.children || []) below = walk(child) || below;
+        if (s === "RUNNING" && !below) running.push(n.name);
+        return below || s === "RUNNING";
+    }
+    for (const child of node.children || []) walk(child);
+    const names = (list) => list.slice(0, FOLD_NAMES).join(", ")
+        + (list.length > FOLD_NAMES ? ` +${list.length - FOLD_NAMES} more` : "");
+    const parts = [`+${inner.length} hidden`];
+    if (running.length) parts.push(`running: ${names(running)}`);
+    if (failed.length) parts.push(`failed: ${names(failed)}`);
+    return { worst: foldWorst(inner, status), running: running.length > 0, title: parts.join(" · ") };
+}
+
 // A key lane's step heights (the Timeline): when every value it holds
 // (null for unset aside) is a finite number, each value's level from 0
 // (the least) to 1 (the most), 0.5 for all equal, null where unset; else
@@ -442,6 +471,21 @@ function foldsToRan(tree, ran) {
     return folds;
 }
 
+// A search on the canvas (docs/ui-rules.md §3, "Fold toggle"): the ids of
+// the nodes with a match below them, from the matched uids. A folded card
+// among them hides matches: it keeps full strength and underlines its +N.
+function matchesBelow(tree, uids) {
+    const hits = new Set(uids);
+    const out = new Set();
+    (function walk(node) {
+        let below = false;
+        for (const child of node.children || []) below = walk(child) || below;
+        if (below) out.add(node.id);
+        return below || hits.has(node.uid);
+    })(tree);
+    return out;
+}
+
 // ------------------------------------------------------------------ //
 // Failures: the stepper's n of N, and where Shift+arrows go
 // ------------------------------------------------------------------ //
@@ -506,5 +550,5 @@ function portValues(node, boards) {
 export {
     frame, panel, boardsAt, portValues, rowMarks, marksAgeOut, timelineWindow, anchorAfter,
     cardGeometry, foldCount, columnLefts, defaultFolds, runningPath, shortfall, CARD, COLUMN,
-    foldsToRan, failureAt, failureStep, foldWorst, keyLevels,
+    foldsToRan, matchesBelow, failureAt, failureStep, foldWorst, foldSummary, keyLevels,
 };

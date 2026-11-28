@@ -22,6 +22,7 @@ import * as KleinView from "./view.js";
 import * as KleinIcons from "./icons.js";
 import * as KleinCamera from "./camera.js";
 import { restartClass } from "./ui.js";
+import { measureText, paintMatches } from "./cardtext.js";
 
 // app.js: ask for a render (the Timeline lists the fold), whether the
 // canvas is the view shown, bring the Timeline's rows for these nodes into
@@ -74,24 +75,10 @@ const PILL_PAD = 14;
 const STUB_GAP = KleinView.COLUMN.stub;
 // How far a folded card's pill reaches past its outgoing edge, for framing.
 const FOLD_REACH = { vertical: TOGGLE_OUT + PILL_H / 2, horizontal: STUB_GAP + 44 };
-const foldNamesShown = 4;       // names per list in the fold's tooltip
 
 // "vertical" is the standard BT convention: root at the top, children below,
 // siblings ticked left-to-right. "horizontal" grows the tree rightward.
 let orientation = "vertical";
-
-// Text widths in a canvas font of --font-ui, the card name's (600 14px,
-// styles.css .node-name) by default.
-let measureContext = null;
-function measureText(text, font = "600 14px") {
-    if (!measureContext) {
-        measureContext = document.createElement("canvas").getContext("2d");
-        measureContext.family = getComputedStyle(document.documentElement).getPropertyValue("--font-ui");
-    }
-    const full = `${font} ${measureContext.family}`;
-    if (measureContext.font !== full) measureContext.font = full;
-    return measureContext.measureText(text).width;
-}
 
 // Each node's card geometry (d.w, d.label, d.truncated: BehaviorTree.CPP
 // writes name="Inverter" on an unnamed <Inverter>, so an unnamed node reads
@@ -610,38 +597,6 @@ function displayed() {
     return lastStatusMap;
 }
 
-// What a folded node hides, by statusMap: every node under it (nested folds
-// included), the most urgent status among them (KleinView.foldWorst, the
-// Timeline rows' ring too), whether one runs, the running frontier among them
-// (runningFrontier's rule) and the failed ones, by name in tree order.
-function foldSummary(d, statusMap) {
-    const inner = [];
-    const summary = { worst: "IDLE", running: [], failed: [] };
-    // Whether node, or a node under it, is RUNNING.
-    function walk(node) {
-        const status = statusMap[node.data.uid]?.status || "IDLE";
-        inner.push(node.data.uid);
-        if (status === "FAILURE") summary.failed.push(node.data.name);
-        let below = false;
-        for (const child of node.children || node._children || []) below = walk(child) || below;
-        if (status === "RUNNING" && !below) summary.running.push(node.data.name);
-        return below || status === "RUNNING";
-    }
-    for (const child of d._children || []) walk(child);
-    summary.worst = KleinView.foldWorst(inner, statusMap);
-    return summary;
-}
-
-// The fold's tooltip: how many it hides, what runs and what failed in there.
-function foldTitle(d, summary) {
-    const names = (list) => list.slice(0, foldNamesShown).join(", ")
-        + (list.length > foldNamesShown ? ` +${list.length - foldNamesShown} more` : "");
-    const parts = [`+${d.below} hidden`];
-    if (summary.running.length) parts.push(`running: ${names(summary.running)}`);
-    if (summary.failed.length) parts.push(`failed: ${names(summary.failed)}`);
-    return parts.join(" · ");
-}
-
 // The fold toggles for a state: +N on the folded cards, the "−" knob on
 // the open ones. Like the status, a toggle is rewritten only when what it
 // says changed (_foldKey; null on a card that (re)appears).
@@ -658,17 +613,17 @@ function paintFolds(statusMap) {
     });
 }
 
-// One folded card's toggle: its ring (data-worst, painted by styles.css),
-// whether it pulses (a Running node inside) and its tooltip.
+// One folded card's toggle (KleinView.foldSummary): its ring (data-worst,
+// painted by styles.css), whether it pulses (a Running node inside) and
+// its tooltip.
 function paintFold(toggle, d, statusMap) {
-    const summary = foldSummary(d, statusMap);
-    const title = foldTitle(d, summary);
-    const key = summary.worst + "|" + title;
+    const { worst, running, title } = KleinView.foldSummary(d.data, statusMap);
+    const key = worst + "|" + title;
     if (d._foldKey === key) return;
     d._foldKey = key;
     toggle.classed("folded", true)
-        .attr("data-worst", summary.worst)
-        .classed("running", summary.running.length > 0)
+        .attr("data-worst", worst)
+        .classed("running", running)
         .select("title").text(title);
 }
 
@@ -742,12 +697,10 @@ function reveal(uid) {
 // A search on the cards (find.js)
 // ------------------------------------------------------------------ //
 // The search's hits (uid -> the matched positions in its name), or null
-// without a query: a card that doesn't match, and the edge into it, at
-// 35 %; a matching card's matched characters underlined (those its
-// truncated label still shows); a folded card hiding matches keeps full
-// strength and underlines its +N (docs/ui-rules.md §3). Typing never
-// unfolds: only committing a match reveals it (app.js). Painted again
-// after every relayout, onto the cards there are.
+// without a query, painted on the cards (cardtext.js: dimmed, underlined,
+// a fold hiding matches). Typing never unfolds: only committing a match
+// reveals it (app.js). Painted again after every relayout, onto the cards
+// there are.
 let searchHits = null;
 // The match previewed from the search list (its uid), outlined on the
 // card that stands for it.
@@ -760,55 +713,8 @@ function paintSearch(hits) {
 }
 
 function paintSearchMarks() {
-    const hits = searchHits;
-    gLinks.selectAll("path.link").classed("dim", d => Boolean(hits) && !hits.has(d.target.data.uid));
-    gNodes.selectAll("g.node").each(function(d) {
-        const own = hits ? hits.get(d.data.uid) : undefined;
-        const hidden = Boolean(hits && d._children && hidesHit(d, hits));
-        const key = !hits ? "" : `${own ? own.join(",") : "-"}|${hidden}`;
-        if (this._hitKey === key) return;
-        this._hitKey = key;
-        const card = d3.select(this)
-            .attr("data-match", !hits ? null : own || hidden ? "yes" : "no");
-        card.select(".fold-toggle").attr("data-hits", hidden ? "" : null);
-        const shown = own ? own.filter((p) => p < (d.truncated ? d.label.length - 1 : d.data.name.length)) : [];
-        card.select(".hit-u").attr("d", underlines(d, shown) || null)
-            .attr("data-chars", shown.length || null);
-    });
+    paintMatches(gNodes.selectAll("g.node"), gLinks.selectAll("path.link"), rootNodeSnapshot.data, searchHits);
     paintPreview();
-}
-
-// Whether a match is among the nodes a folded card hides.
-function hidesHit(d, hits) {
-    let found = false;
-    KleinRecording.eachNode(d, (node) => {
-        if (node !== d && hits.has(node.data.uid)) found = true;
-    });
-    return found;
-}
-
-// A 2 px accent bar under each run of matched characters (positions in
-// the name, ascending, all shown by its label), as one path. The name's
-// prefix widths are measured once per card (d._widths).
-function underlines(d, pos) {
-    if (!pos.length) return "";
-    const widths = d._widths || (d._widths = prefixWidths(d.data.name));
-    const left = -d.w / 2 + KleinView.CARD.nameX;
-    let path = "";
-    for (let i = 0; i < pos.length; i++) {
-        const start = pos[i];
-        while (pos[i + 1] === pos[i] + 1) i++;
-        const x = left + widths[start], w = widths[pos[i] + 1] - widths[start];
-        path += `M${x.toFixed(1)} 7h${w.toFixed(1)}v2h${(-w).toFixed(1)}Z`;
-    }
-    return path;
-}
-
-// widths[i]: how wide the name's first i characters are on a card.
-function prefixWidths(name) {
-    const widths = [0];
-    for (let i = 1; i <= name.length; i++) widths.push(measureText(name.slice(0, i)));
-    return widths;
 }
 
 // The search list's previewed match (uid, or null for none): outlined on

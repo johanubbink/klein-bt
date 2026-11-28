@@ -1741,6 +1741,44 @@ def _folds_to_ran_cases():
              "args": [CANVAS_TREE, ran], "expect": want} for what, ran, want in table]
 
 
+def _matches_below_cases():
+    """``matchesBelow(tree, uids)`` (a search on the canvas): every node with
+    a match strictly below it, however deep; a match on a node itself
+    doesn't count for it."""
+    table = [
+        ("no match", [], []),
+        ("a leaf: its parent and the root", [3], ["n1", "n2"]),
+        ("deep in two subtrees: every ancestor", [9], ["n1", "n5", "n7", "n8"]),
+        ("the root itself: nothing above it", [1], []),
+        ("a container and a leaf below it", [7, 9], ["n1", "n5", "n7", "n8"]),
+        ("a uid not in the tree", [99], []),
+    ]
+    return [{"name": f"matchesBelow: {what}", "call": "KleinView.matchesBelow",
+             "args": [CANVAS_TREE, uids], "expect": want} for what, uids, want in table]
+
+
+def _fold_summary_cases():
+    """``foldSummary(node, status)``: a folded card's ring, whether a Running
+    node is inside, and its tooltip (how many it hides, the running
+    frontier, the failed ones by name in tree order, four at most each)."""
+    fail = {"status": "FAILURE", "from": None}
+    run = lambda *uids: {u: RUN for u in uids}        # noqa: E731
+    parallel, fallback, root = CANVAS_TREE["children"][1], CANVAS_TREE["children"][0], CANVAS_TREE
+    table = [
+        ("nothing shown yet", parallel, {}, "IDLE", False, "+4 hidden"),
+        ("the running frontier, deep in two subtrees", parallel, run(5, 7, 8, 9), "RUNNING", True,
+         "+4 hidden · running: d"),
+        ("two failed", fallback, {3: fail, 4: fail}, "FAILURE", False, "+2 hidden · failed: a, b"),
+        ("more than four failed", root, {u: fail for u in (2, 3, 4, 6, 9)}, "FAILURE", False,
+         "+8 hidden · failed: Fallback, a, b, c +1 more"),
+        ("was Failure counts as Idle", fallback, {3: {"status": "IDLE", "from": "FAILURE"}}, "IDLE",
+         False, "+2 hidden"),
+    ]
+    return [{"name": f"foldSummary: {what}", "call": "KleinView.foldSummary", "args": [node, status],
+             "expect": {"worst": worst, "running": running, "title": title}}
+            for what, node, status, worst, running, title in table]
+
+
 def _failure_step_cases():
     """``failureAt(fails, pos)``, the failure the cursor is on (the stepper's
     n of N), and ``failureStep(fails, pos, dir)``, the one Shift+← (-1) or
@@ -1788,13 +1826,14 @@ def _shortfall_cases():
 def canvas_vectors():
     """The canvas's rules (``runningPath``, ``cardGeometry``,
     ``defaultFolds``, ``foldCount``, ``columnLefts``, the camera's
-    ``shortfall``) and the Timeline rows' (``foldWorst``, ``keyLevels``),
+    ``shortfall``, the search's ``matchesBelow``, a fold's ``foldSummary``) and the Timeline rows' (``foldWorst``, ``keyLevels``),
     each as a hand-written table."""
     return {"modules": {"KleinView": str(STATIC / "view.js"),
                         "Measure": str(Path(__file__).parent / "js" / "measure.js")},
             "cases": _running_path_cases() + _card_geometry_cases() + _default_fold_cases()
             + _fold_pill_cases() + _shortfall_cases() + _folds_to_ran_cases()
-            + _failure_step_cases() + _timeline_row_cases()}
+            + _matches_below_cases() + _fold_summary_cases() + _failure_step_cases()
+            + _timeline_row_cases()}
 
 
 # The selection (selection.js) and the inspector's ports (view.js), by hand

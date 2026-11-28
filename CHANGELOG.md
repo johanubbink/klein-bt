@@ -18,8 +18,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   works.
 - **A tree opens with its subtrees folded**, nested ones too: click a
   SubTree card to open it, and the subtrees inside it are still folded.
+- **R fits any tree, however big**: the zoom-out limit follows the tree.
+- **Folding on a tree of hundreds of cards no longer animates**: the cards
+  jump to their places.
 
 ### Fixed
+- **Reconnecting to klein running the same tree keeps your folds and
+  camera**; klein restarted with another tree no longer leaves the old
+  tree's names on its cards.
 - **A subtree used twice shows each copy's own nodes and statuses**: before,
   every copy showed the last one's, on the canvas, the Timeline, the Log and
   in a log opened with `--open-log`.

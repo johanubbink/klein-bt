@@ -488,15 +488,9 @@ _SUMMARIES = """(boards) => Object.fromEntries(Object.entries(boards).map(([name
     [k, KleinRenderers.renderValue(v).summary]))]))"""
 
 
-# Open every folded node of the tree on the canvas, as its card's click
-# does; how many were folded.
-UNFOLD_ALL = """() => {
-  const folded = [];
-  const root = KleinTree.hierarchy();
-  if (root) KleinRecording.eachNode(root, d => { if (d._children) folded.push(d); });
-  for (const d of folded) KleinTree.toggleFold(d);
-  return folded.length;
-}"""
+# Open every folded node of the tree on the canvas, with one relayout; how
+# many were folded.
+UNFOLD_ALL = "() => KleinTree.unfoldAll()"
 
 
 def label_to_state(label):

@@ -241,9 +241,11 @@ svg.append("defs").append("clipPath").attr("id", "fold-pill-clip")
     .attr("height", foldPillH - foldRing)
     .attr("rx", (foldPillH - foldRing) / 2);
 
-// Attach infinite Pan & Zoom behaviors to the canvas
+// Attach infinite Pan & Zoom behaviors to the canvas. The wheel zooms out to
+// MIN_ZOOM, or further on a tree that only fits further out (resetCamera).
+const MIN_ZOOM = 0.1;
 const zoomBehavior = d3.zoom()
-    .scaleExtent([0.1, 3])
+    .scaleExtent([MIN_ZOOM, 3])
     .on("zoom", (event) => {
         gContainer.attr("transform", event.transform);
     });
@@ -256,6 +258,15 @@ const layoutConfig = {
     horizontal: { nodeSize: [82, 300],  depthStep: 280 },   // card height + subtree frame + 20
 };
 const treeLayout = d3.tree();
+
+// Above this many cards a relayout jumps rather than animating its 250 ms:
+// hundreds of moving cards cost more frames than the motion is worth.
+const MANY_CARDS = 300;
+
+// sel moved over ms, or at once when ms is 0.
+function animate(sel, ms) {
+    return ms ? sel.transition().duration(ms) : sel;
+}
 
 // Layout coords keep x = sibling axis, y = depth axis regardless of
 // orientation; the swap to screen coords happens only here at render time.
@@ -275,8 +286,9 @@ function updateTreeLayout(sourceNode) {
     // Normalize depth spacing
     nodesList.forEach(d => d.y = d.depth * config.depthStep);
 
-    updateLinks(linksList, sourceNode);
-    updateNodes(nodesList, sourceNode);
+    const ms = nodesList.length > MANY_CARDS ? 0 : 250;
+    updateLinks(linksList, sourceNode, ms);
+    updateNodes(nodesList, sourceNode, ms);
 
     // Cache positions for the next transition's origin
     nodesList.forEach(d => {
@@ -292,8 +304,8 @@ function updateTreeLayout(sourceNode) {
 }
 
 // The edges (cubic Bézier curves), keyed on stable node id: entering from
-// sourceNode's old position, leaving into its new one.
-function updateLinks(linksList, sourceNode) {
+// sourceNode's old position, leaving into its new one, over ms.
+function updateLinks(linksList, sourceNode, ms) {
     const linkSelection = gContainer.selectAll("path.link")
         .data(linksList, d => d.target.data.id);
 
@@ -304,10 +316,10 @@ function updateLinks(linksList, sourceNode) {
             return diagonalCurve({ source: o, target: o });
         });
 
-    linkEnter.merge(linkSelection).transition().duration(250)
+    animate(linkEnter.merge(linkSelection), ms)
         .attr("d", diagonalCurve);
 
-    linkSelection.exit().transition().duration(250)
+    animate(linkSelection.exit(), ms)
         .attr("d", () => {
             const o = { x: sourceNode.x, y: sourceNode.y };
             return diagonalCurve({ source: o, target: o });
@@ -316,8 +328,8 @@ function updateLinks(linksList, sourceNode) {
 }
 
 // The node groups, keyed on stable node id (uid may be null): a card for each
-// one entering (appendCards), then all moved to their places.
-function updateNodes(nodesList, sourceNode) {
+// one entering (appendCards), then all moved to their places over ms.
+function updateNodes(nodesList, sourceNode, ms) {
     const nodeSelection = gContainer.selectAll("g.node")
         .data(nodesList, d => d.data.id);
 
@@ -334,27 +346,24 @@ function updateNodes(nodesList, sourceNode) {
         .on("mouseleave", (event, d) => hooks.cardHovered(d, false));
     appendCards(nodeEnter);
 
-    // Category and subtree depth, set on the merge rather than on enter: a
-    // reconnect re-sends the cached layout with identical ids, so d3 matches the
-    // existing cards and nothing enters — classing on enter would silently skip
-    // repainting them. Safe to write the whole list, because nothing else puts a
-    // class on g.node (running/focused/highlight all live on its children).
+    // Category and subtree depth, set on the merge rather than on enter, so
+    // every relayout writes them. Safe to write the whole list, because nothing
+    // else puts a class on g.node (running/focused/highlight all live on its
+    // children).
     //
     // A card's *labels* stay on enter (appendCards), and are safe there because
-    // the gateway generation-prefixes node ids: two trees' ids are disjoint, so
-    // a layout for a different tree retires every card rather than matching it.
-    // (The subtree frame relies on the same guarantee.) A reconnect does match,
-    // but it replays the identical cached layout, so there is nothing to
-    // rewrite — and this function also runs on every expand/collapse, where
-    // re-labelling every visible card would be pure waste.
+    // a new tree starts with no cards (show), so none of its ids can match an
+    // old card; the subtree frame relies on the same guarantee. This function
+    // also runs on every expand/collapse, where re-labelling every visible card
+    // would be pure waste.
     const nodeUpdate = nodeEnter.merge(nodeSelection);
     nodeUpdate.attr("class", nodeClasses);
     placeFoldMarkers(nodeUpdate);
 
-    nodeUpdate.transition().duration(250)
+    animate(nodeUpdate, ms)
         .attr("transform", d => nodeTransform(d.x, d.y));
 
-    nodeSelection.exit().transition().duration(250)
+    animate(nodeSelection.exit(), ms)
         .attr("transform", nodeTransform(sourceNode.x, sourceNode.y))
         .remove();
 }
@@ -553,6 +562,24 @@ function foldOthers(d) {
     hooks.requestRender();
 }
 
+// Open every fold, nested ones included, with one relayout; how many there
+// were. The test harness opens a tree with it (tests/harness/probes.py).
+function unfoldAll() {
+    let opened = 0;
+    if (!rootNodeSnapshot) return opened;
+    KleinRecording.eachNode(rootNodeSnapshot, (node) => {
+        if (!node._children) return;
+        node.children = node._children;
+        node._children = null;
+        opened++;
+    });
+    if (opened) {
+        updateTreeLayout(rootNodeSnapshot);
+        hooks.requestRender();
+    }
+    return opened;
+}
+
 // A new tree's SubTree cards, folded: every one, nested ones included. Each
 // keeps its own fold, so unfolding one shows the ones inside it still folded.
 function foldSubtrees(root) {
@@ -622,6 +649,9 @@ function diagonalCurve({ source, target }) {
 // on it yet. Returned for the blackboard panel (KleinBlackboard.show); draw()
 // then puts it on the canvas.
 function show(treeData) {
+    // The old tree's cards go: a restarted klein numbers its trees from 1
+    // again, so their ids may be this tree's, and d3 would keep their labels.
+    gContainer.selectAll("g.node, path.link").remove();
     rootNodeSnapshot = d3.hierarchy(treeData);
     rootNodeSnapshot.x0 = 0;
     rootNodeSnapshot.y0 = 0;
@@ -885,13 +915,18 @@ function fitScale(box, view) {
 // the conventional entry point: the tree's top edge at the top, centred
 // across, for vertical trees; its left edge at the left, centred down, for
 // horizontal ones. Never zooms in past 1:1, so a small tree isn't blown up.
+// A tree too big to fit at MIN_ZOOM lowers the zoom floor to its fit, so the
+// whole tree always fits; the floor moves only here (R, a new tree, the layout
+// selector), so after unfolding more the wheel stops at the old floor until R.
 function resetCamera() {
     const view = visibleViewport();
     const box = cardBounds(rootNodeSnapshot.descendants());
-    // Clamped here rather than left to d3: it silently clamps the transform it
-    // stores, which would leave the translate below computed for another scale.
-    const [minScale] = zoomBehavior.scaleExtent();
-    const scale = Math.max(minScale, Math.min(1, fitScale(box, view)));
+    const fit = fitScale(box, view);
+    // The floor set before the scale, which it then never clamps: d3 silently
+    // clamps the transform it stores, which would leave the translate below
+    // computed for another scale.
+    zoomBehavior.scaleExtent([Math.min(MIN_ZOOM, fit), 3]);
+    const scale = Math.min(1, fit);
     const target = orientation === "vertical"
         ? d3.zoomIdentity.translate(view.left + view.width / 2 - (box.minX + box.maxX) / 2 * scale,
                                     view.top + (framePad - box.minY) * scale)
@@ -1031,7 +1066,7 @@ window.addEventListener("keydown", (event) => {
 });
 
 // Layout selector — reflow the same hierarchy and re-aim the camera; the
-// 250ms node/link transitions animate the change.
+// node/link transitions animate the change (updateTreeLayout).
 for (const input of document.querySelectorAll('input[name="layout"]')) {
     input.addEventListener("change", () => {
         if (!input.checked) return;
@@ -1059,6 +1094,6 @@ function connect(h) {
 }
 
 export {
-    show, draw, hierarchy, paintStatus, displayed, nodeById, toggleFold, foldOthers, glyphFor,
-    cards, focusNode, nudge, visibleViewport, runningFrontier, svg, zoomBehavior, connect,
+    show, draw, hierarchy, paintStatus, displayed, nodeById, toggleFold, foldOthers, unfoldAll,
+    glyphFor, cards, focusNode, nudge, visibleViewport, runningFrontier, svg, zoomBehavior, connect,
 };

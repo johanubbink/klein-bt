@@ -590,8 +590,8 @@ window.addEventListener("DOMContentLoaded", connectGatewayPipeline);
 // functions. Variables are accessors, so a read is current. A test can set
 // recordingSupport and swap render, requestRender, showTree or paintStatus:
 // app.js's own calls use the new one from then on. A few names the tests
-// knew from app.js are now the canvas's (tree.js) or the blackboard panel's
-// (blackboard.js), and KleinDrawer is the drawer as the tests name it:
+// knew from app.js are now the canvas's (tree.js), its camera's (camera.js)
+// or the blackboard panel's (blackboard.js), and KleinDrawer is the drawer as the tests name it:
 // drawer.js, plus its Log's rows and its transport's Go live, and the clock's
 // words (ui.js).
 Object.assign(window, {

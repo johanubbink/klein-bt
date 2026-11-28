@@ -201,7 +201,6 @@ KleinOverview.onSeek(seek);
 KleinTimeline.connect({
     seek,
     toggleFold: (id) => { const d = KleinTree.nodeById(id); if (d) KleinTree.toggleFold(d); },
-    foldOthers: (id) => { const d = KleinTree.nodeById(id); if (d) KleinTree.foldOthers(d); },
 });
 // The canvas asks for a render after a fold, scrolls the Timeline on F, tells
 // the blackboard panel when its cards move or are hovered (the panel's

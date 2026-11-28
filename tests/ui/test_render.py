@@ -378,7 +378,7 @@ class RenderTest(DashboardCase):
         state changes; unfolded, the card shows its "−" only while hovered,
         and its revealed cards show the displayed state at once. A click on
         the toggle folds or unfolds exactly once (it never reaches the
-        card); Alt+click folds every other subtree. A fold inside a fold
+        card), with or without Alt. A fold inside a fold
         counts in the outer one and keeps its own toggle. In either layout no
         +N overlaps a card, and each sits beyond its own card."""
         with self.shared() as gw:
@@ -686,8 +686,7 @@ class RenderTest(DashboardCase):
     def assert_toggle_clicks(self, uid):
         """On the unfolded tree: ``uid``'s "−" shows only while its card is
         hovered; a mouse click on it folds the card, one on its +N unfolds
-        it, each exactly once; Alt+click on it folds every other subtree
-        (here DoorClosed, 7)."""
+        it, each exactly once; Alt changes nothing (no Alt+click gesture)."""
         page = self.browser.page
         box = page.evaluate(TOGGLE_BOX, uid)
         def shown(opacity, what):                   # once its 100 ms fade has run
@@ -713,8 +712,9 @@ class RenderTest(DashboardCase):
         page.mouse.click(*knob)
         page.keyboard.up("Alt")
         self.browser.wait_for_nodes(1)
-        self.assert_fold_markers({7: 5}, "Alt+click folds the other subtrees")
-        self.browser.unfold_all()
+        self.assertEqual(len(self.browser.nodes()), 1, "Alt+click folds just this card")
+        page.mouse.click(*knob)
+        self.browser.wait_for_nodes(13)
         page.mouse.move(5, 5)
 
     def assert_marker_placed(self, box, card, cards, uid, layout):

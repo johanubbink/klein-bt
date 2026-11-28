@@ -362,14 +362,14 @@ function paintCap(cap, status, from) {
 // card with nodes below it: open, a "−" knob shown on hover; folded, a
 // dashed stub to a +N pill, ringed in the most urgent status it hides
 // (paintFolds). Its place depends on the orientation (placeFoldToggles). A
-// click on it toggles the fold, Alt+click folds every other subtree; either
-// stops there, so it never reaches the card.
+// click on it toggles the fold, and stops there, so it never reaches the
+// card.
 function appendFoldToggles(cards) {
     const toggle = cards.append("g")
         .attr("class", "fold-toggle")
         .on("click", (event, d) => {
             event.stopPropagation();
-            (event.altKey ? foldOthers : toggleFold)(d);
+            toggleFold(d);
         })
         .on("dblclick", (event) => event.stopPropagation());
     toggle.append("title");
@@ -424,19 +424,6 @@ function setFolded(node, folded) {
 function toggleFold(d) {
     setFolded(d, Boolean(d.children));
     updateTreeLayout(d);
-    hooks.requestRender();
-}
-
-// Alt-click on a fold toggle or a Timeline chevron: fold every subtree
-// except this node's own (it and its ancestors are unfolded), so only its
-// section stays open.
-function foldOthers(d) {
-    const keep = new Set(d.ancestors());
-    KleinRecording.eachNode(rootNodeSnapshot, (node) => {
-        if (keep.has(node)) setFolded(node, false);
-        else if (node.data.is_subtree_root) setFolded(node, true);
-    });
-    updateTreeLayout(rootNodeSnapshot);
     hooks.requestRender();
 }
 
@@ -889,6 +876,6 @@ function connect(h) {
 
 export {
     show, draw, hierarchy, paintStatus, paintSelection, reveal, displayed, nodeById, nodeByUid,
-    toggleFold, foldOthers, unfoldAll, cards, focusNode, runningFrontier, actions, setOrientation,
+    toggleFold, unfoldAll, cards, focusNode, runningFrontier, actions, setOrientation,
     connect,
 };

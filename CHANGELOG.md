@@ -59,6 +59,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   jump to their places.
 
 ### Removed
+- **Alt+click on a fold to fold the others**, on the canvas and on a
+  Timeline chevron: a click folds or unfolds just that node, Alt or not.
 - **The writer dot**: a card no longer gets a dot when a key it writes
   changes; the blackboard row's own mark, and the hover outline on its
   writers, show it.

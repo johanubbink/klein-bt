@@ -4,7 +4,7 @@
 // cursor is its playhead.
 //
 // The rows follow the tree's own fold (a chevron folds the node on the canvas
-// too, Alt-click folds every other subtree) and the drawer's filter. What the
+// too) and the drawer's filter. What the
 // window shows (bars, bands, the start edge) is decided from the browser's
 // recording mirror by KleinView.timelineWindow (view.js), so dragging the
 // playhead, stepping and playing only move the cursor (app.js seek hook) and
@@ -54,7 +54,7 @@ const droppedNoteEl = document.getElementById("tl-dropped-note");
 const tooManyEl = document.getElementById("tl-too-many");
 
 // app.js: move the shared cursor, and fold the canvas (tree.js's).
-let hooks = { seek() {}, toggleFold() {}, foldOthers() {} };
+let hooks = { seek() {}, toggleFold() {} };
 let rec = null;                     // what update() was last given
 let pos = null;
 let root = null;                    // the canvas's d3 hierarchy (its fold state)
@@ -120,10 +120,10 @@ function makeRow(item, header) {
         chevron.textContent = item.folded ? "▸" : "▾";
         chevron.setAttribute("aria-expanded", String(!item.folded));
         chevron.setAttribute("aria-label", `${item.folded ? "Unfold" : "Fold"} ${item.label}`);
-        chevron.title = (item.folded ? "Unfold" : "Fold") + " · Alt-click: fold every other subtree";
+        chevron.title = item.folded ? "Unfold" : "Fold";
         chevron.addEventListener("click", (event) => {
             event.stopPropagation();
-            (event.altKey ? hooks.foldOthers : hooks.toggleFold)(item.id);
+            hooks.toggleFold(item.id);
         });
     } else {
         label.appendChild(document.createElement("span")).className = "tl-chevron";

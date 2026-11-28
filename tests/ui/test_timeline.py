@@ -9,8 +9,7 @@ reference:
 * the transport's |◀ ▶| visit consecutive seqs (unfiltered, every record is
   a row);
 * folding a card (its double-click) folds its rows and a row's chevron folds
-  the card;
-  Alt-click folds every other subtree;
+  the card, Alt or not;
 * a Log row click moves the playhead, and dragging the playhead scrolls the
   Log to its row;
 * F scrolls a short Timeline to the running rows, and opening the view on
@@ -312,11 +311,10 @@ class TimelineTest(DashboardCase):
             self.assertEqual(inverter, "+1")
             self.chevron(5)
             self.assertIn(6, self.card_uids())
-            # Alt-click: every other subtree folds (the main tree's: DoorClosed)...
-            self.chevron(1, modifiers=["Alt"])
+            # Alt+click is a plain click: it folds just that card.
+            self.chevron(DOOR_CLOSED, modifiers=["Alt"])
             self.assertFalse(inside & set(self.card_uids()))
             self.assertIn(13, self.card_uids())
-            # ...and on a folded subtree, it opens with its ancestors.
             self.chevron(DOOR_CLOSED, modifiers=["Alt"])
             self.assertTrue(inside <= set(self.card_uids()))
         finally:                        # leave the whole tree unfolded for the other tests

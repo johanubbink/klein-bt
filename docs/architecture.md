@@ -650,9 +650,7 @@ board panel's input is `KleinView.panel`'s:
   Success, Skipped; otherwise like an idle card) and pulsing while a
   Running node hides in it, live. Its tooltip says `+N hidden` and names the
   running frontier and the failed nodes inside. A toggle click stops there,
-  so it never reaches the card and never selects; Alt+click folds every
-  other subtree
-  (`foldOthers`). A toggle is rewritten only when what it says changed
+  so it never reaches the card and never selects. A toggle is rewritten only when what it says changed
   (`_foldKey`). A new tree's first folds are `KleinView.defaultFolds`: none
   when the whole unfolded tree fits the visible canvas at a scale that keeps
   names readable (11 px of 14), otherwise every SubTree card, nested ones
@@ -721,7 +719,7 @@ board panel's input is `KleinView.panel`'s:
   through the transport's, `KleinLog.onPick`),
   which sets the clock and asks for a render, and the window through
   `KleinWindow`'s moves, which repaint both at once (`onMove`); the
-  Timeline's chevrons fold the canvas through `toggleFold` / `foldOthers`, the
+  Timeline's chevrons fold the canvas through `toggleFold`, the
   same `toggleFold` a card's double-click and its fold toggle use. The
   Timeline and the Log are painted only while the Timeline view is shown
   (`KleinRail.view()`), the Log only while its panel is open, so a change of
@@ -1157,8 +1155,7 @@ It sits right of the side panel, its left edge following `--side` (see
   - **Fold.** The rows are the canvas's own fold: a folded card hides its
     rows, and a row's chevron folds or unfolds the card (every node with
     children has one). A folded row carries small grey marks where a hidden
-    node changed. **Alt-click** a chevron to fold every subtree except that
-    node's own (it and its ancestors unfold).
+    node changed.
   - **Filter.** The shared filter keeps the rows the Log keeps (node or
     subtree name), folded away or not; sections around them stay as dimmed
     context headers. The fold is still shown, and applies again when the

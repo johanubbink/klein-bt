@@ -20,9 +20,6 @@ import * as KleinOverview from "./overview.js";
 import * as KleinTree from "./tree.js";
 import * as KleinBlackboard from "./blackboard.js";
 
-// The reader's theme on <html> before anything is drawn (ui.js applyTheme).
-KleinUI.applyTheme();
-
 // The dashboard depends on two links: browser <-> klein (this WebSocket)
 // and klein <-> robot (reported by klein). We track both so the UI can
 // say precisely which one is down.

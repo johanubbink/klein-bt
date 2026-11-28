@@ -731,10 +731,11 @@ Every other rule names a token, so a theme is just those blocks;
 both themes.
 
 The choice is `localStorage["klein.theme"]` (`auto`, `light` or `dark`;
-Auto when unset or unreadable). `ui.js` `applyTheme()` writes it to
-`<html data-theme>`, leaving the attribute off for Auto, so the stylesheet
-alone follows the system, also when it changes while the page is open.
-`app.js` calls it as it loads, before its first render. Reduced motion
+Auto when unset or unreadable). A small script in `index.html`'s `<head>`
+writes it to `<html data-theme>` while the page parses, before the first
+paint and before any module loads, so the other theme never flashes. It
+leaves the attribute off for Auto, so the stylesheet alone follows the
+system, also when it changes while the page is open. Reduced motion
 zeroes the duration tokens (`--t-fast`, `--t-move`, `--t-camera`) and the
 change fade.
 

@@ -13,7 +13,7 @@ import re
 import unittest
 
 from tests.harness.model import fmt_span
-from tests.harness.probes import THEME, GatewayProbe
+from tests.harness.probes import PARSED_THEME, RECORD_PARSED_THEME, THEME, GatewayProbe
 from tests.harness.targets import MockTarget
 from tests.ui import DashboardCase
 
@@ -287,6 +287,31 @@ class PanelsTest(_PanelsCase):
         finally:
             page.close()
         self.assertEqual(errors, [])
+
+    def test_a_stored_theme_wins_before_the_first_paint_and_auto_follows_the_system(self):
+        """klein.theme light or dark wins over the system and is on <html> as
+        soon as the page is parsed, before any module runs, so the other theme
+        never flashes; Auto, or anything else, follows the system, also when
+        it changes while the page is open."""
+        page = self.browser.browser.new_page(viewport={"width": WIDTH, "height": HEIGHT})
+        try:
+            page.add_init_script(RECORD_PARSED_THEME)
+            page.goto(self.gw.url)
+            for stored, system, shown in (("light", "dark", "light"), ("dark", "light", "dark"),
+                                          ("auto", "light", "light"), ("sepia", "dark", "dark"),
+                                          (None, "light", "light")):
+                with self.subTest(stored=stored, system=system):
+                    page.emulate_media(color_scheme=system)
+                    page.evaluate("(t) => t === null ? localStorage.removeItem('klein.theme')"
+                                  " : localStorage.setItem('klein.theme', t)", stored)
+                    page.reload()
+                    self.assertEqual(page.evaluate(THEME), shown)
+                    self.assertEqual(page.evaluate(PARSED_THEME),
+                                     stored if stored in ("light", "dark") else None)
+            page.emulate_media(color_scheme="dark")         # Auto, the system turns dark
+            self.assertEqual(page.evaluate(THEME), "dark")
+        finally:
+            page.close()
 
     def test_banners_stay_over_the_visible_canvas(self):
         """At every panel size the banner and the hint line lie above the

@@ -2,8 +2,9 @@
 /* Tokens — docs/ui-rules.md §2                                         */
 /* ------------------------------------------------------------------ */
 /* Two themes from one set of names: Dim, the default (:root), and Crisp
-   (light). The theme setting (ui.js applyTheme, localStorage "klein.theme")
-   puts data-theme="light" or "dark" on <html>; Auto leaves it off and
+   (light). The theme setting (localStorage "klein.theme", read by
+   index.html's head script before the first paint) puts data-theme="light"
+   or "dark" on <html>; Auto leaves it off and
    follows the system's prefers-color-scheme, so Crisp is written twice:
    once for the attribute, once for Auto in a light system (tests/unit/
    test_tokens.py keeps the two equal and checks every pair's contrast).
@@ -508,8 +509,10 @@ body.no-blackboard #bb-past-note { display: none; }     /* an opened file withou
 .bb-group-toggle:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
 
 /* Pink because it is the colour the canvas gives a subtree: its SubTree card's
-   glyph and caption, and the frame drawn around it. (--accent cyan is not a
-   type colour anywhere — it means "the UI is pointing at this".) */
+   glyph and caption, and the frame drawn around it. (--accent blue is not a
+   type colour anywhere — it means "the UI is pointing at this".)
+   TODO(redesign step 11): subtree colour on text breaks docs/ui-rules.md §2;
+   the panel's one header gives board names the text colour. */
 .bb-group-name {
     flex: 1;
     min-width: 0;
@@ -861,7 +864,9 @@ body.viewing-past .fold-pill.running { animation: none; }
 .cat-SubTree   { --cat-ink: var(--type-SubTree); }
 
 /* "unnamed": the author never named this instance, so the big row is showing
-   the type and takes the type's ink. A card with a real name keeps the text's. */
+   the type and takes the type's ink. A card with a real name keeps the text's.
+   TODO(redesign step 4): category ink on text breaks docs/ui-rules.md §2 (the
+   glyph only); the compact card draws every name in the text colour. */
 .node.unnamed .node-name { fill: var(--cat-ink, var(--text-main)); }
 
 /* ---- Region channel -----------------------------------------------------
@@ -1038,6 +1043,8 @@ body.viewing-past .fold-pill.running { animation: none; }
     border-radius: 50%;
     background: var(--color-SUCCESS);
 }
+/* TODO(redesign step 8): the past is amber (the RUNNING colour softened toward
+   the text) until the bar gives it the accent, per docs/ui-rules.md §2. */
 #tr-jump[data-state="past"] {
     cursor: pointer;
     color: color-mix(in srgb, var(--color-RUNNING) 60%, var(--text-main));
@@ -1114,7 +1121,8 @@ body.viewing-past .fold-pill.running { animation: none; }
 }
 #overview.panning, #overview.panning #ov-box { cursor: grabbing; }
 /* The cursor's line on the strip and its tick on the scrollbar: amber in
-   the past, blue live (or at an opened file's end). */
+   the past, blue live (or at an opened file's end). TODO(redesign step 8):
+   the past's amber becomes the accent, like #tr-jump's. */
 #ov-cursor, #ov-tick {
     position: absolute;
     width: 2px;

@@ -46,7 +46,7 @@ browser dashboard.
 - `klein/mock_robot.py` — fake publisher (`klein-bt-mock`) for robot-free runs:
   `ScriptedPublisher` / `ReplayPublisher` and a socket-free `handle()`.
 - `klein/static/` — dashboard, native ES modules, no build step: `index.html`
-  loads D3, then `app.js` (the root: WebSocket, `render`, banners, and the one
+  sets the theme and loads D3, then `app.js` (the root: WebSocket, `render`, banners, and the one
   "Page globals" block the tests and scripts use), which imports the rest:
   `tree.js` (the canvas), `blackboard.js` (the panel), `renderers.js`, `ui.js`
   (toolkit: drag, panes, formatters), `drawer.js` (drawer, recorder pill,
@@ -56,7 +56,7 @@ browser dashboard.
   mirror of the recording and the shared cursor), `window.js` (the Timeline's
   window), `view.js` (what a render shows, blackboard marks, the Timeline's
   window contents, the Log's anchor). `styles.css` (the Dim and Crisp theme blocks: all
-  UI colours come from it), vendored D3.
+  UI colours come from them), vendored D3.
 - `scripts/` — dev tools: `check.py` (lint + complexity gate), and the opt-in
   `measure_worst_case.py`, `make_gifs.py`.
 - `tests/` — stdlib unittest, one directory per tier: `unit/` (in-process),

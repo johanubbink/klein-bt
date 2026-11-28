@@ -28,6 +28,13 @@ SHOTS = bool(os.environ.get("KLEIN_SHOTS"))     # BrowserProbe.screenshot saves 
 COLOR_SCHEME = os.environ.get("KLEIN_COLOR_SCHEME", "dark")
 # The theme a page shows, "dark" (Dim) or "light" (Crisp): its color-scheme.
 THEME = "() => getComputedStyle(document.documentElement).colorScheme"
+# An init script: the data-theme <html> has once the page is parsed, before any
+# deferred or module script runs (null for Auto), read by PARSED_THEME.
+RECORD_PARSED_THEME = """document.addEventListener("readystatechange", () => {
+    if (document.readyState === "interactive")
+        window.kleinParsedTheme = document.documentElement.dataset.theme || null;
+});"""
+PARSED_THEME = "() => window.kleinParsedTheme"
 
 
 # --------------------------------------------------------------------------- #

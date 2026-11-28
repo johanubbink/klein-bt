@@ -166,7 +166,9 @@ Groot2 request on its own socket, for driving a target without klein.
   `page_errors()`. The browser reports a dark system (the theme's Auto shows
   Dim) unless `KLEIN_COLOR_SCHEME=light`, which runs the UI tests in Crisp
   and saves their screenshots as `<name>-light.png`; `probes.THEME` reads the
-  theme a page shows (`"dark"` or `"light"`).
+  theme a page shows (`"dark"` or `"light"`), and `PARSED_THEME` the
+  `data-theme` it had once parsed, before any module ran (with the init
+  script `RECORD_PARSED_THEME`).
 
 `tests/ui/__init__.py`'s **`DashboardCase`** is the UI tests' base: class
 options `ROBOT` (`MockTarget` options, or another `ROBOT_CLASS`; `None` for

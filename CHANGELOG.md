@@ -19,6 +19,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A tree opens with its subtrees folded**, nested ones too: click a
   SubTree card to open it, and the subtrees inside it are still folded.
 
+### Fixed
+- **A subtree used twice shows each copy's own nodes and statuses**: before,
+  every copy showed the last one's, on the canvas, the Timeline, the Log and
+  in a log opened with `--open-log`.
+
 ## [0.8.2] - 2026-11-07
 
 ### Added

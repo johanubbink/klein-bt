@@ -9,7 +9,9 @@
 // columns start (columnLefts), which cards a new tree opens folded
 // (defaultFolds) and which edges the
 // running path lights (runningPath), how far the camera pans to bring a
-// card into view (shortfall); and the boards at the moment shown
+// card into view (shortfall), what V folds (foldsToRan); the failure the
+// cursor is on and where Shift+arrows step (failureAt, failureStep); and
+// the boards at the moment shown
 // (boardsAt) with what a node's ports point at there (portValues), for the
 // inspector. app.js, tree.js, camera.js, blackboard.js,
 // timeline.js and log.js compute them and then apply them: the painters, the
@@ -394,6 +396,46 @@ function runningPath(tree, status, folded) {
     return { edges, stubs };
 }
 
+// V, "What ran" (docs/ui-rules.md §6): the ids of the containers to fold
+// so that the nodes in `ran` (uids, KleinRecording.ranIn's) and their
+// ancestors are open and every other container is folded, nested ones too.
+function foldsToRan(tree, ran) {
+    const ranSet = new Set(ran);
+    const folds = new Set();
+    (function walk(node) {
+        let open = ranSet.has(node.uid);
+        for (const child of node.children || []) open = walk(child) || open;
+        if (!open && node.children?.length) folds.add(node.id);
+        return open;
+    })(tree);
+    return folds;
+}
+
+// ------------------------------------------------------------------ //
+// Failures: the stepper's n of N, and where Shift+arrows go
+// ------------------------------------------------------------------ //
+// A failure (KleinRecording.failures) against the cursor's position, in
+// (segment, seq) order: negative before it, 0 on it.
+function againstCursor(f, pos) {
+    return f.segId - pos.seg || f.seq - pos.seq;
+}
+
+// The index in fails of the failure the cursor is on, or -1: the stepper
+// says "n/N" only there, so it clears once the cursor moves off it.
+function failureAt(fails, pos) {
+    if (!pos || pos.live) return -1;
+    return fails.findIndex((f) => againstCursor(f, pos) === 0);
+}
+
+// The failure Shift+← (dir -1) or Shift+→ (1) goes to from pos, or null.
+// Live, every failure lies before the cursor.
+function failureStep(fails, pos, dir) {
+    if (!pos) return null;
+    if (pos.live) return dir < 0 ? fails.at(-1) ?? null : null;
+    if (dir < 0) return fails.findLast((f) => againstCursor(f, pos) < 0) ?? null;
+    return fails.find((f) => againstCursor(f, pos) > 0) ?? null;
+}
+
 // How far to move the span [a, b] so it lies in [lo, hi] (0 when it does),
 // or to centre it there when it can't fit: the camera's least pan that
 // brings a card into view, one axis at a time.
@@ -433,4 +475,5 @@ function portValues(node, boards) {
 export {
     frame, panel, boardsAt, portValues, rowMarks, marksAgeOut, timelineWindow, anchorAfter,
     cardGeometry, foldCount, columnLefts, defaultFolds, runningPath, shortfall, CARD, COLUMN,
+    foldsToRan, failureAt, failureStep,
 };

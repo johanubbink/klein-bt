@@ -15,11 +15,12 @@ eviction drops its oldest chunk:
 * scrolled up in the Log, the rows in view stay in view when older rows go;
 * two million rows (more than a browser lets one element be tall at 20 px a
   row) still scroll end to end, and a row far down is revealed and selected;
-* the overview's box stays the window and an eighth of its strip at any
-  length of recording and after eviction: the strip ends at the head while
-  the recording fits in it and scrolls in proportion once it is longer (one
-  drag of the box crosses it all); the hover scrollbar's thumb and track
-  move the window, not the cursor.
+* the bar's overview strip shows all that is kept at any length of
+  recording and after eviction, its box the zoomed-in strip's range (the
+  Timeline's window), and a drag of the box pans the window;
+* Shift+arrows step through the root's failures (the synthetic tree fails
+  often), the stepper says which, a pin's click goes there, and a step out
+  of a short window brings the cursor two thirds along it.
 
 Skipped when Playwright is missing.
 """
@@ -28,9 +29,9 @@ import unittest
 
 from klein.recording import Recording
 from klein.streaming import Streamer
-from tests.harness.model import fmt_span, names
+from tests.harness.model import Model, fmt_span, names
 from tests.helpers import layout
-from tests.ui import OVERVIEW, DashboardCase, overview_t, overview_x
+from tests.ui import LAYOUTS, OVERVIEW, DashboardCase, mid, overview_x
 
 SHOTS = "eviction"
 ROW = 20
@@ -91,7 +92,7 @@ _SYNTH_JS = """([n, uids]) => {
 
 # The overview's readout hidden, and how far the page and the bar could
 # scroll sideways.
-_OVERFLOW = """() => [document.getElementById('ov-tip').hidden,
+_OVERFLOW = """() => [document.querySelector('#overview .ov-tip').hidden,
   ...[document.documentElement, document.getElementById('bar')]
       .map(e => e.scrollWidth - e.clientWidth)]"""
 
@@ -188,7 +189,7 @@ class EvictionTest(DashboardCase):
     def test_markers_and_the_rows_in_view_stay(self):
         synth = self.start()
         self.assertIsNone(self.log_view()["dropped"], "nothing dropped yet: no marker")
-        overview = "() => [KleinOverview.debug().tMin, KleinOverview.debug().tMax]"
+        overview = "() => [strips.bar.debug().tMin, strips.bar.debug().tMax]"
         self.assertEqual(self.page.evaluate(overview), [T0, synth.rec.head])
         # The Timeline at a 5 s window, longer than the 3 s recorded: it ends
         # at the head, and its start edge says where the recording starts.
@@ -228,7 +229,7 @@ class EvictionTest(DashboardCase):
         self.zoom_to(5_000_000)
         self.assertEqual(self.assert_timeline_starts(note, "dropped")["tMin"], synth.rec.t_min)
         self.browser.screenshot(SHOTS, "timeline_dropped_marker")
-        # The overview's box is still the window, an eighth of its strip.
+        # The overview's box is still the window.
         self.overview("after eviction")
         # Zoomed in to 1 s while live, the oldest record is off screen: no mark.
         self.zoom_to(1_000_000)
@@ -251,88 +252,130 @@ class EvictionTest(DashboardCase):
         self.page.keyboard.press("End")
         self.assertEqual(self.page.evaluate("clock"), {"mode": "live"})
 
-    def test_the_overview_box_stays_an_eighth_of_its_strip(self):
-        """However long the recording, the overview's box is the Timeline's
-        window and an eighth of its strip (also after −/+ and fit); live, it
-        and the cursor's line end at the strip's right edge. While the
-        recording fits in the strip, the strip ends at the head and a dragged
-        box moves along it; longer, the strip scrolls in proportion, so the
-        dragged box stays under the pointer and one drag from end to end
-        crosses the whole recording. The scrollbar shows on hover only: its
-        thumb pans the window by what it moved, and a press beside the thumb
-        brings the window there, the cursor left live."""
+    def test_the_overview_box_is_the_zoomed_in_strips_range(self):
+        """However long the recording, the bar's strip shows all of it (from
+        the window's start while the window is longer) and its box is the
+        zoomed-in strip's range, the Timeline's window: in the Tree view, and
+        as the brush in the Timeline view. Live, the box ends at the strip's
+        right edge. A drag of the box pans the window by the time the strip
+        shows under the pointer's move, the cursor left live, and one drag
+        from end to end crosses the whole recording. The tooltip at the
+        strip's end widens nothing."""
         page, drag, view = self.page, self.browser.drag, self.overview
         follow = "() => KleinWindow.set(KleinCursor.headTime(shownRecording()))"
         self.addCleanup(page.evaluate, follow)
         self.addCleanup(self.zoom_to, 30_000_000)
-        strip, track = (page.locator(s).bounding_box() for s in ("#ov-strip", "#ov-track"))
-        y, sb_y = strip["y"] + strip["height"] / 2, track["y"] + track["height"] / 2
-        bar_t = lambda v, x: overview_t(v, x, "bar")
-        opacity = "(o) => getComputedStyle(document.getElementById('ov-scrollbar')).opacity === o"
+        strip = page.locator("#overview .ov-strip").bounding_box()
+        y = strip["y"] + strip["height"] / 2
 
         for seconds, span in ((5, 30_000_000), (40, 30_000_000), (180, 30_000_000),
-                              (40, 2_000_000), (180, 2_000_000)):
+                              (40, 2_000_000)):
             with self.subTest(seconds=seconds, span=span):
                 synth = Synthetic(self.tree, keep_us=10 ** 9)
                 synth.idle(T0 + seconds * 1_000_000 - synth.t)
                 self.feed(synth)
                 self.zoom_to(span)
                 page.evaluate(follow)
-                v = view("live")            # its box and line at the strip's right edge
-                ov, head = v["ov"], T0 + seconds * 1_000_000
-                right = ov["left"] + ov["width"]
-                self.assertEqual((ov["tMin"], ov["tMax"]), (T0, head))
+                self.browser.view("tree")
+                view("live, in the Tree view")
+                self.browser.view("timeline")
+                v = view("live, in the Timeline view")
+                bar, head = v["bar"]["ov"], T0 + seconds * 1_000_000
+                self.assertEqual((bar["tMin"], bar["tMax"], bar["t0"], bar["t1"]),
+                                 (T0, head, min(T0, head - span), head))
                 self.assertTrue(v["tl"]["follow"])
-                fits = head - T0 <= ov["S"]
-                if fits:
-                    self.assertEqual(ov["m0"], head - ov["S"], "the strip ends at the head")
                 if head - T0 <= span:
                     continue            # the window holds the whole recording: nothing to move
-                # The box dragged half way back stays under the pointer;
-                # fitting in the strip, the strip stays put.
-                box = v["box"]
-                room = box["left"] - max(ov["left"], overview_x(v, T0))
-                at = (box["left"] + box["right"]) / 2
-                drag((at, y), (at - room / 2, y))
-                after = view("dragged half way")
-                self.assertAlmostEqual(after["box"]["left"], box["left"] - room / 2, delta=1)
-                self.assertEqual(after["ov"]["m0"] == ov["m0"], fits)
+                per_px = (bar["t1"] - bar["t0"]) / bar["width"]
+                at = mid(v["bar"]["box"])
+                drag((at, y), (at - 100, y))
+                after = view("dragged 100 px back")
+                self.assertAlmostEqual(after["tl"]["t1"], head - 100 * per_px, delta=per_px)
                 self.assertEqual(page.evaluate("clock"), {"mode": "live"})
-                # One drag from the head end to the oldest crosses it all, and back.
-                per_px = ov["S"] / ov["width"] if fits else (head - T0 - span) / room
+                # One drag to the oldest crosses it all, and back.
                 page.evaluate(follow)
-                drag((at, y), (at - room, y))
-                after = view("dragged to the oldest")
-                self.assertAlmostEqual(after["tl"]["t0"], T0, delta=per_px)
-                at -= room
-                drag((at, y), (at + room, y))
-                after = view("dragged back to the head")
-                self.assertAlmostEqual(after["tl"]["t1"], head, delta=per_px)
-                # The scrollbar: hidden at rest, shown on hover.
-                page.mouse.move(100, 100)
-                page.wait_for_function(opacity, arg="0", timeout=2000)
-                page.mouse.move(right - 1, y)
-                page.wait_for_function(opacity, arg="1", timeout=2000)
-                before = page.evaluate(OVERVIEW)
-                # Its readout at the strip's end widens nothing: no sideways scroll.
+                drag((at, y), (bar["left"] - 50, y))
+                self.assertEqual(view("dragged to the oldest")["tl"]["t0"], T0)
+                at = mid(page.evaluate(OVERVIEW)["bar"]["box"])
+                drag((at, y), (bar["left"] + bar["width"] + 50, y))
+                self.assertEqual(view("dragged back to the head")["tl"]["t1"], head)
+                # The tooltip at the strip's end: no sideways scroll.
+                page.mouse.move(bar["left"] + bar["width"] - 1, y)
+                page.wait_for_function("!document.querySelector('#overview .ov-tip').hidden",
+                                       timeout=3000)
                 self.assertEqual(page.evaluate(_OVERFLOW), [False, 0, 0])
-                # Its thumb pans the window by what it moved.
-                thumb = before["thumb"]
-                at = (thumb["left"] + thumb["right"]) / 2
-                drag((at, sb_y), (at - 40, sb_y))
-                after = view("a thumb drag")
-                self.assertAlmostEqual(after["tl"]["t0"] - before["tl"]["t0"],
-                                       bar_t(before, at - 40) - bar_t(before, at),
-                                       delta=bar_t(before, 1) - bar_t(before, 0))
-                # A press beside it brings the window there; the cursor stays live.
-                at = (after["ov"]["left"] + after["thumb"]["left"]) / 2
-                page.mouse.click(at, sb_y)
-                after = view("a press beside the thumb")
-                t1 = min(max(bar_t(before, at) + span / 2, T0 + span), head)
-                self.assertAlmostEqual(after["tl"]["t1"], t1, delta=bar_t(before, 1) - bar_t(before, 0))
-                self.assertEqual(page.evaluate("clock"), {"mode": "live"})
+                page.mouse.move(100, 100)
                 page.keyboard.press("r")
                 view("zoomed to fit")
+
+    def test_shift_arrows_step_failures_and_a_pin_click_selects_it(self):
+        """The synthetic tree's root fails often: a pin per failure
+        (Model.failures) on both strips, the stepper counting them. From
+        live, Shift+← pauses on the last failure, its node selected and its
+        pin emphasised on both strips, the stepper saying "N/N"; Shift+← and
+        Shift+→ step on, and → (a transition) leaves the failure: the count
+        alone again. A pin's click goes to its failure. Shift+→ at the last
+        failure does nothing. A step out of a short window brings the
+        cursor two thirds along it. The stepper never moves the bar."""
+        page, b = self.page, self.browser
+        b.view("tree")
+        self.addCleanup(b.view, "timeline")
+        self.addCleanup(self.set_span, 30_000_000)
+        mode_left = "document.getElementById('tr-mode').getBoundingClientRect().left"
+        before = page.evaluate(mode_left)
+        synth = self.start()
+        self.set_span(2_000_000)
+        self.frame()
+        model = Model(synth.rec.debug_dump(), page.evaluate(LAYOUTS))
+        fails = model.failures()
+        self.assertGreater(len(fails), 10)
+        v, _x = self.assert_overview(model, synth.rec.debug_dump()["gaps"], "failures")
+        self.assertEqual(page.evaluate(mode_left), before, "the stepper's slot is kept")
+        self.assertEqual(page.text_content("#tr-fail-count"), str(len(fails)))
+        self.assertEqual((v["bar"]["current"], v["zoomed"]["current"]), ([], []))
+
+        def assert_on(i, what):
+            """Paused on failure i: its node selected, the stepper and both
+            strips' current pins say so."""
+            seg, seq, t, uid = fails[i]
+            self.frame()
+            self.assertEqual(page.evaluate("clock"), {"mode": "paused", "seg": seg, "seq": seq}, what)
+            self.assertEqual(b.selection(), {"kind": "node", "uid": uid}, what)
+            self.assertEqual(page.text_content("#tr-fail-count"), f"{i + 1}/{len(fails)}", what)
+            v = page.evaluate(OVERVIEW)
+            for where in ("bar", "zoomed"):
+                [(left, right)] = v[where]["current"]
+                self.assertAlmostEqual((left + right) / 2, overview_x(v, t, where), delta=1, msg=what)
+            return v
+
+        self.assertTrue(b.key_acted("ArrowLeft", shift=True))
+        assert_on(len(fails) - 1, "Shift+← from live")
+        self.assertFalse(b.key_acted("ArrowRight", shift=True), "nothing after the last")
+        self.assertTrue(b.key_acted("ArrowLeft", shift=True))
+        assert_on(len(fails) - 2, "Shift+←")
+        b.screenshot(SHOTS, "failure_stepped")
+        self.assertTrue(b.key_acted("ArrowRight", shift=True))
+        assert_on(len(fails) - 1, "Shift+→")
+        self.assertTrue(b.key_acted("ArrowLeft"))
+        self.frame()
+        self.assertEqual(page.text_content("#tr-fail-count"), str(len(fails)), "off the failure")
+        self.assertEqual(page.evaluate(OVERVIEW)["bar"]["current"], [])
+        # A pin's click, on the bar's strip.
+        v = page.evaluate(OVERVIEW)
+        i = len(fails) // 2
+        strip = page.locator("#overview .ov-strip").bounding_box()
+        page.mouse.click(round(overview_x(v, fails[i][2])), strip["y"] + strip["height"] / 2)
+        assert_on(i, "a pin's click")
+        # A 200 ms window ending well after the cursor: a step out of it
+        # brings the cursor two thirds along it.
+        page.evaluate("() => KleinWindow.set(KleinWindow.get().t1, 200000)")
+        self.frame()
+        self.assertLess(fails[i][2], page.evaluate("KleinWindow.get().t0"))
+        self.assertTrue(b.key_acted("ArrowLeft", shift=True))
+        assert_on(i - 1, "stepped out of the window")
+        self.assertEqual(page.evaluate("KleinWindow.get()")["t1"], round(fails[i - 1][2] + 200_000 / 3))
+        self.assertEqual(page.evaluate(mode_left), before, "the stepper never moves the bar")
+        b.go_live()
 
     def test_a_whole_dropped_segment_is_marked_too(self):
         """Eviction dropping an ended segment, and nothing of the next one."""

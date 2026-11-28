@@ -8,6 +8,10 @@
 //   railLen  the rail's recording length: "2:27", "1.0 h", "12 h"
 //   hms      a length in full, for a tooltip: "2:27", "1:02:03"
 //   abs      absolute wall time, only ever in a tooltip: "10:28:06.7 · 2026-11-28"
+//   tick     a strip's tick, relative to now: "−30 s", "−2:00", "now"
+//   fileTick an opened file's strip tick: "0:05"
+//   range    a strip's stretch under the pointer: "−32.4 – −31.2 s"
+//   fileRange the same in a file: "0:12.4 – 0:13.6"
 // and the Log's, the Timeline's and the recorder's older words (formatClock
 // and the rest, below).
 // Pure: no DOM. Checked by gjs vectors (tests/make_vectors.py, format_vectors).
@@ -79,6 +83,51 @@ function abs(t) {
         + ` · ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 }
 
+// A count of 10^-digits seconds as "s.ddd" (no unit), from 1 min as
+// "m:ss.ddd" (from 1 h "h:mm:ss.ddd"); `digits` 0 drops the fraction.
+function secondsOf(n, digits) {
+    const q = 10 ** digits, whole = Math.floor(n / q);
+    const fraction = digits ? `.${String(n % q).padStart(digits, "0")}` : "";
+    return whole < 60 ? `${whole}${fraction}` : `${clockOf(whole)}${fraction}`;
+}
+
+// The decimals of a second a tick step of `step` µs needs.
+function stepDigits(step) {
+    return Math.max(0, Math.ceil(-Math.log10(step / S) - 1e-9));
+}
+
+// A strip's tick dt (≤ 0) µs from now, `step` µs from the next (docs/ui-rules.md
+// §7.6): "now", "−30 s", "−0.5 s", from 1 min "−1:30".
+function tick(dt, step) {
+    const digits = stepDigits(step);
+    const n = Math.round(Math.max(0, -dt) / S * 10 ** digits);
+    if (n === 0 || Math.abs(dt) < step / 2) return "now";
+    const text = secondsOf(n, digits);
+    return MINUS + (n < 60 * 10 ** digits ? `${text} s` : text);
+}
+
+// An opened file's strip tick, `us` from its start: "0:05", "0:12.5".
+function fileTick(us, step) {
+    const digits = stepDigits(step);
+    const n = Math.round(Math.max(0, us) / S * 10 ** digits);
+    return Math.floor(n / 10 ** digits) < 60 ? `0:${secondsOf(n, digits).padStart(digits ? 3 + digits : 2, "0")}`
+        : secondsOf(n, digits);
+}
+
+// The stretch [a, b] (≤ 0 µs from now) under the pointer on a strip:
+// "−32.4 – −31.2 s" under a minute, else as the clock writes each end.
+function range(a, b) {
+    const tenths = (t) => Math.round(Math.max(0, -t) / 1e5);
+    const plain = (t) => (tenths(t) ? MINUS : "") + (tenths(t) / 10).toFixed(1);
+    if (tenths(a) < 600) return `${plain(a)} – ${plain(b)} s`;
+    return `${rel(a)} – ${rel(b)}`;
+}
+
+// The same in an opened file, from its start: "0:12.4 – 0:13.6".
+function fileRange(a, b) {
+    return `${file(a)} – ${file(b)}`;
+}
+
 // ------------------------------------------------------------------ //
 // The Log's, the Timeline's and the recorder's words
 // ------------------------------------------------------------------ //
@@ -143,6 +192,6 @@ function formatBytes(bytes) {
 }
 
 export {
-    rel, file, since, dur, railLen, hms, abs,
+    rel, file, since, dur, railLen, hms, abs, tick, fileTick, range, fileRange,
     formatClock, formatTime, formatDelta, formatWindow, formatKept, formatCount, formatBytes,
 };

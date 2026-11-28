@@ -5,7 +5,8 @@
 // the background clears it; panning and zooming are camera.js's); folding,
 // by a toggle on each container's outgoing connector that says +N while
 // folded (a new tree opens unfolded when it fits with readable names, else
-// with its SubTree cards folded; V folds it down to what has run); the
+// with its SubTree cards folded; V folds it down to what ran in the
+// zoomed-in strip's window); the
 // displayed state and the selection on the cards (paintStatus,
 // paintSelection); and what the camera (camera.js) is shown: the whole tree
 // (R), the running frontier (F), the selection revealed, a board's locate.
@@ -26,12 +27,13 @@ import { restartClass } from "./ui.js";
 // canvas is the view shown, bring the Timeline's rows for these nodes into
 // view (F), the blackboard panel's
 // marks on the cards: put them on whichever cards stand for their nodes
-// after a relayout, and a card hovered or left; the uids of this tree the
-// recording has seen run (V); and the selection's gestures: a card clicked
+// after a relayout, and a card hovered or left; the uids that ran in the
+// zoomed-in strip's window, or null without a recording (V); and the
+// selection's gestures: a card clicked
 // (by uid), the double-click that click started (put back what it
 // replaced), the background clicked.
 let hooks = { requestRender() {}, canvasShown: () => true, revealRows() {}, cardsMoved() {},
-              cardHovered() {}, visited: () => [], cardClicked() {}, restoreSelection() {}, backgroundClicked() {} };
+              cardHovered() {}, ran: () => null, cardClicked() {}, restoreSelection() {}, backgroundClicked() {} };
 
 // The tree on the canvas: d3's hierarchy of its layout, folds and all (a
 // folded node keeps its children in _children). Null before the first tree.
@@ -458,25 +460,24 @@ function foldAtFirst(root) {
     });
 }
 
-// V: fold the tree down to the part that has run. A node with a visited node
-// below it is unfolded, every other node with children folded: each visited
-// node and its ancestors have cards, and no branch where nothing ran is open.
-// It sets the fold exactly, so a second press changes nothing. Visited is
-// what the recording of this tree has seen run (hooks.visited), and what the
-// cards have shown running since the tree was drawn (without a recording).
-function showVisited() {
-    const visited = new Set([...hooks.visited(), ...shownRun]);
-    // Whether node, or a node below it, was visited.
-    (function walk(node) {
-        const kids = node.children || node._children;
-        if (!kids) return visited.has(node.data.uid);
-        let below = false;
-        for (const child of kids) below = walk(child) || below;
-        node.children = below ? kids : null;
-        node._children = below ? null : kids;
-        return below || visited.has(node.data.uid);
-    })(rootNodeSnapshot);
-    updateTreeLayout(rootNodeSnapshot);
+// V, "What ran": fold the tree down to what ran in the zoomed-in strip's
+// window (hooks.ran, KleinRecording.ranIn's uids; without a recording,
+// what the cards have shown running since the tree was drawn). Those nodes
+// and their ancestors are open, every other container folded
+// (KleinView.foldsToRan), and the camera refits once. It sets the folds
+// exactly, so a second press with the same window changes nothing, the
+// camera included.
+function showWhatRan() {
+    const folds = KleinView.foldsToRan(rootNodeSnapshot.data, hooks.ran() ?? shownRun);
+    let changed = false;
+    KleinRecording.eachNode(rootNodeSnapshot, (node) => {
+        const fold = folds.has(node.data.id);
+        if (!(node.children || node._children) || fold === Boolean(node._children)) return;
+        setFolded(node, fold);
+        changed = true;
+    });
+    if (!changed) return;
+    draw();
     hooks.requestRender();
 }
 
@@ -849,13 +850,13 @@ function pulseNodes(nodes) {
 // The canvas's keys' actions, named in keys.js and run by app.js's one key
 // listener. Two camera keys, because there are only two questions the
 // camera is ever asked: where is the action (F), and where is everything
-// (R). And V, which leaves the camera where it is and folds the tree down
-// to the part that has run. Each says whether it acted: with no tree shown
+// (R). And V, which folds the tree down to what ran in the window and
+// refits the camera once. Each says whether it acted: with no tree shown
 // there is nothing to do.
 const actions = {
     followAction: () => onTree(focusAction),
     fit: () => onTree(fitTree),
-    whatRan: () => onTree(showVisited),
+    whatRan: () => onTree(showWhatRan),
 };
 
 function onTree(fn) {

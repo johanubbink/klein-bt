@@ -98,17 +98,19 @@ _SCRUB = """async ([steps]) => {
   return out;
 }"""
 
-# The overview's strip rebuilt for a new window length (in the Tree view the
-# Timeline doesn't paint, so this is the overview alone), with layout: the
-# busiest column counted over every record for the new column length, the
-# activity column by column, the marks. [ms, columns drawn, marks drawn].
+# The overview strips repainted for a new window length (in the Tree view the
+# Timeline doesn't paint, so this is the two strips alone), with layout: the
+# zoomed-in strip's busiest column counted over every record for its new
+# column width, both densities, the marks. [ms, density points drawn, marks
+# drawn], both strips together.
 _OVERVIEW_REBUILD = """(span) => {
   const t = performance.now();
   KleinWindow.set(KleinWindow.get().t1, span);
-  void document.getElementById('ov-strip').offsetHeight;
+  void document.getElementById('zoomed').offsetHeight;
   const ms = performance.now() - t;
-  const d = document.querySelector('#ov-activity path').getAttribute('d');
-  return [ms, (d.match(/M/g) || []).length, document.querySelectorAll('#overview i').length]; }"""
+  const ds = [...document.querySelectorAll('.ov-area')].map(p => p.getAttribute('d') || '');
+  return [ms, ds.reduce((n, d) => n + (d.match(/[LC]/g) || []).length, 0),
+          document.querySelectorAll('.ov-marks i').length]; }"""
 
 _RAF_START = """() => { window.__raf = []; window.__rafOn = true;
   const loop = (t) => { __raf.push(t); if (__rafOn) requestAnimationFrame(loop); };
@@ -193,24 +195,25 @@ def part_file(args, path, n):
                 print(f"Timeline scrub, {label} ({span:g} s): per step JS+layout {stats(js)}")
                 gaps = drag_frames(page, steps=30 if label == "30 s window" else 6)
                 print(f"Timeline scrub, {label}: ruler drag frame gaps {stats(gaps)}")
-            # The overview: its strip rebuilt for a new window length (the
-            # busiest column counted over every record again), at the default
-            # window, at 1 s and at the shortest; then a scrub along the strip
-            # (in the Tree view), and the box dragged across the whole recording
-            # (in the Timeline view, the strip scrolling under it).
+            # The overview strips: repainted for a new window length (the
+            # zoomed-in strip's busiest column counted over every record
+            # again), at the default window, at 1 s and at the shortest; then
+            # a scrub along the zoomed-in strip (in the Tree view), and the
+            # bar's box dragged across the whole recording (in the Timeline
+            # view).
             b.view("tree")
             page.wait_for_timeout(500)
             for span in (30e6, 1e6, 200):
                 ms, columns, marks = page.evaluate(_OVERVIEW_REBUILD, span)
-                print(f"Overview: strip rebuilt for a {span / 1e6:g} s window in {ms:.1f} ms "
-                      f"({columns} columns, {marks} marks)")
+                print(f"Overview: strips repainted for a {span / 1e6:g} s window in {ms:.1f} ms "
+                      f"({columns} density points, {marks} marks)")
             page.evaluate(_OVERVIEW_REBUILD, 30e6)
-            gaps = drag_frames(page, steps=30, track="#ov-strip")
-            print(f"Overview scrub along the strip: frame gaps {stats(gaps)}")
+            gaps = drag_frames(page, steps=30, track="#zoomed .ov-strip")
+            print(f"Overview scrub along the zoomed-in strip: frame gaps {stats(gaps)}")
             b.view("timeline")
             page.keyboard.press("End")
             page.wait_for_timeout(300)
-            gaps = drag_frames(page, steps=30, track="#ov-strip", x0=0.97, x1=0.0)
+            gaps = drag_frames(page, steps=30, track="#overview .ov-strip", x0=0.97, x1=0.0)
             print(f"Overview box dragged across the whole recording: frame gaps {stats(gaps)}")
             # Panning moves the window: every bar in it is computed again.
             page.click("#tl-zoom-in")

@@ -17,6 +17,8 @@ const KEYS = [
     { press: "ArrowRight", action: "stepForward", group: "Time", label: "Transition" },
     { press: "ArrowUp", action: "stepBack", group: "Time", label: "Transition" },
     { press: "ArrowDown", action: "stepForward", group: "Time", label: "Transition" },
+    { press: "Shift+ArrowLeft", action: "previousFailure", group: "Time", label: "Failure" },
+    { press: "Shift+ArrowRight", action: "nextFailure", group: "Time", label: "Failure" },
     { press: "[", action: "previousChange", group: "Time", label: "Change" },
     { press: "]", action: "nextChange", group: "Time", label: "Change" },
     { press: " ", action: "playPause", group: "Time", label: "Play, pause" },
@@ -78,10 +80,11 @@ function resolve(event, ctx = {}) {
 }
 
 // A press as its key chip shows it: an arrow, "Space", "Esc", a letter in
-// capitals, anything else as typed.
+// capitals, anything else as typed; "Shift+" before it.
 const NAMES = { ArrowLeft: "←", ArrowRight: "→", ArrowUp: "↑", ArrowDown: "↓", " ": "Space",
                 Escape: "Esc" };
 function keyName(press) {
+    if (press.startsWith("Shift+")) return `Shift+${keyName(press.slice(6))}`;
     return NAMES[press] || (press.length === 1 ? press.toUpperCase() : press);
 }
 

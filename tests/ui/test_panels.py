@@ -43,15 +43,17 @@ PANELS = {
 }
 ELEMENT = {"sidebar": "sidebar", "log": "log-panel"}
 
-# Everything the panels move, read in one task: the bar's box, the rail's
-# and the sidebar's width (and where it ends), the Log's height, the
+# Everything the panels move, read in one task: the bar's box, the top of
+# what covers the Tree view's bottom (the zoomed-in strip over the bar), the
+# rail's and the sidebar's width (and where it ends), the Log's height, the
 # camera's visible viewport, the banner, and every card's box.
 _GEOMETRY = """() => {
   const d = document.getElementById('bar').getBoundingClientRect();
+  const z = document.getElementById('zoomed').getBoundingClientRect();
   const s = document.getElementById('sidebar').getBoundingClientRect();
   const b = document.querySelector('#banner-stack .banner');
   return {
-    barTop: d.top, barHeight: d.height, barLeft: d.left,
+    barTop: d.top, barHeight: d.height, barLeft: d.left, bottomTop: z.top,
     rail: document.getElementById('rail').getBoundingClientRect().width,
     sidebar: s.width, sidebarBottom: s.bottom,
     log: document.getElementById('log-panel').getBoundingClientRect().height,
@@ -145,21 +147,21 @@ class _PanelsCase(DashboardCase):
             for got in (g["left"], g["view"]["left"]):
                 self.assertAlmostEqual(got - g["rail"], expected, delta=1, msg=msg)
             if expected:
-                self.assertAlmostEqual(g["sidebarBottom"], g["barTop"], delta=1, msg=msg)
+                self.assertAlmostEqual(g["sidebarBottom"], g["bottomTop"], delta=1, msg=msg)
             self.assertAlmostEqual(g["barLeft"], g["rail"], delta=1, msg=msg)
         return g
 
     def assert_visible(self, g, uids, what):
         """Each card lies wholly in the visible viewport: right of the sidebar,
-        below the banner strip, above the bar."""
+        below the banner strip, above the zoomed-in strip over the bar."""
         cards = {c["uid"]: c for c in g["cards"]}
         for uid in uids:
             c = cards[uid]
             self.assertGreaterEqual(c["x"], g["left"] - 1, f"{what}: uid {uid} under the sidebar")
             self.assertLessEqual(c["right"], g["width"] + 1, f"{what}: uid {uid} off the right")
             self.assertGreaterEqual(c["y"], g["view"]["top"] - 1, f"{what}: uid {uid} off the top")
-            self.assertLessEqual(c["bottom"], g["barTop"] + 1,
-                                 f"{what}: uid {uid} under the bar ({c} vs {g['barTop']})")
+            self.assertLessEqual(c["bottom"], g["bottomTop"] + 1,
+                                 f"{what}: uid {uid} under the strips ({c} vs {g['bottomTop']})")
 
     def assert_framed(self, what, centred=False):
         """After R the whole tree fits the visible viewport and fills it one

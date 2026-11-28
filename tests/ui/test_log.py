@@ -51,10 +51,10 @@ import unittest
 
 from klein.recording import Recording
 from klein.streaming import backfill_frames
-from tests.harness.model import STATUS, Model, card_label, fmt_abs, fmt_rel, fmt_time, names
+from tests.harness.model import (STATUS, Model, card_label, fmt_abs, fmt_range, fmt_rel, names, transitions)
 from tests.harness.probes import BACK_TO_LIVE, NEXT_FRAME, SETTLED
 from tests.helpers import layout
-from tests.ui import CARD_LABELS, OVERVIEW, DashboardCase, mid, overview_t, overview_x
+from tests.ui import CARD_LABELS, OVERVIEW, DashboardCase, mid, overview_span, overview_t, overview_x
 
 SHOTS = "log"
 WIDTH, HEIGHT = 1400, 900
@@ -329,76 +329,90 @@ class LogTest(LogView, DashboardCase):
         self.browser.screenshot(SHOTS, "segments_boundary")
 
     def test_the_overview_marks_the_kept_recording(self):
-        """The overview's strip and scrollbar span what is kept (eviction
-        moved its oldest moment), with the Model's outage gaps and tree-run
-        starts. The Tree view has no window, so no box and no thumb; live,
-        the cursor's line is the strip's right end, and the time under the
-        pointer reads above it. A click on the strip, or on the scrollbar,
-        pauses there (the Model's state shows), and |◀ still steps the
-        Log's rows. With the recording longer than the strip, the strip
-        follows the cursor."""
+        """In the Tree view, the robot frozen (offline): the bar's strip
+        spans what is kept (eviction moved its oldest moment) on to now, the
+        zoomed-in strip is the window and the bar's box its range; both show
+        the Model's outage gaps, tree-run tabs numbered without "#" and
+        failures (the mock's root never fails: no pins, and no stepper),
+        with the time since the robot was last seen hatched. The tooltip
+        shows after 500 ms and states the stretch under the pointer and its
+        transitions. A click on either strip pauses there (the Model's state
+        shows), and |◀ still steps the Log's rows."""
         page = self.page
         self.browser.view("tree")
         self.addCleanup(self.browser.view, "timeline")
 
-        def ys(selector):
-            box = page.locator(selector).bounding_box()
-            return box["y"], box["y"] + box["height"]
+        def y(where):
+            box = page.locator(f"#{where} .ov-strip").bounding_box()
+            return box["y"] + box["height"] / 2
 
         self.addCleanup(self.set_span, 30_000_000)
-        self.set_span(1_000_000)                # an 8 s strip: all 5 s kept on it
+        self.set_span(1_000_000)
         self.frame()
         v, x = self.assert_overview(self.model, self.state["gaps"], "what is kept")
-        ov = v["ov"]
+        self.assert_box(v, "offline")
+        bar = v["bar"]["ov"]
         t_min, head = self.state["t_min"], self.model.head_time()
-        self.assertEqual((ov["tMin"], ov["tMax"], ov["m0"]), (t_min, head, head - ov["S"]))
+        self.assertEqual((bar["tMin"], bar["tMax"], bar["t0"]), (t_min, head, t_min))
+        self.assertGreater(bar["end"], head, "offline, the strips run on to now")
         self.assertGreater(self.state["segments"][0]["id"], 0, "eviction dropped the oldest")
-        self.assertTrue(v["gaps"] and v["runs"] and v["sbGaps"] and v["sbRuns"], v)
-        self.assertEqual((v["box"], v["thumb"]), (None, None))
-        self.assertAlmostEqual(mid(v["cursor"]), ov["left"] + ov["width"], delta=1)
+        self.assertTrue(v["bar"]["gaps"] and v["bar"]["runs"], v)
+        self.assertEqual(self.model.failures(), [])
+        self.assertTrue(page.evaluate("document.getElementById('tr-steps').classList.contains('none')"))
+        [(left, right)] = v["bar"]["offline"]
+        self.assertAlmostEqual(left, x(head), delta=1)
+        self.assertAlmostEqual(right, bar["left"] + bar["width"], delta=1)
         self.browser.screenshot("overview", "outage")
-        # The readout: the time under the pointer, and how long before now.
+        # The tooltip, after its delay: the stretch (a 50th of the strip)
+        # under the pointer and its transitions, read with the strip it was
+        # worded from (offline, the strip moves on every second).
         at = round(x(t_min + 0.37 * (head - t_min)))
-        page.mouse.move(at, sum(ys("#ov-strip")) / 2)
-        t = math.floor(overview_t(v, at) + 0.5)
-        self.assertEqual(page.text_content("#ov-tip"),
-                         f"{fmt_time(t)[:10]} · {math.floor((head - t) / 1e6 + 0.5)} s ago")
-        page.mouse.move(ov["left"] - 40, sum(ys("#ov-strip")) / 2)     # and gone off the overview
-        self.assertTrue(page.evaluate("document.getElementById('ov-tip').hidden"))
+        page.mouse.move(at, y("overview"))
+        page.wait_for_function("!document.querySelector('#overview .ov-tip').hidden", timeout=3000)
+        text, ov = page.evaluate("""([x, y]) => {
+            document.getElementById('overview').dispatchEvent(
+                new PointerEvent('pointermove', {clientX: x, clientY: y, bubbles: true}));
+            return [document.querySelector('#overview .ov-tip').textContent, strips.bar.debug()];
+        }""", [at, y("overview")])
+        w = (ov["t1"] - ov["t0"]) / 50
+        a = ov["t0"] + math.floor((ov["t0"] + (at - ov["left"]) * (ov["t1"] - ov["t0"]) / ov["width"]
+                                   - ov["t0"]) / w) * w
+        n = self.model.count_in(a, a + w)
+        self.assertEqual(text, f"{fmt_range(a - ov['end'], a + w - ov['end'])} · {transitions(n)}")
+        page.mouse.move(bar["left"] - 40, y("overview"))     # and gone off the strip
+        self.assertTrue(page.evaluate("document.querySelector('#overview .ov-tip').hidden"))
 
         def click(where, f, what):
-            """Click the strip or the scrollbar ("bar") at f of the kept
-            recording: paused there, the Model's state shown, the line or
-            tick there."""
-            to_t = lambda x: overview_t(v, x, where)
-            at = round(overview_x(v, t_min + f * (head - t_min), where))
-            page.mouse.click(at, sum(ys("#ov-strip" if where == "strip" else "#ov-track")) / 2)
+            """Click the bar's or the zoomed-in strip at f of its kept part:
+            paused there, the Model's state shown, its cursor line there.
+            Offline the strips run on to now once a second: the click may
+            meet them a second further on."""
+            before = page.evaluate(OVERVIEW)
+            t0, t1 = overview_span(before, where)
+            lo, hi = max(t0, t_min), min(t1, head)
+            at = round(overview_x(before, lo + f * (hi - lo), where))
+            ov = before[where]["ov"]
+            later = 0
+            if ov["end"] > ov["tMax"]:              # offline: a second on, at x
+                later = 1_100_000 * ((at + 1 - ov["left"]) / ov["width"] if where == "bar" else 1)
+            page.mouse.click(at, y("overview" if where == "bar" else "zoomed"))
             view = self.view()
+            after = page.evaluate(OVERVIEW)
             pos = page.evaluate("() => KleinCursor.cursorPos(clock, performance.now(), "
                                 "shownRecording())")
             self.assertTrue(view["past"], what)
-            self.assertAlmostEqual(pos["t"], to_t(at), delta=to_t(1) - to_t(0), msg=what)
+            self.assertGreaterEqual(pos["t"], math.floor(overview_t(before, at - 1, where)), what)
+            self.assertLessEqual(pos["t"], math.ceil(overview_t(before, at + 1, where) + later), what)
             st = self.model.state_at_seq(*self.model.seq_at(pos["t"]))
             cards = dict(view["cards"])
             self.assertEqual(cards, {u: card_label(st[u]) for u in cards}, what)
-            drawn = page.evaluate(OVERVIEW)
-            self.assertAlmostEqual(mid(drawn["cursor" if where == "strip" else "tick"]), at,
+            self.assertAlmostEqual(mid(after[where]["cursor"]), overview_x(after, pos["t"], where),
                                    delta=1, msg=what)
             return pos
 
-        click("strip", 0.37, "a click on the strip")
-        click("bar", 0.52, "a click on the scrollbar")
-        pos = click("strip", 0.61, "a second click on the strip")
-        self.assertIsNone(page.evaluate(OVERVIEW)["box"])
-        # A 200 µs window: the 1.6 ms strip is placed by the cursor, its
-        # line where the cursor is in the whole recording.
-        self.set_span(200)
-        self.frame()
-        ov = page.evaluate(OVERVIEW)
-        f = (pos["t"] - t_min) / (head - t_min)
-        self.assertAlmostEqual(ov["ov"]["m0"], t_min + f * (head - t_min - ov["ov"]["S"]), delta=1)
-        self.assertAlmostEqual(mid(ov["cursor"]), ov["ov"]["left"] + f * ov["ov"]["width"], delta=1)
-        self.set_span(1_000_000)
+        click("bar", 0.37, "a click on the bar's strip")
+        click("zoomed", 0.52, "a click on the zoomed-in strip")
+        pos = click("bar", 0.61, "a second click on the bar's strip")
         # |◀ steps to the row before the cursor's record (or before where it
         # would be), the Log hidden.
         rows = self.model.rows()
@@ -903,8 +917,8 @@ class AfterATreeSwapTest(LogView, DashboardCase):
 _PLAYHEAD = """() => {
   const tl = KleinTimeline.debug(), p = document.getElementById('tl-playhead');
   const x = p.getBoundingClientRect().left;
-  const line = document.getElementById('ov-cursor'), c = line.getBoundingClientRect();
-  const strip = document.getElementById('ov-strip').getBoundingClientRect();
+  const line = document.querySelector('#overview .ov-cursor'), c = line.getBoundingClientRect();
+  const strip = document.querySelector('#overview .ov-strip').getBoundingClientRect();
   const k = (c.left + c.right) / 2;
   return [!p.hidden && x >= tl.left - 1 && x <= tl.left + tl.width + 1,
           !line.hidden && k >= strip.left - 1 && k <= strip.right + 1];

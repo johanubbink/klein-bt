@@ -129,10 +129,16 @@
         </section>
     </main>
 
+    <!-- The zoomed-in strip (overview.js), the Tree view's only: the
+         Timeline's window, across the whole width right of the rail, above
+         the bar; the Blackboard panel and the inspector end above it. -->
+    <div id="zoomed" aria-label="Window"></div>
+
     <!-- The bar (transport.js; docs/ui-rules.md §7.8), one 32 px row right
-         of the rail in both views: the transport, the failure stepper's
-         slot (kept empty for now), the mode slot (the mode's mark and word,
-         or in the past Go live in its place), the clock and the overview
+         of the rail in both views: the transport, the failure stepper (the
+         pin-shaped arrows, the failure mark and "n/N"; the slot kept with no
+         failures), the mode slot (the mode's mark and word, or in the past
+         Go live in its place), the clock and the overview strip
          (overview.js) to the right edge. -->
     <footer id="bar" aria-label="Transport">
         <div id="transport" class="button-group" role="group" aria-label="Playback">
@@ -143,32 +149,21 @@
             <button id="tr-next" class="icon-button" type="button"
                     aria-label="Next transition" title="Next transition →"></button>
         </div>
-        <span id="tr-steps"></span>
+        <div id="tr-steps" role="group" aria-label="Failures">
+            <button id="tr-fail-prev" class="icon-button" type="button"
+                    aria-label="Previous failure" title="Previous failure Shift+←"></button>
+            <span id="tr-fail-mark"></span>
+            <span id="tr-fail-count"></span>
+            <button id="tr-fail-next" class="icon-button" type="button"
+                    aria-label="Next failure" title="Next failure Shift+→"></button>
+        </div>
         <div id="tr-mode" data-mode="offline">
             <span id="tr-mode-word"><span id="tr-mode-mark"></span><span id="tr-mode-text"></span></span>
             <button id="tr-jump" class="primary-button" type="button" aria-label="Go live"
                     title="Paused · End">Go live</button>
         </div>
         <span id="tr-clock"></span>
-        <!-- The overview (overview.js): the strip, the cursor's line, and
-             the scrollbar under them that shows on hover. -->
-        <div id="overview">
-            <div id="ov-strip">
-                <div id="ov-kept"></div>
-                <svg id="ov-activity" aria-hidden="true"><path></path></svg>
-                <div id="ov-strip-marks"></div>
-                <div id="ov-box" hidden title="The Timeline's window"></div>
-            </div>
-            <div id="ov-cursor" hidden></div>
-            <div id="ov-scrollbar">
-                <div id="ov-track"></div>
-                <div id="ov-marks"></div>
-                <div id="ov-thumb" hidden></div>
-                <div id="ov-tick" hidden></div>
-            </div>
-        </div>
-        <!-- The overview's hover readout, above the bar. -->
-        <div id="ov-tip" hidden></div>
+        <div id="overview" aria-label="Recording"></div>
     </footer>
 
     <!-- Filled by showBanner() in app.js; aria-live sits on the stack so every

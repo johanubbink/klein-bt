@@ -52,7 +52,7 @@ from pathlib import Path
 from tests.harness.model import Model, fmt_abs, names
 from tests.harness.probes import BACK_TO_LIVE, NEXT_FRAME
 from tests.harness.targets import ReplayTarget
-from tests.ui import CARD_LABELS, OVERVIEW, DashboardCase, mid, overview_t, overview_x
+from tests.ui import CARD_LABELS, LAYOUTS, OVERVIEW, DashboardCase, mid, overview_t, overview_x
 
 SHOTS = "timeline"
 FIXTURE = Path(__file__).resolve().parent.parent / "fixtures" / "t11_filelogger2.btlog"
@@ -599,15 +599,15 @@ class TimelineTest(DashboardCase):
             self.set_span(30_000_000)
 
     def test_the_overview_box_is_the_window(self):
-        """Live, the overview's box (the Timeline's window, an eighth of the
-        strip) and the cursor's line end at the strip's right edge, and the
-        box follows the window however it moves: −/+, fit, Ctrl+wheel, a lane
-        drag, and the wheel over the overview, which pans (Ctrl+wheel there
-        zooms). A press on the strip pauses there without taking the focus,
-        and a drag scrubs with the strip and the window held still; after
-        the release the window shows the cursor."""
+        """In the Timeline view the bar's box is the brush: the Timeline's
+        window. Live, it ends at the strip's right edge, and it follows the
+        window however it moves: −/+, fit, Ctrl+wheel, a lane drag, and the
+        wheel over the strip, which pans (Ctrl+wheel there zooms). A press
+        on the strip pauses there without taking the focus, and a drag
+        scrubs with the window held still; after the release the window
+        shows the cursor. A click on the box puts the cursor there."""
         page, mouse, overview = self.page, self.page.mouse, self.overview
-        strip = page.locator("#ov-strip").bounding_box()
+        strip = page.locator("#overview .ov-strip").bounding_box()
         y = strip["y"] + strip["height"] / 2
         lanes = page.locator("#tl-lanes").bounding_box()
 
@@ -618,7 +618,7 @@ class TimelineTest(DashboardCase):
             page.keyboard.up("Control")
 
         try:
-            v = overview("live")            # its box and line at the strip's right edge
+            v = overview("live")            # its box at the strip's right edge
             self.browser.screenshot("overview", "live")
             self.assertTrue(v["tl"]["pos"]["live"] and v["tl"]["follow"])
             for button in ["#tl-zoom-in"] * 4 + ["#tl-zoom-out", "#tl-fit", "#tl-zoom-in"]:
@@ -629,44 +629,46 @@ class TimelineTest(DashboardCase):
             overview("Ctrl+wheel on the lanes")
             self.browser.drag((lanes["x"] + 700, lanes["y"] + 40), (lanes["x"] + 640, lanes["y"] + 40))
             v = overview("a lane drag")
-            # The wheel over the overview pans the window as the Timeline's
+            # The wheel over the strip pans the window as the Timeline's
             # sideways wheel does (the first turn stops it following live);
             # Ctrl+wheel there zooms.
-            mouse.move(v["box"]["left"] - 20, y)
+            mouse.move(v["bar"]["box"]["left"] - 20, y)
             mouse.wheel(0, -100)
-            before = overview("the wheel over the overview, off the head")
+            before = overview("the wheel over the strip, off the head")
             mouse.wheel(0, -100)
-            v = overview("the wheel over the overview")
-            tl, was = v["tl"], before["tl"]
+            v = overview("the wheel over the strip")
+            tl, was, width = v["tl"], before["tl"], before["bar"]["ov"]["width"]
             self.assertEqual(tl["span"], was["span"])
-            self.assertAlmostEqual(tl["t1"] - was["t1"], -100 * was["span"] / before["ov"]["width"],
-                                   delta=was["span"] / before["ov"]["width"])
-            ctrl_wheel(v["box"]["left"] + 5, y, 200)
-            v = overview("Ctrl+wheel over the overview")
+            self.assertAlmostEqual(tl["t1"] - was["t1"], -100 * was["span"] / width,
+                                   delta=was["span"] / width)
+            ctrl_wheel(v["bar"]["box"]["left"] + 5, y, 200)
+            v = overview("Ctrl+wheel over the strip")
             self.assertGreater(v["tl"]["span"], tl["span"])
-            # A press on the strip left of the box pauses there (the strip as
-            # held, so read while pressed), and a drag scrubs: the strip and
-            # the window hold still, the cursor's line under the pointer.
-            ov = v["ov"]
-            at = round((max(ov["left"], overview_x(v, ov["tMin"])) + v["box"]["left"]) / 2)
-            self.assertGreater(v["box"]["left"] - at, 4, "room left of the box")
-            per_px = ov["S"] / ov["width"]
+            # A press on the strip left of the box pauses there, and a drag
+            # scrubs: the window holds still, the cursor's line under the
+            # pointer (the strip runs on with the head: to a pixel).
+            ov = v["bar"]["ov"]
+            at = round((max(ov["left"], overview_x(v, ov["tMin"])) + v["bar"]["box"]["left"]) / 2)
+            self.assertGreater(v["bar"]["box"]["left"] - at, 4, "room left of the box")
             mouse.move(at, y)
             mouse.down()
             still = set()
             try:
-                for x in (at, at + 3, at - 6):
+                for x in (at + 3, at - 6):
+                    was = page.evaluate(OVERVIEW)
                     mouse.move(x, y)
                     self.frame()
                     held = page.evaluate(OVERVIEW)
+                    t = held["tl"]["pos"]["t"]
                     self.assertFalse(held["tl"]["pos"]["live"])
-                    self.assertAlmostEqual(held["tl"]["pos"]["t"], overview_t(held, x), delta=per_px)
-                    self.assertAlmostEqual(mid(held["cursor"]), x, delta=1)
+                    self.assertGreaterEqual(t, overview_t(was, x - 1))
+                    self.assertLessEqual(t, overview_t(held, x + 1))
+                    self.assertAlmostEqual(mid(held["bar"]["cursor"]), overview_x(held, t), delta=1)
                     self.assertLess(held["tl"]["pos"]["t"], held["tl"]["t0"], "left of the window")
-                    still.add((held["tl"]["t0"], held["tl"]["t1"], held["ov"]["m0"]))
+                    still.add((held["tl"]["t0"], held["tl"]["t1"]))
             finally:
                 mouse.up()
-            self.assertEqual(len(still), 1, "the window and the strip hold still")
+            self.assertEqual(len(still), 1, "the window holds still")
             self.assertFalse(page.evaluate("!!document.activeElement.closest('#bar')"),
                              "a press doesn't focus the bar: R and F keep working")
             v = overview("after a scrub")
@@ -674,8 +676,8 @@ class TimelineTest(DashboardCase):
             self.assertLessEqual(v["tl"]["pos"]["t"], v["tl"]["t1"])
             self.browser.screenshot("overview", "past")
             # A click on the box without a drag puts the cursor there (the
-            # strip may scroll on with the head: between the reads around it).
-            x = round(v["box"]["left"] + v["box"]["width"] / 4)
+            # strip runs on with the head: between the reads around it).
+            x = round(v["bar"]["box"]["left"] + v["bar"]["box"]["width"] / 4)
             mouse.click(x, y)
             after = overview("a click on the box")
             self.assertGreaterEqual(after["tl"]["pos"]["t"], overview_t(v, x - 1))
@@ -709,8 +711,8 @@ class TimelineAcrossASwapTest(DashboardCase):
         self.assertTrue(any(text.startswith("tree: ") for text in bands), bands)
         shot(b, "after_tree_swap")
         # The overview marks where each tree run starts.
-        model = Model(self.gw.require_debug_state())
-        self.assertTrue(self.assert_overview(model, model.state["gaps"], "a swap")[0]["runs"])
+        model = Model(self.gw.require_debug_state(), page.evaluate(LAYOUTS))
+        self.assertTrue(self.assert_overview(model, model.state["gaps"], "a swap")[0]["bar"]["runs"])
         b.screenshot("overview", "tree_swap")
         # Drag into the previous tree's stretch: its rows (and cards) show.
         dbg = page.evaluate("() => kleinDebug()")

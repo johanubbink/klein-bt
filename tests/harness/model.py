@@ -56,10 +56,10 @@ def names(tree):
     def walk(node, subtree):
         if node.get("is_subtree_root"):
             subtree = node["name"]
-        out[node["uid"]] = (node["name"], subtree)
+        out[node["uid"]] = (node.get("name", ""), subtree)
         for child in node["children"]:
             walk(child, subtree)
-    walk(tree, tree["root_tree_id"])
+    walk(tree, tree.get("root_tree_id", ""))
     return out
 
 
@@ -109,6 +109,21 @@ def fmt_rel(dt):
     return "\u2212" + (f"{tenths // 10}.{tenths % 10} s" if tenths < 600 else _tenths(tenths))
 
 
+def fmt_range(a, b):
+    """A strip's tooltip stretch [a, b] µs (≤ 0) from now: tenths, the unit
+    once at the end, under a minute; else each end as the clock writes it."""
+    ta, tb = (math.floor(max(0, -t) / 1e5 + 0.5) for t in (a, b))
+    if ta < 600:
+        plain = lambda n: ("\u2212" if n else "") + f"{n // 10}.{n % 10}"     # noqa: E731
+        return f"{plain(ta)} – {plain(tb)} s"
+    return f"{fmt_rel(a)} – {fmt_rel(b)}"
+
+
+def transitions(n):
+    """A count of transitions in words: "1 transition", "49 transitions"."""
+    return f"{n} transition{'' if n == 1 else 's'}"
+
+
 def fmt_abs(t):
     """Absolute wall time, local, to a tenth, then the date (§7.2): the
     bar's clock's tooltip."""
@@ -141,6 +156,13 @@ def fmt_span(us):
     return f"{minutes // 60} h" + (f" {minutes % 60} min" if minutes % 60 else "")
 
 
+def _leaves(tree):
+    """The uids of a layout tree's nodes without children."""
+    if not tree["children"]:
+        return {tree["uid"]}
+    return set().union(*map(_leaves, tree["children"]))
+
+
 # --------------------------------------------------------------------------- #
 # The debug dump
 # --------------------------------------------------------------------------- #
@@ -154,13 +176,15 @@ class Model:
         self.state = dump
         self.segments = {}
         self.names = {}             # id -> {uid: (name, subtree)}, with layouts
+        self.layouts = {}           # id -> its layout tree, with layouts
         at = 0
         for s in dump["segments"]:
             n = s["head_seq"] - s["start_seq"]
             self.segments[s["id"]] = (s, [tuple(r) for r in dump["records"][at:at + n]])
             at += n
-            if layouts is not None:
-                self.names[s["id"]] = names(layouts[str(s["id"])])
+            if layouts is not None and str(s["id"]) in layouts:
+                self.layouts[s["id"]] = layouts[str(s["id"])]
+                self.names[s["id"]] = names(self.layouts[s["id"]])
 
     def head_time(self):
         """The newest moment live shows: the head, or the newest sample of the
@@ -324,4 +348,46 @@ class Model:
                 out.append((start, ts, value))
                 start, value = ts, state[uid]
         out.append((start, t1, value))
+        return out
+
+    def failures(self):
+        """``failures``: ``(seg, seq, t, uid)`` per kept record of a
+        segment's root node going to FAILURE, oldest first; seq is the cursor
+        just past it. uid is the node to pin: of the root's run (the records
+        after the root's previous record, up to and including its
+        FAILURE), the last node without children that went to FAILURE, else
+        the first node that did (a decorator failing on its own). Over the
+        segments ``layouts`` names."""
+        out = []
+        for seg, (s, records) in self.segments.items():
+            tree = self.layouts.get(seg)
+            if tree is None:
+                continue
+            leaves = _leaves(tree)
+            leaf = first = None
+            for seq, (ts, uid, status) in enumerate(records, s["start_seq"] + 1):
+                if status == 3:
+                    leaf = uid if uid in leaves else leaf
+                    first = uid if first is None else first
+                if uid == tree["uid"]:
+                    if status == 3:
+                        out.append((seg, seq, ts, leaf if leaf is not None else first))
+                    leaf = first = None
+        return out
+
+    def ran_in(self, seg, t0, t1):
+        """``ranIn``: the uids not IDLE at some point of [t0, t1] in ``seg``:
+        in its state at t0 (its kept start's, for a t0 before it), or set
+        to a status other than IDLE by a kept record in (t0, t1]. None
+        before the segment begins."""
+        s, records = self.segments[seg]
+        if t1 < s["t_begin"]:
+            return set()
+        state = bytearray(s["start_state"])
+        i = 0
+        while i < len(records) and records[i][0] <= t0:
+            apply(state, records[i][1], records[i][2])
+            i += 1
+        out = {uid for uid, value in enumerate(state) if 0 < value < IDLE_TRANSITION}
+        out.update(uid for ts, uid, status in records[i:] if ts <= t1 and status)
         return out

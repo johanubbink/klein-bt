@@ -43,6 +43,8 @@
     --sidebar-width: 320px;
     /* What the bar covers at the bottom: its 32 px row and its top border. */
     --bar-edge: calc(var(--bar) + 1px);
+    /* The zoomed-in strip above the bar in the Tree view, its border included. */
+    --zoom-strip: 64px;
     /* Set by log.js: the Log's height in the Timeline view. */
     --log-height: 280px;
     /* The inspector's width, which the camera keeps clear while it is open
@@ -198,6 +200,11 @@ body, html {
    sidebar, none in the Timeline view (rail.js sets body[data-view]). */
 body { --side: calc(var(--rail) + var(--sidebar-width)); }
 body[data-view="timeline"] { --side: var(--rail); }
+/* What covers the bottom of the view shown: the bar, and in the Tree view
+   the zoomed-in strip over it. The side panel, the inspector and the
+   past's edge end above it. */
+body { --bottom: calc(var(--bar-edge) + var(--zoom-strip)); }
+body[data-view="timeline"] { --bottom: var(--bar-edge); }
 
 /* The attribute always hides, whatever display a rule gives the element. */
 [hidden] { display: none !important; }
@@ -227,7 +234,7 @@ body[data-view="timeline"] { --side: var(--rail); }
     position: absolute;
     top: 0;
     left: var(--rail);
-    bottom: var(--bar-edge);
+    bottom: var(--bottom);
     width: var(--sidebar-width);
     box-sizing: border-box;     /* the stated width is the width, border included */
     z-index: 11;
@@ -698,7 +705,7 @@ kbd {
     top: 0;
     left: var(--side);
     right: 0;
-    bottom: var(--bar-edge);
+    bottom: var(--bottom);
     z-index: 10;
     pointer-events: none;
     box-shadow: inset 0 0 0 2px var(--accent);
@@ -883,7 +890,7 @@ body.viewing-past .fold-toggle.running .fold-pill { animation: none; }
     position: absolute;
     top: 40px;
     right: 0;
-    bottom: var(--bar-edge);
+    bottom: var(--bottom);
     width: var(--inspector-width);
     box-sizing: border-box;
     z-index: 15;
@@ -1002,8 +1009,25 @@ body.viewing-past .fold-toggle.running .fold-pill { animation: none; }
 }
 /* A button group (rules §3, row 4): joined, no gaps, no outer border. */
 .button-group { display: flex; flex: none; align-items: center; }
-/* The failure stepper's slot, kept for it. */
-#tr-steps { flex: none; width: 96px; margin-left: var(--sp-2); }
+/* The failure stepper (rules §7.8): the pin-shaped arrows round the
+   failure mark and "n/N"; with no failures its slot stays, empty. */
+#tr-steps {
+    flex: none;
+    width: 112px;
+    margin-left: var(--sp-2);
+    display: flex;
+    align-items: center;
+    gap: 2px;
+}
+#tr-steps.none { visibility: hidden; }
+#tr-fail-mark { display: inline-flex; }
+#tr-fail-mark .mk { width: 14px; height: 14px; }
+#tr-fail-count {
+    min-width: 28px;
+    text-align: center;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+}
 /* The mode slot (rules §7.10): the mode's mark and word, or in the past Go
    live in its place, one width in every mode. */
 #tr-mode { flex: none; width: 76px; margin-left: 20px; display: flex; align-items: center; }
@@ -1068,144 +1092,126 @@ body.viewing-past .fold-toggle.running .fold-pill { animation: none; }
 }
 #log-handle:hover::after, #sidebar-handle:hover::after { background: var(--text-muted); }
 
-/* The overview (overview.js), filling the rest of the bar: a strip at 8×
-   the Timeline's window (dark where nothing is kept; the activity as
-   columns; hatched gaps and pink dashed tree-run starts; the window's box,
-   faint until the pointer is over the overview), the cursor's line over it,
-   and under it a slim scrollbar over the whole recording that fades in
-   while the pointer is over the overview (or a drag is on) and out 400 ms
-   after it leaves. Hidden by opacity, so it keeps its place and size. */
-#overview {
-    --ov-activity: color-mix(in srgb, var(--color-RUNNING) 62%, var(--panel-bg));
-    position: relative;
-    flex: 1 1 auto;
-    min-width: 24px;
-    align-self: stretch;
-    margin-left: var(--sp-3);
-    cursor: pointer;
-    touch-action: none;
-}
-#ov-strip {
+/* The overview strips (overview.js; rules §7.8): the bar's, everything
+   kept, flexible to the right edge; and the zoomed-in one, the window,
+   across the Tree view above the bar (#zoomed). Grey density over the
+   canvas colour, hatched gaps, neutral numbered run tabs, the accent cursor
+   and window box; red failure pins are the only colour (rules §2). */
+/* Clipped sideways only: the tooltip shows above; the hidden zoomed-in
+   strip, not repainted in the Timeline view, never widens the page. */
+.ov { position: relative; cursor: crosshair; touch-action: none; overflow-x: clip; }
+.ov-strip {
     position: absolute;
     left: 0;
     right: 0;
-    top: 4px;
-    height: 18px;
-    border-radius: 3px;
-    overflow: hidden;
-    background: color-mix(in srgb, var(--bg-color) 60%, var(--panel-bg));
+    border-radius: var(--r-1);
+    background: var(--bg-color);
 }
-#ov-kept { position: absolute; top: 0; bottom: 0; background: var(--subtree-fill-0); }
-#ov-activity {
+.ov-density, .ov-marks { position: absolute; inset: 0; pointer-events: none; }
+.ov-density { width: 100%; height: 100%; overflow: visible; }
+.ov-area { fill: var(--density); stroke: var(--density-line); stroke-width: 1px; }
+.ov-marks i { position: absolute; top: 0; bottom: 0; }
+.ov-gap { background: var(--hatch); }
+/* A tree run after the first: a neutral tab, its number without "#". */
+.ov-run { border-left: 1px solid var(--text-faint); }
+.ov-run b {
     position: absolute;
-    left: 0;
+    left: 3px;
     top: 0;
-    width: 100%;
-    height: 100%;
-    fill: var(--ov-activity);
-    pointer-events: none;
+    font: 500 var(--fs-1)/12px var(--font-mono);
+    color: var(--text-faint);
 }
-#ov-strip-marks, #ov-marks { position: absolute; inset: 0; pointer-events: none; }
-#ov-strip-marks i, #ov-marks i { position: absolute; top: 0; bottom: 0; }
-.ov-gap { background: var(--hatch), var(--panel-bg); }
-#ov-strip-marks .ov-run { border-left: 1px dashed var(--type-SubTree); }
-#ov-marks .ov-run { top: -1px; bottom: -1px; border-left: 1px solid var(--type-SubTree); }
-#ov-box {
+/* A failure: a red pin with a head; the one the cursor is on is heavier,
+   with a ring. */
+.ov-marks .ov-pin { top: 4px; width: 1.5px; margin-left: -0.75px; background: var(--color-FAILURE); }
+.ov-pin::before, .ov-pin.current::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 0;
+    border-radius: 999px;
+    transform: translate(-50%, -50%);
+}
+.ov-pin::before { width: 5px; height: 5px; background: var(--color-FAILURE); }
+.ov-marks .ov-pin.current { width: 2.5px; margin-left: -1.25px; }
+.ov-pin.current::before { width: 7px; height: 7px; }
+.ov-pin.current::after {
+    width: 12px;
+    height: 12px;
+    box-sizing: border-box;
+    border: 1.5px solid var(--color-FAILURE);
+}
+/* The bar's window box (in the Timeline view, the brush). */
+.ov-box {
     position: absolute;
     top: 0;
     bottom: 0;
     box-sizing: border-box;
-    border: 1px solid color-mix(in srgb, var(--text-main) 32%, transparent);
-    border-radius: 3px;
-    background: color-mix(in srgb, var(--text-main) 5%, transparent);
+    border: 1.5px solid var(--accent);
+    border-radius: 2px;
+    background: var(--selected);
     cursor: grab;
 }
-#overview:hover #ov-box {
-    border-color: color-mix(in srgb, var(--text-main) 80%, transparent);
-    background: color-mix(in srgb, var(--text-main) 10%, transparent);
-}
-#overview.panning #ov-box {
-    border-color: color-mix(in srgb, var(--text-main) 95%, transparent);
-    background: color-mix(in srgb, var(--text-main) 14%, transparent);
-}
-#overview.panning, #overview.panning #ov-box { cursor: grabbing; }
-/* The cursor's line on the strip and its tick on the scrollbar: the
-   accent, live or in the past (the bar's mode says which). */
-#ov-cursor, #ov-tick {
+.ov.panning, .ov.panning .ov-box { cursor: grabbing; }
+.ov-cursor {
     position: absolute;
+    top: 0;
+    bottom: 0;
     width: 2px;
+    margin-left: -1px;
     background: var(--accent);
     pointer-events: none;
 }
-#ov-cursor {
-    top: 2px;
-    height: 22px;               /* 2 px past the strip either side */
-    margin-left: -1px;
-}
-#ov-cursor::before {
-    content: "";
+/* The zoomed-in strip's ticks, relative to now, under it. */
+.ov-ticks {
     position: absolute;
-    top: -1px;
-    left: -3px;
-    width: 8px;
-    height: 5px;
-    background: inherit;
-    clip-path: polygon(0 0, 100% 0, 50% 100%);
-}
-#ov-scrollbar {
-    position: absolute;
-    left: 0;
-    right: 0;
-    top: 23px;
-    bottom: 0;                  /* the hit area: everything under the strip */
-    opacity: 0;
-    transition: opacity 120ms ease 400ms;
-}
-#overview:hover #ov-scrollbar, #overview.dragging #ov-scrollbar {
-    opacity: 1;
-    transition-delay: 0s;
-}
-/* The scrollbar's rail, its marks and its thumb: one 7 px band. */
-#ov-track, #ov-marks, #ov-thumb {
-    position: absolute;
-    top: 1px;
-    bottom: auto;
-    height: 6px;
-    border-radius: 3px;
-}
-#ov-track {
-    left: 0;
-    right: 0;
-    background: color-mix(in srgb, var(--border-color) 95%, transparent);
-}
-#ov-marks .ov-gap { min-width: 2px; }
-#ov-thumb {
-    background: color-mix(in srgb, var(--text-muted) 70%, transparent);
-    cursor: grab;
-}
-#overview.panning #ov-thumb { background: color-mix(in srgb, var(--text-muted) 90%, transparent); }
-#ov-tick { top: 0; height: 8px; }
-/* Without a recording, a bare grey strip that ignores presses. */
-#overview.empty { cursor: default; }
-#overview.empty #ov-strip { background: color-mix(in srgb, var(--color-IDLE) 30%, var(--panel-bg)); }
-#overview.empty #ov-scrollbar { display: none; }
-/* The time under the pointer, above the bar; placed by overview.js. */
-#ov-tip {
-    position: absolute;
-    bottom: calc(100% + 4px);
-    z-index: 3;
-    transform: translateX(-50%);
-    padding: 2px 7px;
-    font-family: ui-monospace, "DejaVu Sans Mono", monospace;
-    font-size: 11px;
+    left: var(--sp-3);
+    right: var(--sp-3);
+    bottom: 0;
+    height: 16px;
+    font: 400 var(--fs-1)/16px var(--font-mono);
     font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-    color: var(--text-main);
-    background: var(--subtree-fill-0);
-    border: 1px solid var(--border-color);
-    border-radius: 5px;
+    color: var(--text-faint);
     pointer-events: none;
 }
+.ov-tick { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.ov-tick.start { transform: none; }
+.ov-tick.end { transform: translateX(-100%); }
+/* Without a recording, a bare strip that ignores presses. */
+.ov.empty { cursor: default; }
+/* The tooltip (rules §3, row 14), above the strip; placed by overview.js. */
+.ov-tip {
+    position: absolute;
+    bottom: calc(100% + var(--sp-1));
+    z-index: 3;
+    max-width: 240px;
+    box-sizing: border-box;
+    transform: translateX(-50%);
+    padding: var(--sp-1) var(--sp-2);
+    border-radius: var(--r-1);
+    font: 400 var(--fs-1)/16px var(--font-ui);
+    font-variant-numeric: tabular-nums;
+    white-space: normal;
+    width: max-content;
+    color: var(--panel-bg);
+    background: var(--text-main);
+    pointer-events: none;
+}
+#overview { flex: 1 1 auto; min-width: 24px; align-self: stretch; margin-left: var(--sp-3); }
+#overview .ov-strip { top: 6px; height: 20px; }
+#zoomed {
+    position: absolute;
+    left: var(--rail);
+    right: 0;
+    bottom: var(--bar-edge);
+    height: var(--zoom-strip);
+    box-sizing: border-box;
+    z-index: 12;
+    background: var(--panel-bg);
+    border-top: 1px solid var(--rule);
+}
+#zoomed .ov-strip { left: var(--sp-3); right: var(--sp-3); top: var(--sp-1); bottom: 16px; }
+body[data-view="timeline"] #zoomed { visibility: hidden; }
 
 /* ------------------------------------------------------------------ */
 /* The Timeline view — the Timeline over the Log                       */

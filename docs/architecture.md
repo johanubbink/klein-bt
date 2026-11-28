@@ -662,19 +662,21 @@ board panel's input is `KleinView.panel`'s:
   (`KleinTree.show`). Each keeps its own fold: unfolding one shows the ones
   inside it still folded. A redraw (a reconnect to another tree, a tree
   swap) decides again; a same-tree restart or reconnect doesn't redraw, so
-  it keeps the reader's folds. **V** folds the tree down to the part that has
-  run, in one walk over the hierarchy: a node with a visited node below it is
-  unfolded, every other node with children folded (the root too, when
-  nothing ran). So every visited node and its ancestors have a card, no
-  branch where nothing ran is open (one the reader opened included), a
-  second press changes nothing, and the camera stays. Visited is any status
-  but IDLE (a "was X" too) at any moment kept of this tree, whatever the
-  cursor shows: `KleinRecording.visitedUids(rec, layoutId)` over its kept
-  segments (app.js picks the segments whose layout is the drawn tree; each
-  one's state at its head is enough, since the publisher's rule never
-  returns a node that ran to plain IDLE), joined with every uid the cards
-  have shown running since the tree was drawn (`paintStatus`), so V works
-  without a recording (`--record-buffer 0`) too.
+  it keeps the reader's folds. **V** ("What ran") folds the tree down to
+  what ran in the zoomed-in strip's window (live the last window, else the
+  one round the cursor; offline shifted on to now as the strip is:
+  `strips.zoomed.range()`). Ran is any status but IDLE at some point of
+  the window: `KleinRecording.ranIn(rec, seg, t0, t1)` (the state at `t0`,
+  or at the segment's kept start for an earlier `t0`, plus every record in
+  `(t0, t1]` to a status other than IDLE), joined over the drawn tree's
+  segments in the window (app.js: those whose layout is the drawn tree and
+  that had not ended before `t0`). `KleinView.foldsToRan(tree, ran)` gives
+  the containers to fold: the nodes that ran and their ancestors are open,
+  every other container is folded, nested ones too (the root too, when
+  nothing ran). V sets the folds exactly and refits the camera once (as R
+  does); a second press with the same window changes nothing, the camera
+  included. Without a recording (`--record-buffer 0`) ran is every uid the
+  cards have shown not idle since the tree was drawn (`paintStatus`).
 - **The running path.** `KleinView.runningPath(tree, status, folded)` gives
   the cards shown whose edge in is lit (the node is Running; a "was
   Running" is not) and the folds shown whose stub is lit (a Running node
@@ -714,15 +716,18 @@ board panel's input is `KleinView.panel`'s:
   **Go live** (see [The bar](#the-bar)).
 - **The bar, the recorder and the Timeline view** (see [The bar](#the-bar)):
   `KleinRecorder.show(rec, support, online)`,
-  `KleinTransport.update(rec, pos, mode, {detail, offlineSince})` and
+  `KleinTransport.update(rec, pos, mode, {detail, offlineSince, fails, at})` and
   `KleinLog.update(rec, pos)` run on
   every render (they read `pos.mode` and keep no clock of their own), then,
   once the cursor's tree is
   on the canvas, `KleinWindow.sync(rec, pos)` (the Timeline's window),
   `KleinTimeline.update(rec, pos, hierarchy)` and
-  `KleinOverview.update(rec, pos)`, which both paint that window. They move
+  each overview strip's `update(rec, pos, {offline, fails, at})`, which
+  paint that window. `fails` is `KleinRecording.failures(rec)` and `at` the
+  one the cursor is on (`KleinView.failureAt`), worked out once per render
+  for the stepper and both strips. They move
   the cursor through one `seek(clock)` (`KleinTransport.connect`,
-  `KleinTimeline.connect`, `KleinOverview.onSeek`; the Log's row clicks go
+  `KleinTimeline.connect`, each strip's `connect`; the Log's row clicks go
   through the transport's, `KleinLog.onPick`),
   which sets the clock and asks for a render, and the window through
   `KleinWindow`'s moves, which repaint both at once (`onMove`); the
@@ -731,8 +736,8 @@ board panel's input is `KleinView.panel`'s:
   Timeline and the Log are painted only while the Timeline view is shown
   (`KleinRail.view()`), the Log only while its panel is open, so a change of
   view renders at once (`KleinRail.onView`; the view is painted when the
-  click returns) and a fold on the next frame. The Timeline's zoom and the
-  overview's box are the Timeline view's too.
+  click returns) and a fold on the next frame. The zoomed-in strip is
+  painted only in the Tree view.
 
 `window.kleinDebug()` is read-only, for the test harness: the mirror's
 `describe(rec)` facts (when there is a recording) plus `displaySource`
@@ -985,9 +990,12 @@ the rail over the canvas's left edge, from the top down to the bar (`app.js`,
 
 The bar ([`klein/static/transport.js`](../klein/static/transport.js);
 `docs/ui-rules.md` §7.8) is one 32 px row along the bottom, right of the
-rail, in both views. The Blackboard panel, the Timeline view and the
-inspector end above it (`--bar-edge`, its row and top border), and the
-camera's viewport ends at its top edge. Left to right, at fixed widths, so
+rail, in both views; in the Tree view the zoomed-in overview strip spans
+the width above it (`--zoom-strip`, 64 px). The Timeline view ends above
+the bar (`--bar-edge`, its row and top border); the Blackboard panel, the
+inspector and the past's edge end above whatever covers the bottom of the
+view shown (`--bottom`: the bar and, in the Tree view, the zoomed-in
+strip), and the camera's viewport ends at the zoomed-in strip's top. Left to right, at fixed widths, so
 nothing moves between modes but an opened file's wider clock:
 
 - **The transport**, a button group of icon buttons: oldest (Home; an
@@ -1005,8 +1013,19 @@ nothing moves between modes but an opened file's wider clock:
   blackboard sample, so `bbAt(seg, t)` keeps it). Play plays on from there.
   At an opened file's end play is off. Without a recording all four are
   off.
-- **The failure stepper's slot**, 8 px after it and 96 px wide, kept empty
-  for now.
+- **The failure stepper**, 8 px after it in a 112 px slot: the
+  pin-shaped previous and next icons (Shift+← / Shift+→) round the failure
+  mark and the count, `n/N` while the cursor is on failure n, else `N`.
+  With no failures the slot stays, empty, so the bar never moves. A step
+  (`KleinView.failureStep`, in (segment, seq) order; live, every failure
+  lies before the cursor) pauses just after the root's failing record and
+  selects the failure's node (`KleinTransport.goToFailure`); if that
+  failure is in another tree run, the node is selected once the next
+  render has drawn its tree. The count's `n` is derived from the position
+  each render (`KleinView.failureAt`), so it clears as soon as the cursor
+  leaves the failure. An arrow with nothing that way is disabled. An
+  opened file counts only its own failures, from 1. Failures are
+  defined under [Failures](#failures).
 - **The mode slot**, 20 px after that and 76 px wide (rules §7.10): one
   control in one place. `KleinView.frame`'s `mode` picks it:
 
@@ -1030,70 +1049,87 @@ nothing moves between modes but an opened file's wider clock:
   repainting itself once a second. Absolute wall time (`abs`,
   `10:28:06.7 · 2026-11-28`) is only its tooltip ("Last seen …" offline,
   the head's). Without a recording it says `now`.
-- **The overview** ([`klein/static/overview.js`](../klein/static/overview.js))
-  takes the rest of the bar, 12 px after the clock, to its right edge: a strip of the recording at a fixed
-  zoom, over a slim scrollbar for the whole of it. The recording runs from
-  `rec.tMin` (the oldest kept moment, which eviction moves) to the head
-  (`KleinCursor.headTime`: a blackboard sample newer than the last drain
-  counts); for an opened file, its first timestamp to its last record.
-  - **The strip** is 8 of the Timeline's windows long (4 min at the default
-    30 s; its length counts in the Tree view too). While
-    everything kept fits in it, it ends at the head, so live, now is its
-    right edge from the first second. Once the recording is longer, the
-    window places it as VS Code places its minimap: for a window from `t0`,
-    `w` long, a recording `R` long and the strip `S`, it starts at
-    `tMin + (t0 − tMin) / (R − w) × (R − S)`, so the window's place on the
-    strip is its place in the recording. In the Tree view there is
-    no window, and the cursor stands in for one of no length: live, the
-    strip ends at now, and in the past it follows the cursor.
-  - **On the strip:** what is kept, lighter than the time outside it; the
-    activity, the transitions per 2 px column (`KleinRecording.countIn`,
-    one bisection per column edge in the segments the strip overlaps; the
-    columns on a grid of whole µs, so a column keeps its count as the
-    strip scrolls), log-scaled against the busiest column of everything kept
-    at that column length (`busiestColumn`, counted once per length, then
-    only over new records, so heights hold still as it scrolls; eviction
-    keeps the old maximum until the window's length or the strip's width
-    changes, so heights don't jump as the oldest go), at least
-    2 px tall where there is anything, in the Timeline bars' colour; each gap
-    hatched like the Timeline's bands; a pink dashed line where each tree
-    run after the first starts (`KleinRecording.treeRuns`, as Save counts
-    them); and the cursor's line in the accent. Above the pointer (above
-    the bar) a readout gives the time there and
-    how long before now, `13:05:12.4 · 42 s ago` (an opened file: the time
-    only).
-  - **The box** (the Timeline view) is the Timeline's window
-    (`KleinWindow`), an eighth of the strip whatever the zoom: faint at
-    rest, brighter while the pointer is over the overview. Dragging it pans
-    the window with the box under the pointer (`S / W` per px while the
-    recording fits in the strip, else `(R − w) / (W − box)`, so one drag
-    from end to end crosses all of it); a click on it without a drag (under
-    3 px) moves the cursor there.
-  - **Pressing the strip** elsewhere pauses the cursor there
-    (`KleinCursor.pauseAt`) and dragging scrubs. Meanwhile the strip and the
-    Timeline's window hold still (`KleinWindow.hold`); after the release
-    the cursor counts as moved (`KleinWindow.reveal`), so one outside the
-    window has the window centred on it.
-  - **The wheel** over the overview (the Timeline view) pans the window as
-    the Timeline's sideways wheel does; Ctrl+wheel zooms around the time
-    under the pointer.
-  - **The scrollbar** under the strip shows only while the pointer is over
-    the overview or a drag is on: it fades in over 120 ms and out 400 ms
-    after the pointer leaves (by `opacity`, so it keeps its place). It spans
-    the whole recording (in the Timeline view while the recording is shorter
-    than the window, the window's length back from the head, with no thumb:
-    nothing to scroll), with the gaps, the run starts and a tick at the
-    cursor. Its thumb is the window, at least 18 px wide: dragging it pans
-    the window by the distance moved, and a press beside it centres the
-    window there and drags on. It never moves the cursor, except with no
-    window (the Tree view): there a press moves the cursor, so the whole
-    recording stays in reach there.
+- **The overview strips** ([`klein/static/overview.js`](../klein/static/overview.js);
+  rules §7.8): `create(el, {zoomed})` makes one; app.js makes two
+  (`strips.bar`, `strips.zoomed`). The bar's takes the rest of the bar,
+  12 px after the clock, to its right edge, and shows everything kept:
+  from `rec.tMin` (the oldest kept moment, which eviction moves), or the
+  window's start if earlier, to now (`KleinCursor.headTime`; an opened
+  file: its first timestamp to its last record). Its **box** is the
+  Timeline's window (`KleinWindow`), which is the zoomed-in strip's whole
+  range: in the Timeline view the same box is the brush. The **zoomed-in
+  strip** spans the Tree view's width above the bar and shows that window,
+  with relative ticks under it (`format.js`'s `tick`: `−30 s`, `−2:00`,
+  `now`, a 1-2-5 step at least 120 px apart; an opened file's from its
+  start, `fileTick`). **Offline** both run on to now: the window is
+  shifted by the time since the robot was last seen and that time is
+  hatched after the head (app.js repaints them once a second).
+  - **On each strip** (red pins are their only colour, rules §2): the
+    density, kept transitions per column (`KleinRecording.countIn`, columns
+    on a grid of whole µs, a 1-2-5 width about 8 px wide, so a column keeps
+    its count as the strip scrolls) as a grey line over a quiet fill,
+    log-scaled: the zoomed-in strip against the busiest column of
+    everything kept at its column width (`busiestColumn`, counted once per
+    width, then only over new records, so heights hold still as it
+    scrolls), the bar's against its own busiest column (it shows it all);
+    each gap hatched like the Timeline's bands; a neutral tab numbered 2,
+    3, … (no `#`) where each tree run after the first starts
+    (`KleinRecording.treeRuns`, as Save counts them); a red pin per failure
+    (`KleinRecording.failures`; at most one per pixel, so a tree that fails
+    every tick stays cheap), the one the cursor is on heavier and ringed;
+    and the cursor's line in the accent.
+  - **The tooltip**, 500 ms after the pointer comes over a strip, states
+    the stretch under it (a 50th of the bar's strip, a 25th of the
+    zoomed-in one), relative time first, then its facts:
+    `−32.4 – −31.2 s · 49 transitions · 4 failures: navigate, fetchSteps`
+    (the failures' pin nodes, three names at most), or `· Not recorded`,
+    `· Offline`; over a run tab, `Tree reloaded · PatrolTree · −32.4 s`.
+    No instruction, and no absolute time.
+  - **A press** puts the cursor there (`KleinCursor.pauseAt`) and a drag
+    scrubs, with the window held still (`KleinWindow.hold`); after a scrub
+    on the bar's strip the cursor counts as moved (`KleinWindow.reveal`),
+    so one outside the window brings it along. A press on a pin (within
+    4 px) waits: released there, it goes to that failure as Shift+arrows
+    do. A drag of the bar's box pans the window by the time under the
+    pointer's move; a click on it (under 3 px) is a press there.
+  - **The wheel** over either strip pans the window as the Timeline's
+    sideways wheel does; Ctrl+wheel zooms it around the time under the
+    pointer.
 
-  A mouse press doesn't focus the overview, so R and F keep working; it has
-  no keys of its own. Without a recording (`--record-buffer 0`, or a robot
-  that can't record) it is a bare grey strip that ignores presses.
+  A mouse press doesn't focus a strip, so R and F keep working; they have
+  no keys of their own. Without a recording (`--record-buffer 0`, or a
+  robot that can't record) both are bare strips that ignore presses.
 A mouse click on any of the bar's buttons lets go of the focus, so the
 keys work at once.
+
+### Failures
+
+A failure is one failed run of a segment's root: a kept record of the
+root node (the layout tree's top) going to FAILURE.
+`KleinRecording.failures(rec)` lists them oldest first as `{t, segId,
+seq, uid}`: `t` the record's time, `seq` the cursor just past it (where a
+step pauses), and `uid` the node its pin stands for:
+
+- of the root's run (the records after the root's previous record, up to
+  and including its FAILURE), **the last node without children that went
+  to FAILURE**. A leaf's failure travels up through its parents, so the
+  last failing leaf is the one that settled the run. Under a Parallel
+  several leaves may fail, and the last of them is the one that tipped it
+  over; one that failed earlier while the Parallel still ran on is not
+  pinned;
+- if no leaf failed, the run's **first** node to go to FAILURE: a
+  decorator or control node that failed on its own (an Inverter over a
+  success, a ForceFailure); a root without children pins itself;
+- only what is kept counts: once eviction takes the start of a run, it is
+  read from the segment's kept start, so the answer is the same as for a
+  recording that never held those records.
+
+It reads the records as they arrive (per segment, carrying the open run's
+last failing leaf and first failure with their seqs), so each render reads
+only what came since, and a failure whose run start was evicted is
+settled from the seqs kept (a scan to the first kept failure only when its
+first failure went too). A leaf failing while the root carries on (a
+Fallback trying its next child) is no failure.
 
 ## The Timeline view
 
@@ -1263,6 +1299,7 @@ acted. The cursor's handlers are `KleinTransport.actions`, the canvas's
 | Key | Does | Button |
 |---|---|---|
 | ← / → (and ↑ / ↓) | previous / next transition as filtered | the bar's steps |
+| Shift+← / Shift+→ | previous / next failure (see [Failures](#failures)); out of the window in the past or a file, the window brings the cursor two thirds along | the stepper's pins |
 | Space | play / pause (live: pause there; an opened file's end: nothing) | play / pause |
 | Home | pause at the oldest kept moment: `rec.tMin`, the records of that µs applied (an opened file: its first moment) | oldest |
 | End | go live (an opened file: its end) | Go live |
@@ -1270,7 +1307,7 @@ acted. The cursor's handlers are `KleinTransport.actions`, the canvas's
 | `[` / `]` | the selected node's previous / next change (see [Selection](#selection)) | ◀ / ▶ in the inspector |
 | F | follow the action (see [The camera](#the-camera)) | — |
 | R | show everything in the view shown: fit the tree, or zoom the Timeline's window to everything kept | the Timeline view's fit |
-| V | fold the tree down to what ran | — |
+| V | fold the tree down to what ran in the zoomed-in strip's window, refitting once | — |
 | 1 / 2 | the Tree view / the Timeline view (see [Views](#views)) | the rail's icons |
 | ? | the key sheet (see [The rail](#the-rail)) | the rail's `?` |
 
@@ -1289,8 +1326,8 @@ Alt leave a press to the browser (Ctrl+R reloads, Alt+← goes Back),
 except on a symbol (`\ / ? [ ]`, a printed character that is not a
 letter), which counts as typed whatever Shift or AltGr the layout needs
 (Windows reports AltGr as Ctrl+Alt). On a letter (either case, so caps
-lock doesn't matter) or a named key, Shift makes a press of its own,
-bound to nothing yet (Shift+← is kept for the next failure). `\` is no
+lock doesn't matter) or a named key, Shift makes a press of its own
+(Shift+← and Shift+→ step failures; the sheet writes them `Shift+←`). `\` is no
 longer bound: it merged into R.
 
 **Where the focus is** (`focus`): keys work in every pane, the sidebar,

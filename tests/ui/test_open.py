@@ -24,6 +24,7 @@ independent reader, and against Python's ``state_at`` on the same file:
 A file opened without its sidecar is checked in ``test_save_ui``. Skipped when
 Playwright is missing.
 """
+import math
 import shutil
 import tempfile
 import unittest
@@ -31,10 +32,10 @@ from pathlib import Path
 
 from klein.recording import decode_state
 from tests.harness import btlog_ref
-from tests.harness.model import BB_SAMPLE, Model, fmt_file
+from tests.harness.model import BB_SAMPLE, Model, fmt_file, transitions
 from tests.harness.probes import GatewayProbe
 from tests.helpers import T11_BOARDS, T11_SIDECAR, opened, sidecar_at, t11_sidecar
-from tests.ui import DashboardCase, mid, overview_t
+from tests.ui import LAYOUTS, DashboardCase, mid, overview_span, overview_t
 
 SHOTS = "open"                      # screenshot group (KLEIN_SHOTS=1)
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
@@ -162,26 +163,40 @@ class OpenFileTest(DashboardCase):
         self.assertEqual(r["banners"], [])
 
     def test_the_overview_spans_the_file(self):
-        """From the file's first timestamp to its last record (or its
-        sidecar's last line, if later), nothing marked on it (one tree run,
-        no gaps); at the file's end, the strip ends there with the cursor's
-        line, and the time under the pointer reads without "ago"."""
+        """The bar's strip runs from the file's first timestamp to its last
+        record (or its sidecar's last line, if later), nothing marked on it
+        (one tree run, no gaps; the file's root never fails: no pins, and
+        the stepper counts no failure); at the file's end, its box (the
+        window) and the zoomed-in strip end there with the cursor's line.
+        The zoomed-in strip's ticks count from the file's start, and the
+        tooltip states the stretch from the file's start too."""
         self.browser.go_live()
         model = Model({"segments": [{"id": 0, "t_begin": self.first, "start_seq": 0,
                                      "head_seq": len(self.records), "layout_id": 1}],
-                       "records": [list(r) for r in self.records]})
+                       "records": [list(r) for r in self.records]}, self.page.evaluate(LAYOUTS))
+        self.frame()
         v, x = self.assert_overview(model, [], "the file")
-        ov = v["ov"]
+        self.assert_box(v, "the file")
+        bar, zoomed = v["bar"]["ov"], v["zoomed"]["ov"]
         end = max(self.records[-1][0], self.first + max(line["t"] for line in T11_SIDECAR))
-        self.assertEqual((ov["tMin"], ov["tMax"], ov["m0"]), (self.first, end, end - ov["S"]))
-        self.assertEqual((v["gaps"], v["runs"], v["sbGaps"], v["sbRuns"]), ([], [], [], []))
-        self.assertAlmostEqual(mid(v["cursor"]), ov["left"] + ov["width"], delta=1)
-        strip = self.page.locator("#ov-strip").bounding_box()
+        self.assertEqual((bar["tMin"], bar["tMax"], bar["end"]), (self.first, end, end))
+        self.assertEqual((v["bar"]["gaps"], v["bar"]["runs"], v["bar"]["pins"]), ([], [], []))
+        self.assertEqual(model.failures(), [])
+        self.assertTrue(self.page.evaluate("document.getElementById('tr-steps').classList.contains('none')"))
+        self.assertAlmostEqual(mid(v["zoomed"]["cursor"]), zoomed["left"] + zoomed["width"], delta=1)
+        ticks = v["zoomed"]["ticks"]
+        self.assertTrue(ticks and ticks[0] in ("0:00", "0:01", "0:02", "0:05"), ticks)
+        self.assertEqual(len(set(ticks)), len(ticks), "none before the file starts")
+        strip = self.page.locator("#overview .ov-strip").bounding_box()
         at = round(x((self.first + end) / 2))
         self.page.mouse.move(at, strip["y"] + strip["height"] / 2)
-        t = overview_t(v, at)
-        self.assertEqual(self.page.text_content("#ov-tip"),
-                         self.page.evaluate("(t) => KleinFormat.formatClock(Math.round(t), 1)", t))
+        self.page.wait_for_function("!document.querySelector('#overview .ov-tip').hidden", timeout=3000)
+        t0, t1 = overview_span(v)
+        w = (t1 - t0) / 50
+        a = t0 + math.floor((overview_t(v, at) - t0) / w) * w
+        self.assertEqual(self.page.text_content("#overview .ov-tip"),
+                         f"{fmt_file(a - self.first)} – {fmt_file(a + w - self.first)}"
+                         f" · {transitions(model.count_in(a, a + w))}")
 
     # -- the Log --------------------------------------------------------- #
     def test_the_log_lists_exactly_the_files_records(self):

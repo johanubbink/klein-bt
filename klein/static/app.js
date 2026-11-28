@@ -2,7 +2,8 @@
 // it as a module, and it imports the rest and connects their hooks. It holds
 // the WebSocket, the one render path (KleinView.frame decides what a render
 // shows; the tree canvas, the blackboard panel, the inspector, the bar,
-// the recorder, the Timeline and the overview paint it), the one selection,
+// the recorder, the Timeline and the two overview strips paint it), the
+// failures it passes them, the one selection,
 // the two links' state, the canvas's waiting line and the banners, the
 // sidebar's pane, the views (rail.js
 // keeps which one is shown; opening one keeps the selection in view), the
@@ -215,8 +216,17 @@ KleinTree.setOrientation(KleinRail.treeLayout());
 // A view shown is painted at once: a render already asked for stays
 // queued, so playing still renders once a frame.
 KleinRail.onView(() => render());
-KleinTransport.connect({ seek });
-KleinOverview.onSeek(seek);
+// The two overview strips (overview.js): the bar's, zoomed out to
+// everything kept, and the zoomed-in one above it in the Tree view. A
+// pin's click goes to its failure as Shift+arrows do.
+const strips = {
+    bar: KleinOverview.create(document.getElementById("overview")),
+    zoomed: KleinOverview.create(document.getElementById("zoomed"), { zoomed: true }),
+};
+for (const strip of Object.values(strips)) {
+    strip.connect({ seek, failure: (f) => KleinTransport.goToFailure(f) });
+}
+KleinTransport.connect({ seek, selectFailing: (f) => selectFailing(f) });
 KleinTimeline.connect({
     seek,
     toggleFold: (id) => { const d = KleinTree.nodeById(id); if (d) KleinTree.toggleFold(d); },
@@ -234,7 +244,7 @@ KleinTree.connect({
     requestRender: () => requestRender(), canvasShown: () => KleinRail.view() === "tree",
     revealRows: KleinTimeline.revealRows,
     cardsMoved: KleinBlackboard.cardsMoved, cardHovered: KleinBlackboard.linkCardRows,
-    visited: () => visitedInRecording(),
+    ran: () => ranInWindow(),
     cardClicked: (uid) => selectNode(uid, { click: true }),
     restoreSelection: () => selected(selection.restore()),
     backgroundClicked: () => clearSelection(),
@@ -296,6 +306,16 @@ function selectNode(uid, { click = false } = {}) {
 
 function clearSelection() {
     return selected(selection.clear());
+}
+
+// A failure's node (Shift+arrows, a pin): selected now, or, when the
+// failure is in another tree run than the one drawn, once the next render
+// has drawn its tree (a new tree drops the selection).
+let selectAfterTree = null;
+function selectFailing(f) {
+    const seg = shownRecording()?.segment(f.segId);
+    if (seg && seg.layout.id !== drawnTree?.id) selectAfterTree = f.uid;
+    else selectNode(f.uid);
 }
 
 // [ and ]: the cursor to the selected node's previous (dir -1) or next (+1)
@@ -400,13 +420,21 @@ let boardsLive = true;          // the board panel last showed live values
 let boardsPainted = null;       // the board panel's last paint: {t, marked} (KleinView.marksAgeOut)
 let boardPaints = 0;            // the board panel's paints so far (for the tests)
 
-// The uids the drawn tree has run in the recording, at any moment kept: its
-// segments are those whose layout is the drawn tree (an equal root id is the
-// same tree, see drawnTree), all of one layout id.
-function visitedInRecording() {
+// V's nodes: the uids that ran in the zoomed-in strip's window (live the
+// last window, else the one round the cursor; offline shifted on to now as
+// the strip is), over the drawn tree's segments in it (an equal root id is
+// the same tree, see drawnTree). Null without a recording shown: the canvas
+// then uses what its cards have shown running.
+function ranInWindow() {
     const rec = shownRecording();
-    const seg = rec?.segments.find((s) => s.layout.id === drawnTree?.id);
-    return seg ? KleinRecording.visitedUids(rec, seg.layoutId) : [];
+    const win = displaySource === "recording" ? strips.zoomed.range() : null;
+    if (!win) return null;
+    const ran = new Set();
+    for (const seg of rec.segments) {
+        if (seg.layout.id !== drawnTree?.id || (seg.tEnd !== null && seg.tEnd < win[0])) continue;
+        for (const uid of KleinRecording.ranIn(rec, seg, win[0], win[1])) ran.add(uid);
+    }
+    return ran;
 }
 
 function requestRender({ boards = false } = {}) {
@@ -466,22 +494,40 @@ function render() {
     document.body.classList.toggle("viewing-past", view.viewingPast);
     document.body.classList.toggle("viewing-file", rec?.source === "file");
     document.body.classList.toggle("no-blackboard", view.noBoards);
+    // The failures, for the stepper and the strips' pins, and the one the
+    // cursor is on.
+    const shownRec = view.source === "recording" ? rec : null;
+    const fails = shownRec ? KleinRecording.failures(shownRec) : [];
+    const failing = { fails, at: KleinView.failureAt(fails, view.pos) };
     KleinTransport.update(view.pos && rec, view.pos, view.mode,
-                          { detail: connectionDetail(), offlineSince });
+                          { detail: connectionDetail(), offlineSince, ...failing });
     KleinLog.update(view.pos && rec, view.pos);
 
-    if (view.tree && !sameTree(view.tree)) showTree(view.tree);
+    if (view.tree && !sameTree(view.tree)) {
+        showTree(view.tree);
+        if (selectAfterTree !== null) selectNode(selectAfterTree);
+    }
+    selectAfterTree = null;
     paintWaiting(rec);
     // What the Timeline's window and its views show.
-    const shownRec = view.source === "recording" ? rec : null;
     KleinWindow.sync(shownRec, view.pos);
     KleinTimeline.update(shownRec, view.pos, KleinTree.hierarchy());
-    KleinOverview.update(shownRec, view.pos);
+    paintStrips(view, shownRec, failing);
     if (!KleinTree.hierarchy()) return;
 
     paintStatus(view.status);
     paintSelection(view);
     if (boardsDirty || KleinView.marksAgeOut(boardsPainted, view.t)) paintBoards(view);
+}
+
+// The two overview strips. Offline they run on to now, the time since the
+// robot was last seen, so a render follows every second.
+let stripsTicking = null;
+function paintStrips(view, shownRec, failing) {
+    const offline = view.mode === "offline" ? (performance.now() - offlineSince) * 1e3 : 0;
+    for (const strip of Object.values(strips)) strip.update(shownRec, view.pos, { offline, ...failing });
+    clearTimeout(stripsTicking);
+    stripsTicking = view.mode === "offline" && shownRec ? setTimeout(() => requestRender(), 1000) : null;
 }
 
 // The selection on the canvas and in the inspector, at the frame's state and
@@ -670,12 +716,13 @@ window.addEventListener("DOMContentLoaded", connectGatewayPipeline);
 // app.js's own calls use the new one from then on. A few names the tests
 // knew from app.js are now the canvas's (tree.js), its camera's (camera.js)
 // or the blackboard panel's (blackboard.js). KleinRail is the rail: the
-// view shown and the popovers; KleinRecorder its recorder.
+// view shown and the popovers; KleinRecorder its recorder; strips the two
+// overview strips (bar, zoomed), each with its debug().
 Object.assign(window, {
     KleinRenderers, KleinRecording, KleinCursor, KleinWindow, KleinView, KleinUI, KleinTree,
     KleinBlackboard, KleinLog, KleinTransport, KleinTimeline, KleinOverview, KleinRail,
     KleinRecorder, KleinFormat,
-    kleinDebug, recordingStore, shownRecording, seek, frames, frameTrack, onGatewayMessage,
+    kleinDebug, recordingStore, shownRecording, seek, frames, frameTrack, onGatewayMessage, strips,
     selectNode: (uid) => selectNode(uid), clearSelection,
     banners, showBanner, hideBanner,
     sidebarWidth,

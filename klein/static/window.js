@@ -55,15 +55,18 @@ function create() {
     // again; live and following, it ends at the head; paused, it remembers
     // where its right end was (the head it followed, else the head) as the
     // least a window longer than the recording ends at; a cursor moved
-    // elsewhere (a Log row, a step, playing) is brought into view, centred.
-    // A scrub holds the window still.
+    // elsewhere (a Log row, a step, a failure, playing) is brought into view
+    // two thirds along, so what led up to it shows and a stepped-to failure's
+    // pin is not on the edge. A scrub holds the window still.
     function rules() {
         if (pos.live && lastPos && !lastPos.live) follow = true;
         if (t1 === null || (pos.live && follow)) t1 = head();
         notePause();
         const moved = cursorMoved();
         lastPos = pos;
-        if (moved && !pos.live && !held && (pos.t < t1 - span || pos.t > t1)) t1 = pos.t + span / 2;
+        if (moved && !pos.live && !held && (pos.t < t1 - span || pos.t > t1)) {
+            t1 = Math.round(pos.t + span / 3);
+        }
         if (!held) clamp();
     }
 
@@ -161,7 +164,7 @@ function create() {
     }
 
     // Count the cursor as moved, so one outside the window is brought into
-    // view, centred; the views redraw.
+    // view (two thirds along); the views redraw.
     function reveal() {
         lastPos = null;
         if (pos) rules();

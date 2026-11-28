@@ -746,6 +746,120 @@ function visitedUids(rec, layoutId) {
     return out;
 }
 
+// The uids that ran in seg over [t0, t1]: not IDLE at some point, in its
+// state at t0 (at its kept start, for a t0 before it) or set to a status
+// other than IDLE by a record in (t0, t1]. Empty for a window that ends
+// before the segment begins. The canvas's V, over the zoomed-in strip's
+// window.
+function ranIn(rec, seg, t0, t1) {
+    const out = new Set();
+    if (t1 < seg.tBegin) return out;
+    const a = t0 < seg.tStart ? seg.startSeq : seqAtTime(seg, t0);
+    stateAtSeq(seg, a).forEach((value, uid) => {
+        if (value !== IDLE && value < IDLE_TRANSITION) out.add(uid);
+    });
+    for (const [, , uid, status] of recordsRange(seg, a, seqAtTime(seg, t1))) {
+        if (status !== IDLE) out.add(uid);
+    }
+    return out;
+}
+
+// ------------------------------------------------------------------ //
+// Failures: one per failed run of a segment's root
+// ------------------------------------------------------------------ //
+// A failure is a kept record of the segment's root node going to FAILURE:
+// {t, segId, seq, uid}, seq the cursor just past it, and uid the node to
+// pin: of the root's run (the records after the root's previous record, up
+// to and including its FAILURE), the last node without children that went
+// to FAILURE, else the run's first node to fail (a decorator failing on its
+// own; a root without children pins itself). Under a Parallel the last leaf
+// to fail is the one that settled it. Only what is kept counts: a run whose
+// start was evicted is read from the kept start. See docs/architecture.md,
+// "Failures".
+//
+// Read as records arrive, per segment, so a call reads only what came since
+// the last one (the overview and the stepper ask on every render).
+const FAILURES = new WeakMap();     // rec -> {scans: Map(segId -> scan), key, list}
+const LEAVES = new WeakMap();       // layout tree -> Set of the uids without children
+
+function leavesOf(tree) {
+    let leaves = LEAVES.get(tree);
+    if (!leaves) {
+        leaves = new Set();
+        eachNode(tree, (node) => { if (!node.children?.length) leaves.add(node.uid); });
+        LEAVES.set(tree, leaves);
+    }
+    return leaves;
+}
+
+// One segment's reading: the next seq to read, the current run's last
+// failing leaf and first failure so far (each with its record's seq, -1
+// for none), and the failures found.
+function newScan(seg) {
+    return { seq: seg.startSeq, leaf: null, leafSeq: -1, first: null, firstSeq: -1, found: [] };
+}
+
+// Read seg's records from scan.seq to the head into scan.
+function scanFailures(seg, scan) {
+    const root = seg.layout.uid, leaves = leavesOf(seg.layout);
+    for (const [seq, t, uid, status] of recordsRange(seg, scan.seq, seg.headSeq)) {
+        if (status === FAILURE) {
+            if (leaves.has(uid)) Object.assign(scan, { leaf: uid, leafSeq: seq });
+            if (scan.firstSeq < 0) Object.assign(scan, { first: uid, firstSeq: seq });
+        }
+        if (uid !== root) continue;
+        if (status === FAILURE) {
+            const { leaf, leafSeq, first, firstSeq } = scan;
+            scan.found.push({ t, segId: seg.id, seq: seq + 1, leaf, leafSeq, first, firstSeq });
+        }
+        Object.assign(scan, { leaf: null, leafSeq: -1, first: null, firstSeq: -1 });
+    }
+    scan.seq = seg.headSeq;
+}
+
+// The uid of the first record in [from, to) of seg that went to FAILURE.
+function firstFailure(seg, from, to) {
+    for (let j = chunkIndex(seg, from); j < seg.chunks.length; j++) {
+        const chunk = seg.chunks[j];
+        for (let i = Math.max(0, from - chunk.seq0); i < chunk.length; i++) {
+            if (chunk.seq0 + i >= to) return null;
+            if (chunk.status[i] === FAILURE) return chunk.uid[i];
+        }
+    }
+    return null;
+}
+
+// A failure as kept, or null once its record is evicted. If eviction took
+// the start of its run, only the kept part counts: a failing leaf there is
+// still the last one; without one, the first kept failure.
+function keptFailure(seg, f) {
+    const { t, segId, seq } = f, from = seg.startSeq;
+    if (seq <= from) return null;
+    let uid = f.leafSeq >= from ? f.leaf : f.firstSeq >= from ? f.first : null;
+    if (f.leafSeq < from && f.firstSeq >= 0 && f.firstSeq < from) uid = firstFailure(seg, from, seq);
+    return { t, segId, seq, uid };
+}
+
+// Every kept failure, oldest first: [{t, segId, seq, uid}]. The same array
+// until the recording changes.
+function failures(rec) {
+    let cache = FAILURES.get(rec);
+    if (!cache) FAILURES.set(rec, cache = { scans: new Map(), key: null, list: [] });
+    const key = rec.segments.map((s) => `${s.id}:${s.startSeq}:${s.headSeq}`).join(" ");
+    if (cache.key === key) return cache.list;
+    const scans = new Map();
+    const list = [];
+    for (const seg of rec.segments) {
+        const scan = cache.scans.get(seg.id) || newScan(seg);
+        scanFailures(seg, scan);
+        scan.found = scan.found.filter((f) => f.seq > seg.startSeq);
+        scans.set(seg.id, scan);
+        for (const f of scan.found) list.push(keptFailure(seg, f));
+    }
+    Object.assign(cache, { scans, key, list });
+    return list;
+}
+
 // The gaps that overlap [t0, t1].
 function gapsIn(rec, t0, t1) {
     return rec.gaps.filter((g) => g.tTo >= t0 && g.tFrom <= t1);
@@ -849,5 +963,5 @@ export {
     decodeState, stateAtSeq, seqAtTime, stateAt, timeAtSeq, recordsRange, intervals,
     bbAt, bbChange, BB_RECENT, describe, logRows, intervalsAll, timelineMarks,
     timelineSections, historyDropped, gapsIn, treeName, eachNode, sameTree, treeRuns,
-    visitedUids, nodeChange, countIn, busiestColumn, createStore, createTrack,
+    visitedUids, nodeChange, countIn, busiestColumn, createStore, createTrack, ranIn, failures,
 };

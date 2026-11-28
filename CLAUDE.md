@@ -58,7 +58,7 @@ browser dashboard.
   (toolkit: drag, panes, writes), `log.js` (the Log, in the Timeline view),
   `transport.js` (the bottom bar: buttons, mode slot, clock, the cursor
   keys' actions), `timeline.js` (the Timeline view's Timeline),
-  `overview.js` (the bar's overview strip). Pure,
+  `overview.js` (the overview strips: the bar's and the zoomed-in one). Pure,
   DOM-free and checked by gjs vectors: `recording.js` + `cursor.js` (browser
   mirror of the recording and the shared cursor), `window.js` (the Timeline's
   window), `view.js` (what a render shows, blackboard marks, the Timeline's

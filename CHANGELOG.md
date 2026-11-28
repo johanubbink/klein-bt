@@ -15,7 +15,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   camera moves only if the node is out of view, never under the inspector.
 - **V shows what ran**: it folds the tree down to the nodes that have run
   in the recording (or on screen, without one) and the way to them, folding
-  every branch where nothing ran. The camera stays put.
+  every branch where nothing ran.
+- Overview strips show activity, failure pins and run numbers, a zoomed strip spans the Tree view, Shift+arrows step through failures, and V opens what ran in the visible window.
 - **`klein-bt-mock --tree nested`**: a third mock tree, with a subtree
   inside a subtree and branches that never run.
 - **Development**: the dashboard's UI rules in `docs/ui-rules.md`, and

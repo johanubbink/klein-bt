@@ -1,23 +1,36 @@
 """The dashboard in a real browser. ``DashboardCase`` is the shared set-up."""
+import functools
 import unittest
 
 from tests.harness.probes import BrowserProbe, GatewayProbe
 from tests.harness.targets import MockTarget
 
-# The bar's overview as drawn, in one task: its own debug (the strip's
-# place and scale, the scrollbar's span), the Timeline's, the box's, the
-# cursor line's, the thumb's and the tick's boxes (null when hidden), and
-# every mark's [left, right] on the strip and on the scrollbar.
+# The two overview strips as drawn, in one task, and the Timeline's debug
+# (its window, the cursor): per strip ("bar", the bar's; "zoomed", the
+# zoomed-in one) its own debug (place and range), the box's and the cursor
+# line's boxes (null when hidden), every gap's, offline hatch's, run tab's
+# and pin's [left, right], the run tabs' numbers, the current pin's, and the
+# ticks' labels.
 OVERVIEW = """() => {
-  const box = (id) => { const e = document.getElementById(id);
-                        return e.hidden ? null : e.getBoundingClientRect().toJSON(); };
-  const marks = (sel) => [...document.querySelectorAll(sel)].map(e => {
-    const b = e.getBoundingClientRect(); return [b.left, b.right]; });
-  return { ov: KleinOverview.debug(), tl: KleinTimeline.debug(), box: box('ov-box'),
-           cursor: box('ov-cursor'), thumb: box('ov-thumb'), tick: box('ov-tick'),
-           gaps: marks('#ov-strip-marks .ov-gap'), runs: marks('#ov-strip-marks .ov-run'),
-           sbGaps: marks('#ov-marks .ov-gap'), sbRuns: marks('#ov-marks .ov-run') };
+  const strip = (id, name) => {
+    const el = document.getElementById(id);
+    const box = (sel) => { const e = el.querySelector(sel);
+                           return !e || e.hidden ? null : e.getBoundingClientRect().toJSON(); };
+    const marks = (sel) => [...el.querySelectorAll(sel)].map(e => {
+      const b = e.getBoundingClientRect(); return [b.left, b.right]; });
+    return { ov: strips[name].debug(), box: box('.ov-box'), cursor: box('.ov-cursor'),
+             gaps: marks('.ov-gap:not(.ov-offline)'), offline: marks('.ov-offline'),
+             runs: marks('.ov-run'), numbers: [...el.querySelectorAll('.ov-run b')].map(b => b.textContent),
+             pins: marks('.ov-pin'), current: marks('.ov-pin.current'),
+             ticks: [...el.querySelectorAll('.ov-tick')].map(t => t.textContent) };
+  };
+  return { bar: strip('overview', 'bar'), zoomed: strip('zoomed', 'zoomed'),
+           tl: KleinTimeline.debug() };
 }"""
+
+# The layouts of the shown recording's segments, {str(id): layout}, as the
+# harness Model takes them (for failures).
+LAYOUTS = """() => Object.fromEntries(shownRecording().segments.map(s => [String(s.id), s.layout]))"""
 
 # The Timeline's start edge as drawn, in one task, or null while a render is
 # queued or the bars are drawn for another window: its debug, the newest
@@ -130,23 +143,23 @@ RUNNING_PATH = """() => {
 FOLD_ORDER = ("FAILURE", "RUNNING", "SUCCESS", "SKIPPED")    # a fold's ring: most urgent first
 
 
-def overview_span(v, where="strip"):
-    """The times at the left and right ends of the overview's strip (or of
-    its scrollbar, ``where="bar"``, as wide) in ``v`` (``OVERVIEW``'s result)."""
-    ov = v["ov"]
-    return (ov["m0"], ov["m0"] + ov["S"]) if where == "strip" else (ov["bar"]["t0"], ov["bar"]["t1"])
+def overview_span(v, where="bar"):
+    """The times at the left and right ends of an overview strip, the bar's
+    or (``where="zoomed"``) the zoomed-in one, in ``v`` (``OVERVIEW``'s result)."""
+    ov = v[where]["ov"]
+    return ov["t0"], ov["t1"]
 
 
-def overview_x(v, t, where="strip"):
-    """The x of time ``t`` on the overview's strip (or scrollbar) in ``v``."""
+def overview_x(v, t, where="bar"):
+    """The x of time ``t`` on an overview strip in ``v``."""
     t0, t1 = overview_span(v, where)
-    return v["ov"]["left"] + (t - t0) * v["ov"]["width"] / (t1 - t0)
+    return v[where]["ov"]["left"] + (t - t0) * v[where]["ov"]["width"] / (t1 - t0)
 
 
-def overview_t(v, x, where="strip"):
-    """The time at ``x`` on the overview's strip (or scrollbar): ``overview_x`` inverted."""
+def overview_t(v, x, where="bar"):
+    """The time at ``x`` on an overview strip: ``overview_x`` inverted."""
     t0, t1 = overview_span(v, where)
-    return t0 + (x - v["ov"]["left"]) * (t1 - t0) / v["ov"]["width"]
+    return t0 + (x - v[where]["ov"]["left"]) * (t1 - t0) / v[where]["ov"]["width"]
 
 
 def mid(r):
@@ -259,13 +272,13 @@ def opened_folds(layout):
     return _cards(layout, lambda node: not node.get("is_subtree_root"))
 
 
-def visited_folds(layout, visited):
-    """What V leaves of ``layout`` for the ``visited`` uids, as
-    ``opened_folds``: a node with a visited node below it is open, every
-    other node with children folded."""
-    def ran_below(node):
-        return any(c["uid"] in visited or ran_below(c) for c in node["children"])
-    return _cards(layout, ran_below)
+def ran_folds(layout, ran):
+    """What V leaves of ``layout`` for the ``ran`` uids, as ``opened_folds``
+    (docs/ui-rules.md §6): a node that ran, or with one below it that ran,
+    is open; every other node with children is folded."""
+    def opened(node):
+        return node["uid"] in ran or any(opened(c) for c in node["children"])
+    return _cards(layout, opened)
 
 
 def _cards(layout, is_open):
@@ -337,27 +350,34 @@ class DashboardCase(unittest.TestCase):
         self.assertFalse(errors, errors)
 
     def assert_overview(self, model, gaps=(), what=""):
-        """The overview as drawn (``OVERVIEW``) against ``model`` (a harness
-        ``Model``) and its ``gaps`` (``[t_from, t_to, kind]``), on the strip
-        and on the scrollbar: a hatched band per gap and a line where each
-        tree run after the first starts, to ±1 px. Returns the view and the
-        strip's time -> x."""
+        """Both overview strips as drawn (``OVERVIEW``) against ``model`` (a
+        harness ``Model`` given the page's ``LAYOUTS``) and its ``gaps``
+        (``[t_from, t_to, kind]``): a hatched band per gap, a tab numbered
+        2, 3, … where each tree run after the first starts, and a pin per
+        failure (``Model.failures``; at most one per pixel), all to ±1 px.
+        Returns the view and the bar's time -> x."""
         v = self.page.evaluate(OVERVIEW)
-        starts = [model.segments[run[0]][0]["t_begin"] for run in model.runs()[1:]]
-        for where, least, gaps_got, runs_got in (("strip", 1, v["gaps"], v["runs"]),
-                                                 ("bar", 2, v["sbGaps"], v["sbRuns"])):
-            msg = f"{what}: the {where}"
+        starts = [model.segments[run[0]][0]["t_begin"] for run in model.runs()]
+        fails = [t for _seg, _seq, t, _uid in model.failures()]
+        for where in ("bar", "zoomed"):
+            got, msg = v[where], f"{what}: the {where} strip"
             lo, hi = overview_span(v, where)
-            want = [(overview_x(v, max(a, lo), where), overview_x(v, min(b, hi), where))
-                    for a, b, _k in gaps if b >= lo and a <= hi]
-            self.assertEqual(len(gaps_got), len(want), msg)
-            for got, w in zip(gaps_got, want):
-                self.assertAlmostEqual(got[0], w[0], delta=1, msg=msg)
-                self.assertAlmostEqual(got[1], max(w[1], w[0] + least), delta=1, msg=msg)
-            want = [overview_x(v, t, where) for t in starts if lo <= t <= hi]
-            self.assertEqual(len(runs_got), len(want), msg)
-            for (left, right), w in zip(runs_got, want):
+            x = functools.partial(overview_x, v, where=where)
+            want = [(x(max(a, lo)), x(min(b, hi))) for a, b, _k in gaps if b >= lo and a <= hi]
+            want = [w for w in want if w[1] - w[0] > 0.01]
+            self.assertEqual(len(got["gaps"]), len(want), msg)
+            for g, w in zip(got["gaps"], want):
+                self.assertAlmostEqual(g[0], w[0], delta=1, msg=msg)
+                self.assertAlmostEqual(g[1], w[1], delta=1, msg=msg)
+            runs = [(n, x(t)) for n, t in enumerate(starts, 1) if n > 1 and lo <= t <= hi]
+            self.assertEqual(got["numbers"], [str(n) for n, _x in runs], msg)
+            for (left, right), (_n, w) in zip(got["runs"], runs):
                 self.assertAlmostEqual((left + right) / 2, w, delta=1, msg=msg)
+            pins = [(left + right) / 2 for left, right in got["pins"]]
+            shown = [x(t) for t in fails if lo <= t <= hi]
+            near = lambda a, xs: any(abs(a - b) <= 1 for b in xs)    # noqa: E731
+            self.assertEqual([p for p in pins if not near(p, shown)], [], f"{msg}: a pin, no failure")
+            self.assertEqual([f for f in shown if not near(f, pins)], [], f"{msg}: a failure, no pin")
         return v, lambda t: overview_x(v, t)
 
     def set_span(self, span):
@@ -373,29 +393,29 @@ class DashboardCase(unittest.TestCase):
         return v
 
     def assert_box(self, v, what=""):
-        """The overview in ``v`` (``OVERVIEW``) shows the Timeline's window:
-        the box spans it on the strip, an eighth of the strip wide, and while
-        the recording is longer than the window the scrollbar's thumb spans
-        it too (at least 18 px, centred on it, kept on the track). Live and
-        following the head, the box and the cursor's line end at the strip's
-        right edge."""
-        ov, tl, box = v["ov"], v["tl"], v["box"]
+        """The strips in ``v`` (``OVERVIEW``) show the Timeline's window: the
+        bar's box spans it, and the zoomed-in strip is it (in the Tree view;
+        offline both shifted on to now). The bar's strip runs from the
+        oldest kept moment (or the window's start, if earlier) to now. Live
+        and following the head, the box and the zoomed-in strip's cursor end
+        at their strips' right edges."""
+        bar, tl = v["bar"]["ov"], v["tl"]
+        off = bar["end"] - bar["tMax"]
+        win = [tl["t0"] + off, tl["t1"] + off]
+        self.assertEqual(bar["win"], win, what)
+        self.assertEqual((bar["t0"], bar["t1"]), (min(bar["tMin"], win[0]), bar["end"]), what)
+        box = v["bar"]["box"]
         self.assertIsNotNone(box, what)
-        self.assertAlmostEqual(box["width"], ov["width"] / 8, delta=1, msg=what)
-        self.assertAlmostEqual(box["left"], overview_x(v, tl["t0"]), delta=1, msg=what)
-        self.assertAlmostEqual(box["right"], overview_x(v, tl["t1"]), delta=1, msg=what)
-        if tl["pos"]["live"] and tl["follow"]:
-            right = ov["left"] + ov["width"]
-            self.assertAlmostEqual(box["right"], right, delta=1, msg=f"{what}: live")
-            self.assertAlmostEqual(mid(v["cursor"]), right, delta=1, msg=f"{what}: live")
-        if ov["tMax"] - ov["tMin"] <= tl["span"]:
-            self.assertIsNone(v["thumb"], f"{what}: nothing to scroll")
-            return
-        left, right = overview_x(v, tl["t0"], "bar"), overview_x(v, tl["t1"], "bar")
-        w = max(18, right - left)
-        left = min(max((left + right - w) / 2, ov["left"]), ov["left"] + ov["width"] - w)
-        self.assertAlmostEqual(v["thumb"]["left"], left, delta=1, msg=what)
-        self.assertAlmostEqual(v["thumb"]["width"], w, delta=1, msg=what)
+        self.assertAlmostEqual(box["left"], overview_x(v, win[0]), delta=1, msg=what)
+        self.assertAlmostEqual(box["right"], overview_x(v, win[1]), delta=1, msg=what)
+        zoomed = v["zoomed"]["ov"]
+        if self.page.evaluate("KleinRail.view()") == "tree":
+            self.assertEqual((zoomed["t0"], zoomed["t1"]), tuple(win), f"{what}: the zoomed-in strip")
+        if tl["pos"]["live"] and tl["follow"] and not off:
+            self.assertAlmostEqual(box["right"], bar["left"] + bar["width"], delta=1, msg=f"{what}: live")
+            if self.page.evaluate("KleinRail.view()") == "tree":
+                self.assertAlmostEqual(mid(v["zoomed"]["cursor"]), zoomed["left"] + zoomed["width"],
+                                       delta=1, msg=f"{what}: live")
 
     def assert_timeline_starts(self, note, what="", at_head=True):
         """The Timeline, its window longer than the recording, as drawn

@@ -414,8 +414,8 @@ def _window_cases(name, rec):
          _window(t_min + 1000, 1000, False)),
         ("never past the head; back on it, it follows", "set", [head + 5000],
          _window(head, 1000, True)),
-        ("a cursor moved outside is centred", "sync", [ref, at(t_min + 1500)],
-         _window(t_min + 2000, 1000, True)),
+        ("a cursor moved outside is brought in, two thirds along", "sync",
+         [ref, at(t_min + 1500)], _window(t_min + 1833, 1000, True)),
         ("paused, panned off the cursor", "set", [head], _window(head, 1000, False)),
         ("a cursor that stayed is left outside", "sync", [ref, at(t_min + 1500)],
          _window(head, 1000, False)),
@@ -424,8 +424,9 @@ def _window_cases(name, rec):
          _window(head, 1000, False)),
         ("the playhead's release leaves it", "hold", [False], _window(head, 1000, False)),
         ("and so does the next sync", "sync", [ref, at(c)], _window(head, 1000, False)),
-        ("the overview's release reveals the cursor, centred", "reveal", [],
-         _window(c + 500, 1000, False)),
+        ("the overview's release reveals the cursor, two thirds along", "reveal", [],
+         _window(c + 333, 1000, False)),
+        ("panned to centre it", "set", [c + 500], _window(c + 500, 1000, False)),
         ("zoomed around an anchor, 200 µs at least", "zoomBy", [-1e4, c + 250],
          _window(c + 300, 200, False)),
         ("panned back over the cursor", "set", [c + 150], _window(c + 150, 200, False)),
@@ -658,7 +659,11 @@ def _resolve_cases():
         ("AltGr \\ too", {"key": "\\", "altGraph": True}, None, None),
         ("Ctrl+R reloads the page", {"key": "r", "ctrl": True}, None, None),
         ("Ctrl+F is the browser's until there is a search", {"key": "f", "ctrl": True}, None, None),
-        ("Shift+← is reserved (next failure)", {"key": "ArrowLeft", "shift": True}, None, None),
+        ("Shift+← is the previous failure", {"key": "ArrowLeft", "shift": True}, None,
+         "previousFailure"),
+        ("Shift+→ is the next failure", {"key": "ArrowRight", "shift": True}, None, "nextFailure"),
+        ("Shift+↑ is unbound", {"key": "ArrowUp", "shift": True}, None, None),
+        ("a text field keeps Shift+←", {"key": "ArrowLeft", "shift": True}, "text", None),
         ("Shift+R is unbound", {"key": "R", "shift": True}, None, None),
         ("T is unbound (the theme is a setting)", {"key": "t"}, None, None),
         ("Shift ? is the key sheet", {"key": "?", "shift": True}, None, "keySheet"),
@@ -687,9 +692,11 @@ def _sheet_cases():
     under its group (docs/ui-rules.md §6), a row per label with the keys
     that share it as their chips (``keyName``)."""
     names = [("ArrowLeft", "←"), ("ArrowDown", "↓"), (" ", "Space"), ("Escape", "Esc"),
-             ("Home", "Home"), ("f", "F"), ("?", "?"), ("[", "["), ("1", "1")]
+             ("Home", "Home"), ("f", "F"), ("?", "?"), ("[", "["), ("1", "1"),
+             ("Shift+ArrowRight", "Shift+→")]
     rows = {
-        "Time": [(["←", "→", "↑", "↓"], "Transition"), (["[", "]"], "Change"),
+        "Time": [(["←", "→", "↑", "↓"], "Transition"), (["Shift+←", "Shift+→"], "Failure"),
+                 (["[", "]"], "Change"),
                  (["Space"], "Play, pause"), (["Home"], "Oldest"), (["End"], "Live"),
                  (["Esc"], "Close, clear, live")],
         "Tree": [(["F"], "Follow"), (["R"], "Show all"), (["V"], "What ran"),
@@ -734,6 +741,21 @@ FORMAT_TABLE = {
     # §7.4: offline, the time since last seen, whole seconds.
     "since": [(0, "0 s"), (12_700_000, "12 s"), (59_999_999, "59 s"), (60 * S, "1:00"),
               (3723 * S, "1:02:03")],
+    # §7.6: a strip's tick, relative to now, as many decimals as its step needs.
+    "tick": [((0, 5 * S), "now"), ((-1, 5 * S), "now"), ((-30 * S, 5 * S), f"{MINUS}30 s"),
+             ((-90 * S, 30 * S), f"{MINUS}1:30"), ((-120 * S, 60 * S), f"{MINUS}2:00"),
+             ((-500_000, 100_000), f"{MINUS}0.5 s"), ((-1_200_000, 200_000), f"{MINUS}1.2 s"),
+             ((-61_500_000, 500_000), f"{MINUS}1:01.5"), ((-40, 20), f"{MINUS}0.00004 s"),
+             ((-3600 * S, 600 * S), f"{MINUS}1:00:00")],
+    # §7.3: an opened file's strip ticks, from its start.
+    "fileTick": [((0, 5 * S), "0:00"), ((5 * S, 5 * S), "0:05"), ((65 * S, 5 * S), "1:05"),
+                 ((12_500_000, 500_000), "0:12.5"), ((3600 * S, 600 * S), "1:00:00")],
+    # A strip's tooltip: the stretch under the pointer, relative to now.
+    "range": [((-32_400_000, -31_200_000), f"{MINUS}32.4 – {MINUS}31.2 s"),
+              ((-1_200_000, 0), f"{MINUS}1.2 – 0.0 s"),
+              ((-123_400_000, -121_000_000), f"{MINUS}2:03.4 – {MINUS}2:01.0"),
+              ((-61_000_000, -59_000_000), f"{MINUS}1:01.0 – {MINUS}59.0 s")],
+    "fileRange": [((12_400_000, 13_600_000), "0:12.4 – 0:13.6")],
     # §9.5: no thousands separator below 10 000, then 12.3k.
     "formatCount": [(0, "0"), (999, "999"), (4800, "4800"), (9999, "9999"),
                     (10_000, "10.0k"), (12_345, "12.3k"), (999_949, "999.9k"),
@@ -750,7 +772,8 @@ def _wall(t):
 def format_vectors():
     """``format.js``: each word by hand; the wall clock in the local zone,
     and the Log's time as the harness model words it."""
-    cases = [{"name": f"{fn}({arg})", "call": f"KleinFormat.{fn}", "args": [arg], "expect": want}
+    cases = [{"name": f"{fn}{arg if isinstance(arg, tuple) else (arg,)}", "call": f"KleinFormat.{fn}",
+              "args": list(arg) if isinstance(arg, tuple) else [arg], "expect": want}
              for fn, table in FORMAT_TABLE.items() for arg, want in table]
     for t in (T0, T0 + 201_030, T0 + 86_399 * S + 999_999):
         cases += [{"name": f"abs({t})", "call": "KleinFormat.abs", "args": [t], "expect": _wall(t)},
@@ -901,9 +924,17 @@ def _visited_scenario():
         rec.advance_head(t)
     cases = store_cases("visited", frames)
     want = {1: [1, 2, 4, 6], 2: [6], 3: []}
-    return cases + [{"name": f"visited: visitedUids of tree {g}", "call": "KleinRecording.visitedUids",
-                     "args": [{"$ref": "visited_rec"}, g], "expect": uids}
-                    for g, uids in want.items()]
+    cases += [{"name": f"visited: visitedUids of tree {g}", "call": "KleinRecording.visitedUids",
+               "args": [{"$ref": "visited_rec"}, g], "expect": uids}
+              for g, uids in want.items()]
+    cases += [{"name": f"visited_s{s.id}: get", "call": "$visited_rec.segment", "args": [s.id],
+               "save": f"visited_s{s.id}"} for s in rec.segments]
+    # A leaf failing (uid 6 in the last segment) while the root doesn't is
+    # no failure; in the first segment "was SUCCESS" is not running, a
+    # SKIPPED record is.
+    cases = cases + _failure_and_ran_cases("visited", rec)
+    assert cases[-len(rec.segments) * 6 - 1]["expect"] == []
+    return cases
 
 
 def _node_change_cases():
@@ -933,6 +964,97 @@ def _node_change_cases():
                     cases.append({"name": f"{ref}: nodeChange uid {uid} from {seq} dir {direction}",
                                   "call": "KleinRecording.nodeChange",
                                   "args": [{"$ref": ref}, uid, seq, direction], "expect": want})
+    return cases
+
+
+def _layouts(rec):
+    """Each segment's layout tree, as ``Model(dump, layouts)`` takes them."""
+    return {str(s.id): s.layout.tree for s in rec.segments}
+
+
+def _failures(model):
+    """``Model.failures`` as ``KleinRecording.failures`` returns them."""
+    return [{"segId": seg, "seq": seq, "t": t, "uid": uid} for seg, seq, t, uid in model.failures()]
+
+
+def _failure_and_ran_cases(name, rec):
+    """``failures`` and ``ranIn`` on the recording saved as ``name``,
+    expected from the harness Model: the failures over every kept segment,
+    and per segment what ran in windows before it, round its records, over
+    all of it and of no length."""
+    ref = {"$ref": f"{name}_rec"}
+    model = Model(dump(rec), _layouts(rec))
+    cases = [{"name": f"{name}: failures", "call": "KleinRecording.failures", "args": [ref],
+              "expect": _failures(model)}]
+    for s in rec.segments:
+        end = s.t_end if s.t_end is not None else rec.head
+        times = [r[1] for r in s.iter_records(s.start_seq, s.head_seq)]
+        mid = times[len(times) // 2]
+        windows = [(s.t_begin - 1000, s.t_begin - 1), (s.t_begin - 1000, s.t_begin),
+                   (mid - 50, mid + 50), (mid, mid), (s.t_begin, end), (end - 40, end + 1000)]
+        for t0, t1 in windows:
+            cases.append({"name": f"{name}_s{s.id}: ranIn {t0 - T0}..{t1 - T0}",
+                          "call": "KleinRecording.ranIn",
+                          "args": [ref, {"$ref": f"{name}_s{s.id}"}, t0, t1],
+                          "expect": sorted(model.ran_in(s.id, t0, t1))})
+    return cases
+
+
+# A tree to fail in: a Sequence over a Parallel of two leaves and an
+# Inverter over a third.
+FAIL_TREE = _node(1, "Sequence", [_node(2, "Parallel", [_node(3, "a"), _node(4, "b")]),
+                                  _node(5, "Inverter", [_node(6, "c")])])
+R_, S_, F_, I_ = 1, 2, 3, 0                             # RUNNING, SUCCESS, FAILURE, IDLE
+
+
+def _failure_scenario():
+    """``failures`` asked as the recording grows and is evicted, each
+    answer by hand and from the harness Model. Run 1: both of the
+    Parallel's leaves fail, b last: b is the pin. Run 2: a fails, b
+    succeeds: a. Run 3: no leaf fails, the Inverter does: the Inverter (the
+    run's first failure). Run 4: a fails, then its records are evicted
+    before the Parallel and the root fail: of what is kept, the Parallel.
+    A leaf failing while the root doesn't is no failure."""
+    lay = layout(tree=FAIL_TREE, uids=[1, 2, 3, 4, 5, 6])
+    rec, frames, ref = Recording(keep_us=100), [], {"$ref": "fail_rec"}
+    Streamer(rec, lambda clients, f: frames.append(f)).subscribe("fail")
+    rec.begin_segment(lay, T0, bytearray(lay.size))
+    t = T0
+    idle = [(u, I_) for u in (1, 2, 3, 4, 5, 6)]
+
+    def run(*records):
+        nonlocal t
+        out = []
+        for uid, status in records:
+            t += 1
+            out.append((t, uid, status))
+        return out
+
+    filler = [(4, R_), (4, S_)] * 6
+    steps = [
+        run((1, R_), (2, R_), (3, R_), (4, R_), (3, F_), (4, F_), (2, F_), (1, F_), *idle,
+            (1, R_), (2, R_), (3, F_), (4, S_), (2, F_), (1, F_), *idle),
+        run((1, R_), (2, R_), (3, S_), (4, S_), (2, S_), (5, R_), (6, S_),
+            (5, F_), (1, F_), *idle, (1, R_), (2, R_), (3, F_), *filler),
+        None,                                           # later: time passes, then the end of run 4
+    ]
+    hand = [[4, 3], [4, 3, 5], [2]]
+    cases = store_cases("fail", frames)
+    for i, records in enumerate(steps):
+        del frames[:]
+        if records is None:
+            t += 300
+            records = run(*filler, (2, F_), (1, F_))
+        rec.append(records)
+        rec.advance_head(t)
+        rec.evict(t)
+        model = Model(dump(rec), _layouts(rec))
+        want = _failures(model)
+        assert [f["uid"] for f in want] == hand[i], (i, want)
+        cases += [{"name": f"fail: ingest {i}.{j}", "call": "$fail.ingest", "args": [_arg(f)],
+                   "expect": True} for j, f in enumerate(frames)]
+        cases.append({"name": f"fail: failures after step {i}", "call": "KleinRecording.failures",
+                      "args": [ref], "expect": want})
     return cases
 
 
@@ -1330,6 +1452,49 @@ def _fold_pill_cases():
              "expect": want} for what, cards, want in table]
 
 
+def _folds_to_ran_cases():
+    """``foldsToRan(tree, ran)`` (V): the containers to fold so that the
+    nodes that ran and their ancestors are open and every other container
+    is folded, nested ones too."""
+    table = [
+        ("nothing ran: every container folds", [], ["n1", "n2", "n5", "n7", "n8"]),
+        ("a leaf deep in two subtrees opens its ancestors", [9], ["n2"]),
+        ("only the root ran", [1], ["n2", "n5", "n7", "n8"]),
+        ("a container that ran stays open, its children folded", [1, 5], ["n2", "n7", "n8"]),
+        ("a leaf of the Fallback", [1, 2, 3], ["n5", "n7", "n8"]),
+        ("a uid not in the tree changes nothing", [99], ["n1", "n2", "n5", "n7", "n8"]),
+    ]
+    return [{"name": f"foldsToRan: {what}", "call": "KleinView.foldsToRan",
+             "args": [CANVAS_TREE, ran], "expect": want} for what, ran, want in table]
+
+
+def _failure_step_cases():
+    """``failureAt(fails, pos)``, the failure the cursor is on (the stepper's
+    n of N), and ``failureStep(fails, pos, dir)``, the one Shift+← (-1) or
+    Shift+→ (1) goes to: in (segment, seq) order; live, every failure lies
+    before the cursor."""
+    fails = [{"segId": 0, "seq": 5, "t": 50, "uid": 3}, {"segId": 0, "seq": 9, "t": 90, "uid": 4},
+             {"segId": 2, "seq": 3, "t": 300, "uid": 3}]
+    live, at = {"seg": 2, "seq": 3, "live": True}, lambda seg, seq: {"seg": seg, "seq": seq,
+                                                                    "live": False}
+    table = [
+        ("live, at the newest failure's record: on none, all before", fails, live, -1, 2, None),
+        ("on a failure", fails, at(0, 5), 0, None, 1),
+        ("between two", fails, at(0, 7), -1, 0, 1),
+        ("in a segment without any", fails, at(1, 100), -1, 1, 2),
+        ("after the last", fails, at(2, 10), -1, 2, None),
+        ("no failures", [], at(0, 5), -1, None, None),
+    ]
+    out = []
+    for what, fs, pos, here, prev, nxt in table:
+        out.append({"name": f"failureAt: {what}", "call": "KleinView.failureAt", "args": [fs, pos],
+                    "expect": here})
+        for d, want in ((-1, prev), (1, nxt)):
+            out.append({"name": f"failureStep {d}: {what}", "call": "KleinView.failureStep",
+                        "args": [fs, pos, d], "expect": None if want is None else fs[want]})
+    return out
+
+
 def _shortfall_cases():
     """``shortfall(a, b, lo, hi)``: the least move that puts the span [a, b]
     in [lo, hi] (docs/ui-rules.md §5: the camera moves only if the card is
@@ -1354,7 +1519,8 @@ def canvas_vectors():
     return {"modules": {"KleinView": str(STATIC / "view.js"),
                         "Measure": str(Path(__file__).parent / "js" / "measure.js")},
             "cases": _running_path_cases() + _card_geometry_cases() + _default_fold_cases()
-            + _fold_pill_cases() + _shortfall_cases()}
+            + _fold_pill_cases() + _shortfall_cases() + _folds_to_ran_cases()
+            + _failure_step_cases()}
 
 
 # The selection (selection.js) and the inspector's ports (view.js), by hand
@@ -1474,6 +1640,7 @@ def vectors():
                  + _tree_run_cases("live", rec) + _tree_run_cases("late", rec)
                  + _visited_cases("live", rec) + _visited_cases("late", rec)
                  + _visited_scenario() + _node_change_cases()
+                 + _failure_and_ran_cases("named", build_named()[0]) + _failure_scenario()
                  + _count_cases("live", rec) + _count_cases("late", rec)
                  + _window_cases("live", rec) + _growing_cases())
     return {"modules": {"KleinRecording": str(STATIC / "recording.js"),

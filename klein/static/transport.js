@@ -1,14 +1,16 @@
 // transport.js — the bar (docs/ui-rules.md §7.8), one 32 px row: the
-// transport (oldest, previous, play/pause, next), the failure stepper's slot
-// (empty for now), the mode slot and the clock; the overview after them is
-// overview.js's. The mode slot is one control in one place: the mode's mark
+// transport (oldest, previous, play/pause, next), the failure stepper (the
+// pin-shaped arrows, the failure mark and the count: "n/N" while the cursor
+// is on failure n, else N; its slot kept, empty, with no failures), the mode
+// slot and the clock; the overview strip after them is overview.js's. The mode slot is one control in one place: the mode's mark
 // and word (Live, Offline, File), or in the past the Go live button in its
 // place. The clock is relative to now (`now`, `−9.6 s`), an opened file's
 // position over its length, or offline the time since last seen; the
 // absolute time is only its tooltip. It also has the cursor keys' actions,
 // each doing what its button does (app.js's key listener runs them), and
 // makes the shared cursor's moves from the bar: a step to the Log's
-// previous or next row as filtered, from either view (KleinLog.step), play
+// previous or next row as filtered, from either view (KleinLog.step), the
+// previous or next failure (Shift+arrows, a pin's click: goToFailure), play
 // and pause, Home, back to live, and a Log row's click (KleinLog.onPick).
 // app.js calls KleinTransport.update on every render and connects its seek
 // (KleinTransport.connect).
@@ -16,21 +18,24 @@
 
 import * as C from "./cursor.js";
 import * as F from "./format.js";
+import * as KleinView from "./view.js";
 import * as KleinIcons from "./icons.js";
 import * as KleinLog from "./log.js";
 import { blurOnClick, setText, setAttr } from "./ui.js";
 
-// app.js: move the shared cursor.
-let hooks = { seek() {} };
+// app.js: move the shared cursor, and select a failure's node.
+let hooks = { seek() {}, selectFailing() {} };
 let rec = null;                     // the recording last shown
 let pos = null;                     // the position last shown, or moved to here since
-let shown = { mode: "offline", detail: "", offlineSince: 0 };   // update()'s context
+let shown = { mode: "offline", detail: "", offlineSince: 0, fails: [], at: -1 };   // update()'s context
 
 // What the dashboard shows, from app.js's render(): the recording (null
 // without one), the cursor's position (KleinCursor.cursorPos), the bar's
-// mode (KleinView.frame's) and {detail, offlineSince}: the connection in
-// words (the mode word's tooltip) and when klein or the robot went away
-// (performance.now()), which the offline clock counts from.
+// mode (KleinView.frame's) and {detail, offlineSince, fails, at}: the
+// connection in words (the mode word's tooltip), when klein or the robot
+// went away (performance.now()), which the offline clock counts from, the
+// failures (KleinRecording.failures) and the index of the one the cursor
+// is on (KleinView.failureAt, -1 for none).
 function update(recording, position, mode, context) {
     rec = recording || null;
     pos = rec ? position : null;
@@ -57,6 +62,22 @@ function goTo(segId, seq) {
 function goLive() {
     KleinLog.setFollow(true);
     setClock(C.live());
+}
+
+// A failure (KleinRecording.failures): paused just after its root's
+// record, its node selected. Shift+arrows and a pin's click.
+function goToFailure(f) {
+    KleinLog.setFollow(false);
+    setClock(C.pause(f.segId, f.seq));
+    hooks.selectFailing(f);
+}
+
+// Shift+← (dir -1) or Shift+→ (1): the previous or next failure from the
+// cursor (KleinView.failureStep). False when there is none that way.
+function stepFailure(dir) {
+    const f = KleinView.failureStep(shown.fails, pos, dir);
+    if (f) goToFailure(f);
+    return Boolean(f);
 }
 
 // Home: paused at the oldest kept moment.
@@ -89,6 +110,10 @@ const modeMark = document.getElementById("tr-mode-mark");
 const modeText = document.getElementById("tr-mode-text");
 const jumpButton = document.getElementById("tr-jump");
 const clockEl = document.getElementById("tr-clock");
+const steps = document.getElementById("tr-steps");
+const failPrev = document.getElementById("tr-fail-prev");
+const failNext = document.getElementById("tr-fail-next");
+const failCount = document.getElementById("tr-fail-count");
 let painted = { pos: null, t: null };   // the position the bar last painted, and its time
 let ticking = null;                     // the offline clock's next repaint
 
@@ -96,6 +121,9 @@ oldestButton.innerHTML = KleinIcons.icon("skipBack");
 prevButton.innerHTML = KleinIcons.icon("chevronLeft");
 nextButton.innerHTML = KleinIcons.icon("chevronRight");
 jumpButton.insertAdjacentHTML("beforeend", KleinIcons.icon("goLive"));
+failPrev.innerHTML = KleinIcons.icon("pinPrev");
+failNext.innerHTML = KleinIcons.icon("pinNext");
+document.getElementById("tr-fail-mark").innerHTML = KleinIcons.statusMark("FAILURE");
 
 // The mode slot's mark and word, by mode; the past has Go live instead.
 const MODES = { live: ["dot", "Live"], offline: ["slashed", "Offline"], file: ["square", "File"] };
@@ -116,8 +144,19 @@ function paintBar() {
     playButton.disabled = !pos || atFileEnd();
     setAttr(oldestButton, "title", file ? "Start Home" : "Oldest Home");
     paintPlay(playing);
+    paintSteps();
     paintMode();
     paintClock();
+}
+
+// The failure stepper: hidden (its slot kept) with no failures; each arrow
+// disabled with nothing that way.
+function paintSteps() {
+    const { fails, at } = shown;
+    steps.classList.toggle("none", !pos || fails.length === 0);
+    setText(failCount, at >= 0 ? `${at + 1}/${fails.length}` : String(fails.length));
+    failPrev.disabled = !KleinView.failureStep(fails, pos, -1);
+    failNext.disabled = !KleinView.failureStep(fails, pos, 1);
 }
 
 let playIcon = null;
@@ -190,6 +229,8 @@ prevButton.addEventListener("click", () => stepRow(-1));
 nextButton.addEventListener("click", () => stepRow(1));
 playButton.addEventListener("click", togglePlay);
 jumpButton.addEventListener("click", goLive);
+failPrev.addEventListener("click", () => stepFailure(-1));
+failNext.addEventListener("click", () => stepFailure(1));
 KleinLog.onPick(goTo);
 // A mouse click on any of the bar's buttons lets go of the focus, so the
 // keys work at once.
@@ -206,6 +247,8 @@ paintBar();                         // greyed until there is a recording
 const actions = {
     stepBack: () => stepRow(-1),
     stepForward: () => stepRow(1),
+    previousFailure: () => stepFailure(-1),
+    nextFailure: () => stepFailure(1),
     playPause: () => togglePlay(),
     oldest: () => Boolean(pos) && acted(goOldest),
     live: () => Boolean(pos) && !pos.live && acted(goLive),
@@ -222,4 +265,4 @@ function connect(h) {
     hooks = { ...hooks, ...h };
 }
 
-export { update, goLive, actions, connect };
+export { update, goLive, goToFailure, actions, connect };

@@ -28,7 +28,7 @@ from tests.harness.targets import PYTHON, MockTarget, _ready_robot, launch
 from klein import mock_robot
 from tests.ui import (CARD_EVENT, FOLD, FOLD_MARKERS, LINKS, RUNNING_PATH, TOGGLE_BOX,
                       DashboardCase, fold_summary, links, opened_folds, running_path,
-                      visited_folds)
+                      ran_folds)
 
 
 SHOTS = "render"                    # screenshot group (KLEIN_SHOTS=1)
@@ -281,12 +281,15 @@ class RenderTest(DashboardCase):
                         arg=reason, timeout=10000)
                     self.assertEqual(b.page.evaluate(_RECORDER_AND_SAVE),
                                      {"state": "off", "text": reason, "disabled": True, "title": reason})
-                    # The bar's overview is a bare grey strip that ignores presses.
+                    # Both overview strips are bare and ignore presses; no
+                    # failures to step through.
                     b.page.click("#overview")
                     self.assertEqual(b.page.evaluate(
-                        "() => [document.getElementById('overview').className,"
-                        " document.querySelectorAll('#overview i').length, KleinOverview.debug()]"),
-                        ["empty", 0, None])
+                        "() => ['overview', 'zoomed'].map(id => document.getElementById(id))"
+                        ".map(e => [e.classList.contains('empty'), e.querySelectorAll('i').length])"
+                        ".concat([strips.bar.debug(), strips.zoomed.debug(),"
+                        " document.getElementById('tr-steps').classList.contains('none')])"),
+                        [[True, 0], [True, 0], None, None, True])
                     # ...and the transport has nothing to step through:
                     # Live, now, no Go live and no zoom.
                     bar = b.page.evaluate(_BAR)
@@ -618,20 +621,23 @@ class RenderTest(DashboardCase):
         the cards outside subtrees and the SubTree cards show, each marking
         what it hides and standing for it in the hover links (a key remapped
         through both subtrees included). Unfolding the outer subtree shows
-        the inner one still folded. With the root folded, V gives cards to
-        exactly the nodes that ran and their ancestors, folds every branch
-        nothing ran in (open ones too), and leaves the camera where it is; a
-        second V changes nothing. The recording alone is enough: on a
-        redrawn tree with nothing painted, V does the same."""
+        the inner one still folded. With the root folded, V (live: over the
+        zoomed-in strip's last window, 30 s, laps of the fetch) gives cards
+        to exactly the nodes that ran and their ancestors, folds every other
+        container (open ones too), and refits the camera; a second V changes
+        nothing, the camera included. Paused, with a 200 ms window round
+        the drive to the shelf, V opens less: what ran in that window
+        (Model.ran_in). The recording alone is enough: on a redrawn tree
+        with nothing painted, V does the same."""
         with MockTarget(tree="nested") as robot, \
-             GatewayProbe(robot.port, poll_interval=0.05) as gw:
+             GatewayProbe(robot.port, poll_interval=0.05, debug=True) as gw:
             b = self._open(gw, "recording", unfold=False)
             b.wait_for_nodes(1)
             layout = b.page.evaluate("() => rootNodeSnapshot.data")
             self.assertEqual(self.card_uids(), set(range(1, 21)), "a fitting tree opens unfolded")
             self.assert_fold_markers({}, "fits")
             try:
-                self._too_small_and_v(b, layout)
+                self._too_small_and_v(b, layout, gw)
             finally:
                 b.page.set_viewport_size({"width": self.VIEWPORT[0], "height": self.VIEWPORT[1]})
 
@@ -642,7 +648,7 @@ class RenderTest(DashboardCase):
         b.page.evaluate("() => showTree(rootNodeSnapshot.data)")
         b.wait_for_nodes(1)
 
-    def _too_small_and_v(self, b, layout):
+    def _too_small_and_v(self, b, layout, gw):
         """The rest of test_subtrees_open_folded_…, in a window too small for
         the nested tree."""
         b.page.set_viewport_size({"width": 1000, "height": 500})
@@ -664,14 +670,30 @@ class RenderTest(DashboardCase):
         self.fold(layout["uid"])
         b.settle()
         camera = self.camera()
-        cards, folds = visited_folds(layout, ran)
+        cards, folds = ran_folds(layout, ran)
         self.assertEqual(folds, {13: 1, 15: 1, 17: 2})
-        for press in ("V", "V again"):
-            b.page.keyboard.press("v")
-            b.wait_for_nodes(1)
-            self.assertEqual(self.card_uids(), cards, press)
-            self.assert_fold_markers(folds, press)
-            self.assertEqual(self.camera(), camera, press)
+        self._v_twice(b, cards, folds, camera, "live")
+        # Paused while the robot drives to the shelf (MoveTo running), a
+        # 200 ms window round it: less ran there.
+        model = Model(gw.require_debug_state())
+        seg = max(model.segments)
+        start, records = model.segments[seg]
+        drives = [(q, t) for q, (t, uid, status) in enumerate(records, start["start_seq"] + 1)
+                  if uid == 6 and status == 1]
+        seq, t = drives[len(drives) // 2]           # one well inside what is kept
+        b.page.evaluate("([seg, seq, t]) => { seek(KleinCursor.pause(seg, seq));"
+                        " KleinWindow.set(t + 100000, 200000); }", [seg, seq, t])
+        b.settle()
+        window = b.page.evaluate("strips.zoomed.range()")
+        self.assertEqual(window, [t - 100_000, t + 100_000])
+        narrow = model.ran_in(seg, *window)
+        self.assertLess(narrow, ran)
+        cards, folds = ran_folds(layout, narrow)
+        self._v_twice(b, cards, folds, self.camera(), "a 200 ms window")
+        b.go_live()
+        self.set_span(30_000_000)
+        cards, folds = ran_folds(layout, ran)
+        self._v_twice(b, cards, folds, self.camera(), "live again, a 30 s window")
         # The recording alone: the tree redrawn (what the cards showed
         # is forgotten) and nothing painted since, V still knows it all.
         b.page.evaluate("() => { window.__paint = paintStatus; paintStatus = () => {};"
@@ -681,6 +703,20 @@ class RenderTest(DashboardCase):
         b.wait_for_nodes(1)
         self.assertEqual(self.card_uids(), cards, "V from the recording alone")
         b.page.evaluate("() => { paintStatus = __paint; }")
+
+    def _v_twice(self, b, cards, folds, camera, what):
+        """V gives cards to ``cards`` and folds ``folds``, refitting the
+        camera (from ``camera``); a second V changes nothing."""
+        for press in ("V", "V again"):
+            b.page.keyboard.press("v")
+            b.wait_for_nodes(1)
+            b.settle()
+            self.assertEqual(self.card_uids(), cards, f"{what}: {press}")
+            self.assert_fold_markers(folds, f"{what}: {press}")
+            if press == "V":
+                self.assertNotEqual(self.camera(), camera, f"{what}: the camera refits")
+                camera = self.camera()
+            self.assertEqual(self.camera(), camera, f"{what}: {press}")
 
     def card_uids(self):
         return {n["uid"] for n in self.browser.nodes()}

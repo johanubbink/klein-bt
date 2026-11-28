@@ -826,13 +826,14 @@ class BrowserProbe:
     def key(self, key):
         self.page.keyboard.press(key)
 
-    def key_acted(self, key):
-        """Press ``key`` (an ``event.key`` value) with the focus on the page
-        and say whether the dashboard acted on it: a key with nothing to do
-        is left to the browser, not ``preventDefault``-ed."""
+    def key_acted(self, key, shift=False):
+        """Press ``key`` (an ``event.key`` value; with Shift held, if
+        ``shift``) with the focus on the page and say whether the dashboard
+        acted on it: a key with nothing to do is left to the browser, not
+        ``preventDefault``-ed."""
         return self.page.evaluate(
-            "(key) => !document.body.dispatchEvent(new KeyboardEvent('keydown',"
-            " { key, bubbles: true, cancelable: true }))", key)
+            "([key, shiftKey]) => !document.body.dispatchEvent(new KeyboardEvent('keydown',"
+            " { key, shiftKey, bubbles: true, cancelable: true }))", [key, shift])
 
     # The panes' controls that can hold the focus, by what they are: the keys
     # work, or the control keeps them, wherever the focus is. Each is a

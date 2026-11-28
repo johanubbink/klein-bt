@@ -111,6 +111,8 @@ const ICON = {
     play: '<path d="M6 3l14 9-14 9z"/>',
     pause: '<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>',
     goLive: '<path d="m5 4 10 8-10 8z"/><path d="M19 5v14"/>',
+    pinPrev: '<path d="m10 17-5-5 5-5"/><path d="M17 21v-11"/><circle cx="17" cy="6.5" r="2.5"/>',
+    pinNext: '<path d="m14 17 5-5-5-5"/><path d="M7 21v-11"/><circle cx="7" cy="6.5" r="2.5"/>',
     download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/>',
     file: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/>'
         + '<path d="M14 2v4a2 2 0 0 0 2 2h4"/>',

@@ -219,7 +219,9 @@ the dashboard through globals that `app.js` puts on `window` for them, in
 one block at its end ("Page globals"): the modules as app.js imports them
 (`KleinRecording`, `KleinCursor`, `KleinWindow`, `KleinView`, `KleinUI`,
 `KleinFormat`, `KleinTree`, `KleinBlackboard`, `KleinLog` (its `debugRows`),
-`KleinTransport` (the bar: its `goLive`), `KleinTimeline`, `KleinOverview`,
+`KleinTransport` (the bar: its `goLive`), `KleinTimeline`, `KleinOverview`
+(its `create`; the two strips are `strips.bar` and `strips.zoomed`, each
+with `debug()` and `range()`),
 `KleinRail`, `KleinRecorder` (its `summary`, `show`), `KleinRenderers`), `kleinDebug`, app.js's
 own state and functions (`clock`, `selection`, `selectNode`,
 `clearSelection`, `seek`, `render`, `recordingStore`, …),
@@ -317,8 +319,12 @@ The vectors are built from the Python model when the tests run:
 `tests/make_vectors.py` builds a recording (a swap, a same-tree restart after
 an outage, duplicate timestamps, evicted chunks, blackboard changes and
 removals), streams it, and writes the frames (incremental and backfill) plus
-the Python model's answers, for `recording.js` and `cursor.js` (tree runs and
-the overview's transition counts are checked against the harness `Model`;
+the Python model's answers, for `recording.js` and `cursor.js` (tree runs,
+the overview's transition counts, `failures` and `ranIn` are checked
+against the harness `Model`'s own `failures` and `ran_in`, written without
+klein code: on `build_named`, on the visited scenario, and on a hand-made
+failure scenario asked as it grows and is evicted, with a Parallel, an
+Inverter and a run whose start is evicted;
 `nodeChange`, the stops of `[` and `]`, from every cursor seq of
 `build_named` against `Model.changes`, whose times are checked against
 `Model.intervals`),
@@ -396,8 +402,8 @@ drain × 10 drains/s). `file` has klein open `--minutes` of it
 backfill time on load and reload, the JS heap plus ArrayBuffers after a GC
 (the recording's typed arrays live outside the V8 heap), scrub frames on the
 Timeline at its 30 s window and zoomed out, a pan, Log scrolling, and the
-overview's strip rebuilt for a new window length, scrubbed and its box
-dragged across the recording; plus,
+overview strips repainted for a new window length, the zoomed-in one
+scrubbed and the bar's box dragged across the recording; plus,
 in-process, `KleinGateway.open_file` on it and how long building one
 dashboard's backfill blocks the gateway. `zip` times `GET /log.zip` and
 probes `GET /` every 20 ms meanwhile, whose longest wait is the event loop's

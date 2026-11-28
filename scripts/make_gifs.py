@@ -190,10 +190,10 @@ class Recorder:
         return tl["left"] + (t - tl["t0"]) * tl["width"] / tl["span"]
 
     def overview(self):
-        """The overview's minimap and its box, in page coordinates."""
-        ov = self.js("() => KleinOverview.debug()")
+        """The bar's overview strip and its box, in page coordinates."""
+        ov = self.js("() => strips.bar.debug()")
         ov["left"] += self.offset["x"]
-        ov["x"] = lambda t: ov["left"] + (t - ov["m0"]) * ov["width"] / ov["S"]
+        ov["x"] = lambda t: ov["left"] + (t - ov["t0"]) * ov["width"] / (ov["t1"] - ov["t0"])
         return ov
 
     def ruler_y(self):
@@ -287,7 +287,7 @@ def make_rewind(gw, workdir, full):
         # The minimap: the pointer over it fades its scrollbar in and shows
         # the time there; the window's box, dragged back, pans the Timeline.
         ov = rec.overview()
-        y = rec.box("#ov-strip")[1]
+        y = rec.box("#overview .ov-strip")[1]
         box = ov["left"] + ov["box"]["x"]
         rec.move_to(box - 50, y)
         rec.film(0.5)

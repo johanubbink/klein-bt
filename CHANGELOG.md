@@ -43,6 +43,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   until a tree arrives the canvas says what it waits for. Banners are one
   line with a ✕. The inspector's ◀ ▶ are off with no change to step to, and
   counts below 10 000 are written in full.
+- **"Save failed" stays until dismissed**; news that asks for nothing still fades.
 - **Keys work wherever the focus is**, the sidebar and the bar included
   (a text field keeps them). **Esc steps back one thing at a time**, and
   goes live once there is nothing else to close. **`\` is now R**: R fits

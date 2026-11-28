@@ -119,7 +119,9 @@ function showSave(rec, state, text) {
         : `Save recording · ${runs} tree run${runs === 1 ? "" : "s"}${size}`);
 }
 
-// A gateway that's gone (or answers an error) gets a "Save failed" banner.
+// A gateway that's gone (or answers an error) gets a "Save failed" banner,
+// which stays until dismissed or replaced (docs/ui-rules.md §8.3); "Saved
+// …", news that needs nothing done, fades.
 async function saveZip() {
     let response, blob;
     try {
@@ -127,7 +129,7 @@ async function saveZip() {
         if (response.ok) blob = await response.blob();
     } catch (e) { /* below */ }
     if (!blob) {
-        hooks.showBanner("saved", "Save failed", { kind: "error", timeout: 4000 });
+        hooks.showBanner("saved", "Save failed", { kind: "error" });
         return;
     }
     const name = /filename="([^"]+)"/.exec(

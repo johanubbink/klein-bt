@@ -191,7 +191,8 @@ class SaveOneTreeTest(_SaveCase):
         cls.names, cls.entries, cls.pills = cls.save("one_tree", shot="saved_banner")
 
     def test_a_failed_save_says_so(self):
-        """The gateway gone (fetch rejects) or an error status: a banner, no page error."""
+        """The gateway gone (fetch rejects) or an error status: a banner that
+        stays until dismissed, no page error."""
         for stub in ("() => Promise.reject(new TypeError('Failed to fetch'))",
                      "() => Promise.resolve(new Response('', {status: 500}))"):
             with self.subTest(stub):
@@ -202,6 +203,8 @@ class SaveOneTreeTest(_SaveCase):
                     self.page.wait_for_function(
                         "[...document.querySelectorAll('#banner-stack .banner')]"
                         ".some(b => b.textContent === 'Save failed')")
+                    self.assertIn({"key": "saved", "text": "Save failed", "fades": False},
+                                  self.browser.banners(), "it stays until dismissed")
                 finally:
                     self.page.evaluate("() => { window.fetch = window._fetch; hideBanner('saved'); }")
 

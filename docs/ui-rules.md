@@ -212,7 +212,7 @@ Rules:
 
 1. **Loading / waiting:** the canvas shows one muted line, `Waiting for robot · tcp://host:port`, nothing else.
 2. **Empty:** a few words where the content would be (`No matches`, `Nothing recorded`). No instructions.
-3. **Error:** the mode word carries persistent states (Offline). A banner only for a one-off event that needs a reaction (tree changed, save failed): one line, a dismiss ✕, stays until dismissed or replaced.
+3. **Error:** the mode word carries persistent states (Offline). A banner only for a one-off event that needs a reaction (save failed): one line, a dismiss ✕, stays until dismissed or replaced. **Exception:** purely informational banners, which ask for nothing (a new tree loaded, older history dropped, a file saved), fade after a few seconds.
 4. **Stale** (offline or frozen frame): data at 20 % saturation and 70 % opacity; layout and colours unchanged.
 5. **Motion:**
 

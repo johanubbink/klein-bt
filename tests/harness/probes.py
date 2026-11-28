@@ -899,6 +899,13 @@ class BrowserProbe:
         """Open or close the rail popover ``name`` by its rail button."""
         self.page.click(f'#rail [data-popover="{name}"]')
 
+    def banners(self):
+        """The banners shown, in order: ``[{"key", "text", "fades"}]``,
+        ``fades`` whether it will clear itself."""
+        return self.page.evaluate(
+            "() => [...banners].map(([key, b]) => ({ key, text: b.text.textContent,"
+            " fades: b.timers.length > 0 }))")
+
     def setting(self, setting):
         """The value chosen for ``setting`` (``"theme"``, ``"layout"``), as
         the settings popover shows it (opened for the read if it was not).

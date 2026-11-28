@@ -84,15 +84,18 @@ Returns the full tree as XML:
 
 - One `<BehaviorTree ID="...">` block per (sub)tree *instance*, in creation
   order (depth first): a subtree used twice is two blocks with the same `ID`,
-  each with its own `_fullpath` and its own node `_uid`s. The `<root>`
+  each with its own node `_uid`s and, from BT.CPP 4.8.4, its own `_fullpath`
+  (before, two instances could share a `name`, and so a path). The `<root>`
   element may name `main_tree_to_execute`; otherwise the first block is the
   entry point.
 - Every node has a `_uid`, the runtime ID used in STATUS records. On a
   `<SubTree>`, `ID` is the name of the referenced tree, not a UID.
 - `<BehaviorTree>` blocks and `<SubTree>` references have `_fullpath`, the
-  subtree instance path; a reference and its instance's block carry the same
-  one. Its blackboard is registered under that name. The root's
-  `_fullpath` is empty, and its board uses the tree ID.
+  subtree instance path. A reference and its instance's block carry the same
+  one, except when the `<SubTree>`'s `name` equals its `ID`: the reference's
+  path then ends in `::<uid>` and the block's doesn't. The blackboard is
+  registered under the block's path. The root's `_fullpath` is empty, and its
+  board uses the tree ID.
 - A `<TreeNodesModel>` section declares the node types. These are models, not
   instances (its `<SubTree>` entry is not a real subtree), so skip it when
   walking the tree. It is the source of each node's category.

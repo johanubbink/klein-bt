@@ -12,6 +12,7 @@ opened file) and keeps the result.
 import dataclasses
 import re
 import xml.etree.ElementTree as ET
+from collections import Counter
 
 from .groot2_protocol import (
     BUILTIN_CATEGORIES,
@@ -447,21 +448,19 @@ class _Blocks:
 
     def __init__(self, root):
         self.by_id = {}                 # tree ID -> [(block _fullpath, root element)]
-        self.by_path = {}               # block _fullpath -> root element
         self.taken = {}                 # tree ID -> references unrolled so far
         for bt_block in root.findall(".//BehaviorTree"):
             tree_id = bt_block.get("ID")
-            if not tree_id:
-                continue
-            children = list(bt_block)
-            entry = (bt_block.get("_fullpath"), children[0] if children else None)
-            self.by_id.setdefault(tree_id, []).append(entry)
-            if entry[0]:
-                # A path two blocks share (BT.CPP before 4.8.4 let two
-                # instances share a name) settles nothing: dropped below.
-                self.by_path[entry[0]] = None if entry[0] in self.by_path else entry[1]
-        self.by_path = {path: element for path, element in self.by_path.items()
-                        if element is not None}
+            if tree_id:
+                children = list(bt_block)
+                self.by_id.setdefault(tree_id, []).append(
+                    (bt_block.get("_fullpath"), children[0] if children else None))
+        entries = [entry for same_id in self.by_id.values() for entry in same_id]
+        uses = Counter(path for path, _element in entries)
+        # block _fullpath -> root element. A path two blocks share (BT.CPP
+        # before 4.8.4 let two instances share a name) settles nothing.
+        self.by_path = {path: element for path, element in entries
+                        if path and uses[path] == 1}
 
     def first(self, tree_id):
         """``(_fullpath, root element)`` of ``tree_id``'s first block."""

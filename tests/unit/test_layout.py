@@ -95,18 +95,27 @@ class LayoutTest(unittest.TestCase):
         # its single child is the DoorClosed definition root (Fallback "tryOpen" _uid="8")
         self.assertEqual(subtree_ref["children"][0]["uid"], 8)
         # FULLTREE writes one <BehaviorTree> per *instance*, sharing the ID:
-        # each SubTree takes the block whose _fullpath is its own. Without
-        # _fullpath (hand-written XML), or with one two blocks share (BT.CPP
-        # before 4.8.4 let two instances share a name), the n-th reference of
-        # an ID takes the n-th block of that ID (BT.CPP lists them in creation
-        # order), and a lone definition serves every reference.
+        # each SubTree takes the block whose _fullpath is its own, wherever it
+        # is listed. Without _fullpath (hand-written XML), with a block path
+        # that differs from its reference's (a name equal to the ID: the node
+        # path gets "::uid", the block's doesn't), or with one two blocks
+        # share (BT.CPP before 4.8.4 let two instances share a name), the n-th
+        # reference of an ID takes the n-th block of that ID (BT.CPP lists them
+        # in creation order), and a lone definition serves every reference.
+        swapped = re.sub(r'(<BehaviorTree ID="Nav" _fullpath="Nav::)([25])',
+                         lambda m: m[1] + {"2": "5", "5": "2"}[m[2]], REPEATED_SUBTREE_XML)
         no_paths = re.sub(r' _fullpath="[^"]*"', "", REPEATED_SUBTREE_XML)
+        name_is_id = re.sub(r'(<BehaviorTree ID="Nav" _fullpath=")Nav::2"', r'\1Nav"',
+                            REPEATED_SUBTREE_XML)
         shared_path = re.sub(r'"Nav::[25]"', '"nav"', REPEATED_SUBTREE_XML)
         one_definition = re.sub(r'(?s)  <BehaviorTree ID="Nav" _fullpath="Nav::5">.*?'
                                 r'</BehaviorTree>\n', "", REPEATED_SUBTREE_XML)
         cases = [
             ("by _fullpath", REPEATED_SUBTREE_XML, {2: 3, 5: 6}, [1, 2, 3, 4, 5, 6, 7]),
+            ("by _fullpath, not order", swapped, {2: 6, 5: 3}, [1, 2, 6, 7, 5, 3, 4]),
             ("by order without _fullpath", no_paths, {2: 3, 5: 6}, [1, 2, 3, 4, 5, 6, 7]),
+            ("by order on a name equal to the ID", name_is_id, {2: 3, 5: 6},
+             [1, 2, 3, 4, 5, 6, 7]),
             ("by order on a shared _fullpath", shared_path, {2: 3, 5: 6},
              [1, 2, 3, 4, 5, 6, 7]),
             ("one definition, two references", one_definition, {2: 3, 5: 3},

@@ -232,9 +232,15 @@ stopped mid-write) is ignored, with a note.
 
 ## Subtree unrolling
 
-FULLTREE returns one `<BehaviorTree>` block per subtree definition.
+FULLTREE returns one `<BehaviorTree>` block per subtree instance: a subtree
+used twice is two blocks with the same `ID`, each with its own uids.
 `parse_layout` puts each block in place of the `<SubTree>` node that
-references it. The reference keeps its own UID and gets the block as its
+references it, matched by `_fullpath`. When a reference's `_fullpath` names no
+one block (hand-written XML without it, a `name` equal to the `ID`, or a
+`name` two instances share before BT.CPP 4.8.4), the n-th reference of an ID
+takes the n-th block of that ID: BT.CPP writes them in creation order, depth
+first, the order klein unrolls in. A lone definition serves every reference.
+The reference keeps its own UID and gets the block as its
 child, so every UID in a STATUS reply maps to a node on screen. Cyclic
 references are guarded against.
 

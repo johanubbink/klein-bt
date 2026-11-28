@@ -12,6 +12,7 @@ opened file) and keeps the result.
 import dataclasses
 import re
 import xml.etree.ElementTree as ET
+from collections import Counter
 
 from .groot2_protocol import (
     BUILTIN_CATEGORIES,
@@ -298,8 +299,8 @@ class _Unroller:
     """One unrolling of one tree: the ``<BehaviorTree>`` blocks to stitch in,
     the node categories and port directions, and the node counter behind the ids."""
 
-    def __init__(self, all_behavior_trees, node_categories, port_directions, generation):
-        self.all_behavior_trees = all_behavior_trees    # tree_id -> root <element> of that block
+    def __init__(self, blocks, node_categories, port_directions, generation):
+        self.blocks = blocks                            # _Blocks: the <BehaviorTree> roots
         self.node_categories = node_categories          # registration name -> category
         self.port_directions = port_directions          # registration name -> {port: dir}
         self.generation = generation                    # prefixes node ids
@@ -397,7 +398,7 @@ class _Unroller:
             "children": [],
         }
         inner = {}
-        subtree_root = self.all_behavior_trees.get(subtree_id)
+        subtree_root = self.blocks.instance(subtree_id, element.get("_fullpath"))
         if subtree_root is not None and subtree_id not in expanding:
             node["children"] = [self.unroll_node(
                 subtree_root, child_scope, inner, expanding | {subtree_id})]
@@ -437,6 +438,51 @@ class _Unroller:
         return _Scope(board, parent, remap, literals, autoremap)
 
 
+class _Blocks:
+    """The ``<BehaviorTree>`` blocks of a FULLTREE, by ID and by ``_fullpath``.
+
+    FULLTREE writes one block per subtree *instance* (``addTreeToXML`` in
+    BT.CPP's ``src/xml_parsing.cpp``): a subtree used twice is two blocks with
+    the same ID, a different ``_fullpath`` and their own uids.
+    """
+
+    def __init__(self, root):
+        self.by_id = {}                 # tree ID -> [(block _fullpath, root element)]
+        self.taken = {}                 # tree ID -> references unrolled so far
+        for bt_block in root.findall(".//BehaviorTree"):
+            tree_id = bt_block.get("ID")
+            if tree_id:
+                children = list(bt_block)
+                self.by_id.setdefault(tree_id, []).append(
+                    (bt_block.get("_fullpath"), children[0] if children else None))
+        entries = [entry for same_id in self.by_id.values() for entry in same_id]
+        uses = Counter(path for path, _element in entries)
+        # block _fullpath -> root element. A path two blocks share (BT.CPP
+        # before 4.8.4 let two instances share a name) settles nothing.
+        self.by_path = {path: element for path, element in entries
+                        if path and uses[path] == 1}
+
+    def first(self, tree_id):
+        """``(_fullpath, root element)`` of ``tree_id``'s first block."""
+        return self.by_id.get(tree_id, [(None, None)])[0]
+
+    def instance(self, tree_id, path):
+        """The block a ``<SubTree ID=tree_id _fullpath=path>`` reference expands.
+
+        Its own ``_fullpath`` first. Without one (hand-written XML), or when it
+        names no one block (a ``name`` equal to the ID, or shared before
+        BT.CPP 4.8.4), the n-th reference of an ID takes the n-th block of
+        that ID: BT.CPP lists them in creation order, depth first, the order
+        klein unrolls in. A lone definition serves every reference.
+        """
+        nth = self.taken.get(tree_id, 0)
+        self.taken[tree_id] = nth + 1
+        if path in self.by_path:
+            return self.by_path[path]
+        same_id = self.by_id.get(tree_id)
+        return same_id[min(nth, len(same_id) - 1)][1] if same_id else None
+
+
 def unroll_tree(root, node_categories, generation):
     """Build the unrolled tree structure from a parsed FULLTREE ``root``.
 
@@ -444,36 +490,26 @@ def unroll_tree(root, node_categories, generation):
     prefixes every node id. Returns ``(tree, node_count)``. Raises
     ``ValueError`` when the XML has no usable ``<BehaviorTree>`` block.
     """
-    all_behavior_trees = {}
-    block_paths = {}            # tree ID -> that block's _fullpath, for the root's board
-    first_tree_id = None
-    for bt_block in root.findall(".//BehaviorTree"):
-        tree_id = bt_block.get("ID")
-        if not tree_id:
-            continue
-        children = list(bt_block)
-        all_behavior_trees[tree_id] = children[0] if children else None
-        block_paths[tree_id] = bt_block.get("_fullpath")
-        if first_tree_id is None:
-            first_tree_id = tree_id
+    blocks = _Blocks(root)
+    first_tree_id = next(iter(blocks.by_id), None)
 
     # Prefer an explicit entrypoint if the XML declares one; otherwise the
     # first <BehaviorTree> block is the main tree.
     main_tree_id = root.get("main_tree_to_execute") or first_tree_id
-    if main_tree_id not in all_behavior_trees:
+    if main_tree_id not in blocks.by_id:
         main_tree_id = first_tree_id
+    main_path, main_root = blocks.first(main_tree_id)
 
-    if main_tree_id is None or all_behavior_trees.get(main_tree_id) is None:
+    if main_root is None:
         raise ValueError("layout XML contains no usable <BehaviorTree> block")
 
     # The root's own blackboard, taken from *its* block rather than the first
     # one — main_tree_to_execute need not point at the first <BehaviorTree>.
     # Real robots leave the root's _fullpath empty, so this falls through to
     # the tree ID, exactly as extract_blackboard_names does.
-    root_board = block_paths.get(main_tree_id) or main_tree_id
-    unroller = _Unroller(all_behavior_trees, node_categories,
-                         parse_port_directions(root), generation)
-    tree = unroller.unroll_node(all_behavior_trees[main_tree_id], _Scope(root_board), {})
+    root_board = main_path or main_tree_id
+    unroller = _Unroller(blocks, node_categories, parse_port_directions(root), generation)
+    tree = unroller.unroll_node(main_root, _Scope(root_board), {})
     tree["root_tree_id"] = main_tree_id
     tree["board"] = root_board
     return tree, unroller.node_seq

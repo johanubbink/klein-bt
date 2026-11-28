@@ -1,6 +1,7 @@
 """Unit tests for klein.layout: ``parse_layout`` of a FULLTREE XML into the
 dashboard's tree (subtree unrolling, uids and ids, ports and their blackboard
 bindings, node categories, and the blackboards to ask for)."""
+import re
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -93,6 +94,39 @@ class LayoutTest(unittest.TestCase):
         self.assertEqual(subtree_ref["category"], "SubTree")
         # its single child is the DoorClosed definition root (Fallback "tryOpen" _uid="8")
         self.assertEqual(subtree_ref["children"][0]["uid"], 8)
+        # FULLTREE writes one <BehaviorTree> per *instance*, sharing the ID:
+        # each SubTree takes the block whose _fullpath is its own, wherever it
+        # is listed. Without _fullpath (hand-written XML), with a block path
+        # that differs from its reference's (a name equal to the ID: the node
+        # path gets "::uid", the block's doesn't), or with one two blocks
+        # share (BT.CPP before 4.8.4 let two instances share a name), the n-th
+        # reference of an ID takes the n-th block of that ID (BT.CPP lists them
+        # in creation order), and a lone definition serves every reference.
+        swapped = re.sub(r'(<BehaviorTree ID="Nav" _fullpath="Nav::)([25])',
+                         lambda m: m[1] + {"2": "5", "5": "2"}[m[2]], REPEATED_SUBTREE_XML)
+        no_paths = re.sub(r' _fullpath="[^"]*"', "", REPEATED_SUBTREE_XML)
+        name_is_id = re.sub(r'(<BehaviorTree ID="Nav" _fullpath=")Nav::2"', r'\1Nav"',
+                            REPEATED_SUBTREE_XML)
+        shared_path = re.sub(r'"Nav::[25]"', '"nav"', REPEATED_SUBTREE_XML)
+        one_definition = re.sub(r'(?s)  <BehaviorTree ID="Nav" _fullpath="Nav::5">.*?'
+                                r'</BehaviorTree>\n', "", REPEATED_SUBTREE_XML)
+        cases = [
+            ("by _fullpath", REPEATED_SUBTREE_XML, {2: 3, 5: 6}, [1, 2, 3, 4, 5, 6, 7]),
+            ("by _fullpath, not order", swapped, {2: 6, 5: 3}, [1, 2, 6, 7, 5, 3, 4]),
+            ("by order without _fullpath", no_paths, {2: 3, 5: 6}, [1, 2, 3, 4, 5, 6, 7]),
+            ("by order on a name equal to the ID", name_is_id, {2: 3, 5: 6},
+             [1, 2, 3, 4, 5, 6, 7]),
+            ("by order on a shared _fullpath", shared_path, {2: 3, 5: 6},
+             [1, 2, 3, 4, 5, 6, 7]),
+            ("one definition, two references", one_definition, {2: 3, 5: 3},
+             [1, 2, 3, 4, 5, 3, 4]),
+        ]
+        for label, xml, child_of, uids in cases:
+            with self.subTest(label):
+                parsed = parse_layout(xml, 1)
+                for ref, child in child_of.items():
+                    self.assertEqual(_find(parsed.tree, ref)["children"][0]["uid"], child)
+                self.assertEqual(collect_uids(parsed.tree), uids)
 
     def test_cyclic_subtree_terminates(self):
         xml = ('<root BTCPP_format="4" main_tree_to_execute="A">'
@@ -506,8 +540,29 @@ REAL_SHAPED_XML = """<root BTCPP_format="4" main_tree_to_execute="MissionBehavio
       <SubTree ID="MoveLift" _uid="46" _fullpath="park_sequence"/>
     </Sequence>
   </BehaviorTree>
+  <BehaviorTree ID="MoveLift" _fullpath="Pick_SubTree::12/MoveLift::17">
+    <Action ID="SetLiftHeight" _uid="18"/>
+  </BehaviorTree>
   <BehaviorTree ID="MoveLift" _fullpath="park_sequence">
     <Action ID="SetLiftHeight" _uid="47"/>
+  </BehaviorTree>
+</root>"""
+
+# The same subtree used twice, as FULLTREE sends it (addTreeToXML in BT.CPP's
+# src/xml_parsing.cpp): one <BehaviorTree> per instance, the ID shared, each
+# instance's nodes with their own uids.
+REPEATED_SUBTREE_XML = """<root BTCPP_format="4" main_tree_to_execute="Main">
+  <BehaviorTree ID="Main" _fullpath="">
+    <Sequence _uid="1">
+      <SubTree ID="Nav" goal="{a}" _fullpath="Nav::2" _uid="2"/>
+      <SubTree ID="Nav" goal="{b}" _fullpath="Nav::5" _uid="5"/>
+    </Sequence>
+  </BehaviorTree>
+  <BehaviorTree ID="Nav" _fullpath="Nav::2">
+    <Sequence _uid="3"><Action ID="MoveTo" goal="{goal}" _uid="4"/></Sequence>
+  </BehaviorTree>
+  <BehaviorTree ID="Nav" _fullpath="Nav::5">
+    <Sequence _uid="6"><Action ID="MoveTo" goal="{goal}" _uid="7"/></Sequence>
   </BehaviorTree>
 </root>"""
 
@@ -555,6 +610,7 @@ class BoardOnLayoutTest(unittest.TestCase):
                 </Sequence>
               </BehaviorTree>
               <BehaviorTree ID="Nav" _fullpath="Nav::2"><Sequence _uid="4"/></BehaviorTree>
+              <BehaviorTree ID="Nav" _fullpath="second_nav"><Sequence _uid="5"/></BehaviorTree>
             </root>""", ["MainTree", "Nav::2", "second_nav"]),
         ]
         for label, xml, expected in cases:
@@ -606,13 +662,15 @@ class BoardOnLayoutTest(unittest.TestCase):
     def test_every_requested_board_resolves_to_exactly_one_node(self):
         # The invariant the whole panel rests on: what klein asks the robot for
         # and what it can place in the tree are the same set, with no board
-        # claimed twice.
-        for xml in (mock_robot.CROSSDOOR.xml, REAL_SHAPED_XML):
+        # claimed twice, and no node uid claimed twice either.
+        for xml in (mock_robot.CROSSDOOR.xml, REAL_SHAPED_XML, REPEATED_SUBTREE_XML):
             with self.subTest(xml=xml[:40]):
                 parsed = parse_layout(xml, 1)
                 found = [board for board, _depth, _uid in self.boards(parsed.tree)]
                 self.assertEqual(sorted(found), sorted(parsed.blackboard_names))
                 self.assertEqual(len(found), len(set(found)))
+                uids = collect_uids(parsed.tree)
+                self.assertEqual(len(uids), len(set(uids)))
 
 
 if __name__ == "__main__":

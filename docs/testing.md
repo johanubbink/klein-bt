@@ -148,7 +148,7 @@ Groot2 request on its own socket, for driving a target without klein.
   `wait_for_nodes(count)` (that many cards, and no card or link left in a d3
   transition; `unfold=True` also opens every fold it meets, with one
   relayout (`KleinTree.unfoldAll()`), since a tree opens with its SubTree
-  cards folded, and `open(unfold=True)` and `unfold_all()` use it), `wait_connected()`, `nodes()` (each card's uid from its d3
+  cards folded, and `open(unfold=True)` and `unfold_all()` use it), `wait_connected()` (the bar's mode, `#tr-mode[data-mode]`, says Live), `nodes()` (each card's uid from its d3
   datum, name, the state it is painted in, its `data-status` and
   `data-from`, which `styles.css` paints the outline and cap by, the words
   its cap says (`aria-label`: "Running", "was Success"), whether it wears
@@ -156,7 +156,7 @@ Groot2 request on its own socket, for driving a target without klein.
   `state()` (`{uid: {status, from}}` as painted; a card whose cap's words
   disagree with its paint gets a status naming that, so no oracle passes
   it), `snapshot()` (cards, the last `status` frame the page received,
-  `statusCount`, the connection dot, and `kleinDebug`'s
+  `statusCount`, the bar's mode and its connection words, and `kleinDebug`'s
   `displayed`/`displaySource`, read in one JS task so they agree;
   `painted=True` reads once no render is queued, so `displayed` is painted
   from every frame `statusCount` counts, not an animation frame behind),
@@ -178,7 +178,8 @@ Groot2 request on its own socket, for driving a target without klein.
   the dashboard acted on a press: `preventDefault`ed it),
   `focus_control(name)`, `click_control(name)` and `focus_released()` (the
   panes' controls by what they are, `CONTROLS`, to put the focus where the
-  keys must still work; a setting opens the settings first),
+  keys must still work; a setting opens the settings first, the filter
+  shows the Timeline view),
   `view(name)` and `shown_view()` (the Tree or the Timeline view, by its
   rail icon), `toggle_panel()` (the Tree view's side panel, by its rail
   icon again), `popover()` and `toggle_popover(name)` (the key sheet or the
@@ -217,18 +218,17 @@ The page code the UI tests, `BrowserProbe` and `scripts/` evaluate reaches
 the dashboard through globals that `app.js` puts on `window` for them, in
 one block at its end ("Page globals"): the modules as app.js imports them
 (`KleinRecording`, `KleinCursor`, `KleinWindow`, `KleinView`, `KleinUI`,
-`KleinTree`, `KleinBlackboard`, `KleinLog`, `KleinTransport`, `KleinDrawer`,
-`KleinTimeline`, `KleinOverview`, `KleinRail`, `KleinRenderers`), `kleinDebug`, app.js's
+`KleinFormat`, `KleinTree`, `KleinBlackboard`, `KleinLog` (its `debugRows`),
+`KleinTransport` (the bar: its `goLive`), `KleinTimeline`, `KleinOverview`,
+`KleinRail`, `KleinRecorder` (its `summary`, `show`), `KleinRenderers`), `kleinDebug`, app.js's
 own state and functions (`clock`, `selection`, `selectNode`,
 `clearSelection`, `seek`, `render`, `recordingStore`, …),
 and a few names that now live in a module but keep the name the tests know:
 the canvas's (`rootNodeSnapshot`, `runningFrontier`: tree.js; `svg`,
 `zoomBehavior`, `visibleViewport`: camera.js), the blackboard panel's (`bbGroupEls`,
 `bbGroupOpen`, `renderBlackboards`, `resetBlackboards`, `frameTrack`:
-blackboard.js), and `KleinDrawer`, which is drawer.js plus the Log's
-`debugRows` (log.js), the transport's `goLive` (transport.js) and the
-clock's words (`formatTime`, `formatClock`: ui.js). The modules share
-nothing through `window`, so a name a test needs goes in that block.
+blackboard.js). The modules share nothing through `window`, so a name a
+test needs goes in that block.
 Variables are accessors; a test can set `recordingSupport` or swap `render`,
 `requestRender`, `showTree` or `paintStatus` (app.js's binding of the
 canvas's painter), and app.js uses the new one. A module's exports can't be
@@ -264,13 +264,14 @@ segment's records, `state_at_seq`, `seq_at(t)`, the cards' `labels`,
 `bb_at(seg, t)`, a node's `intervals` and `changes` (where `[` and `]` stop), the tree `runs`, the transitions in
 a span (`count_in`), and (given each segment's layout) the Log's `rows`.
 With it, the dashboard's wording
-written out again (`fmt_time`, `fmt_delta`, `fmt_span`, `card_label`,
-`names`). The UI tests compare the browser with it, the integration tests a
-saved file.
+written out again (`fmt_time`, `fmt_delta`, `fmt_span`, the bar's
+`fmt_rel`, `fmt_file`, `fmt_abs` and the recorder's `fmt_hms`,
+`card_label`, `names`). The UI tests compare the browser with it, the
+integration tests a saved file.
 
 **Screenshots and kept files.** With `KLEIN_SHOTS=1`, `screenshot()` saves a
 PNG to `tests/ui/artifacts/<group>/<name>.png` (gitignored; groups are named by
-feature: `drawer`, `log`, `blackboard`, `overview`, …), and the recording
+feature: `panels`, `log`, `blackboard`, `overview`, …), and the recording
 tests keep their downloaded `.btlog` files in `tests/ui/artifacts/groot2/` for
 opening in Groot2. Without it nothing is written. Use it to look at a change.
 
@@ -358,7 +359,15 @@ the canvas's text measure), `defaultFolds` (fits, the 11/14 edge,
 vertical and horizontal), `foldCount` (the 10 000 edge) and
 `columnLefts` (a pill that fits, a `+999` that widens its gap, a pill
 beside a narrower card) and the camera's `shortfall` (in view, past
-either edge, too big and centred). `python -m tests.make_vectors FILE.json` writes
+either edge, too big and centred). `format.js`'s words (`format_vectors`)
+are a hand table from docs/ui-rules.md §7 and §9.5: the bar's relative
+clock (the minus sign U+2212, `now`, the 1 min and 1 h edges after
+rounding), an opened file's position, durations (340 ms, 9.6 s, 2:03), the
+rail's length (`2:27`, `1.0 h`, `12 h`), the offline count and counts
+(`4800`, then `12.3k`); the wall time and the Log's time against the
+harness `Model`'s wording. `KleinView.frame` (`frame_vectors`) also expects
+the bar's mode in each situation: live, the past (even with the robot
+gone), offline and an opened file. `python -m tests.make_vectors FILE.json` writes
 the replay vectors out, to read a failure.
 
 ### Fixtures — `tests/fixtures/`

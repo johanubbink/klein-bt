@@ -5,8 +5,8 @@ with the gateway's own model (``GET /debug/state``, ``--debug``) as the
 reference:
 
 * dragging the playhead to 5 times shows, on every card, the model's state
-  at each time, and the transport row's clock that time;
-* the transport's |◀ ▶| visit consecutive seqs (unfiltered, every record is
+  at each time, and the bar's clock that time (its tooltip) with Go live;
+* the bar's step buttons visit consecutive seqs (unfiltered, every record is
   a row);
 * folding a card (its double-click) folds its rows and a row's chevron folds
   the card, Alt or not;
@@ -21,7 +21,7 @@ reference:
   head, the time before the oldest record empty and its start edge marked
   "Recording starts" (live, the playhead is the axis's right end);
 * zooming keeps the playhead in place, a paused window rebuilds nothing,
-  and a drag on the lanes pans; zoom to fit (⤢ and \\) makes the window the
+  and a drag on the lanes pans; zoom to fit (its button and R) makes the window the
   oldest record to the head, paused or live, and R in the Tree view fits
   the tree, not the window;
 * the overview's box is the window, an eighth of its strip, however the
@@ -34,7 +34,7 @@ the browser's mirror and the gateway's dump read after it agree.
 
 ``TimelineAcrossASwapTest``: across a tree swap the other tree's stretch is a
 band, the playhead dragged into it shows that tree's rows, and playing from
-the past reaches the head and goes live, where ❚❚ pauses at the head.
+the past reaches the head and goes live, where pause pauses at the head.
 
 ``TimelineReplayTest``: on real t11 timing (the mock replaying the t11
 FileLogger2 fixture), every row's bars, outcome caps and single marks sit
@@ -49,7 +49,7 @@ import time
 import unittest
 from pathlib import Path
 
-from tests.harness.model import Model, fmt_time, names
+from tests.harness.model import Model, fmt_abs, names
 from tests.harness.probes import BACK_TO_LIVE, NEXT_FRAME
 from tests.harness.targets import ReplayTarget
 from tests.ui import CARD_LABELS, OVERVIEW, DashboardCase, mid, overview_t, overview_x
@@ -63,15 +63,20 @@ SETTLED_US = 1_000_000          # how far behind the head the browser surely has
 RUNNING, OUTCOMES = 1, (2, 3, 4)
 MARK_SETTLED_US = 300_000       # on t11: how long until a single mark is surely drawn
 
-# The cards, the transport's clock and Live / Go live button and the
-# Timeline's cursor, read in one task.
+# The cards, the bar's clock (its words and its tooltip), its mode and
+# whether Go live shows, and the Timeline's cursor, read in one task.
 _READ = """() => ({
   cards: """ + CARD_LABELS + """,
   past: document.body.classList.contains('viewing-past'),
   clock: document.getElementById('tr-clock').textContent,
-  state: (j => [j.dataset.state, j.textContent, j.disabled])(document.getElementById('tr-jump')),
+  clockTip: document.getElementById('tr-clock').title,
+  state: [document.getElementById('tr-mode').dataset.mode,
+          document.getElementById('tr-jump').getClientRects().length > 0],
   tl: KleinTimeline.debug(),
 })"""
+# Live, or the robot frozen for the play to the head (SIGSTOP) long enough
+# to count as gone: either way at the head, with no Go live.
+AT_HEAD = (["live", False], ["offline", False])
 
 # The rows listed: [id, uid, header, context, chevron text] in order.
 _ROWS = """() => [...document.querySelectorAll('#tl-rows .tl-row')].map(r => [
@@ -156,7 +161,7 @@ class TimelineTest(DashboardCase):
         self.browser.go_live()
         self.browser.clear_selection()
         self.browser.view("timeline")
-        self.page.fill("#drawer-filter", "")
+        self.page.fill("#tl-filter", "")
         self.frame()
 
     # -- helpers ---------------------------------------------------------- #
@@ -264,8 +269,8 @@ class TimelineTest(DashboardCase):
             t = view["tl"]["pos"]["t"]
             self.assertAlmostEqual(self.x_of(t, tl), x, delta=1, msg="the playhead follows the pointer")
             self.assertTrue(view["past"])
-            self.assertEqual(view["clock"], fmt_time(t))
-            self.assertEqual(view["state"], ["past", "Go live ⏭︎", False])
+            self.assertEqual(view["clockTip"], fmt_abs(t))
+            self.assertEqual(view["state"], ["past", True])
             self.assert_cards(view, model.labels(*model.seq_at(t), dict(view["cards"])), f"at {t}")
         self.assertEqual(len({v["tl"]["pos"]["seq"] for _x, v in seen}), 5, "five moments")
 
@@ -459,7 +464,7 @@ class TimelineTest(DashboardCase):
     def test_the_filter_keeps_the_logs_rows(self):
         table = names(self.layout)
         for needle in ("pick", "DoorClosed", "door", "zzz"):
-            self.page.fill("#drawer-filter", needle)
+            self.page.fill("#tl-filter", needle)
             self.frame()
             rows = self.rows()
             kept = {uid for _id, uid, _h, context, _c in rows if not context}
@@ -474,8 +479,8 @@ class TimelineTest(DashboardCase):
         self.assertEqual(self.page.text_content("#tl-empty"), "No nodes match “zzz”.")
 
     def test_zoom_keeps_the_playhead_and_pans(self):
-        # − shortens the window, + lengthens it (by their labels, as read).
-        shorter, longer = "#tl-zoom button:text-is('−')", "#tl-zoom button:text-is('+')"
+        # − shortens the window, + lengthens it.
+        shorter, longer = "#tl-zoom-in", "#tl-zoom-out"
         # A recording of 6 s at least, run alone too: the first window a
         # second shorter than it (below) is then longer than 2 s.
         self.page.wait_for_function(
@@ -534,9 +539,9 @@ class TimelineTest(DashboardCase):
             self.page.click(longer)
         self.assertEqual(self.page.evaluate("() => KleinTimeline.debug().span"), 30_000_000)
 
-        # Zoom to fit, by ⤢ and by R (Alt+R or Shift+R does nothing): the
-        # window is the oldest record to the head, paused or live (then
-        # following the head on). A mouse click on ⤢ or a rail icon lets go
+        # Zoom to fit, by its button and by R (Alt+R or Shift+R does nothing):
+        # the window is the oldest record to the head, paused or live (then
+        # following the head on). A mouse click on fit or a rail icon lets go
         # of the focus, so Space plays. In the Tree view R fits the tree, not
         # the window. A cursor moved there (Home) is in the window as soon as
         # the Timeline's icon is clicked, its bars drawn for that window in
@@ -586,9 +591,10 @@ class TimelineTest(DashboardCase):
             self.assertFalse(tl["pos"]["live"])
             self.assertTrue(tl["t0"] <= tl["pos"]["t"] <= tl["t1"], tl)
             self.assertEqual((tl["span"], tl["barsT1"]), (2e6, tl["t1"]))
-            self.assertEqual({b: self.page.get_attribute(b, "title")[-3:]
+            self.assertEqual({b: self.page.get_attribute(b, "title")
                               for b in ("#tr-prev", "#tr-next", "#tl-fit")},
-                             {"#tr-prev": "(←)", "#tr-next": "(→)", "#tl-fit": "(R)"})
+                             {"#tr-prev": "Previous transition ←", "#tr-next": "Next transition →",
+                              "#tl-fit": "Fit R"})
         finally:
             self.set_span(30_000_000)
 
@@ -661,8 +667,8 @@ class TimelineTest(DashboardCase):
             finally:
                 mouse.up()
             self.assertEqual(len(still), 1, "the window and the strip hold still")
-            self.assertFalse(page.evaluate("!!document.activeElement.closest('#drawer')"),
-                             "a press doesn't focus the drawer: R and F keep working")
+            self.assertFalse(page.evaluate("!!document.activeElement.closest('#bar')"),
+                             "a press doesn't focus the bar: R and F keep working")
             v = overview("after a scrub")
             self.assertLessEqual(v["tl"]["t0"], v["tl"]["pos"]["t"])
             self.assertLessEqual(v["tl"]["pos"]["t"], v["tl"]["t1"])
@@ -769,17 +775,17 @@ class TimelineAcrossASwapTest(DashboardCase):
             # old tree's cards fading out beside the new tree's for 250 ms.
             self.browser.wait_for_nodes(1)
             view = page.evaluate(_READ)
-            self.assertEqual(view["state"], ["live", "Live", True])
+            self.assertIn(view["state"], AT_HEAD)
             shown = Model(self.gw.require_debug_state()).head_time()
-            self.assertEqual(view["clock"], fmt_time(shown), "the head's time (or its sample's)")
+            self.assertIn(view["clockTip"], (fmt_abs(shown), f"Last seen {fmt_abs(shown)}"),
+                          "the head's time (or its sample's)")
             self.assertGreater(took, 0.4, "played at 1x, not jumped")
-            # Live, ❚❚ pauses at the moment shown: the head's state, the same
-            # clock; ▶ from there is at the head, so live again at once.
+            # Live, pause pauses at the moment shown: the head's state, the same
+            # moment; play from there is at the head, so live again at once.
             self.assertFalse(page.is_disabled("#tr-play"))
-            self.assertEqual([page.text_content("#tr-play"),
-                              page.get_attribute("#tr-play", "aria-label"),
+            self.assertEqual([page.get_attribute("#tr-play", "aria-label"),
                               page.get_attribute("#tr-play", "title")],
-                             ["❚❚", "Pause", "Pause (Space)"])
+                             ["Pause", "Pause Space"])
             page.click("#tr-play")
             self.frame()
             paused = page.evaluate(_READ)
@@ -787,15 +793,15 @@ class TimelineAcrossASwapTest(DashboardCase):
             last = paused["tl"]["pos"]["seg"]
             head_seq = page.evaluate("() => kleinDebug().segments.at(-1).headSeq")
             self.assertEqual((pos["seq"], pos["t"], pos["live"]), (head_seq, shown, False))
-            self.assertEqual(paused["state"], ["past", "Go live ⏭︎", False])
-            self.assertEqual(paused["clock"], view["clock"])
+            self.assertEqual(paused["state"], ["past", True])
+            self.assertEqual((paused["clock"], paused["clockTip"]), ("now", fmt_abs(shown)))
             cards = dict(paused["cards"])
             self.assertEqual(cards, dict(view["cards"]))
             self.assertEqual(cards, Model(self.gw.require_debug_state()).labels(last, head_seq, cards))
-            self.assertEqual(page.text_content("#tr-play"), "▶︎")
+            self.assertEqual(page.get_attribute("#tr-play", "aria-label"), "Play")
             page.click("#tr-play")
             page.wait_for_function("!document.body.classList.contains('viewing-past')")
-            self.assertEqual(page.evaluate(_READ)["state"], ["live", "Live", True])
+            self.assertIn(page.evaluate(_READ)["state"], AT_HEAD)
         finally:
             robot.proc.send_signal(signal.SIGCONT)
 
@@ -938,7 +944,8 @@ class TimelineReplayTest(DashboardCase):
         page = self.page
         height = page.evaluate("() => document.documentElement.style.getPropertyValue('--log-height')")
         page.evaluate("() => document.documentElement.style.setProperty('--log-height',"
-                      " (document.getElementById('timeline-view').clientHeight - 74) + 'px')")
+                      " (document.getElementById('timeline-view').clientHeight - 74"
+                      " - document.getElementById('tl-header').offsetHeight) + 'px')")
         self.frame()
         geometry = """() => {
           const body = document.getElementById('tl-panel');

@@ -26,11 +26,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   replace the legend and the hint line.** The rail on the left switches
   views (or `1` and `2`), keeping the selection and the moment shown; the
   inspector opens the other view on its node. The Timeline view puts the
-  Timeline over the Log, with a split you drag; the drawer keeps only the
-  transport and the recorder. Clicking the Tree icon again folds the
+  Timeline over the Log, with a split you drag, under a header with the
+  filter and the window's zoom. Clicking the Tree icon again folds the
   Blackboard panel away. `?` lists every key; the settings choose the theme
   (Auto, Light, Dark) and the layout, and klein remembers both and the view.
-- **Keys work wherever the focus is**, the sidebar and the drawer included
+- **One bottom bar, and the recorder moves to the rail.** The bar is one
+  row: the transport, the mode (`● Live`, **Go live** in its place in the
+  past, `Offline`, `File`) and a clock relative to now (`now`, `−9.6 s`;
+  an opened file's position, `0:12.4 / 0:47.3`; offline the seconds since
+  the robot was last seen), with the time of day in its tooltip, then the
+  minimap. The rail shows what is kept (`2:27`) and Save. The past is drawn
+  in blue, not amber. A lost connection is the Offline mode, not a banner;
+  until a tree arrives the canvas says what it waits for. Banners are one
+  line with a ✕. The inspector's ◀ ▶ are off with no change to step to, and
+  counts below 10 000 are written in full.
+- **Keys work wherever the focus is**, the sidebar and the bar included
   (a text field keeps them). **Esc steps back one thing at a time**, and
   goes live once there is nothing else to close. **`\` is now R**: R fits
   the tree, or in the Timeline view zooms the Timeline to fit.

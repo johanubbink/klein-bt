@@ -507,22 +507,24 @@ CARDS_SETTLED = ("![...document.querySelectorAll('#canvas g.node, #canvas path.l
 # for it together with something else (``BrowserProbe.settle`` alone).
 SETTLED = f"!document.getElementById('canvas').__transition && {CARDS_SETTLED}"
 
+# The bar's mode ("live", "past", "offline", "file") and its word's
+# tooltip, the connection in words.
 _READ_CONNECTION = """
 () => {
-  const dot = document.getElementById("conn-dot");
-  const text = document.getElementById("conn-text");
-  return { classes: dot ? dot.getAttribute("class") : null,
-           text: text ? text.textContent : null };
+  const slot = document.getElementById("tr-mode");
+  return { mode: slot ? slot.dataset.mode : null,
+           detail: slot ? document.getElementById("tr-mode-word").title : null };
 }
 """
+# The bar's mode as a JS expression.
+MODE = "document.getElementById('tr-mode').dataset.mode"
 
 
 # Resolves once the next frame has been painted (the first rAF reaches the
 # frame, the second runs after it rendered).
 NEXT_FRAME = "() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))"
 
-# The drawer's "Go live" button ("Go to end" for an opened file), in
-# its transport row.
+# The bar's "Go live" button, in its mode slot while in the past.
 BACK_TO_LIVE = "#tr-jump"
 
 # Recording frames handed straight to the page's store, then one render.
@@ -559,16 +561,6 @@ def card_state(node):
     if label_to_state(node["label"]) != painted:
         return {"status": f"cap says {node['label']!r}, painted {painted}", "from": None}
     return painted
-
-
-def dot_state(classes):
-    """``"online"`` (green), ``"warn"`` (amber) or ``"offline"`` (red) from the dot's classes."""
-    names = (classes or "").split()
-    if "online" in names:
-        return "online"
-    if "warn" in names:
-        return "warn"
-    return "offline"
 
 
 class BrowserProbe:
@@ -647,7 +639,7 @@ class BrowserProbe:
 
     def go_live(self):
         """Back to live (what "Go live" and Esc do), unless already live."""
-        self.page.evaluate("() => { if (clock.mode !== 'live') KleinDrawer.goLive(); }")
+        self.page.evaluate("() => { if (clock.mode !== 'live') KleinTransport.goLive(); }")
         self.page.wait_for_function("!document.body.classList.contains('viewing-past')")
 
     def feed(self, frames):
@@ -677,10 +669,8 @@ class BrowserProbe:
             timeout=timeout * 1000)
 
     def wait_connected(self, timeout=10.0):
-        self.page.wait_for_function(
-            "(document.getElementById('conn-dot') || {}).className"
-            " && document.getElementById('conn-dot').classList.contains('online')",
-            timeout=timeout * 1000)
+        """Wait until the bar says Live: klein and the robot reachable."""
+        self.page.wait_for_function(f"{MODE} === 'live'", timeout=timeout * 1000)
 
     def wait_for_status_frames(self, count=1, timeout=10.0):
         self.page.wait_for_function(
@@ -696,7 +686,8 @@ class BrowserProbe:
                 for n in (nodes if nodes is not None else self.nodes()) if n["uid"] is not None}
 
     def snapshot(self, before_js=None, painted=False):
-        """The cards, the last status frame the page received, and the dot — read
+        """The cards, the last status frame the page received, and the bar's
+        mode (``connection``: ``{"mode", "detail"}``) — read
         in one evaluate, so they are mutually consistent. ``before_js`` (a
         statement) runs first in the same task, e.g. to tamper with the DOM.
 
@@ -722,7 +713,6 @@ class BrowserProbe:
         else:
             snap = self.page.evaluate(script)
         snap["state"] = self.state(snap["nodes"])
-        snap["connection"]["state"] = dot_state(snap["connection"]["classes"])
         last = snap.get("lastStatus") or {}
         snap["lastStatus"] = {int(k): v for k, v in last.items()}
         if snap["displayed"] is not None:
@@ -846,29 +836,34 @@ class BrowserProbe:
 
     # The panes' controls that can hold the focus, by what they are: the keys
     # work, or the control keeps them, wherever the focus is. Each is a
-    # selector to focus or click as a person does, and the popover it is in
-    # (opened first), if any. The setting is the theme's chosen segment.
+    # selector to focus or click as a person does, the popover it is in
+    # (opened first), if any, and the view it is in (shown first), if only
+    # one. The setting is the theme's chosen segment; the filter is in the
+    # Timeline view's header.
     CONTROLS = {
-        "transport button": ("#tr-play", None),
-        "rail button": ("#rail-tree", None),
-        "setting": ('#popover [data-setting="theme"] [aria-checked="true"]', "settings"),
-        "board disclosure": ("#bb-groups button[aria-expanded]", None),
-        "filter": ("#drawer-filter", None),
+        "transport button": ("#tr-play", None, None),
+        "rail button": ("#rail-tree", None, None),
+        "setting": ('#popover [data-setting="theme"] [aria-checked="true"]', "settings", None),
+        "board disclosure": ("#bb-groups button[aria-expanded]", None, None),
+        "filter": ("#tl-filter", None, "timeline"),
     }
+
+    def _reach(self, name):
+        """The control ``name``'s locator, its view shown and popover open."""
+        selector, popover, view = self.CONTROLS[name]
+        if view:
+            self.view(view)
+        if popover and self.popover() != popover:
+            self.toggle_popover(popover)
+        return self.page.locator(selector).first
 
     def focus_control(self, name):
         """Give the keyboard focus to the pane control ``name`` (``CONTROLS``)."""
-        selector, popover = self.CONTROLS[name]
-        if popover and self.popover() != popover:
-            self.toggle_popover(popover)
-        self.page.locator(selector).first.focus()
+        self._reach(name).focus()
 
     def click_control(self, name):
         """Click the pane control ``name`` (``CONTROLS``) with the mouse."""
-        selector, popover = self.CONTROLS[name]
-        if popover and self.popover() != popover:
-            self.toggle_popover(popover)
-        self.page.locator(selector).first.click()
+        self._reach(name).click()
 
     # -- views and the rail ------------------------------------------------ #
     def shown_view(self):

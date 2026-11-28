@@ -1,31 +1,31 @@
 """The two resizable panels, the Tree view's sidebar (the Blackboard panel)
 and the Timeline view's Log, the camera that frames the canvas beside the
-sidebar and above the drawer, the settings, and the drawer's recorder pill.
+sidebar and above the bar, the settings, and the rail's recorder.
 
 Checked in a real browser (Playwright) against the mock robot. Each panel
 drags to resize within its clamps, keeps its size and collapsed state across a
 reload, folds by double-click or its toggle (the sidebar's is the active Tree
 icon in the rail), and falls back to its default when storage throws, as do
 the theme, the layout and the view; R and F frame the space the panels leave,
-and banners stay over it. The recorder pill shows the kept recording (its
-tooltip the whole summary), its size-limit notes, and keeps its numbers in a
-narrow window. Skipped when Playwright is missing.
+and banners stay over it. The recorder shows the length kept (its tooltip
+the whole summary) and its size-limit notes, at one width whatever it says;
+the bar stays one row in a narrow window. Skipped when Playwright is missing.
 """
 import re
 import tempfile
 import unittest
 from pathlib import Path
 
-from tests.harness.model import fmt_span
+from tests.harness.model import fmt_hms, fmt_span
 from tests.harness.probes import PARSED_THEME, RECORD_PARSED_THEME, THEME, GatewayProbe
 from tests.harness.targets import MockTarget
 from tests.helpers import write_large_tree
 from tests.ui import FOLD, DashboardCase
 
 
-SHOTS = "drawer"                    # screenshot group (KLEIN_SHOTS=1)
+SHOTS = "panels"                    # screenshot group (KLEIN_SHOTS=1)
 WIDTH, HEIGHT = 1400, 900
-DRAWER = 97                         # the drawer: two 48 px rows and its top border
+BAR = 33                            # the bar: its 32 px row and its top border
 LOG_STRIP = 33                      # the collapsed Log: its 32 px header and its top border
 
 # Per panel: its view, default, sizes to drag to, the clamps (and a drag past
@@ -37,22 +37,23 @@ PANELS = {
                     max=WIDTH // 2, over=WIDTH - 20, small=(1000, HEIGHT), small_max=500,
                     handle="#sidebar-handle", button=None, collapsed=0, kept=420, dragged=None),
     "log": dict(view="timeline", default=280, sizes=(200, 450, 600), min=100, under=10,
-                max=HEIGHT - DRAWER - 120, over=HEIGHT - 5, small=(WIDTH, 600),
-                small_max=600 - DRAWER - 120, handle="#log-handle", button="#log-collapse",
+                max=HEIGHT - BAR - 120, over=HEIGHT - 5, small=(WIDTH, 600),
+                small_max=600 - BAR - 120, handle="#log-handle", button="#log-collapse",
                 collapsed=LOG_STRIP, kept=350, dragged=250),
 }
 ELEMENT = {"sidebar": "sidebar", "log": "log-panel"}
 
-# Everything the panels move, read in one task: the drawer's box, the rail's
-# and the sidebar's width, the Log's height, the camera's visible viewport,
-# the banner, and every card's box.
+# Everything the panels move, read in one task: the bar's box, the rail's
+# and the sidebar's width (and where it ends), the Log's height, the
+# camera's visible viewport, the banner, and every card's box.
 _GEOMETRY = """() => {
-  const d = document.getElementById('drawer').getBoundingClientRect();
+  const d = document.getElementById('bar').getBoundingClientRect();
+  const s = document.getElementById('sidebar').getBoundingClientRect();
   const b = document.querySelector('#banner-stack .banner');
   return {
-    drawerTop: d.top, drawerHeight: d.height, drawerLeft: d.left,
+    barTop: d.top, barHeight: d.height, barLeft: d.left,
     rail: document.getElementById('rail').getBoundingClientRect().width,
-    sidebar: document.getElementById('sidebar').getBoundingClientRect().width,
+    sidebar: s.width, sidebarBottom: s.bottom,
     log: document.getElementById('log-panel').getBoundingClientRect().height,
     left: sidebarWidth(), view: visibleViewport(), width: innerWidth, height: innerHeight,
     banner: b ? b.getBoundingClientRect().toJSON() : null,
@@ -113,13 +114,13 @@ class _PanelsCase(DashboardCase):
         return self.browser.page.evaluate(_GEOMETRY)
 
     def drag_to(self, panel, size):
-        """Drag the Log's top edge to ``size`` px above the drawer, or the
+        """Drag the Log's top edge to ``size`` px above the bar, or the
         sidebar's right edge to ``size`` px right of the rail."""
         g = self.geometry()
         if panel == "log":
             x = g["rail"] + (g["width"] - g["rail"]) / 2
-            top = g["drawerTop"] - g["log"]
-            self.browser.drag((x, top), (x, g["drawerTop"] - size))
+            top = g["barTop"] - g["log"]
+            self.browser.drag((x, top), (x, g["barTop"] - size))
         else:
             edge = g["rail"] + g["sidebar"]
             self.browser.drag((edge, g["height"] / 3), (g["rail"] + size, g["height"] / 3))
@@ -133,28 +134,32 @@ class _PanelsCase(DashboardCase):
             self.browser.toggle_panel()
 
     def assert_size(self, panel, expected, msg=None):
-        """The panel's size; for the sidebar, the camera's and the drawer's
-        left edges agree with it (right of the rail)."""
+        """The panel's size; for the sidebar, the camera's left edge agrees
+        with it (right of the rail), and it ends on the bar, which runs
+        under it from the rail."""
         g = self.geometry()
         if panel == "log":
             self.assertAlmostEqual(g["log"], expected, delta=1, msg=msg)
         else:
             self.assertAlmostEqual(g["sidebar"], expected, delta=1, msg=msg)
-            for got in (g["left"], g["view"]["left"], g["drawerLeft"]):
+            for got in (g["left"], g["view"]["left"]):
                 self.assertAlmostEqual(got - g["rail"], expected, delta=1, msg=msg)
+            if expected:
+                self.assertAlmostEqual(g["sidebarBottom"], g["barTop"], delta=1, msg=msg)
+            self.assertAlmostEqual(g["barLeft"], g["rail"], delta=1, msg=msg)
         return g
 
     def assert_visible(self, g, uids, what):
         """Each card lies wholly in the visible viewport: right of the sidebar,
-        below the banner strip, above the drawer."""
+        below the banner strip, above the bar."""
         cards = {c["uid"]: c for c in g["cards"]}
         for uid in uids:
             c = cards[uid]
             self.assertGreaterEqual(c["x"], g["left"] - 1, f"{what}: uid {uid} under the sidebar")
             self.assertLessEqual(c["right"], g["width"] + 1, f"{what}: uid {uid} off the right")
             self.assertGreaterEqual(c["y"], g["view"]["top"] - 1, f"{what}: uid {uid} off the top")
-            self.assertLessEqual(c["bottom"], g["drawerTop"] + 1,
-                                 f"{what}: uid {uid} under the drawer ({c} vs {g['drawerTop']})")
+            self.assertLessEqual(c["bottom"], g["barTop"] + 1,
+                                 f"{what}: uid {uid} under the bar ({c} vs {g['barTop']})")
 
     def assert_framed(self, what, centred=False):
         """After R the whole tree fits the visible viewport and fills it one
@@ -221,8 +226,7 @@ class PanelsTest(_PanelsCase):
                                                    else "width", p["small_max"]])
                     if panel == "sidebar":
                         g = self.geometry()
-                        self.assertAlmostEqual(g["drawerLeft"] - g["rail"], p["small_max"],
-                                               delta=1)
+                        self.assertAlmostEqual(g["left"] - g["rail"], p["small_max"], delta=1)
                 finally:
                     b.page.set_viewport_size({"width": WIDTH, "height": HEIGHT})
                 if panel == "sidebar":
@@ -354,7 +358,7 @@ class PanelsTest(_PanelsCase):
             page.close()
 
     def test_banners_stay_over_the_visible_canvas(self):
-        """At every panel size the banner lies above the drawer, centred over
+        """At every panel size the banner lies above the bar, centred over
         the view right of the side panel: the sidebar in the Tree view, the
         rail alone in the Timeline view."""
         b = self.browser
@@ -377,8 +381,8 @@ class PanelsTest(_PanelsCase):
                         self.assertIsNotNone(box, where)
                         self.assertGreater(box["height"], 0, where)
                         self.assertGreaterEqual(box["top"], 0, where)
-                        self.assertLessEqual(box["bottom"], g["drawerTop"],
-                                             f"banner under the drawer, {where}")
+                        self.assertLessEqual(box["bottom"], g["barTop"],
+                                             f"banner under the bar, {where}")
                         side = g["left"] if panel == "sidebar" else g["rail"]
                         self.assertAlmostEqual((box["left"] + box["right"]) / 2,
                                                (side + g["width"]) / 2, delta=1, msg=where)
@@ -422,11 +426,11 @@ class CameraTest(_PanelsCase):
             self.settle()
             self.assertEqual(b.page.evaluate(_TRANSFORM), fitted)
 
-        with self.subTest("both layouts, above the drawer"):
+        with self.subTest("both layouts, above the bar"):
             self.fresh()
             for layout in ("vertical", "horizontal"):
                 b.set_layout(layout)
-                self.assertAlmostEqual(self.geometry()["drawerHeight"], DRAWER, delta=1)
+                self.assertAlmostEqual(self.geometry()["barHeight"], BAR, delta=1)
                 self.assert_framed(layout)
                 b.screenshot(SHOTS, f"{layout}_layout")
             b.set_layout("vertical")
@@ -572,35 +576,34 @@ class CameraTest(_PanelsCase):
                 self.assertTrue(b.focus_released(), where)
 
 
-class ChipTest(_PanelsCase):
-    """The drawer's recorder pill (#drawer-chip and Save)."""
+class RecorderTest(_PanelsCase):
+    """The rail's recorder (#recorder: its mark, the length kept and Save)."""
 
-    def test_the_chip_shows_the_kept_recording(self):
+    def test_the_recorder_shows_the_kept_recording(self):
         b = self.browser
-        b.page.wait_for_function("document.getElementById('drawer-chip').title"
+        b.page.wait_for_function("document.getElementById('rec-info').title"
                                  ".includes('transitions')")
-        text, shown, count, note = b.page.evaluate(
-            "() => [document.getElementById('drawer-chip').title,"
-            " [...document.querySelectorAll('#drawer-chip-text > span')].map(e => e.textContent),"
-            " window.kleinDebug().segments.reduce((n, s) => n + s.headSeq - s.startSeq, 0),"
-            " document.getElementById('drawer-note').hidden]")
-        self.assertRegex(text, r"^Recording · last \d+ s · \d+(\.\d)?k? transitions · \d+ kB$")
-        # The pill itself: the span kept and the size, as in the tooltip.
-        span, size = re.match(r"Recording · last (\d+ s) · .* · (\d+ kB)$", text).groups()
-        self.assertEqual(shown, ["Recording", f"{span} · {size}"])
-        shown = re.search(r"· ([\d.]+)(k?) transitions", text)
-        self.assertAlmostEqual(float(shown.group(1)) * (1000 if shown.group(2) else 1), count,
+        r, count = b.page.evaluate(
+            f"() => [({_RECORDER})(),"
+            " window.kleinDebug().segments.reduce((n, s) => n + s.headSeq - s.startSeq, 0)]")
+        got = re.match(r"^Recording · (\d+:\d\d) · ([\d.]+)(k?) transitions · \d+ kB$", r["title"])
+        self.assertTrue(got, r["title"])
+        # The rail: the length kept, as in the tooltip (m:ss below an hour).
+        self.assertEqual(r["length"], got.group(1))
+        self.assertAlmostEqual(float(got.group(2)) * (1000 if got.group(3) else 1), count,
                                delta=max(30, count * 0.06))     # a few polls apart
-        self.assertTrue(note, "no size cap has cut anything")
-        self.assertEqual(b.page.get_attribute("#drawer-chip", "data-state"), "on")
+        self.assertEqual((r["state"], r["mark"]), ("on", "dot"))
+        self.assertEqual((r["save"]["disabled"], r["save"]["hidden"]), (False, False))
+        self.assertRegex(r["save"]["title"], r"^Save recording · 1 tree run · \d+ kB$")
 
-    def test_chip_wording(self):
-        """``KleinDrawer.summary`` on hand-made mirrors: spans, counts, sizes, caps."""
+    def test_recorder_wording(self):
+        """``KleinRecorder.summary`` on hand-made mirrors: lengths, counts,
+        sizes, caps; offline, off and an opened file."""
         cases = """() => {
           const seg = (startSeq, headSeq, bbStart) => ({startSeq, headSeq, bb: {tStart: bbStart}});
           const rec = (o) => Object.assign({segments: [seg(0, 4800, 1e6)], head: 601e6,
                                             tMin: 1e6, bytes: [60000, 40000], capped: []}, o);
-          const s = (r, support = "on") => KleinDrawer.summary(r, support);
+          const s = (r, support = "on", online = true) => KleinRecorder.summary(r, support, online);
           return [
             s(rec({})),
             s(rec({tMin: 601e6 - 14 * 60e6})),                       // a slow tree keeps more
@@ -613,114 +616,112 @@ class ChipTest(_PanelsCase):
             s(rec({bytes: [300, 100]})), s(rec({bytes: [400, 100]})),
             s(rec({}), "off"), s(rec({}), "unsupported"), s(undefined, null),
             s(rec({segments: [], head: null, tMin: null})),
+            s(rec({}), "on", false),
+            s(rec({source: "file", name: "t11.btlog"}), "file", false),
           ];
         }"""
-        got = self.browser.page.evaluate(cases)
-        self.assertEqual(got, [
-            {"state": "on", "text": "Recording · last 10 min · 4.8k transitions · 100 kB",
-             "note": ""},
-            {"state": "on", "text": "Recording · last 14 min · 4.8k transitions · 100 kB",
-             "note": ""},
-            {"state": "on", "text": "Recording · last 10 min · 3.5M transitions · 244 MB",
-             "note": "blackboard history: last 10 min (size limit)"},
-            {"state": "on", "text": "Recording · last 3 min · 10 transitions · 100 kB",
-             "note": "transitions: last 3 min (size limit) · "
-                     "blackboard history: last 1 min (size limit)"},
-            {"state": "on", "text": "Recording · last 1 h 7 min · 4.8k transitions · 100 kB",
-             "note": ""},
-            {"state": "on", "text": "Recording · last 10 min · 4.8k transitions", "note": ""},
-            {"state": "on", "text": "Recording · last 10 min · 4.8k transitions · <1 kB",
-             "note": ""},
-            {"state": "on", "text": "Recording · last 10 min · 4.8k transitions · 1 kB",
-             "note": ""},
-            {"state": "off", "text": "Recording off (--record-buffer 0)", "note": ""},
-            {"state": "off", "text": "Recording needs BehaviorTree.CPP ≥ 4.3.3", "note": ""},
-            {"state": "on", "text": "Recording · waiting for the robot", "note": ""},
-            {"state": "on", "text": "Recording · waiting for the robot", "note": ""},
+        on = lambda text, length="10:00", note="": {"state": "on", "text": text, "note": note,
+                                                     "length": length}
+        off = lambda text: {"state": "off", "text": text, "note": "", "length": ""}
+        self.assertEqual(self.browser.page.evaluate(cases), [
+            on("Recording · 10:00 · 4800 transitions · 100 kB"),
+            on("Recording · 14:00 · 4800 transitions · 100 kB", "14:00"),
+            on("Recording · 10:00 · 3.5M transitions · 244 MB",
+               note="blackboard history: last 10 min (size limit)"),
+            on("Recording · 3:00 · 10 transitions · 100 kB", "3:00",
+               note="transitions: last 3 min (size limit) · "
+                    "blackboard history: last 1 min (size limit)"),
+            on("Recording · 1:06:30 · 4800 transitions · 100 kB", "1.1 h"),
+            on("Recording · 10:00 · 4800 transitions"),
+            on("Recording · 10:00 · 4800 transitions · <1 kB"),
+            on("Recording · 10:00 · 4800 transitions · 1 kB"),
+            off("Recording off (--record-buffer 0)"),
+            off("Recording needs BehaviorTree.CPP ≥ 4.3.3"),
+            on("Recording · waiting for the robot", "0:00"),
+            on("Recording · waiting for the robot", "0:00"),
+            {"state": "offline", "text": "Not recording · 10:00", "note": "", "length": "10:00"},
+            {"state": "file", "text": "t11.btlog · 10:00 · 4800 transitions", "note": "",
+             "length": ""},
         ])
 
-    def test_a_narrow_window_keeps_the_chips_numbers(self):
-        """At 1000 px with the sidebar shown, a capped pill loses its note first
-        and then "Recording", never the numbers; the titles hold it all. Both
-        drawer rows stay on one line, nothing overlapping."""
+    def test_one_width_whatever_it_says_and_the_bar_stays_one_row(self):
+        """A 12 h capped recording: the rail's length reads "12 h", uncut, at
+        the recorder's one width, which hovering doesn't change either; the
+        tooltip holds it all, the size-limit notes on a line of their own. In
+        a 700 px window the bar stays one row in both views, live and in the
+        past, and the page never scrolls sideways."""
         b = self.browser
-        b.page.set_viewport_size({"width": 1000, "height": HEIGHT})
         try:
-            # Every render shows this mirror in the pill instead of the live one.
+            # Every render shows this mirror in the recorder instead of the live one.
             b.page.evaluate("""() => {
-              const show = KleinDrawer.showRecording, draw = render;
-              const seg = {startSeq: 0, headSeq: 3500000, bb: {tStart: 421e6}};
-              const fake = {segments: [seg], head: 601e6, tMin: 1e6, bytes: [180e6, 64e6],
+              const show = KleinRecorder.show, draw = render;
+              const seg = {startSeq: 0, headSeq: 3500000, bb: {tStart: 43021e6}};
+              const fake = {segments: [seg], head: 43201e6, tMin: 1e6, bytes: [180e6, 64e6],
                             capped: ["transitions", "blackboard"]};
-              render = () => { draw(); show(fake, "on"); };
-              show(fake, "on");
+              render = () => { draw(); show(fake, "on", true); };
+              show(fake, "on", true);
             }""")
-            b.page.evaluate(_PRESS_R)       # the camera doesn't follow a resize by itself
-            self.settle()
-            chip = b.page.evaluate("""() => {
-              const box = (el) => el.getBoundingClientRect();
-              const stats = document.querySelector('#drawer-chip .drawer-chip-stats');
-              const note = document.getElementById('drawer-note');
-              return {
-                statsText: stats.textContent, statsCut: stats.scrollWidth > stats.clientWidth,
-                chipRight: box(document.getElementById('drawer-chip')).right,
-                drawerRight: box(document.getElementById('drawer')).right,
-                chipTitle: document.getElementById('drawer-chip').title,
-                noteTitle: note.title, noteHidden: note.hidden,
-                text: document.getElementById('drawer-chip-text').textContent,
-                // Every item of both rows: its box, in order.
-                rows: ['drawer-transport', 'drawer-toolbar'].map(id =>
-                  [...document.getElementById(id).querySelectorAll(':scope > :not([hidden])')]
-                    .map(e => box(e).toJSON())),
-              };
-            }""")
-            b.screenshot(SHOTS, "narrow_1000_capped")
-            # At 700 px (a 340 px drawer) both rows still fit, in both views,
-            # live and in the past: the page never scrolls sideways.
+            rest = b.page.evaluate(_RECORDER)
+            hovered = {}
+            for part in ("#rec-info", "#rec-save"):
+                b.page.hover(part)
+                hovered[part] = b.page.evaluate(_RECORDER)
             b.page.set_viewport_size({"width": 700, "height": HEIGHT})
             fits = b.page.evaluate(_FITS)
+            b.screenshot(SHOTS, "narrow_700")
         finally:
             b.page.reload()
             b.page.set_viewport_size({"width": WIDTH, "height": HEIGHT})
-        for view, past, page_width, window, rows in fits:
+        self.assertEqual((rest["length"], rest["lengthCut"]), ("12 h", False))
+        self.assertEqual(rest["title"], "Recording · 12:00:00 · 3.5M transitions · 244 MB\n"
+                                        "transitions: last 12 h (size limit) · "
+                                        "blackboard history: last 3 min (size limit)")
+        for part, got in hovered.items():
+            self.assertEqual(got["boxes"], rest["boxes"], f"hovering {part} moved the recorder")
+        for view, past, page_width, window, items, bar in fits:
             with self.subTest(view=view, past=past):
                 self.assertLessEqual(page_width, window, "the page scrolls sideways")
-                for content, room in rows:
-                    self.assertLessEqual(content, room, "a drawer row runs past its edge")
-        self.assertEqual(chip["statsText"], "10 min · 244 MB")
-        self.assertFalse(chip["statsCut"], "the numbers were cut off")
-        self.assertLessEqual(chip["chipRight"], chip["drawerRight"])
-        self.assertEqual(chip["text"], "Recording10 min · 244 MB")
-        self.assertEqual(chip["chipTitle"], "Recording · last 10 min · 3.5M transitions · 244 MB")
-        for row in chip["rows"]:
-            for a, b_ in zip(row, row[1:]):
-                self.assertLessEqual(a["right"], b_["left"] + 0.5, "side by side, no overlap")
-                self.assertAlmostEqual(a["top"] + a["height"] / 2, b_["top"] + b_["height"] / 2,
-                                       delta=1, msg="on one line")
-            self.assertLessEqual(row[-1]["right"], chip["drawerRight"])
-        self.assertFalse(chip["noteHidden"])
-        self.assertEqual(chip["noteTitle"], "transitions: last 10 min (size limit) · "
-                                            "blackboard history: last 3 min (size limit)")
+                for a, b_ in zip(items, items[1:]):
+                    self.assertLessEqual(a["right"], b_["left"] + 0.5, "side by side, no overlap")
+                    self.assertAlmostEqual(a["top"] + a["height"] / 2,
+                                           b_["top"] + b_["height"] / 2, delta=1, msg="one row")
+                self.assertLessEqual(items[-1]["right"], bar["right"] + 0.5)
+                self.assertGreaterEqual(items[-1]["width"], 24, "the overview keeps 24 px")
 
 
-# Per view, live and paused: the page's scroll width, the window's, and each
-# drawer row's content width (its last item's right edge too) and room.
+# The recorder as painted: its state and mark, its tooltip, its length (and
+# whether it is cut), Save, and the boxes of the recorder and its parts.
+_RECORDER = """() => {
+  const r = document.getElementById('recorder'), len = document.getElementById('rec-len');
+  const save = document.getElementById('rec-save');
+  const mark = r.querySelector('#rec-mark [data-mark]');
+  return {
+    state: r.dataset.state, mark: mark ? mark.dataset.mark : null,
+    title: document.getElementById('rec-info').title,
+    length: len.textContent, lengthCut: len.scrollWidth > len.clientWidth,
+    save: { disabled: save.disabled, hidden: save.hidden, title: save.title },
+    boxes: [r, len, save, document.getElementById('rail')].map(e => {
+      const b = e.getBoundingClientRect(); return [b.left, b.top, b.width, b.height]; }),
+  };
+}"""
+
+# Per view, live and paused: the page's scroll width, the window's, each of
+# the bar's parts in order (transport, the stepper's slot, the mode, the
+# clock, the overview) and the bar's box.
 _FITS = """async () => {
   const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
   const out = [];
-  for (const tab of ['timeline', 'tree']) {
-    document.querySelector(`#rail [data-view="${tab}"]`).click();
+  for (const view of ['timeline', 'tree']) {
+    document.querySelector(`#rail [data-view="${view}"]`).click();
     for (const past of [false, true]) {
       const s = recordingStore.recording.segments.at(-1);
       seek(past ? KleinCursor.pause(s.id, s.headSeq - 1) : KleinCursor.live());
       await frame();
-      out.push([tab, past, document.scrollingElement.scrollWidth, innerWidth,
-        ['drawer-transport', 'drawer-toolbar'].map(id => {
-          const row = document.getElementById(id), r = row.getBoundingClientRect();
-          const items = [...row.querySelectorAll(':scope > :not([hidden])')];
-          const right = Math.max(...items.map(e => e.getBoundingClientRect().right));
-          return [Math.max(row.scrollWidth, right - r.left), row.clientWidth];
-        })]);
+      const bar = document.getElementById('bar');
+      out.push([view, past, document.scrollingElement.scrollWidth, innerWidth,
+        ['transport', 'tr-steps', 'tr-mode', 'tr-clock', 'overview'].map(id =>
+          document.getElementById(id).getBoundingClientRect().toJSON()),
+        bar.getBoundingClientRect().toJSON()]);
     }
   }
   return out;
@@ -728,12 +729,11 @@ _FITS = """async () => {
 
 
 # -- size limits ------------------------------------------------------------ #
-_CHIP = """() => {
+_CAPPED = """() => {
   const rec = recordingStore.recording;
+  const [text, note = ''] = document.getElementById('rec-info').title.split('\\n');
   return {
-    text: document.getElementById('drawer-chip').title,
-    note: document.getElementById('drawer-note').textContent,
-    noteHidden: document.getElementById('drawer-note').hidden,
+    text, note,
     head: rec ? rec.head : null, tMin: rec ? rec.tMin : null,
     bbStarts: rec ? rec.segments.map(s => s.bb.tStart) : null,
   };
@@ -770,11 +770,11 @@ class ForcedCapTest(DashboardCase):
         return CappedGatewayProbe(robot_port, debug=True)
 
     @staticmethod
-    def expected_note(chip):
-        """Both "(size limit)" notes, worded from the store as ``_CHIP`` read it."""
-        bb_since = min(t for t in chip["bbStarts"] if t is not None)
-        return (f"transitions: last {fmt_span(chip['head'] - chip['tMin'])} (size limit) · "
-                f"blackboard history: last {fmt_span(chip['head'] - bb_since)} (size limit)")
+    def expected_note(capped):
+        """Both "(size limit)" notes, worded from the store as ``_CAPPED`` read it."""
+        bb_since = min(t for t in capped["bbStarts"] if t is not None)
+        return (f"transitions: last {fmt_span(capped['head'] - capped['tMin'])} (size limit) · "
+                f"blackboard history: last {fmt_span(capped['head'] - bb_since)} (size limit)")
 
     def test_caps_show_notes_and_head_bytes_are_post_eviction(self):
         b, gw = self.browser, self.gw
@@ -784,15 +784,15 @@ class ForcedCapTest(DashboardCase):
                 "(() => { const r = recordingStore.recording;"
                 " return r && r.capped.includes('transitions') && r.capped.includes('blackboard'); })()",
                 timeout=40000)
-            # The pill shows what the last render painted; the store may have
+            # The recorder shows what the last render painted; the store may have
             # moved on since (a head, an eviction). Read again for a few frames
             # until what is painted matches the store read in the same task.
             for _ in range(20):
-                chip = b.page.evaluate(_CHIP)
-                if chip["note"] == self.expected_note(chip):
+                capped = b.page.evaluate(_CAPPED)
+                if capped["note"] == self.expected_note(capped):
                     break
                 b.next_frame()
-            b.screenshot(SHOTS, "chip_capped")
+            b.screenshot(SHOTS, "recorder_capped")
             heads = ws.of_type("head")
             self.assertTrue(heads)
             for frame in heads:
@@ -807,11 +807,10 @@ class ForcedCapTest(DashboardCase):
             self.assertTrue(any("transitions" in f["capped"] for f in heads))
             self.assertTrue(any("blackboard" in f["capped"] for f in heads))
 
-            span = fmt_span(chip["head"] - chip["tMin"])
-            bb_since = min(t for t in chip["bbStarts"] if t is not None)
-            self.assertFalse(chip["noteHidden"])
-            self.assertEqual(chip["note"], self.expected_note(chip))
-            self.assertTrue(chip["text"].startswith(f"Recording · last {span} · "), chip)
+            bb_since = min(t for t in capped["bbStarts"] if t is not None)
+            self.assertEqual(capped["note"], self.expected_note(capped))
+            self.assertTrue(capped["text"].startswith(
+                f"Recording · {fmt_hms(capped['head'] - capped['tMin'])} · "), capped)
             # The browser's blackboard start equals the gateway's.
             state = gw.require_debug_state()
             gw_bb = min(s["t_start"] for s in state["blackboard"] if s["t_start"] is not None)

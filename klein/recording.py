@@ -364,7 +364,7 @@ class Recording:
         self.head = None
         self._next_id = 0
         # True while a size cap, not the time window, decides how far back
-        # that history reaches (shown in the drawer).
+        # that history reaches (shown by the rail's recorder).
         self.transitions_capped = False
         self.blackboard_capped = False
         # Called as listener(event, *args) after each change, for streaming to

@@ -61,7 +61,7 @@ class BrowserProbeTest(DashboardCase):
         with T11Target() as robot, GatewayProbe(robot.port) as gw:
             snap = self._open(gw).snapshot()
         self.assertEqual(sorted(n["uid"] for n in snap["nodes"]), list(range(1, 14)))
-        self.assertEqual(snap["connection"]["state"], "online", snap["connection"])
+        self.assertEqual(snap["connection"]["mode"], "live", snap["connection"])
 
 
 if __name__ == "__main__":

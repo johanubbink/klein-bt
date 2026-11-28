@@ -16,8 +16,8 @@ gateway hold exactly the same records:
 * random row clicks: cards = ``state_at_seq``, blackboard panel =
   ``BlackboardTrack.at(t)``, the row's "to" on its card, nothing fading
   and the static change mark on exactly the keys the Model calls fresh; the
-  transport row's clock and its "Go live" button, and the canvas's
-  amber edge;
+  bar's clock (its tooltip the moment) and Go live in the mode's place, and
+  the canvas's accent edge;
 * the filter across both trees (every cell, Δ to the row above as listed),
   and a subtree-name click fills it without pausing;
 * playing from a row before a blackboard change fades the key in as the
@@ -31,10 +31,11 @@ gateway hold exactly the same records:
   model's state at the oldest kept moment, and no key acts with a modifier,
   in the filter, on a rail button (Space) or a setting (arrows).
 
-``BackToLiveTest``: back to live by the Live button and by Esc, the robot
-running: cards = the gateway's head, the Log follows the newest row, no note;
-and from live, ❚❚ and Space pause at the moment shown (cards, blackboard and
-clock unchanged, = the model there) and stay there as the head moves on.
+``BackToLiveTest``: back to live by Go live and by Esc, the robot running:
+cards = the gateway's head, the Log follows the newest row, the bar says
+Live and now; and from live, pause and Space pause at the moment shown
+(cards, blackboard and the clock's moment unchanged, = the model there) and
+stay there as the head moves on.
 ``AfterATreeSwapTest``: a row older than its segment's first blackboard
 sample shows no values, and the swap's notice centres over the canvas.
 ``HundredThousandRowsTraceTest``: 100k rows scroll without freezing the page.
@@ -50,7 +51,7 @@ import unittest
 
 from klein.recording import Recording
 from klein.streaming import backfill_frames
-from tests.harness.model import STATUS, Model, card_label, fmt_time, names
+from tests.harness.model import REL, STATUS, Model, card_label, fmt_abs, fmt_time, names
 from tests.harness.probes import BACK_TO_LIVE, NEXT_FRAME, SETTLED
 from tests.helpers import layout
 from tests.ui import CARD_LABELS, OVERVIEW, DashboardCase, mid, overview_t, overview_x
@@ -97,9 +98,10 @@ _VIEW = """() => {
     selected: sel ? [Number(sel.dataset.seg), Number(sel.dataset.seq)] : null,
     past: document.body.classList.contains('viewing-past'),
     clock: document.getElementById('tr-clock').textContent,
-    state: (j => [j.dataset.state, j.textContent, j.disabled])(document.getElementById('tr-jump')),
+    clockTip: document.getElementById('tr-clock').title,
+    state: [document.getElementById('tr-mode').dataset.mode,
+            document.getElementById('tr-jump').getClientRects().length > 0],
     edge: getComputedStyle(document.getElementById('past-edge')).display !== 'none',
-    note: getComputedStyle(document.getElementById('bb-past-note')).display !== 'none',
     fading: document.querySelectorAll('#bb-panel .bb-fresh').length, marked,
     atEnd: body.scrollTop + body.clientHeight >= body.scrollHeight - 1,
     cards: """ + CARD_LABELS + """,
@@ -133,7 +135,7 @@ class LogView:
         self.browser.view("timeline")
         self.page.evaluate("() => document.activeElement && document.activeElement.blur()")
         self.browser.go_live()
-        self.page.fill("#drawer-filter", "")
+        self.page.fill("#tl-filter", "")
         self.frame()
 
     def view(self, painted=False):
@@ -148,7 +150,7 @@ class LogView:
             polling=1, timeout=10000).json_value()
 
     def listed(self):
-        return [tuple(k) for k in self.page.evaluate("() => KleinDrawer.debugRows().keys")]
+        return [tuple(k) for k in self.page.evaluate("() => KleinLog.debugRows().keys")]
 
     def scroll_to(self, index):
         self.page.evaluate(f"() => {{ document.getElementById('log-body').scrollTop = "
@@ -164,7 +166,7 @@ class LogView:
         short of the bottom, where the Log would follow the newest row."""
         self.frame()
         self.page.evaluate("""([seg, seq, row]) => {
-          const keys = KleinDrawer.debugRows().keys;
+          const keys = KleinLog.debugRows().keys;
           const i = keys.findIndex(([a, b]) => a === seg && b === seq);
           const body = document.getElementById('log-body');
           const short = body.scrollHeight - body.clientHeight - row;
@@ -196,7 +198,7 @@ class LogTest(LogView, DashboardCase):
         super().setUpClass()
         cls.addClassCleanup(cls.resume_robot)       # before it is stopped
         cls.browser.wait_connected()
-        cls.page.wait_for_function("KleinDrawer.debugRows().count > 10", timeout=20000)
+        cls.page.wait_for_function("KleinLog.debugRows().count > 10", timeout=20000)
         deadline = time.monotonic() + 20
         while time.monotonic() < deadline:          # two trees seen, oldest evicted
             st = cls.gw.require_debug_state()
@@ -282,11 +284,14 @@ class LogTest(LogView, DashboardCase):
         seg, seq = key
         if log:
             self.assertEqual(v["selected"], list(key))
-        self.assertTrue(v["past"] and v["note"], "paused, with the blackboard note")
+        self.assertTrue(v["past"], "paused")
         self.assertEqual(v["fading"], 0, "nothing fades in the past")
-        self.assertEqual(v["clock"], fmt_time(t))
-        self.assertEqual(v["state"], ["past", "Go live ⏭︎", False])
-        self.assertTrue(v["edge"], "the canvas's amber edge")
+        # The clock: how long before now (the newest row's moment can be
+        # now); its tooltip the moment itself.
+        self.assertRegex(v["clock"], f"{REL}|^now$")
+        self.assertEqual(v["clockTip"], fmt_abs(t))
+        self.assertEqual(v["state"], ["past", True], "Go live in the mode's place")
+        self.assertTrue(v["edge"], "the past's accent edge")
         st = self.model.state_at_seq(seg, seq + 1)
         cards = dict(v["cards"])
         self.assertEqual(cards, {u: card_label(st[u]) for u in cards}, key)
@@ -440,7 +445,7 @@ class LogTest(LogView, DashboardCase):
     def test_the_filter_across_trees(self):
         subs = sorted({sub for table in self.model.names.values() for _n, sub in table.values()})
         for needle in ["door", subs[-1], subs[0][:4].upper(), "zzz"]:
-            self.page.fill("#drawer-filter", needle)
+            self.page.fill("#tl-filter", needle)
             self.frame()
             rows = self.model.rows(needle)
             exp = [k for k, *_ in rows]
@@ -452,7 +457,7 @@ class LogTest(LogView, DashboardCase):
             else:
                 self.assertTrue(self.page.is_visible("#log-empty"), needle)
         # A subtree name click fills the filter, and only filters.
-        self.page.fill("#drawer-filter", "")
+        self.page.fill("#tl-filter", "")
         self.frame()
         key = next(k for k, c, *_ in self.model.rows() if c[2] not in subs[:1])
         self.scroll_to(self.listed().index(key))
@@ -460,7 +465,7 @@ class LogTest(LogView, DashboardCase):
         sub = self.page.text_content(cell)
         self.page.click(cell)
         self.frame()
-        self.assertEqual(self.page.input_value("#drawer-filter"), sub)
+        self.assertEqual(self.page.input_value("#tl-filter"), sub)
         self.assertEqual(self.listed(), [k for k, *_ in self.model.rows(sub)])
         self.assertFalse(self.view()["past"], "a subtree click only filters")
         self.browser.screenshot(SHOTS, "filtered")
@@ -493,13 +498,13 @@ class LogTest(LogView, DashboardCase):
         started = self.page.evaluate("""async () => {
           document.getElementById('tr-play').click();             // from the Timeline view
           await (""" + NEXT_FRAME + """)();
-          return { mode: clock.mode, state: document.getElementById('tr-jump').dataset.state,
-                   play: document.getElementById('tr-play').textContent,
+          return { mode: clock.mode, state: document.getElementById('tr-mode').dataset.mode,
+                   play: document.getElementById('tr-play').getAttribute('aria-label'),
                    fading: document.querySelectorAll('#bb-panel .bb-fresh').length,
                    t: KleinCursor.cursorPos(clock, performance.now(), shownRecording()).t };
         }""")
         self.assertEqual([started["mode"], started["state"], started["play"]],
-                         ["playing", "past", "❚❚"], "playing is the past too")
+                         ["playing", "past", "Pause"], "playing is the past too")
         self.assertLess(started["t"], t, "read before the change")
         self.assertEqual(started["fading"], 0, "starting to play is not a change")
         self.page.wait_for_function(
@@ -545,7 +550,7 @@ class LogTest(LogView, DashboardCase):
                       if picks[i + 1][0] != (picks[i][0][0], picks[i][0][1] + 1)), None)
             if i is not None:
                 break
-        self.page.fill("#drawer-filter", needle)
+        self.page.fill("#tl-filter", needle)
         self.frame()
         self.assertEqual(self.listed(), [k for k, *_ in picks], needle)
         self.click(picks[i][0])
@@ -577,7 +582,8 @@ class LogTest(LogView, DashboardCase):
                     press("#tr-jump")
                     v = self.view()
                     self.assertFalse(v["past"] or v["edge"])
-                    self.assertEqual(v["state"], ["live", "Live", True])
+                    # The robot is frozen for this class: live is Offline.
+                    self.assertEqual(v["state"], ["offline", False])
                     self.assertTrue(self.page.is_disabled("#tr-next"))
                     press("#tr-prev")
                     self.assert_at(picks[-1], log=tab == "timeline")
@@ -589,10 +595,10 @@ class LogTest(LogView, DashboardCase):
         j, mid = next((j, k) for j in range(len(picks) - 1) for k in keys
                       if picks[j][0] < k < picks[j + 1][0])
         for button, want in (("#tr-next", picks[j + 1]), ("#tr-prev", picks[j])):
-            self.page.fill("#drawer-filter", "")
+            self.page.fill("#tl-filter", "")
             self.frame()
             self.click(mid)
-            self.page.fill("#drawer-filter", needle)
+            self.page.fill("#tl-filter", needle)
             self.frame()
             self.page.click(button)
             self.assert_at(want)
@@ -602,7 +608,7 @@ class LogTest(LogView, DashboardCase):
         # Space plays and pauses as ▶ does, twice in a row too. A focused
         # button keeps it: ▶ toggles once, not twice; |◀ steps, not plays.
         # Live it pauses at the head.
-        self.page.fill("#drawer-filter", "")
+        self.page.fill("#tl-filter", "")
         self.frame()
         mode = lambda: self.page.evaluate("clock.mode")
         for on in ("body", "#tr-play", "#tr-prev"):
@@ -654,7 +660,7 @@ class LogTest(LogView, DashboardCase):
         pos = self.page.evaluate("KleinCursor.cursorPos(clock, 0, shownRecording())")
         self.assertEqual((pos["seg"], pos["seq"], pos["t"], pos["live"]), (seg, seq, t_min, False))
         v = self.view()
-        self.assertEqual(v["clock"], fmt_time(t_min))
+        self.assertEqual(v["clockTip"], fmt_abs(t_min))
         cards = dict(v["cards"])
         self.assertEqual(cards, self.model.labels(seg, seq, cards))
         self.page.keyboard.press("ArrowRight")
@@ -671,6 +677,7 @@ class LogTest(LogView, DashboardCase):
                 "setting": ["ArrowDown"] * 3}   # three themes: round trip
         for where in ("modifier", *kept):
             with self.subTest(guard=where):
+                self.browser.view("tree")
                 self.page.evaluate("() => document.activeElement && document.activeElement.blur()")
                 if where == "modifier":
                     for k in keys:
@@ -690,7 +697,7 @@ class LogTest(LogView, DashboardCase):
         self.browser.toggle_panel()
         self.browser.toggle_popover("settings")
         self.browser.view("timeline")
-        self.page.fill("#drawer-filter", "")
+        self.page.fill("#tl-filter", "")
 
 
 
@@ -745,14 +752,15 @@ class BackToLiveTest(LogView, DashboardCase):
             self.assertTrue(v["atEnd"], f"{how}: the Log follows the newest row while live")
             self.assertFalse(v["past"], how)
             self.assertFalse(v["edge"], how)
-            self.assertEqual(v["state"], ["live", "Live", True], how)
+            self.assertEqual(v["state"], ["live", False], how)
+            self.assertEqual(v["clock"], "now", how)
             self.assertIsNone(v["selected"], how)
-            self.assertFalse(v["note"], f"{how}: no blackboard note while live")
             self.assertFalse(self.browser.key_acted("Escape"), f"{how}: live, Esc has nothing to do")
         # From live, ❚❚ and Space pause at the moment shown, read and pressed
         # in one task: the cards, the blackboard (its newest sample too) and
         # the clock stay, and are the model's there; a second later, with
-        # the head moved on, they still are. On the Timeline zoomed to 1 s,
+        # the head moved on, they still are (the clock's moment, its tooltip;
+        # its words count back from now). On the Timeline zoomed to 1 s,
         # following the head, the playhead stays on the track (the window
         # ends at the newest moment shown, not the head's own time), and ▶ is
         # as wide as ❚❚ (nothing beside it moves).
@@ -769,13 +777,14 @@ class BackToLiveTest(LogView, DashboardCase):
                     ".contains('viewing-past') && shownRecording().segments.at(-1).bb.tStart !== null")
                 self.view()                     # painted live (Esc's repaint too)
                 # Pressed on a frame whose clock shows a blackboard sample newer
-                # than the head, so pausing at the head's own time would jump.
+                # than the head (its tooltip, the moment painted, isn't the
+                # head's), so pausing at the head's own time would jump.
                 live = self.page.evaluate(f"""async () => {{
                   for (let i = 0; i < 900; i++) {{
                     await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
                     const at = KleinTimeline.debug().pos;
-                    if (!at || !at.live || document.getElementById('tr-clock').textContent
-                        === KleinDrawer.formatTime(at.t) || !({SETTLED}))
+                    if (!at || !at.live || document.getElementById('tr-clock').title
+                        === KleinFormat.abs(at.t) || !({SETTLED}))
                         continue;           // (and no swap's cards still leaving)
                     const v = ({_VIEW})(); {action};
                     return {{ ...v, at, playWidth: document.getElementById('tr-play').offsetWidth }};
@@ -791,11 +800,11 @@ class BackToLiveTest(LogView, DashboardCase):
                 self.assertTrue(0 < pos["t"] - at["t"] < 500_000, "the newest sample's time")
                 for when in ("now", "a second later"):
                     v = self.view()
-                    self.assertEqual(v["state"], ["past", "Go live ⏭︎", False], when)
-                    self.assertEqual([v["cards"], v["boards"], v["clock"]],
-                                     [live["cards"], live["boards"], live["clock"]], when)
+                    self.assertEqual(v["state"], ["past", True], when)
+                    self.assertEqual([v["cards"], v["boards"], v["clockTip"]],
+                                     [live["cards"], live["boards"], live["clockTip"]], when)
                     model = Model(self.gw.require_debug_state())
-                    self.assertEqual(v["clock"], fmt_time(pos["t"]), when)
+                    self.assertEqual(v["clockTip"], fmt_abs(pos["t"]), when)
                     self.assertEqual(self.page.evaluate(_PLAYHEAD), [True, True], when)
                     self.assertEqual(self.page.evaluate(
                         "document.getElementById('tr-play').offsetWidth"), live["playWidth"])
@@ -937,7 +946,7 @@ class HundredThousandRowsTraceTest(DashboardCase):
         page = self.page
         self.browser.view("timeline")           # the Log is the Timeline view's
         self.browser.feed(self.synthetic(tree))
-        page.wait_for_function(f"KleinDrawer.debugRows().count === {self.ROWS}")
+        page.wait_for_function(f"KleinLog.debugRows().count === {self.ROWS}")
         box = page.locator("#log-body").bounding_box()
         page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
         page.evaluate("() => { const loop = () => requestAnimationFrame(loop); loop(); }")

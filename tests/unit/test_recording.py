@@ -392,7 +392,7 @@ class EvictionTest(unittest.TestCase):
 
     def test_capped_says_which_limit_decides_the_history(self):
         """``*_capped``: a size cap cut that history short, until the time
-        window's cutoff passes the cut (the drawer's "(size limit)" note)."""
+        window's cutoff passes the cut (the recorder's "(size limit)" note)."""
         rec = Recording(keep_us=1_000_000, max_bytes=50_000)
         rec.begin_segment(None, 0, bytes(4))
         rec.append([(i, i % 4, 1 + i % 4) for i in range(20_000)])

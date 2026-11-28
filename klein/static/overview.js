@@ -1,17 +1,18 @@
-// overview.js — the drawer's overview, in its transport row: a strip of the
+// overview.js — the bar's overview, at its right end: a strip of the
 // recording at a fixed zoom, 8 of the Timeline's windows long (what is kept,
 // transitions per column, gaps, tree-run starts, the cursor's line and, in
 // the Timeline view, the window's box), over a scrollbar for the whole
 // recording that shows while the pointer is over it. Press the strip to move
 // the cursor and drag to scrub; drag the box or the scrollbar's thumb, or
 // turn the wheel, to pan; Ctrl+wheel zooms. The window is KleinWindow's
-// (window.js). See docs/architecture.md, "The drawer".
+// (window.js). See docs/architecture.md, "The bar".
 
 import * as R from "./recording.js";
 import * as C from "./cursor.js";
 import * as W from "./window.js";
 import * as KleinRail from "./rail.js";
-import { drag, setStyle, formatClock } from "./ui.js";
+import { drag, setStyle } from "./ui.js";
+import { formatClock } from "./format.js";
 
 const ZOOM = 8;                     // the strip is this many of the Timeline's windows
 const COLUMN = 2;                   // px: an activity column, about
@@ -19,7 +20,7 @@ const LOW = 2;                      // px: the least height of a column with any
 const THUMB = 18;                   // px: the scrollbar's thumb is drawn at least this wide
 const SLOP = 3;                     // px: a press on the box that moves less is a click
 
-const drawer = document.getElementById("drawer");
+const bar = document.getElementById("bar");
 const ov = document.getElementById("overview");
 const strip = document.getElementById("ov-strip");
 const keptEl = document.getElementById("ov-kept");
@@ -211,7 +212,7 @@ function hover(event) {
     tip.textContent = formatClock(Math.round(t), 1)
         + (rec.source === "file" ? "" : ` · ${ago((shown.head - t) / 1e6)}`);
     const half = tip.offsetWidth / 2;
-    tip.style.left = px(r.left - drawer.getBoundingClientRect().left
+    tip.style.left = px(r.left - bar.getBoundingClientRect().left
                         + clamp(event.clientX - r.left, half, width - half));
 }
 

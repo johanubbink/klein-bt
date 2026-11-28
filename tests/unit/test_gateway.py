@@ -204,7 +204,8 @@ class RobotStateTest(GatewayTestCase):
     def test_initial_state_is_disconnected(self):
         self.assertEqual(self.gw.robot_state,
                          {"connected": False, "recording": "off",      # --record-buffer 0
-                          "detail": "Connecting to robot at tcp://127.0.0.1:1667…"})
+                          "detail": "Connecting to robot at tcp://127.0.0.1:1667…",
+                          "endpoint": "tcp://127.0.0.1:1667"})
         recording = new_gateway(self, recording=Recording())
         self.assertEqual(recording.robot_state["recording"], "on")
 
@@ -679,7 +680,7 @@ class RecordingGatewayTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.seq(plain), "TSSSSS")
         self.assertEqual([f for f in frames if f["type"] == "status"],
                          [f for f in plain_frames if f["type"] == "status"])
-        # The drawer is told why there is no recording.
+        # The recorder is told why there is no recording.
         self.assertEqual([f["recording"] for f in frames if f["type"] == "robot"],
                          ["on", "unsupported"])
         self.assertEqual({f["recording"] for f in plain_frames if f["type"] == "robot"}, {"off"})

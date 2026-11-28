@@ -92,8 +92,49 @@ def fmt_delta(us):
     return f"{_to_fixed(us / 6e7, 1)} min"
 
 
+def _tenths(tenths):
+    """Tenths of a second as m:ss.t, from an hour h:mm:ss.t."""
+    h, rest = divmod(tenths, 36_000)
+    m, rest = divmod(rest, 600)
+    s, t = divmod(rest, 10)
+    return (f"{h}:{m:02d}" if h else f"{m}") + f":{s:02d}.{t}"
+
+
+def fmt_rel(dt):
+    """The bar's clock ``dt`` µs (≤ 0) from now (docs/ui-rules.md §7.1):
+    "now" within half a tenth, one decimal below a minute, then m:ss.t."""
+    tenths = math.floor(max(0, -dt) / 1e5 + 0.5)        # JS Math.round: ties up
+    if tenths == 0:
+        return "now"
+    return "\u2212" + (f"{tenths // 10}.{tenths % 10} s" if tenths < 600 else _tenths(tenths))
+
+
+def fmt_abs(t):
+    """Absolute wall time, local, to a tenth, then the date (§7.2): the
+    bar's clock's tooltip."""
+    s = time.localtime(t // 1_000_000)
+    return (time.strftime("%H:%M:%S", s) + f".{t % 1_000_000 // 100_000} · "
+            + time.strftime("%Y-%m-%d", s))
+
+
+# The bar's clock in the past, as a pattern: −9.6 s or −2:03.4.
+REL = "^\u2212(\\d+\\.\\d s|(\\d+:)?\\d+:\\d\\d\\.\\d)$"
+
+
+def fmt_file(us):
+    """An opened file's position from its start, or its length (§7.3)."""
+    return _tenths(math.floor(max(0, us) / 1e5 + 0.5))
+
+
+def fmt_hms(us):
+    """A length in full, whole seconds: m:ss, from an hour h:mm:ss."""
+    h, rest = divmod(int(max(0, us) // 1_000_000), 3600)
+    m, s = divmod(rest, 60)
+    return (f"{h}:{m:02d}" if h else f"{m}") + f":{s:02d}"
+
+
 def fmt_span(us):
-    """A kept span, as the chip and the dropped-history notes word it: whole
+    """A kept span, as the size-limit and dropped-history notes word it: whole
     seconds under a minute, then minutes, then hours and minutes."""
     seconds = us / 1e6
     if seconds < 60:

@@ -3,7 +3,8 @@
 // 14-unit grid, coloured by CSS (styles.css, "Marks"): a mark's parts carry
 // classes, and its status is the data-status (and data-from) of the element
 // it sits in, so what is painted is what a test reads; and the buttons'
-// 16 px icons (icon). No Unicode glyphs. Pure strings: no DOM.
+// 16 px icons (icon) and the bar's mode marks (modeMark). No Unicode
+// glyphs. Pure strings: no DOM.
 //
 // The icons, and the check, cross and dash geometry, follow Lucide
 // (https://lucide.dev), ISC License: Copyright (c) for portions of Lucide are held by Cole Bemis
@@ -106,6 +107,17 @@ const ICON = {
     tree: '<rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/>'
         + '<rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M6 16v-4h12v4"/>',
     help: '<circle cx="12" cy="12" r="9"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/>',
+    skipBack: '<path d="M19 20 9 12l10-8z"/><path d="M5 19V5"/>',
+    play: '<path d="M6 3l14 9-14 9z"/>',
+    pause: '<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>',
+    goLive: '<path d="m5 4 10 8-10 8z"/><path d="M19 5v14"/>',
+    download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/>',
+    file: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/>'
+        + '<path d="M14 2v4a2 2 0 0 0 2 2h4"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+    minus: '<path d="M5 12h14"/>',
+    plus: '<path d="M5 12h14M12 5v14"/>',
+    fit: '<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>',
     settings: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08'
         + 'a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74'
         + 'l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1'
@@ -120,4 +132,19 @@ function icon(name) {
     return `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${ICON[name]}</svg>`;
 }
 
-export { markFor, catBody, catMark, statusBody, statusMark, statusWord, isFinished, icon };
+// The mode marks (docs/ui-rules.md §3, "Mode mark"), on a 10-unit grid:
+// a filled dot (Live, and the rail's recorder), a slashed ring (Offline, and
+// a recorder that isn't recording) and a square (File). Coloured by CSS
+// (.mode-mark[data-mark]).
+const MODE_MARK = {
+    dot: '<circle cx="5" cy="5" r="4"/>',
+    slashed: '<circle cx="5" cy="5" r="3.75"/><path d="M2.3 7.7 7.7 2.3"/>',
+    square: '<rect x="1" y="1" width="8" height="8" rx="1"/>',
+};
+
+function modeMark(kind) {
+    return `<svg class="mode-mark" data-mark="${kind}" viewBox="0 0 10 10" aria-hidden="true">`
+        + `${MODE_MARK[kind]}</svg>`;
+}
+
+export { markFor, catBody, catMark, statusBody, statusMark, statusWord, isFinished, icon, modeMark };

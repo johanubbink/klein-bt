@@ -5,16 +5,16 @@ a ``.bb.jsonl`` sidecar (``tests.helpers.t11_sidecar``), and the dashboard is
 checked in a real browser against the file itself, read by the harness's
 independent reader, and against Python's ``state_at`` on the same file:
 
-* the recorder pill says "file: …" (its tooltip "… · no robot"), with no
-  connection warning;
+* the bar's mode says File and the rail's recorder shows a file icon, the
+  file's name in its tooltip, with no warning;
 * the Log lists exactly the file's records (time, node, from → to);
 * every position a stepped cursor reaches shows Python's state on the cards,
   the sidecar's values on the blackboard panel, and the static change mark
   on exactly the keys changed within a sample; the board with no lines
-  (DoorClosed::7) shows "—"; Home goes to the file's first moment (Python's
-  state there), and Esc, End and the transport's "Go to end" return to
-  the file's last state ("● End"), where ▶ is off (nothing to pause); that
-  button's one width fits "Go to end ⏭", so nothing beside it moves;
+  (DoorClosed::7) shows "—"; the clock reads the position over the file's
+  length; Home goes to the file's first moment (Python's state there), and
+  Esc and End return to the file's last state, where ▶ is off (nothing to
+  pause); the mode stays File throughout and nothing in the bar moves;
 * the Timeline's window, longer than the file, ends at the file's end, its
   start edge marked "Recording starts"; the inspector narrowing it redraws
   it, though a file sends nothing more;
@@ -31,7 +31,7 @@ from pathlib import Path
 
 from klein.recording import decode_state
 from tests.harness import btlog_ref
-from tests.harness.model import BB_SAMPLE, Model
+from tests.harness.model import BB_SAMPLE, Model, fmt_file
 from tests.harness.probes import GatewayProbe
 from tests.helpers import T11_BOARDS, T11_SIDECAR, opened, sidecar_at, t11_sidecar
 from tests.ui import DashboardCase, mid, overview_t
@@ -55,31 +55,32 @@ _READ_VIEW = """() => {
     counts[name] = g.count.textContent;
   }
   const empty = document.getElementById('bb-empty');
-  return { pos, boards, counts, empty: empty.hidden ? null : empty.textContent,
-           pastNote: getComputedStyle(document.getElementById('bb-past-note')).display !== 'none',
-           marked,
-           state: (j => [j.dataset.state, j.textContent, j.disabled])(document.getElementById('tr-jump')) };
+  return { pos, boards, counts, empty: empty.hidden ? null : empty.textContent, marked,
+           state: [document.getElementById('tr-mode').dataset.mode,
+                   document.getElementById('tr-clock').textContent,
+                   document.getElementById('tr-jump').getClientRects().length > 0,
+                   getComputedStyle(document.getElementById('past-edge')).display !== 'none'] };
 }"""
 
-# Whether the jump button's label fits inside its padding at its one width,
-# and where the overview beside it starts.
-_JUMP = """() => { const j = document.getElementById('tr-jump'), s = getComputedStyle(j);
-  const text = document.createRange();
-  text.selectNodeContents(j);
-  const room = j.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
-  return [text.getBoundingClientRect().width <= room,
-          document.getElementById('overview').getBoundingClientRect().left]; }"""
+# Where each part of the bar starts: nothing moves while the file plays.
+_BAR = """() => ['tr-mode', 'tr-clock', 'overview'].map(id =>
+  document.getElementById(id).getBoundingClientRect().left)"""
 
 # Every Log row, as the Log computes it (the DOM holds only the rows in view).
 _ALL_ROWS = """() => { const rows = KleinRecording.logRows(shownRecording());
   return Array.from({length: rows.count}, (_, i) => { const r = rows.at(i);
     return [r.seg, r.seq, r.t, r.uid, r.from, r.to]; }); }"""
 
-_CHIP = """() => ({ text: document.getElementById('drawer-chip').title,
-  shown: [...document.querySelectorAll('#drawer-chip-text > span')].map(e => e.textContent),
-  state: document.getElementById('drawer-chip').dataset.state,
-  conn: document.getElementById('conn-text').textContent,
-  dot: document.getElementById('conn-dot').className,
+_RECORDER = """() => ({ text: document.getElementById('rec-info').title,
+  state: document.getElementById('recorder').dataset.state,
+  icon: !!document.querySelector('#rec-mark svg.icon'),
+  length: document.getElementById('rec-len').textContent,
+  save: document.getElementById('rec-save').getClientRects().length > 0,
+  rows: ['rec-mark', 'rec-len', 'rec-save-slot'].map(id =>
+    document.getElementById(id).getBoundingClientRect().height),
+  mode: document.getElementById('tr-mode').dataset.mode,
+  word: document.getElementById('tr-mode-word').textContent,
+  detail: document.getElementById('tr-mode-word').title,
   banners: [...document.querySelectorAll('#banner-stack [data-key]')].map(b => b.dataset.key) })"""
 
 STATUS = {0: "IDLE", 1: "RUNNING", 2: "SUCCESS", 3: "FAILURE", 4: "SKIPPED"}
@@ -97,12 +98,13 @@ class OpenFileTest(DashboardCase):
         cls.ref = btlog_ref.read(T11)
         cls.records = btlog_ref.absolute(cls.ref)
         cls.first = cls.ref.first_timestamp_us
+        cls.end = max(cls.records[-1][0], cls.first + max(line["t"] for line in T11_SIDECAR))
         (cls.dir / "t11_filelogger2.bb.jsonl").write_text(t11_sidecar(cls.first))
         cls.segment = opened(cls.path).recording.segments[0]       # as Python loads it
         cls.uids = cls.segment.layout.uids
         super().setUpClass()
         cls.browser.view("timeline")            # the Log is the Timeline view's
-        cls.page.wait_for_function("KleinDrawer.debugRows().count > 0")
+        cls.page.wait_for_function("KleinLog.debugRows().count > 0")
         cls.frame()
         cls.browser.screenshot(SHOTS, "opened_log")
 
@@ -117,6 +119,12 @@ class OpenFileTest(DashboardCase):
     def view(self):
         self.frame()
         return self.page.evaluate(_READ_VIEW)
+
+    def clock(self, view):
+        """The bar's clock at the cursor: the position over the file's
+        length, from its first timestamp to its last moment (the last record
+        or the sidecar's last line)."""
+        return f"{fmt_file(view['pos']['t'] - self.first)} / {fmt_file(self.end - self.first)}"
 
     def assert_view_at(self, view):
         """Cards = Python's state at the cursor; panel = the sidecar's values."""
@@ -139,17 +147,16 @@ class OpenFileTest(DashboardCase):
             and line["key"] in boards["MainTree"]}
         self.assertEqual({tuple(m) for m in view["marked"]}, fresh, f"marks at +{at} us")
 
-    # -- the recorder pill ----------------------------------------------- #
-    def test_the_chip_says_file_and_no_robot_and_nothing_warns(self):
-        chip = self.page.evaluate(_CHIP)
-        span = (self.records[-1][0] - self.first) // 1_000_000
-        self.assertEqual(chip["text"], f"file: {T11.name} · {span} s · "
-                                       f"{len(self.records)} transitions · no robot")
-        self.assertEqual(chip["shown"], [f"file: {T11.name}", f"{span} s"])
-        self.assertEqual(chip["state"], "file")
-        self.assertEqual(chip["conn"], f"No robot — viewing {T11.name}")
-        self.assertEqual(chip["dot"], "dot file")
-        self.assertNotIn("connection", chip["banners"])
+    # -- the mode and the recorder ---------------------------------------- #
+    def test_the_mode_says_file_and_the_recorder_names_it_and_nothing_warns(self):
+        r = self.page.evaluate(_RECORDER)
+        span = (self.end - self.first) // 1_000_000
+        self.assertEqual(r["text"], f"{T11.name} · 0:{span:02d} · {len(self.records)} transitions")
+        self.assertEqual((r["state"], r["icon"], r["length"], r["save"]), ("file", True, "", False))
+        self.assertEqual(r["rows"], [16, 16, 24], "the length and Save rows blank but kept")
+        self.assertEqual((r["mode"], r["word"]), ("file", "File"))
+        self.assertEqual(r["detail"], f"No robot — viewing {T11.name}")
+        self.assertEqual(r["banners"], [])
 
     def test_the_overview_spans_the_file(self):
         """From the file's first timestamp to its last record (or its
@@ -171,7 +178,7 @@ class OpenFileTest(DashboardCase):
         self.page.mouse.move(at, strip["y"] + strip["height"] / 2)
         t = overview_t(v, at)
         self.assertEqual(self.page.text_content("#ov-tip"),
-                         self.page.evaluate("(t) => KleinDrawer.formatClock(Math.round(t), 1)", t))
+                         self.page.evaluate("(t) => KleinFormat.formatClock(Math.round(t), 1)", t))
 
     # -- the Log --------------------------------------------------------- #
     def test_the_log_lists_exactly_the_files_records(self):
@@ -193,18 +200,18 @@ class OpenFileTest(DashboardCase):
         self.page.click('#log-rows .log-row[data-seq="0"]:not([hidden])')
         view = self.view()
         self.assertEqual(view["pos"]["seq"], 1)
-        self.assertEqual(view["state"], ["past", "Go to end ⏭︎", False],
-                         "a file has no live: its end")
-        self.assertTrue(view["pastNote"])
-        fits, overview_left = self.page.evaluate(_JUMP)
-        self.assertTrue(fits, "the longest label fits the button's one width")
+        self.assertEqual(view["state"], ["file", self.clock(view), False, False],
+                         "a file has no live and no past: File, no Go live, no edge")
+        bar = self.page.evaluate(_BAR)
         seen = []
         while not seen or view["pos"]["seq"] != seen[-1]:   # the last row: it stays put
             seen.append(view["pos"]["seq"])
             self.assert_view_at(view)
+            self.assertEqual(view["state"], ["file", self.clock(view), False, False])
             self.browser.key("ArrowDown")
             view = self.view()
         self.assertEqual(seen, list(range(1, len(self.records) + 1)))
+        self.assertEqual(self.page.evaluate(_BAR), bar, "nothing in the bar moved")
         # Home: the file's first moment, Python's state_at there.
         self.browser.key("Home")
         view = self.view()
@@ -220,30 +227,26 @@ class OpenFileTest(DashboardCase):
                 self.browser.view("tree")
                 self.browser.view("timeline")
             else:
-                self.page.fill("#drawer-filter", "x")
-                self.page.fill("#drawer-filter", "")
+                self.page.fill("#tl-filter", "x")
+                self.page.fill("#tl-filter", "")
             self.page.click("#tr-play")
             self.page.wait_for_function(
                 "document.getElementById('tr-play').getAttribute('aria-label') === 'Pause'",
                 timeout=3000)
             self.page.click("#tr-play")
-        # Back to the end (Esc, End and Go to end): "live" is the file's
-        # last state.
-        for how in ("Escape", "End", "#tr-jump"):
+        # Back to the end (Esc, End): "live" is the file's last state.
+        for how in ("Escape", "End"):
             if how != "Escape":                     # (Esc: from Home)
                 self.page.click("#tr-prev")         # from the end: the last row
                 self.assertEqual(self.view()["pos"]["seq"], len(self.records))
                 self.assertFalse(self.view()["pos"]["live"])
-            if how == "#tr-jump":
-                self.page.click(how)
-            else:
-                self.browser.key(how)
+            self.browser.key(how)
             view = self.view()
             self.assertTrue(view["pos"]["live"], how)
             self.assertEqual(view["pos"]["seq"], len(self.records), how)
-            self.assertEqual(view["state"], ["end", "End", True], how)
+            self.assertEqual(view["state"], ["file", self.clock(view), False, False], how)
             self.assert_view_at(view)
-        self.assertEqual(self.page.evaluate(_JUMP), [True, overview_left], "nothing beside it moved")
+        self.assertEqual(self.page.evaluate(_BAR), bar, "nothing in the bar moved")
         # At the end nothing advances, so nothing pauses: ▶ is off, Space does
         # nothing and is left to the browser.
         self.assertTrue(self.page.is_disabled("#tr-play"))

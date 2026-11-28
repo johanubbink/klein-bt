@@ -23,7 +23,7 @@ from pathlib import Path
 from klein.routes import STATIC_DIR
 from tests.harness.oracles import state_in_frames, state_matches
 from tests.harness.model import BB_STREAMING, Model
-from tests.harness.probes import SHOTS as SHOTS_ON, GatewayProbe
+from tests.harness.probes import MODE, SHOTS as SHOTS_ON, GatewayProbe
 from tests.harness.targets import PYTHON, MockTarget, _ready_robot, launch
 from klein import mock_robot
 from tests.ui import (CARD_EVENT, FOLD, FOLD_MARKERS, LINKS, RUNNING_PATH, TOGGLE_BOX,
@@ -77,10 +77,20 @@ _PULSE = """() => ({
   stale: document.body.classList.contains('telemetry-stale'),
 })"""
 
-# The recorder pill's state and the Save button, read in one task.
-_CHIP_AND_SAVE = """() => { const save = document.getElementById('drawer-save');
-  return { state: document.getElementById('drawer-chip').dataset.state,
+# The recorder's state and tooltip and the Save button, read in one task.
+_RECORDER_AND_SAVE = """() => { const save = document.getElementById('rec-save');
+  return { state: document.getElementById('recorder').dataset.state,
+           text: document.getElementById('rec-info').title,
            disabled: save.disabled, title: save.title }; }"""
+
+# The bar's mode, its word, the clock and its tooltip, and whether Go live shows.
+_BAR = """() => ({ mode: document.getElementById('tr-mode').dataset.mode,
+  word: document.getElementById('tr-mode-text').textContent,
+  clock: document.getElementById('tr-clock').textContent,
+  clockTip: document.getElementById('tr-clock').title,
+  goLive: document.getElementById('tr-jump').getClientRects().length > 0,
+  recorder: document.getElementById('recorder').dataset.state,
+  recorderMark: document.querySelector('#rec-mark [data-mark]').dataset.mark })"""
 
 # Log the watched blackboard rows after every change the panel makes, in the
 # task that made it (a MutationObserver's callback runs before any animation
@@ -251,9 +261,10 @@ class RenderTest(DashboardCase):
 
     def test_without_a_recording_the_status_frames_are_painted(self):
         """``--record-buffer 0``, and a robot too old to record: the cards are
-        the status frames, the recorder pill says why, Save is greyed out saying the
-        same, and the transport's Live button, clock and zoom are gone."""
-        for name, robot_cls, args, chip in (
+        the status frames, the recorder says why, Save is greyed out saying the
+        same, the bar says Live and now with its transport off, and there is
+        no Go live and no zoom."""
+        for name, robot_cls, args, reason in (
                 ("record_buffer_0", MockTarget, ["--record-buffer", "0"],
                  "Recording off (--record-buffer 0)"),
                 ("cannot_record", NoRecordingMock, [], "Recording needs BehaviorTree.CPP ≥ 4.3.3")):
@@ -266,22 +277,27 @@ class RenderTest(DashboardCase):
                     if robot_cls is NoRecordingMock:
                         self.assertEqual(b.klein_debug()["segments"], [])
                     b.page.wait_for_function(
-                        "(t) => document.getElementById('drawer-chip-text').textContent === t",
-                        arg=chip, timeout=10000)
-                    self.assertEqual(b.page.evaluate(_CHIP_AND_SAVE),
-                                     {"state": "off", "disabled": True, "title": chip})
-                    # The drawer's overview is a bare grey strip that ignores presses.
+                        "(t) => document.getElementById('rec-info').title === t",
+                        arg=reason, timeout=10000)
+                    self.assertEqual(b.page.evaluate(_RECORDER_AND_SAVE),
+                                     {"state": "off", "text": reason, "disabled": True, "title": reason})
+                    # The bar's overview is a bare grey strip that ignores presses.
                     b.page.click("#overview")
                     self.assertEqual(b.page.evaluate(
                         "() => [document.getElementById('overview').className,"
                         " document.querySelectorAll('#overview i').length, KleinOverview.debug()]"),
                         ["empty", 0, None])
-                    # ...and the transport has nothing to say: no Live
-                    # button, no clock, no zoom.
+                    # ...and the transport has nothing to step through:
+                    # Live, now, no Go live and no zoom.
+                    bar = b.page.evaluate(_BAR)
+                    self.assertEqual({k: bar[k] for k in ("mode", "word", "clock", "goLive")},
+                                     {"mode": "live", "word": "Live", "clock": "now",
+                                      "goLive": False})
                     self.assertEqual(b.page.evaluate(
-                        "() => ['tr-jump', 'tr-clock', 'tl-zoom'].map(id =>"
-                        " document.getElementById(id).getClientRects().length > 0)"),
-                        [False, False, False])
+                        "() => ['tr-oldest', 'tr-prev', 'tr-play', 'tr-next'].map(id =>"
+                        " document.getElementById(id).disabled)"), [True] * 4)
+                    self.assertFalse(b.page.evaluate(
+                        "document.getElementById('tl-zoom').getClientRects().length > 0"))
                     b.screenshot(SHOTS, name)
                     # Keys changing at every sample settle into the streaming
                     # mark: every row painted > 3 s into the watch is
@@ -983,7 +999,9 @@ class RenderTest(DashboardCase):
         """Live, a Running card's cap spins and the edges into the Running
         cards are lit (and the stub into a fold hiding one); in the past and
         in an outage the caps stand still, and the last state stays painted,
-        lit path included."""
+        lit path included. In the outage the bar says Offline, its clock
+        counting the seconds since the robot was last seen (the absolute time
+        only in its tooltip), and the recorder shows the slashed ring."""
         with MockTarget() as robot:
             with GatewayProbe(robot.port) as gw:
                 b = self._open(gw, "recording")
@@ -1021,6 +1039,18 @@ class RenderTest(DashboardCase):
                 stale = b.page.evaluate(_PULSE)
                 self.assertTrue(stale["stale"])
                 self.assertEqual(set(stale["animations"]) - {"none"}, set(), "still pulsing")
+                offline = b.page.evaluate(_BAR)
+                self.assertEqual({k: offline[k] for k in ("mode", "word", "goLive", "recorder",
+                                                          "recorderMark")},
+                                 {"mode": "offline", "word": "Offline", "goLive": False,
+                                  "recorder": "offline", "recorderMark": "slashed"})
+                self.assertRegex(offline["clock"], r"^\d+ s$")
+                self.assertRegex(offline["clockTip"], r"^Last seen \d\d:\d\d:\d\d\.\d · ")
+                b.page.wait_for_function(
+                    "(c) => document.getElementById('tr-clock').textContent !== c",
+                    arg=offline["clock"], timeout=3000)
+                later = int(b.page.evaluate(_BAR)["clock"].split()[0])
+                self.assertGreater(later, int(offline["clock"].split()[0]), "the clock counts on")
                 # No step back: the last state painted stays painted, and it is
                 # the recording's head.
                 painted = b.page.evaluate(f"() => __painted.slice({max(mark - 1, 0)})")
@@ -1063,8 +1093,7 @@ class RenderTest(DashboardCase):
 
     def _stop_until_pinged(self, b, gw, pings):
         gw.stop()
-        b.page.wait_for_function(
-            "!document.getElementById('conn-dot').classList.contains('online')")
+        b.page.wait_for_function(f"{MODE} === 'offline'")
         # Two pings, 2 s apart: past the old code's 2 s WebSocket retry.
         deadline = time.monotonic() + 8
         while len(pings) < 2 and time.monotonic() < deadline:

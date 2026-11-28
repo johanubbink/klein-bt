@@ -13,7 +13,7 @@ Functions the Python model has (``state_at_seq``, ``seq_at_time``,
 rest (``intervals``, ``timeAtSeq``, the cursor) are written out
 here in Python from their definitions in docs/architecture.md, "Browser
 model", and the Timeline's window (``window.js``) step by step from its
-rules in "The drawer".
+rules in "The Timeline view".
 
 Chunks are 8 records here, not 1024, so the vectors stay small: the browser
 takes chunk boundaries from the frames and never assumes a size.
@@ -27,13 +27,14 @@ subtrees, for the Log's and the Timeline's helpers (``test_log_rows``,
 import base64
 import json
 import random
+import time
 from pathlib import Path
 from unittest import mock
 
 from klein import recording
 from klein.recording import BlackboardTrack, Recording, apply_transition, decode_state
 from klein.streaming import Streamer
-from tests.harness.model import BB_RECENT, BB_STREAMING, Model
+from tests.harness.model import BB_RECENT, BB_STREAMING, Model, fmt_time
 from tests.helpers import layout
 
 STATIC = Path(__file__).resolve().parents[1] / "klein" / "static"
@@ -709,6 +710,55 @@ def key_vectors():
             "cases": _chord_cases() + _resolve_cases() + _sheet_cases()}
 
 
+# The dashboard's words for times, lengths and counts (format.js), by hand
+# from docs/ui-rules.md §7 and §9.5. µs in, as the recording keeps time.
+S, MINUS = 1_000_000, "−"
+FORMAT_TABLE = {
+    # §7.1: relative to now, one decimal; m:ss.t from 1 min (after rounding).
+    "rel": [(0, "now"), (-49_999, "now"), (1_000, "now"), (-50_000, f"{MINUS}0.1 s"),
+            (-9_600_000, f"{MINUS}9.6 s"), (-59_940_000, f"{MINUS}59.9 s"),
+            (-59_960_000, f"{MINUS}1:00.0"), (-60 * S, f"{MINUS}1:00.0"),
+            (-123_400_000, f"{MINUS}2:03.4"), (-3600 * S, f"{MINUS}1:00:00.0")],
+    # §7.3: a file's position from its start, and its length.
+    "file": [(0, "0:00.0"), (12_400_000, "0:12.4"), (47_349_000, "0:47.3"),
+             (59_960_000, "1:00.0"), (3600 * S, "1:00:00.0")],
+    # §7.7: 340 ms below 1 s, 9.6 s below 1 min, then 2:03 (after rounding).
+    "dur": [(0, "0 ms"), (340_000, "340 ms"), (999_400, "999 ms"), (999_600, "1.0 s"),
+            (9_600_000, "9.6 s"), (59_960_000, "1:00"), (123 * S, "2:03"),
+            (3723 * S, "1:02:03")],
+    # §7.9: the rail's recording length, m:ss below 1 h, then hours.
+    "railLen": [(0, "0:00"), (147 * S, "2:27"), (3_599_900_000, "59:59"),
+                (3600 * S, "1.0 h"), (35_999 * S, "10 h"), (43_200 * S, "12 h")],
+    # The full length, for a tooltip.
+    "hms": [(0, "0:00"), (147 * S, "2:27"), (3600 * S, "1:00:00"), (43_200 * S, "12:00:00")],
+    # §7.4: offline, the time since last seen, whole seconds.
+    "since": [(0, "0 s"), (12_700_000, "12 s"), (59_999_999, "59 s"), (60 * S, "1:00"),
+              (3723 * S, "1:02:03")],
+    # §9.5: no thousands separator below 10 000, then 12.3k.
+    "formatCount": [(0, "0"), (999, "999"), (4800, "4800"), (9999, "9999"),
+                    (10_000, "10.0k"), (12_345, "12.3k"), (999_949, "999.9k"),
+                    (999_950, "1.0M"), (3_500_000, "3.5M")],
+}
+
+
+def _wall(t):
+    """§7.2: absolute wall time, local, to a tenth, then the date."""
+    s = time.localtime(t // S)
+    return time.strftime("%H:%M:%S", s) + f".{t % S // 100_000} · " + time.strftime("%Y-%m-%d", s)
+
+
+def format_vectors():
+    """``format.js``: each word by hand; the wall clock in the local zone,
+    and the Log's time as the harness model words it."""
+    cases = [{"name": f"{fn}({arg})", "call": f"KleinFormat.{fn}", "args": [arg], "expect": want}
+             for fn, table in FORMAT_TABLE.items() for arg, want in table]
+    for t in (T0, T0 + 201_030, T0 + 86_399 * S + 999_999):
+        cases += [{"name": f"abs({t})", "call": "KleinFormat.abs", "args": [t], "expect": _wall(t)},
+                  {"name": f"formatTime({t})", "call": "KleinFormat.formatTime", "args": [t],
+                   "expect": fmt_time(t)}]
+    return {"modules": {"KleinFormat": str(STATIC / "format.js")}, "cases": cases}
+
+
 def _marks_age_out_cases():
     """``marksAgeOut``: a tick repaints the panel only while its last paint
     left a mark that can age out, at most once per sample of time shown."""
@@ -1001,15 +1051,19 @@ def _of_recording(rec, clock, now):
 
 # What a frame of the latest frames shows (the cursor aside).
 OF_FRAMES = {"source": "frames", "seg": None, "tree": FRAMES_TREE, "status": FRAMES_STATUS,
-             "t": FRAMES_T, "mode": "live", "viewingPast": False, "noBoards": False}
+             "t": FRAMES_T, "clockMode": "live", "mode": "live", "viewingPast": False,
+             "noBoards": False}
 
 
-def _frame_cases(name, rec, clock, expect, panels=(), now=0, support="on", frames=None):
+def _frame_cases(name, rec, clock, expect, panels=(), now=0, support="on", frames=None,
+                 online=True):
     """``KleinView.frame`` saved as ``name`` and each path of ``expect`` read
     from it; then ``KleinView.panel`` at it for each ``(wasLive, want)`` in
-    ``panels``, ``want`` None (the panel left as it is) or paths to read."""
+    ``panels``, ``want`` None (the panel left as it is) or paths to read.
+    ``online``: whether the robot (and klein) are reachable."""
     frames = frames or _frames()
-    args = {"rec": rec, "clock": clock, "nowMs": now, "frames": frames, "support": support}
+    args = {"rec": rec, "clock": clock, "nowMs": now, "frames": frames, "support": support,
+            "online": online}
     cases = [{"name": f"{name}: frame", "call": "KleinView.frame", "args": [args], "save": name}]
     cases += [{"name": f"{name}: {path}", "get": f"${name}.{path}", "expect": value}
               for path, value in expect.items()]
@@ -1052,6 +1106,8 @@ def _frame_scenario():
         **OF_FRAMES, **still, "clock": live, "pos": None}, panels=[
         (True, {"boards": FRAMES_BOARDS, "opts.t": FRAMES_T, "opts.mode": "live",
                 "opts.track.tLast": FRAMES_T, "opts.empty": NONE_TEXT})])
+    cases += _frame_cases("no recording, offline", None, live, {
+        "source": "frames", "clockMode": "live", "mode": "offline"}, online=False)
     cases += _frame_cases("no blackboard frame yet", None, live, {"source": "frames"},
                           frames=_frames(boards=None), panels=[
         (True, None), (False, {"boards": {}, "opts.empty": WAITING_TEXT, "opts.mode": "live"})])
@@ -1073,8 +1129,8 @@ def _frame_scenario():
     cases += feed("a segment")
     seg = rec.segments[0]
     cases += _frame_cases("live", ref, live, {
-        **_of_recording(rec, live, 0), **still, "clock": live, "t": at(600), "mode": "live",
-        "viewingPast": False, "noBoards": False}, panels=[
+        **_of_recording(rec, live, 0), **still, "clock": live, "t": at(600), "clockMode": "live",
+        "mode": "live", "viewingPast": False, "noBoards": False}, panels=[
         (True, {"boards": {"Main": {"n": 3}}, "opts.t": at(600), "opts.mode": "live",
                 "opts.track.tLast": at(600), "opts.empty": NONE_TEXT})])
     cases += _frame_cases("live, a robot that can't record", ref, live,
@@ -1082,7 +1138,7 @@ def _frame_scenario():
     paused = {"mode": "paused", "seg": 0, "seq": 5}
     cases += _frame_cases("paused in the past", ref, paused, {
         **_of_recording(rec, paused, 0), **still, "clock": paused, "t": at(400),
-        "mode": "paused", "viewingPast": True, "noBoards": False}, panels=[
+        "clockMode": "paused", "mode": "past", "viewingPast": True, "noBoards": False}, panels=[
         (True, {"boards": seg.blackboard.at(at(400)), "opts.t": at(400),
                 "opts.mode": "paused", "opts.empty": NONE_TEXT})])
     early = {"mode": "paused", "seg": 0, "seq": 3}
@@ -1092,11 +1148,12 @@ def _frame_scenario():
     playing = {"mode": "playing", "seg": 0, "seq": 3, "startMs": 1000}
     cases += _frame_cases("playing", ref, playing, {
         **_of_recording(rec, playing, 1000.125), "clock": playing, "evicted": False,
-        "playing": True, "t": at(325), "mode": "playing", "viewingPast": True}, now=1000.125,
+        "playing": True, "t": at(325), "clockMode": "playing", "mode": "past",
+        "viewingPast": True}, now=1000.125,
         panels=[(False, {"boards": seg.blackboard.at(at(325)), "opts.mode": "playing"})])
     cases += _frame_cases("playing reaches the head", ref, playing, {
-        **_of_recording(rec, live, 0), **still, "clock": live, "t": at(600), "mode": "live",
-        "viewingPast": False}, now=1000.5)
+        **_of_recording(rec, live, 0), **still, "clock": live, "t": at(600), "clockMode": "live",
+        "mode": "live", "viewingPast": False}, now=1000.5)
 
     # Eviction: 16 more transitions to +3700 µs and a sample at +3000, then
     # everything before +1700 µs dropped: the first chunk (to seq 8) and the
@@ -1111,7 +1168,8 @@ def _frame_scenario():
     assert evicted(early, 0, rec) and not evicted(clamped, 0, rec)
     cases += _frame_cases("a pause whose moment was evicted", ref, early, {
         **_of_recording(rec, clamped, 0), "clock": clamped, "evicted": True,
-        "playing": False, "t": at(1100), "mode": "paused", "viewingPast": True}, panels=[
+        "playing": False, "t": at(1100), "clockMode": "paused", "mode": "past",
+        "viewingPast": True}, panels=[
         (True, {"boards": {}, "opts.empty": DROPPED_TEXT})])
     cases += _frame_cases("then it stays", ref, clamped, {"clock": clamped, "evicted": False})
 
@@ -1122,6 +1180,10 @@ def _frame_scenario():
     kept = {"mode": "paused", "seg": 0, "seq": 20}
     head = {**_of_recording(rec, live, 0), "t": at(3700), "viewingPast": False}
     cases += _frame_cases("ended, live", ref, live, head)
+    cases += _frame_cases("ended, live, the robot gone", ref, live, {**head, "mode": "offline"},
+                          online=False)
+    cases += _frame_cases("ended, paused, the robot gone", ref, kept, {
+        "viewingPast": True, "mode": "past"}, online=False)
     cases += _frame_cases("ended, live, back unable to record", ref, live, {
         **OF_FRAMES, **still, "clock": live, "pos": head["pos"]}, support="unsupported",
         panels=[(True, {"boards": FRAMES_BOARDS, "opts.t": FRAMES_T,
@@ -1154,8 +1216,8 @@ def _frame_scenario():
     for name, clock, past in (("a file without a sidecar, at its end", live, False),
                               ("a file without a sidecar, paused", end, True)):
         cases += _frame_cases(name, file_ref, clock, {
-            **_of_recording(opened, clock, 0), "viewingPast": past, "noBoards": True},
-            support="file", panels=[(True, {"boards": {}, "opts.empty": FILE_TEXT,
+            **_of_recording(opened, clock, 0), "viewingPast": past, "noBoards": True,
+            "mode": "file"}, support="file", online=False, panels=[(True, {"boards": {}, "opts.empty": FILE_TEXT,
                                             "opts.mode": "paused" if past else "live"})])
     return cases
 

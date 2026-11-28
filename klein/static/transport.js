@@ -1,28 +1,41 @@
-// transport.js — the drawer's transport row: |◀ ▶ ▶|, Live (Go live in the
-// past; End / Go to end for an opened file) and the clock, and the cursor
-// keys' actions, each doing what its button does (app.js's key listener
-// runs them). It makes the shared cursor's moves from the drawer: a step to
-// the Log's previous or next row as filtered, from either tab
-// (KleinLog.step), play and pause, Home, back to live, and a Log row's click
-// (KleinLog.onPick). app.js calls KleinTransport.update on every render and
-// connects its seek (KleinTransport.connect).
-// See docs/architecture.md, "The drawer".
+// transport.js — the bar (docs/ui-rules.md §7.8), one 32 px row: the
+// transport (oldest, previous, play/pause, next), the failure stepper's slot
+// (empty for now), the mode slot and the clock; the overview after them is
+// overview.js's. The mode slot is one control in one place: the mode's mark
+// and word (Live, Offline, File), or in the past the Go live button in its
+// place. The clock is relative to now (`now`, `−9.6 s`), an opened file's
+// position over its length, or offline the time since last seen; the
+// absolute time is only its tooltip. It also has the cursor keys' actions,
+// each doing what its button does (app.js's key listener runs them), and
+// makes the shared cursor's moves from the bar: a step to the Log's
+// previous or next row as filtered, from either view (KleinLog.step), play
+// and pause, Home, back to live, and a Log row's click (KleinLog.onPick).
+// app.js calls KleinTransport.update on every render and connects its seek
+// (KleinTransport.connect).
+// See docs/architecture.md, "The bar".
 
 import * as C from "./cursor.js";
+import * as F from "./format.js";
+import * as KleinIcons from "./icons.js";
 import * as KleinLog from "./log.js";
-import { setText, setAttr, formatTime } from "./ui.js";
+import { blurOnClick, setText, setAttr } from "./ui.js";
 
 // app.js: move the shared cursor.
 let hooks = { seek() {} };
 let rec = null;                     // the recording last shown
 let pos = null;                     // the position last shown, or moved to here since
+let shown = { mode: "offline", detail: "", offlineSince: 0 };   // update()'s context
 
 // What the dashboard shows, from app.js's render(): the recording (null
-// without one) and the cursor's position (KleinCursor.cursorPos).
-function update(recording, position) {
+// without one), the cursor's position (KleinCursor.cursorPos), the bar's
+// mode (KleinView.frame's) and {detail, offlineSince}: the connection in
+// words (the mode word's tooltip) and when klein or the robot went away
+// (performance.now()), which the offline clock counts from.
+function update(recording, position, mode, context) {
     rec = recording || null;
     pos = rec ? position : null;
-    paintTransport();
+    shown = { mode, ...context };
+    paintBar();
 }
 
 // ------------------------------------------------------------------ //
@@ -53,8 +66,8 @@ function goOldest() {
 }
 
 // One row up (-1) or down (+1) the Log as filtered (KleinLog.step), whichever
-// tab is shown: |◀ ▶| and ↑/↓. At either end the cursor stays put. False when
-// the key does nothing here.
+// view is shown: the step buttons and ←/→. At either end the cursor stays
+// put. False when the key does nothing here.
 function stepRow(dir) {
     if (!pos) return false;
     const row = KleinLog.step(pos, dir);
@@ -63,72 +76,105 @@ function stepRow(dir) {
 }
 
 // ------------------------------------------------------------------ //
-// The transport row
+// The bar
 // ------------------------------------------------------------------ //
-// |◀ ▶ ▶| and Live/Go live (End/Go to end for an opened file), from
-// either tab and folded; the clock is KleinCursor.shownTime.
+const bar = document.getElementById("bar");
+const oldestButton = document.getElementById("tr-oldest");
 const prevButton = document.getElementById("tr-prev");
 const nextButton = document.getElementById("tr-next");
 const playButton = document.getElementById("tr-play");
+const modeSlot = document.getElementById("tr-mode");
+const modeWord = document.getElementById("tr-mode-word");
+const modeMark = document.getElementById("tr-mode-mark");
+const modeText = document.getElementById("tr-mode-text");
 const jumpButton = document.getElementById("tr-jump");
 const clockEl = document.getElementById("tr-clock");
-const clockParts = [".tr-main", ".tr-ms", ".tr-micro"].map((s) => clockEl.querySelector(s));
-let painted = { pos: null, t: null };   // the position the transport last painted, and its time
+let painted = { pos: null, t: null };   // the position the bar last painted, and its time
+let ticking = null;                     // the offline clock's next repaint
 
-// Where the cursor is, as the row shows it: "none" (no recording), "live",
-// "end" (an opened file's end) or "past"; whether that is an opened file;
-// and whether the cursor moves (live, or playing in the past).
-function transportState() {
-    const file = Boolean(rec && rec.source === "file");
-    const state = !pos ? "none" : !pos.live ? "past" : file ? "end" : "live";
-    return { state, file, playing: state === "live" || (state === "past" && pos.mode === "playing") };
+oldestButton.innerHTML = KleinIcons.icon("skipBack");
+prevButton.innerHTML = KleinIcons.icon("chevronLeft");
+nextButton.innerHTML = KleinIcons.icon("chevronRight");
+jumpButton.insertAdjacentHTML("beforeend", KleinIcons.icon("goLive"));
+
+// The mode slot's mark and word, by mode; the past has Go live instead.
+const MODES = { live: ["dot", "Live"], offline: ["slashed", "Offline"], file: ["square", "File"] };
+
+// At an opened file's end: nothing comes after it. (Offline, live still
+// follows the head, which moves on once the robot is back.)
+function atFileEnd() {
+    return pos.live && rec.source === "file";
 }
 
 // Every render, so only what changed is written: a new text node on every
-// frame would have the browser lay the drawer out again each time.
-function paintTransport() {
-    const { state, file, playing } = transportState();
-    prevButton.disabled = !pos;
+// frame would have the browser lay the bar out again each time.
+function paintBar() {
+    const file = rec?.source === "file";
+    const playing = pos !== null && (pos.live ? !file : pos.mode === "playing");
+    oldestButton.disabled = prevButton.disabled = !pos;
     nextButton.disabled = !pos || pos.live;
-    playButton.disabled = state === "none" || state === "end";
-    paintJump(state, file);
+    playButton.disabled = !pos || atFileEnd();
+    setAttr(oldestButton, "title", file ? "Start Home" : "Oldest Home");
     paintPlay(playing);
+    paintMode();
     paintClock();
 }
 
-// Live (inert), or Go live in the past; End / Go to end for an opened file.
-function paintJump(state, file) {
-    jumpButton.hidden = !pos;
-    jumpButton.disabled = state !== "past";             // live (or at the end): a state
-    if (jumpButton.dataset.state !== state) jumpButton.dataset.state = state;
-    setText(jumpButton, state === "past" ? (file ? "Go to end ⏭︎" : "Go live ⏭︎")
-                                         : state === "end" ? "End" : "Live");
-    setAttr(jumpButton, "title", state !== "past" ? (file ? "At the file's end" : "Live")
-                                 : file ? "Go to the file's end (End, Esc)" : "Back to live (End, Esc)");
-}
-
+let playIcon = null;
 function paintPlay(playing) {
-    setText(playButton, playing ? "❚❚" : "▶︎");
-    setAttr(playButton, "aria-label", playing ? "Pause" : "Play at 1×");
-    setAttr(playButton, "title", playing ? "Pause (Space)"
-                                         : "Play at 1× (Space) · reaching the head goes live");
+    const name = playing ? "pause" : "play";
+    if (playIcon !== name) playButton.innerHTML = KleinIcons.icon(name);
+    playIcon = name;
+    setAttr(playButton, "aria-label", playing ? "Pause" : "Play");
+    setAttr(playButton, "title", playing ? "Pause Space" : "Play Space");
 }
 
-// "14:03:22", ".201", " 030": a narrow drawer drops the µs, then the ms.
+let markShown = null;
+function paintMode() {
+    const { mode, detail } = shown;
+    if (modeSlot.dataset.mode !== mode) modeSlot.dataset.mode = mode;
+    const [mark, word] = MODES[mode] || MODES.live;
+    if (markShown !== mark) modeMark.innerHTML = KleinIcons.modeMark(mark);
+    markShown = mark;
+    setText(modeText, word);
+    setAttr(modeWord, "title", detail || word);
+}
+
+// The clock's words and tooltip for the mode, at the moment shown.
+function clockWords() {
+    const { mode, offlineSince } = shown;
+    const head = rec && rec.head !== null ? C.headTime(rec) : null;
+    if (mode === "offline") {
+        return [F.since((performance.now() - offlineSince) * 1e3), "",
+                head === null ? "" : `Last seen ${F.abs(head)}`];
+    }
+    if (!pos) return ["now", "", ""];           // the latest frames: no recording
+    const t = painted.t;
+    if (mode === "file") return [F.file(t - rec.tMin), ` / ${F.file(head - rec.tMin)}`, F.abs(t)];
+    return [mode === "past" ? F.rel(t - head) : "now", "", F.abs(t)];
+}
+
 function paintClock() {
     painted = { pos, t: pos ? C.shownTime(pos, rec) : null };
-    const time = pos ? formatTime(painted.t) : "";
-    setText(clockParts[0], time.slice(0, -8));
-    setText(clockParts[1], time.slice(-8, -4));
-    setText(clockParts[2], time.slice(-4));
-    clockEl.hidden = !pos;
+    const [time, of, title] = clockWords();
+    const html = of ? `${time}<span class="tr-of">${of}</span>` : time;
+    if (clockEl.innerHTML !== html) clockEl.innerHTML = html;
+    setAttr(clockEl, "title", title);
+    if (clockEl.dataset.mode !== shown.mode) clockEl.dataset.mode = shown.mode;
+    tick();
+}
+
+// Offline, the clock counts on by itself, once a second.
+function tick() {
+    clearTimeout(ticking);
+    ticking = shown.mode === "offline" ? setTimeout(paintClock, 1000) : null;
 }
 
 // Pause at the moment shown (live: the head's seq at the time last painted,
 // so nothing jumps), or play from it. False when there is nothing to play:
 // no recording, or an opened file's end.
 function togglePlay() {
-    if (!pos || (pos.mode === "live" && rec.source === "file")) return false;
+    if (!pos || atFileEnd()) return false;
     if (pos.mode === "live") {
         setClock(C.pause(pos.seg, pos.seq, painted.pos === pos ? painted.t : C.shownTime(pos, rec)));
     } else if (pos.mode === "playing") {
@@ -139,12 +185,16 @@ function togglePlay() {
     return true;
 }
 
+oldestButton.addEventListener("click", () => actions.oldest());
 prevButton.addEventListener("click", () => stepRow(-1));
 nextButton.addEventListener("click", () => stepRow(1));
 playButton.addEventListener("click", togglePlay);
 jumpButton.addEventListener("click", goLive);
 KleinLog.onPick(goTo);
-paintTransport();                   // greyed until there is a recording
+// A mouse click on any of the bar's buttons lets go of the focus, so the
+// keys work at once.
+blurOnClick(bar);
+paintBar();                         // greyed until there is a recording
 
 // ------------------------------------------------------------------ //
 // The keys' actions

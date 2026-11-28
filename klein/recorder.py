@@ -63,7 +63,7 @@ class Recorder:
 
     @property
     def state(self):
-        """What the drawer says about recording: ``"on"``, ``"unsupported"``
+        """What the dashboard's recorder says: ``"on"``, ``"unsupported"``
         (the publisher answered ``r`` with an error) or ``"off"``."""
         if self.recording is None:
             return "off"

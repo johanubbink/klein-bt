@@ -303,7 +303,7 @@ const INGEST = {
     },
     head(rec, msg) {
         rec.head = msg.t;
-        rec.bytes = msg.bytes;              // [transitions, blackboard], for the drawer
+        rec.bytes = msg.bytes;              // [transitions, blackboard], for the recorder
         rec.capped = msg.capped;            // histories a size cap has cut short
     },
     // Drop what the gateway dropped: whole segments, leading chunks, old

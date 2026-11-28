@@ -4,7 +4,7 @@
 // it as the reader asks (set, zoomBy, step, fit), and redraw on onMove.
 // app.js calls KleinWindow.sync on every render, whichever tab is shown,
 // before either paints. Pure: no DOM, no d3.
-// See docs/architecture.md, "The drawer".
+// See docs/architecture.md, "The Timeline view".
 
 import * as C from "./cursor.js";
 

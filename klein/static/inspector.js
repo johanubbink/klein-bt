@@ -1,12 +1,12 @@
 // inspector.js — the inspector (docs/ui-rules.md §3, "Panel header"): a
-// panel on the right, below the top strip and above the drawer, open only
+// panel on the right, below the top strip and above the bar, open only
 // while a node is selected. Its header holds the node's status cap and name,
 // the other view's icon ("Open in Timeline 2" from the Tree view, "Open in
 // Tree 1" from the Timeline view) and ✕; then its path (each ancestor a
 // button that selects it), its type when that differs from its name, and
 // its uid; its ports, with the blackboard value each pointer reaches at
 // the moment shown (KleinView.portValues); and ◀ Change ▶, the [ and ]
-// keys' buttons.
+// keys' buttons, each disabled with no change that way.
 // app.js paints it on every render (show) and connects its hooks
 // (connect); it rewrites the panel only when what it says changed.
 // See docs/architecture.md, "Selection".
@@ -39,6 +39,7 @@ const parts = {
 };
 
 const openButton = document.getElementById("insp-open");
+const stepButtons = [document.getElementById("insp-prev"), document.getElementById("insp-next")];
 document.getElementById("insp-close").innerHTML = KleinIcons.icon("x");
 document.getElementById("insp-prev").innerHTML = KleinIcons.icon("chevronLeft");
 document.getElementById("insp-next").innerHTML = KleinIcons.icon("chevronRight");
@@ -53,13 +54,14 @@ parts.path.addEventListener("click", (event) => {
 blurOnClick(panel);
 
 // What the panel says about node (a hierarchy node) in state `entry`
-// ({status, from}) with `boards` at the moment shown: plain data, so a
-// repaint can tell whether anything changed.
-function describe(node, entry, boards) {
+// ({status, from}) with `boards` at the moment shown, and `steps`, whether
+// it has a previous and a next change: plain data, so a repaint can tell
+// whether anything changed.
+function describe(node, entry, boards, steps = [false, false]) {
     const data = node.data;
     const { status, from } = entry || { status: "IDLE", from: null };
     return {
-        uid: data.uid, name: data.name, status, from: from || null,
+        uid: data.uid, name: data.name, status, from: from || null, steps,
         other: hooks.view() === "timeline" ? "tree" : "timeline",
         path: node.ancestors().slice(1).reverse().map((a) => ({ uid: a.data.uid, name: a.data.name })),
         meta: (data.type && data.type !== data.name ? `${data.type} · ` : "") + `#${data.uid}`,
@@ -71,9 +73,11 @@ function describe(node, entry, boards) {
 
 let shownKey = null;
 
-// Show the selected node: {node, entry, boards}, or null to close the panel.
+// Show the selected node: {node, entry, boards, steps}, or null to close the
+// panel.
 function show(subject) {
-    const shown = subject ? describe(subject.node, subject.entry, subject.boards) : null;
+    const shown = subject ? describe(subject.node, subject.entry, subject.boards, subject.steps)
+                          : null;
     const key = JSON.stringify(shown);
     if (key === shownKey) return;
     shownKey = key;
@@ -93,6 +97,7 @@ function show(subject) {
     parts.meta.textContent = shown.meta;
     parts.ports.hidden = !shown.ports.length;
     parts.portList.replaceChildren(...shown.ports.flatMap(portParts));
+    stepButtons.forEach((b, i) => { b.disabled = !shown.steps[i]; });
 }
 
 // The other view's button: its rail icon, and its name and key.

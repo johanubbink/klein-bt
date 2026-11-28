@@ -146,7 +146,7 @@ class SidecarTest(ScratchDirTest):
     def test_the_stream_says_file_and_no_robot(self):
         gw = self.open_t11()
         self.assertEqual(gw.robot_state,
-                         {"connected": False, "recording": "file",
+                         {"connected": False, "recording": "file", "endpoint": "",
                           "detail": "No robot — viewing t11_filelogger2.btlog"})
         # The streamer's own backfill, as a dashboard gets it.
         sent = []

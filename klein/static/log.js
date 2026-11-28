@@ -11,10 +11,11 @@
 
 import * as R from "./recording.js";
 import * as V from "./view.js";
-import * as KleinDrawer from "./drawer.js";
+import * as KleinRecorder from "./recorder.js";
 import * as KleinRail from "./rail.js";
 import * as KleinIcons from "./icons.js";
-import { pane, setText, formatTime, formatDelta, formatCount } from "./ui.js";
+import { pane, setText } from "./ui.js";
+import { formatTime, formatDelta, formatCount } from "./format.js";
 
 // One row per retained transition, oldest first. Only the rows in view (plus
 // a few either side) exist: #log-rows is as tall as all of them and a small
@@ -46,7 +47,7 @@ const collapseButton = document.getElementById("log-collapse");
 const logRowsEl = document.getElementById("log-rows");
 const logEmpty = document.getElementById("log-empty");
 const logDropped = document.getElementById("log-dropped");
-const filterInput = document.getElementById("drawer-filter");
+const filterInput = document.getElementById("tl-filter");
 
 let rec = null;                     // the recording and position last shown
 let pos = null;
@@ -250,7 +251,7 @@ function paintEmpty() {
 // away from the newest row, the row at the top stays there, or the list
 // shows its top when that row went (KleinView.anchorAfter).
 function refreshRows() {
-    const dropped = KleinDrawer.droppedNote(rec);
+    const dropped = KleinRecorder.droppedNote(rec);
     const key = filterInput.value + "|" + dropped + "|"
         + (rec ? rec.segments.map((s) => `${s.id}:${s.startSeq}:${s.headSeq}`).join(",") : "");
     if (rec === rowsRec && key === rowsKey) return;

@@ -89,11 +89,11 @@ _SYNTH_JS = """([n, uids]) => {
 }"""
 
 
-# The overview's readout hidden, and how far the page, the drawer and its
-# transport row could scroll sideways.
+# The overview's readout hidden, and how far the page and the bar could
+# scroll sideways.
 _OVERFLOW = """() => [document.getElementById('ov-tip').hidden,
-  ...[document.documentElement, document.getElementById('drawer'),
-      document.getElementById('drawer-transport')].map(e => e.scrollWidth - e.clientWidth)]"""
+  ...[document.documentElement, document.getElementById('bar')]
+      .map(e => e.scrollWidth - e.clientWidth)]"""
 
 
 class Synthetic:
@@ -177,7 +177,7 @@ class EvictionTest(DashboardCase):
         """A fresh recording in the page: 3 s kept of a 4 s window, nothing dropped."""
         synth = Synthetic(self.tree)
         self.feed(synth)
-        self.assertEqual(self.page.evaluate("KleinDrawer.debugRows().count"), 3000)
+        self.assertEqual(self.page.evaluate("KleinLog.debugRows().count"), 3000)
         return synth
 
     def expected_note(self, synth):
@@ -315,7 +315,7 @@ class EvictionTest(DashboardCase):
                 page.wait_for_function(opacity, arg="1", timeout=2000)
                 before = page.evaluate(OVERVIEW)
                 # Its readout at the strip's end widens nothing: no sideways scroll.
-                self.assertEqual(page.evaluate(_OVERFLOW), [False, 0, 0, 0])
+                self.assertEqual(page.evaluate(_OVERFLOW), [False, 0, 0])
                 # Its thumb pans the window by what it moved.
                 thumb = before["thumb"]
                 at = (thumb["left"] + thumb["right"]) / 2
@@ -372,7 +372,7 @@ class EvictionTest(DashboardCase):
         # Its blackboard was cut at the exact cutoff, after that record: dropped.
         self.assertEqual(self.page.text_content("#bb-empty"),
                          "Blackboard history from this moment was dropped.")
-        self.assertEqual(self.page.get_attribute("#tr-jump", "data-state"), "past")
+        self.assertEqual(self.page.get_attribute("#tr-mode", "data-mode"), "past")
         self.assertTrue(self.page.is_visible("#past-edge"))
         self.browser.screenshot(SHOTS, "clamped_cursor_pill")
         # Once clamped, the cursor stays put: no second notice as more is dropped

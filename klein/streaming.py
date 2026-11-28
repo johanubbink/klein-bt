@@ -103,7 +103,7 @@ def bb_frame(segment, t, changes, boards):
 
 
 def head_frame(recording):
-    """Also what the drawer's chip shows: the bytes kept, and which histories
+    """Also what the rail's recorder shows: the bytes kept, and which histories
     a size cap has cut short."""
     capped = [name for name, cut in (("transitions", recording.transitions_capped),
                                      ("blackboard", recording.blackboard_capped)) if cut]

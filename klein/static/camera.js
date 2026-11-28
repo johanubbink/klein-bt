@@ -71,13 +71,13 @@ svg.on("wheel.pan", (event) => {
 // ------------------------------------------------------------------ //
 // The part of the window the canvas can actually be seen in: right of the
 // rail and the sidebar, left of the inspector while it is open, below the
-// banner strip and above the drawer. The svg spans the whole window under
+// banner strip and above the bar. The svg spans the whole window under
 // them, so every camera move aims at this instead.
-const drawer = document.getElementById("drawer");
+const bar = document.getElementById("bar");
 
 // The top strip is always kept clear for one banner pill (#banner-stack:
 // 12px from the top, a 34px pill, plus a margin), so the camera never puts
-// the tree under a pill (a connection warning, a saved file) and a pill
+// the tree under a pill (a notice, a saved file) and a pill
 // coming or going doesn't move it. A second pill at once may overlap the
 // tree's top for a moment.
 const BANNER_INSET = 12 + 34 + 10;
@@ -85,7 +85,7 @@ const BANNER_INSET = 12 + 34 + 10;
 function viewport() {
     const left = hooks.sidebarWidth();
     return { left, top: BANNER_INSET, width: window.innerWidth - left - hooks.rightInset(),
-             height: drawer.getBoundingClientRect().top - BANNER_INSET };
+             height: bar.getBoundingClientRect().top - BANNER_INSET };
 }
 
 // Breathing room around a framed box, in layout units, so the framed cards

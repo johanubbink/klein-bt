@@ -1,12 +1,12 @@
 // ui.js — the dashboard's toolkit: the DOM helpers every view uses (a
 // pointer drag, a panel dragged to size and folded to a strip, writes that
 // skip what is unchanged, keyed reconciliation of a list, a restarted
-// animation, the reader's reduced-motion preference) and the words times,
-// spans, counts and sizes are written in. Generic: it knows no view and
-// keeps no state of its own. The drawer, its transport, the Log, the
+// animation, the reader's reduced-motion preference). The words times,
+// counts and sizes are written in are format.js's. Generic: it knows no view
+// and keeps no state of its own. The bar, the recorder, the Log, the
 // Timeline, the overview, the tree, the blackboard panel, the rail and
 // app.js import it; it imports nothing.
-// See docs/architecture.md, "The sidebar", "The Timeline view" and "The drawer".
+// See docs/architecture.md, "The sidebar", "Views" and "The bar".
 
 // ------------------------------------------------------------------ //
 // Pointer drags and panels
@@ -184,70 +184,7 @@ function reducedMotion() {
     return motion.matches;
 }
 
-// ------------------------------------------------------------------ //
-// Words
-// ------------------------------------------------------------------ //
-// Robot time of day (the recording's timestamps are absolute wall-clock µs,
-// as in the saved file names): "14:03:22" and `digits` (0 to 6) of the second,
-// the µs grouped in threes: "14:03:22.201 030" at 6. Without `hours`, from
-// the minutes on: "03:22.5".
-function formatClock(t, digits, hours = true) {
-    const d = new Date(Math.floor(t / 1000));
-    const two = (n) => String(n).padStart(2, "0");
-    const fraction = String(t % 1e6).padStart(6, "0").slice(0, digits);
-    return (hours ? `${two(d.getHours())}:` : "") + `${two(d.getMinutes())}:${two(d.getSeconds())}`
-        + (digits ? "." : "")
-        + (fraction.length > 3 ? `${fraction.slice(0, 3)} ${fraction.slice(3)}` : fraction);
-}
-
-// A transition's time in the Log and the transport's clock: "14:03:22.201 030".
-function formatTime(t) {
-    return formatClock(t, 6);
-}
-
-// The gap to the previous row: "16 µs", "2.5 ms", "500 ms", "1.20 s", "3.5 min".
-function formatDelta(us) {
-    if (us < 1e3) return `${us} µs`;
-    if (us < 1e4) return `${(us / 1e3).toFixed(1)} ms`;
-    if (us < 1e6) return `${Math.round(us / 1e3)} ms`;
-    if (us < 6e7) return `${(us / 1e6).toFixed(us < 1e7 ? 2 : 1)} s`;
-    return `${(us / 6e7).toFixed(1)} min`;
-}
-
-// The Timeline's window length: "10 s", "500 ms", "1.25 s", "200 µs", "10 min".
-function formatWindow(us) {
-    const short = (v) => String(Number(v.toPrecision(3)));
-    if (us < 1e3) return `${Math.round(us)} µs`;
-    if (us < 1e6) return `${short(us / 1e3)} ms`;
-    if (us < 6e7) return `${short(us / 1e6)} s`;
-    return `${short(us / 6e7)} min`;
-}
-
-// How much is kept, as the recorder pill says it: "42 s", "10 min", "1 h 5 min".
-function formatKept(us) {
-    const seconds = us / 1e6;
-    if (seconds < 60) return `${Math.floor(seconds)} s`;
-    const minutes = Math.round(seconds / 60);
-    if (minutes < 60) return `${minutes} min`;
-    return `${Math.floor(minutes / 60)} h` + (minutes % 60 ? ` ${minutes % 60} min` : "");
-}
-
-function formatCount(n) {
-    if (n < 1000) return String(n);
-    if (n < 1e4) return `${(n / 1e3).toFixed(1)}k`;
-    if (n < 1e6) return `${Math.round(n / 1e3)}k`;
-    return `${(n / 1e6).toFixed(1)}M`;
-}
-
-function formatBytes(bytes) {
-    if (bytes < 500) return "<1 kB";        // rounds to 0 kB: there is something
-    if (bytes < 1e6) return `${Math.round(bytes / 1e3)} kB`;
-    if (bytes < 1e7) return `${(bytes / 1e6).toFixed(1)} MB`;
-    return `${Math.round(bytes / 1e6)} MB`;
-}
-
 export {
     drag, dragEdge, blurOnClick, pane, setText, setAttr, setStyle, restartClass, syncKeyed,
-    reducedMotion, formatClock, formatTime, formatDelta, formatWindow, formatKept, formatCount,
-    formatBytes,
+    reducedMotion,
 };

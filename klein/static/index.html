@@ -24,14 +24,21 @@
 </head>
 <body>
 
-    <!-- The rail (rail.js): the two views at the top, the key sheet and the
-         settings at the bottom, each a click popover. -->
+    <!-- The rail (rail.js): the two views at the top; at the bottom the
+         recorder (recorder.js: its mark, the length kept and Save, one
+         fixed-height stack in every mode), then the key sheet and the
+         settings, each a click popover. -->
     <nav id="rail" aria-label="Views">
         <button id="rail-tree" class="icon-button" type="button" data-view="tree"
                 aria-label="Tree" aria-pressed="true"></button>
         <button id="rail-timeline" class="icon-button" type="button" data-view="timeline"
                 aria-label="Timeline" aria-pressed="false"></button>
         <span class="rail-space"></span>
+        <div id="recorder" data-state="on">
+            <span id="rec-info"><span id="rec-mark"></span><span id="rec-len"></span></span>
+            <span id="rec-save-slot"><button id="rec-save" class="icon-button" type="button"
+                    aria-label="Save" disabled></button></span>
+        </div>
         <button id="rail-keys" class="icon-button" type="button" data-popover="keys"
                 aria-label="Keys" title="Keys ?" aria-haspopup="dialog" aria-expanded="false"></button>
         <button id="rail-settings" class="icon-button" type="button" data-popover="settings"
@@ -47,18 +54,37 @@
              aria-label="Resize the panel" title="Drag to resize · double-click to collapse"></div>
         <h2 id="bb-heading">Blackboards<span id="bb-count"></span></h2>
         <div id="bb-panel">
-            <!-- Shown while viewing the past (body.viewing-past). -->
-            <p id="bb-past-note">Blackboard sampled 2×/s: the values of the last sample at or
-                before this moment.</p>
             <p id="bb-empty">Waiting for values…</p>
             <div id="bb-groups"></div>
         </div>
     </aside>
 
     <!-- The Timeline view (body[data-view=timeline]), over the canvas right
-         of the rail and above the drawer: the Timeline (timeline.js) over
-         the Log (log.js), split by a dragged edge. Each scrolls on its own. -->
+         of the rail and above the bar: its header (the filter the Timeline
+         and the Log share, the window's zoom), the Timeline (timeline.js)
+         over the Log (log.js), split by a dragged edge. Each scrolls on its
+         own. -->
     <main id="timeline-view" aria-label="Timeline">
+        <header id="tl-header" class="panel-header">
+            <span class="panel-title">Timeline</span>
+            <!-- One filter for the Log and the Timeline: node and subtree names. -->
+            <label id="tl-filter-field"><span class="sr-only">Filter</span>
+                <input id="tl-filter" type="search" placeholder="Filter"
+                       title="Node or subtree name" autocomplete="off" spellcheck="false">
+            </label>
+            <span class="panel-space"></span>
+            <!-- The window's length (timeline.js): − shortens it (zooms in),
+                 + lengthens it (zooms out), fit shows everything kept. -->
+            <div id="tl-zoom" class="button-group" role="group" aria-label="Timeline window">
+                <button id="tl-zoom-in" class="icon-button" type="button"
+                        aria-label="Shorter window" title="Shorter window"></button>
+                <span id="tl-window" title="The window"></span>
+                <button id="tl-zoom-out" class="icon-button" type="button"
+                        aria-label="Longer window" title="Longer window"></button>
+            </div>
+            <button id="tl-fit" class="icon-button" type="button" aria-label="Fit"
+                    title="Fit R"></button>
+        </header>
         <!-- Filled by timeline.js: the axis stays at the top, then a
              section per subtree, each header sticking while its section
              scrolls under it. -->
@@ -103,80 +129,47 @@
         </section>
     </main>
 
-    <!-- Right of the side panel (--side), at the bottom: the transport row
-         (transport.js, overview.js) and the toolbar (the connection, the
-         filter, the Timeline's zoom and the recorder pill). -->
-    <section id="drawer" aria-label="Transport">
-        <div id="drawer-transport">
-            <div class="transport-buttons" role="group" aria-label="Playback">
-                <button id="tr-prev" type="button" aria-label="Previous transition"
-                        title="Previous transition (←)">|◀&#xFE0E;</button>
-                <button id="tr-play" type="button" aria-label="Play at 1×">▶&#xFE0E;</button>
-                <button id="tr-next" type="button" aria-label="Next transition"
-                        title="Next transition (→)">▶&#xFE0E;|</button>
-            </div>
-            <!-- "● Live" (inert), or "Go live ⏭" in the past; "● End" /
-                 "Go to end ⏭" for an opened file. One fixed width. -->
-            <button id="tr-jump" type="button" data-state="none" hidden></button>
-            <!-- The overview (overview.js): the strip, the cursor's line, and
-                 the scrollbar under them that shows on hover. -->
-            <div id="overview">
-                <div id="ov-strip">
-                    <div id="ov-kept"></div>
-                    <svg id="ov-activity" aria-hidden="true"><path></path></svg>
-                    <div id="ov-strip-marks"></div>
-                    <div id="ov-box" hidden
-                         title="The Timeline's window · drag or wheel to pan, Ctrl+wheel to zoom"></div>
-                </div>
-                <div id="ov-cursor" hidden></div>
-                <div id="ov-scrollbar">
-                    <div id="ov-track"></div>
-                    <div id="ov-marks"></div>
-                    <div id="ov-thumb" hidden></div>
-                    <div id="ov-tick" hidden></div>
-                </div>
-            </div>
-            <!-- The cursor's time; a narrow drawer drops the µs, then the ms. -->
-            <span id="tr-clock" title="The moment shown"><span class="tr-main"></span><span class="tr-ms"></span><span class="tr-micro"></span></span>
+    <!-- The bar (transport.js; docs/ui-rules.md §7.8), one 32 px row right
+         of the rail in both views: the transport, the failure stepper's
+         slot (kept empty for now), the mode slot (the mode's mark and word,
+         or in the past Go live in its place), the clock and the overview
+         (overview.js) to the right edge. -->
+    <footer id="bar" aria-label="Transport">
+        <div id="transport" class="button-group" role="group" aria-label="Playback">
+            <button id="tr-oldest" class="icon-button" type="button" aria-label="Oldest"></button>
+            <button id="tr-prev" class="icon-button" type="button"
+                    aria-label="Previous transition" title="Previous transition ←"></button>
+            <button id="tr-play" class="icon-button" type="button" aria-label="Play"></button>
+            <button id="tr-next" class="icon-button" type="button"
+                    aria-label="Next transition" title="Next transition →"></button>
         </div>
-        <!-- The overview's hover readout, above the strip: outside the
-             transport row, which clips what overflows it. -->
+        <span id="tr-steps"></span>
+        <div id="tr-mode" data-mode="offline">
+            <span id="tr-mode-word"><span id="tr-mode-mark"></span><span id="tr-mode-text"></span></span>
+            <button id="tr-jump" class="primary-button" type="button" aria-label="Go live"
+                    title="Paused · End">Go live</button>
+        </div>
+        <span id="tr-clock"></span>
+        <!-- The overview (overview.js): the strip, the cursor's line, and
+             the scrollbar under them that shows on hover. -->
+        <div id="overview">
+            <div id="ov-strip">
+                <div id="ov-kept"></div>
+                <svg id="ov-activity" aria-hidden="true"><path></path></svg>
+                <div id="ov-strip-marks"></div>
+                <div id="ov-box" hidden title="The Timeline's window"></div>
+            </div>
+            <div id="ov-cursor" hidden></div>
+            <div id="ov-scrollbar">
+                <div id="ov-track"></div>
+                <div id="ov-marks"></div>
+                <div id="ov-thumb" hidden></div>
+                <div id="ov-tick" hidden></div>
+            </div>
+        </div>
+        <!-- The overview's hover readout, above the bar. -->
         <div id="ov-tip" hidden></div>
-        <div id="drawer-toolbar">
-            <!-- The two links, browser to klein and klein to the robot. -->
-            <div class="status-tracker">
-                <span id="conn-dot" class="dot"></span>
-                <span id="conn-text">Connecting to klein gateway…</span>
-            </div>
-            <!-- One filter for the Log and the Timeline: node and subtree names. -->
-            <label id="drawer-filter-label"><span class="sr-only">Filter</span>
-                <input id="drawer-filter" type="search" placeholder="Filter"
-                       title="Filter by node or subtree name"
-                       autocomplete="off" spellcheck="false">
-            </label>
-            <!-- The Timeline's window length, in its view only (timeline.js):
-                 − shortens it (zooms in), + lengthens it (zooms out). -->
-            <div id="tl-zoom" role="group" aria-label="Timeline window">
-                <button id="tl-zoom-in" type="button" aria-label="Shorter window"
-                        title="Shorter window (zoom in) · Ctrl+wheel zooms, Shift+wheel or drag pans">−</button>
-                <span id="tl-window" title="The Timeline's window"></span>
-                <button id="tl-zoom-out" type="button" aria-label="Longer window"
-                        title="Longer window (zoom out) · Ctrl+wheel zooms, Shift+wheel or drag pans">+</button>
-                <button id="tl-fit" type="button" aria-label="Zoom to fit"
-                        title="Zoom to fit: everything kept (R)">⤢</button>
-            </div>
-            <span id="drawer-note" hidden></span>
-            <!-- The recorder pill: what is kept, and Save (everything kept as
-                 one .zip, drawer.js) as its right half. Greyed out with
-                 recording off. -->
-            <div id="drawer-recorder">
-                <span id="drawer-chip" data-state="on">
-                    <span class="drawer-chip-dot" aria-hidden="true"></span><span id="drawer-chip-text"><span class="drawer-chip-label">Recording</span><span class="drawer-chip-stats">waiting for the robot</span></span>
-                </span>
-                <button id="drawer-save" type="button" disabled>Save</button>
-            </div>
-        </div>
-    </section>
+    </footer>
 
     <!-- Filled by showBanner() in app.js; aria-live sits on the stack so every
          banner inserted into it is announced. Centred right of the side
@@ -184,7 +177,7 @@
     <div id="banner-stack" role="status" aria-live="polite"></div>
 
     <!-- The inspector (inspector.js): the selected node, on the right below
-         the top strip and above the drawer; open only while a node is
+         the top strip and above the bar; open only while a node is
          selected. Its first button opens the other view. -->
     <aside id="inspector" aria-label="Inspector" hidden>
         <header class="panel-header">
@@ -212,8 +205,10 @@
     </aside>
 
     <svg id="canvas"></svg>
-    <!-- While the cursor is in the past (body.viewing-past): an amber edge
-         round the view shown, right of the side panel (--side). -->
+    <!-- Until a tree is drawn: one muted line over the canvas (app.js). -->
+    <p id="canvas-waiting" hidden></p>
+    <!-- While the cursor is in the past (body[data-mode=past]): an accent
+         edge round the view shown, right of the side panel (--side). -->
     <div id="past-edge" aria-hidden="true"></div>
 
     <!-- The dashboard is ES modules, with no build step: app.js imports the

@@ -4,7 +4,7 @@
 // cursor is its playhead.
 //
 // The rows follow the tree's own fold (a chevron folds the node on the canvas
-// too) and the drawer's filter. What the
+// too) and the view's filter, in its header. What the
 // window shows (bars, bands, the start edge) is decided from the browser's
 // recording mirror by KleinView.timelineWindow (view.js), so dragging the
 // playhead, stepping and playing only move the cursor (app.js seek hook) and
@@ -17,10 +17,11 @@ import * as R from "./recording.js";
 import * as C from "./cursor.js";
 import * as W from "./window.js";
 import * as V from "./view.js";
-import { catMark } from "./icons.js";
-import * as KleinDrawer from "./drawer.js";
+import { catMark, icon } from "./icons.js";
+import * as KleinRecorder from "./recorder.js";
 import * as KleinRail from "./rail.js";
-import { drag, formatClock, formatWindow } from "./ui.js";
+import { drag, blurOnClick } from "./ui.js";
+import { formatClock, formatWindow } from "./format.js";
 
 const TICK_SPACING = 100;           // px between axis labels, about
 const MARK = 3;                     // px: an outcome cap or a single mark
@@ -35,8 +36,8 @@ const MAX_WINDOW_RECORDS = 20_000;
 
 // The panel scrolls its rows under the axis.
 const panel = document.getElementById("tl-panel");
-const filterInput = document.getElementById("drawer-filter");
-// The window's length and its zoom, in the drawer's toolbar.
+const filterInput = document.getElementById("tl-filter");
+// The window's length, its zoom and fit, in the view's header.
 const windowLabel = document.getElementById("tl-window");
 const zoomGroup = document.getElementById("tl-zoom");
 const zoomIn = document.getElementById("tl-zoom-in");
@@ -299,7 +300,7 @@ function paintAxis({ t0, t1, span }, k) {
 function paintBars() {
     const w = W.get();
     const width = trackWidth();
-    const dropped = KleinDrawer.droppedNote(rec);
+    const dropped = KleinRecorder.droppedNote(rec);
     const key = barsKeyOf(w, width, dropped);
     if (key === barsKey || !rebuildNow(pos.live && w.follow)) return;
     const started = performance.now();
@@ -358,10 +359,10 @@ function update(recording, position, hierarchy) {
     paint();
 }
 
-// The zoom (− window +), in the Timeline view with something recorded: the
-// window's length, whatever the bars show.
+// The zoom (− window +) and fit, with something recorded: the window's
+// length, whatever the bars show.
 function paintZoom() {
-    zoomGroup.hidden = !shown() || !pos;
+    zoomGroup.hidden = fitButton.hidden = !pos;
     const label = pos ? formatWindow(W.get().span) : "";
     if (windowLabel.textContent !== label) windowLabel.textContent = label;
 }
@@ -423,6 +424,12 @@ panel.addEventListener("wheel", (event) => {
     }
 }, { passive: false });
 
+// A mouse click on the header's buttons lets go of the focus, so the keys
+// work at once.
+blurOnClick(document.getElementById("tl-header"));
+zoomIn.innerHTML = icon("minus");
+zoomOut.innerHTML = icon("plus");
+fitButton.innerHTML = icon("fit");
 zoomIn.addEventListener("click", () => W.step(-1));
 zoomOut.addEventListener("click", () => W.step(1));
 fitButton.addEventListener("click", () => W.fit());

@@ -4,7 +4,7 @@ import unittest
 from tests.harness.probes import BrowserProbe, GatewayProbe
 from tests.harness.targets import MockTarget
 
-# The drawer's overview as drawn, in one task: its own debug (the strip's
+# The bar's overview as drawn, in one task: its own debug (the strip's
 # place and scale, the scrollbar's span), the Timeline's, the box's, the
 # cursor line's, the thumb's and the tick's boxes (null when hidden), and
 # every mark's [left, right] on the strip and on the scrollbar.

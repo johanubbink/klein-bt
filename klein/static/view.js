@@ -16,7 +16,7 @@
 // body classes, the banners, the rows' classes, the lanes, the scroll
 // position.
 // Pure: no DOM, no d3.
-// See docs/architecture.md, "Rendering" and "The drawer".
+// See docs/architecture.md, "Rendering" and "The bar".
 
 import * as R from "./recording.js";
 import * as C from "./cursor.js";
@@ -54,10 +54,21 @@ function fromRecording(pos, seg, support) {
     return Boolean(seg) && !(pos.live && seg.tEnd !== null && support === "unsupported");
 }
 
+// The bar's mode (docs/ui-rules.md §7.10): an opened file is "file"
+// wherever its cursor is; else a cursor in the past is "past" (its Go live
+// leaves it), even with the robot gone; else "live", or "offline" while the
+// robot or klein is unreachable.
+function barMode(rec, pos, online) {
+    if (rec?.source === "file") return "file";
+    if (pos && !pos.live) return "past";
+    return online ? "live" : "offline";
+}
+
 // What one render shows. `rec` is the recording klein streams (or null),
 // `clock` the shared cursor's, `nowMs` the page's clock (performance.now()),
 // `support` the robot frame's `recording` ("on", "off", "unsupported",
-// "file", or null before it), and `frames` the latest frames, for when there
+// "file", or null before it), `online` whether the robot and klein are
+// reachable, and `frames` the latest frames, for when there
 // is no recording to show: {tree, status, boards, track}, the `layout`,
 // `status` frames' data, the blackboard (null before this tree's snapshot)
 // and the blackboard frames' track. Returns
@@ -69,23 +80,27 @@ function fromRecording(pos, seg, support) {
 //   seg           the cursor's segment, while the recording is the source
 //   tree          the tree to draw: the segment's layout, or the latest layout frame
 //   status        {uid: {status, from}}, the state to paint
-//   t, mode       the time and mode the blackboard is shown at: the frames
-//                 are always live at their newest sample
+//   t, clockMode  the time and the cursor's mode ("live", "paused",
+//                 "playing") the blackboard is shown at: the frames are
+//                 always live at their newest sample
+//   mode          the bar's: "live", "past", "offline" or "file" (barMode)
 //   viewingPast   the cursor isn't live (body.viewing-past)
 //   noBoards      an opened file without a .bb.jsonl sidecar: there is no
 //                 blackboard at any moment (body.no-blackboard)
-function frame({ rec, clock, nowMs, frames, support }) {
+function frame({ rec, clock, nowMs, frames, support, online }) {
     const shown = cursor(rec, clock, nowMs);
     const { pos } = shown;
     const seg = pos && rec.segment(pos.seg);
+    const mode = barMode(rec, pos, online);
     if (!fromRecording(pos, seg, support)) {
         return { ...shown, source: "frames", seg: null, tree: frames.tree, status: frames.status,
-                 t: frames.track.tLast, mode: "live", viewingPast: false, noBoards: false };
+                 t: frames.track.tLast, clockMode: "live", mode, viewingPast: false,
+                 noBoards: false };
     }
     return {
-        ...shown, source: "recording", seg, tree: seg.layout,
+        ...shown, source: "recording", seg, tree: seg.layout, mode,
         status: R.decodeState(R.stateAtSeq(seg, pos.seq), seg.uids),
-        t: C.shownTime(pos, rec), mode: pos.mode, viewingPast: !pos.live,
+        t: C.shownTime(pos, rec), clockMode: pos.mode, viewingPast: !pos.live,
         noBoards: rec.source === "file" && seg.bb.tStart === null,
     };
 }
@@ -131,7 +146,7 @@ function panel(view, frames, wasLive) {
     if (reason === null) return null;
     const track = view.source === "recording" ? view.seg.bb : frames.track;
     return { boards: boards || {},
-             opts: { track, t: view.t, mode: view.mode, empty: NO_BOARDS[reason] } };
+             opts: { track, t: view.t, mode: view.clockMode, empty: NO_BOARDS[reason] } };
 }
 
 // ------------------------------------------------------------------ //

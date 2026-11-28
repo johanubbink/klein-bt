@@ -39,10 +39,10 @@
     /* The rail down the left edge (rail.js). */
     --rail: 40px;
     /* Set by app.js: the sidebar's shown width (0 when folded), which the
-       drawer and the banner stack sit right of (--side). */
+       banner stack and the past's edge sit right of (--side). */
     --sidebar-width: 320px;
-    /* The drawer: its two 48 px rows and its top border. */
-    --drawer-height: 97px;
+    /* What the bar covers at the bottom: its 32 px row and its top border. */
+    --bar-edge: calc(var(--bar) + 1px);
     /* Set by log.js: the Log's height in the Timeline view. */
     --log-height: 280px;
     /* The inspector's width, which the camera keeps clear while it is open
@@ -221,13 +221,13 @@ body[data-view="timeline"] { --side: var(--rail); }
    overlays rather than insets so the canvas keeps the whole viewport. Right
    of the rail; its width is --sidebar-width (app.js), dragged on the right
    edge, and folded it takes nothing (the rail's Tree icon brings it back).
-   The Tree view's only: hidden in the Timeline view. Above the drawer
-   (z-index), so the edge's grip stays whole where they meet. */
+   The Tree view's only: hidden in the Timeline view. It ends above the bar
+   (docs/ui-rules.md §7.8). */
 #sidebar {
     position: absolute;
     top: 0;
     left: var(--rail);
-    bottom: 0;
+    bottom: var(--bar-edge);
     width: var(--sidebar-width);
     box-sizing: border-box;     /* the stated width is the width, border included */
     z-index: 11;
@@ -254,37 +254,12 @@ body[data-view="timeline"] #sidebar { visibility: hidden; }
 }
 #sidebar-handle::after { top: 50%; left: 3px; width: 4px; height: 36px; margin-top: -18px; }
 
-/* The connection line, in the drawer's toolbar: a dot and the two links in
-   words. */
-.status-tracker {
-    display: flex;
-    align-items: center;
-    min-width: 0;
-    flex: 0 1 auto;
-    font-size: var(--fs-2);
-    color: var(--text-muted);
-}
-#conn-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-
-.dot {
-    flex-shrink: 0;
-    width: 8px;
-    height: 8px;
-    background-color: var(--color-FAILURE);
-    border-radius: 50%;
-    margin-right: 8px;
-    display: inline-block;
-}
-.dot.online { background-color: var(--color-SUCCESS); }
-.dot.warn { background-color: var(--color-RUNNING); }
-.dot.file { background-color: var(--accent); }      /* an opened file: no robot, by design */
-
 /* ------------------------------------------------------------------ */
 /* The rail (rail.js; rules §3, §6) and its popovers                    */
 /* ------------------------------------------------------------------ */
-/* Down the whole left edge: the views at the top, ? and the settings at the
-   bottom. The shown view's icon is selected (rules §3: --selected fill,
-   accent icon). */
+/* Down the whole left edge: the views at the top; the recorder, ? and the
+   settings at the bottom. The shown view's icon is selected (rules §3:
+   --selected fill, accent icon). */
 #rail {
     position: absolute;
     top: 0;
@@ -297,11 +272,33 @@ body[data-view="timeline"] #sidebar { visibility: hidden; }
     flex-direction: column;
     align-items: center;
     gap: var(--sp-1);
-    padding: var(--sp-2) 0;
+    padding: var(--sp-2) 0 var(--sp-1);
     background: var(--panel-bg);
     border-right: 1px solid var(--rule);
 }
 .rail-space { flex: 1; }
+/* The recorder (recorder.js; rules §7.9): its mark (16), the length kept
+   (16) and Save (24), one height in every mode, the rows kept blank for an
+   opened file. Its tooltip is #rec-info's. */
+#recorder {
+    width: 100%;
+    height: 56px;
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    color: var(--text-muted);
+}
+#rec-info { display: flex; flex-direction: column; align-items: center; width: 100%; }
+#rec-mark { height: 16px; display: flex; align-items: center; justify-content: center; }
+#rec-mark .icon { width: 14px; height: 14px; }
+#recorder:not([data-state="on"]) .mode-mark { color: var(--text-faint); }
+#rec-len {
+    height: 16px;
+    font: 400 var(--fs-1)/16px var(--font-mono);
+    font-variant-numeric: tabular-nums;
+}
+#rec-save-slot { height: var(--ctl); display: flex; }
 #rail [aria-pressed="true"], #rail [aria-expanded="true"] {
     background: var(--selected);
     color: var(--accent);
@@ -435,17 +432,6 @@ kbd {
     color: var(--text-muted);
     font-style: italic;
 }
-
-/* Viewing the past: the blackboard is a 2 Hz sample, not a per-transition
-   record, so say so once while the panel shows a past moment. */
-#bb-past-note {
-    display: none;
-    margin: 0 6px 8px;
-    font-size: 0.72rem;
-    color: color-mix(in srgb, var(--color-RUNNING) 40%, var(--text-main));
-}
-body.viewing-past #bb-past-note { display: block; }
-body.no-blackboard #bb-past-note { display: none; }     /* an opened file without one */
 
 /* Nesting mirrors the tree: a board owned by a subtree of a subtree is indented
    under it, with a hairline guide so the relationship survives long names. */
@@ -635,12 +621,12 @@ body.no-blackboard #bb-past-note { display: none; }     /* an opened file withou
 .bb-row.bb-fresh::before { animation: fade-out var(--fade) ease-in; }
 .bb-row.bb-fresh .bb-value { animation: bb-fresh-text var(--fade) ease-in; }
 
-/* Banners — one stack of pills along the top of the canvas.
+/* Banners — one stack along the top of the canvas (rules §8.3).
    ------------------------------------------------------------------
    One stack, one look, addressed from app.js by key rather than by id, so a new
    kind of message needs no markup. Centred over the visible canvas (right of
    the rail and the sidebar at whatever width it is shown). The camera keeps the
-   first pill's strip clear of the tree (BANNER_INSET in app.js). */
+   first banner's strip clear of the tree (BANNER_INSET in camera.js). */
 #banner-stack {
     position: absolute;
     top: 12px;
@@ -655,34 +641,36 @@ body.no-blackboard #bb-past-note { display: none; }     /* an opened file withou
     pointer-events: none;       /* the canvas keeps its full drag area */
 }
 
-/* A quiet panel-coloured pill, 34px tall. These float over the tree, so the
-   state rides on a small coloured dot — the same language as the sidebar's
-   connection indicator — rather than on a saturated fill. */
+/* One line, 34 px tall, as a popover is drawn, with a dismiss ✕ at its
+   end: the kind rides on a small coloured dot rather than on a saturated
+   fill. A line too long for the canvas ends in "…" (its tooltip is the
+   whole). */
 .banner {
     display: flex;
     align-items: center;
-    gap: 12px;
-    min-height: 34px;
+    gap: var(--sp-2);
+    max-width: 100%;
+    height: 34px;
     box-sizing: border-box;
-    padding: 5px 16px 5px 14px;
-    border-radius: 999px;
-    font-size: 0.82rem;
-    font-weight: 500;
+    padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-3);
+    border-radius: var(--r-2);
+    font: 500 var(--fs-2)/16px var(--font-ui);
     color: var(--text-main);
     background: var(--panel-bg);
     border: 1px solid var(--border-color);
-    box-shadow: 0 2px 10px -4px var(--bg-color);
+    box-shadow: 0 4px 16px var(--shadow);
+    pointer-events: auto;
     animation: banner-in var(--t-move) ease-out;
 }
 .banner::before {
     content: "";
     flex-shrink: 0;
-    width: 7px;
-    height: 7px;
-    margin-right: -4px;         /* 8px to the text, inside the 12px gap */
+    width: 8px;
+    height: 8px;
     border-radius: 50%;
     background-color: var(--banner-dot, var(--text-muted));
 }
+.banner-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Set by showBanner() before the element is removed, so a self-clearing banner
    fades rather than vanishing. */
 .banner.leaving {
@@ -694,7 +682,6 @@ body.no-blackboard #bb-past-note { display: none; }     /* an opened file withou
    `order` keeps problems above passing notes however they happened to
    arrive. */
 .banner.error { --banner-dot: var(--color-FAILURE); order: 0; }
-.banner.warn  { --banner-dot: var(--color-RUNNING); order: 0; }
 .banner.info  { --banner-dot: var(--accent);        order: 1; }
 
 @keyframes banner-in {
@@ -702,21 +689,36 @@ body.no-blackboard #bb-past-note { display: none; }     /* an opened file withou
     to   { opacity: 1; transform: none; }
 }
 
-/* Viewing the past (body.viewing-past, app.js): a thin amber edge round the
-   view shown, right of the side panel and above the drawer: the canvas, or
-   the Timeline view. The drawer's transport row says which moment. */
+/* The past (body[data-mode=past], app.js; rules §7.10): an accent edge
+   round the view shown, right of the side panel and above the bar: the
+   canvas, or the Timeline view. The bar's clock says which moment. */
 #past-edge {
     display: none;
     position: absolute;
     top: 0;
     left: var(--side);
     right: 0;
-    bottom: var(--drawer-height);
+    bottom: var(--bar-edge);
     z-index: 10;
     pointer-events: none;
-    box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--color-RUNNING) 70%, transparent);
+    box-shadow: inset 0 0 0 2px var(--accent);
 }
-body.viewing-past #past-edge { display: block; }
+body[data-mode="past"] #past-edge { display: block; }
+
+/* Until a tree is drawn: one muted line, centred over the canvas (rules
+   §8.1). */
+#canvas-waiting {
+    position: absolute;
+    top: 50%;
+    left: calc(var(--side) + (100% - var(--side)) / 2);
+    transform: translate(-50%, -50%);
+    z-index: 1;
+    margin: 0;
+    font: 400 var(--fs-2)/16px var(--font-ui);
+    color: var(--text-muted);
+    pointer-events: none;
+}
+body[data-view="timeline"] #canvas-waiting { visibility: hidden; }
 /* The canvas is the Tree view's: laid out but hidden in the Timeline view, so
    a tree drawn meanwhile still measures its names. */
 body[data-view="timeline"] #canvas { visibility: hidden; }
@@ -876,12 +878,12 @@ body.viewing-past .fold-toggle.running .fold-pill { animation: none; }
 /* Inspector — the selected node (inspector.js; rules §3, rows 1, 13)   */
 /* ------------------------------------------------------------------ */
 /* --inspector-width wide (which the camera keeps clear), from the top strip
-   down to the drawer; sections divided by --rule, no boxes. */
+   down to the bar; sections divided by --rule, no boxes. */
 #inspector {
     position: absolute;
     top: 40px;
     right: 0;
-    bottom: var(--drawer-height);
+    bottom: var(--bar-edge);
     width: var(--inspector-width);
     box-sizing: border-box;
     z-index: 15;
@@ -904,6 +906,7 @@ body.viewing-past .fold-toggle.running .fold-pill { animation: none; }
     gap: var(--sp-2);
     padding: 0 var(--sp-1) 0 var(--sp-3);
     border-bottom: 1px solid var(--rule);
+    font-size: var(--fs-2);
     font-weight: 600;
 }
 #insp-cap { display: flex; flex: none; }
@@ -974,25 +977,86 @@ body.viewing-past .fold-toggle.running .fold-pill { animation: none; }
 }
 
 /* ------------------------------------------------------------------ */
-/* Drawer — Log and Timeline under the canvas                          */
+/* The bar — transport, mode, clock, overview (rules §7.8)              */
 /* ------------------------------------------------------------------ */
-/* Beside the sidebar rather than under it, so the blackboards keep their full
-   height; its left edge follows --side. Its height is --drawer-height: the
-   transport row and the toolbar. */
-#drawer {
+/* One 32 px row along the bottom, right of the rail, in both views (the
+   Blackboard panel ends above it): the transport, the failure stepper's
+   slot (empty for now), the mode slot, the clock and the overview to the
+   right edge. Fixed widths, so nothing moves between modes but the file
+   clock. The camera's viewport ends at its top edge. */
+#bar {
     position: absolute;
-    left: var(--side);
+    left: var(--rail);
     right: 0;
     bottom: 0;
-    height: var(--drawer-height);
-    box-sizing: border-box;
-    z-index: 10;
+    height: var(--bar);
+    z-index: 12;
     display: flex;
-    flex-direction: column;
+    align-items: center;
+    padding: 0 var(--sp-2);
     background: var(--panel-bg);
-    border-top: 1px solid var(--border-color);
-    box-shadow: 0 -4px 15px -3px var(--shadow);
+    border-top: 1px solid var(--rule);
+    font: 400 var(--fs-2)/16px var(--font-ui);
+    color: var(--text-main);
+    white-space: nowrap;
 }
+/* A button group (rules §3, row 4): joined, no gaps, no outer border. */
+.button-group { display: flex; flex: none; align-items: center; }
+/* The failure stepper's slot, kept for it. */
+#tr-steps { flex: none; width: 96px; margin-left: var(--sp-2); }
+/* The mode slot (rules §7.10): the mode's mark and word, or in the past Go
+   live in its place, one width in every mode. */
+#tr-mode { flex: none; width: 76px; margin-left: 20px; display: flex; align-items: center; }
+#tr-mode-word {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: var(--ctl);
+    font-weight: 500;
+}
+#tr-mode[data-mode="offline"] #tr-mode-word, #tr-mode[data-mode="file"] #tr-mode-word {
+    color: var(--text-muted);
+}
+#tr-mode[data-mode="past"] #tr-mode-word, #tr-mode:not([data-mode="past"]) #tr-jump { display: none; }
+/* A mode mark (rules §3, row 10): Live a filled success dot, Offline a
+   muted slashed ring, File a muted square; the rail's recorder a neutral
+   dot or the slashed ring. */
+.mode-mark { width: 10px; height: 10px; flex: none; display: block; }
+.mode-mark[data-mark="dot"], .mode-mark[data-mark="square"] { fill: currentColor; }
+.mode-mark[data-mark="slashed"] { fill: none; stroke: currentColor; stroke-width: 1.5px; }
+#tr-mode[data-mode="live"] .mode-mark { color: var(--color-SUCCESS); }
+/* The primary button (rules §3, row 3): only Go live, in the past. */
+.primary-button {
+    height: var(--ctl);
+    width: 100%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--sp-1);
+    padding: 0 var(--sp-2);
+    border: 0;
+    border-radius: var(--r-1);
+    background: var(--accent);
+    color: var(--panel-bg);
+    font: 500 var(--fs-2)/16px var(--font-ui);
+    cursor: pointer;
+    transition: background-color var(--t-fast);
+}
+.primary-button:hover { background: color-mix(in srgb, var(--accent) 85%, var(--text-main)); }
+.primary-button:focus { outline: none; }
+.primary-button:focus-visible { box-shadow: 0 0 0 2px var(--panel-bg), 0 0 0 4px var(--accent); }
+.primary-button .icon { width: 14px; height: 14px; }
+/* The clock: left-aligned, tabular, wide enough for "−2:03.4" whatever it
+   says (only the file clock, "0:12.4 / 0:47.3", is wider); offline muted. */
+#tr-clock {
+    flex: none;
+    min-width: 7ch;
+    margin-left: var(--sp-2);
+    font: 500 var(--fs-3)/18px var(--font-mono);
+    font-variant-numeric: tabular-nums;
+}
+#tr-clock[data-mode="offline"] { color: var(--text-muted); }
+.tr-of { color: var(--text-faint); }
 
 /* The grips: the sidebar's right edge and the Log's top edge, a pill in the
    middle that only says so. */
@@ -1004,108 +1068,20 @@ body.viewing-past .fold-toggle.running .fold-pill { animation: none; }
 }
 #log-handle:hover::after, #sidebar-handle:hover::after { background: var(--text-muted); }
 
-/* The drawer's two rows. The transport row: |◀ ▶ ▶|, Live or Go live,
-   the overview (overview.js) taking what is left, then the clock. The
-   toolbar: the connection, the filter, the Timeline's zoom and, at the far
-   end, the recorder pill. */
-#drawer-transport, #drawer-toolbar {
-    flex-shrink: 0;
-    height: 48px;               /* half of --drawer-height */
-    box-sizing: border-box;
-    padding: 0 16px;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    border-bottom: 1px solid var(--border-color);
-    white-space: nowrap;
-}
-.transport-buttons { display: flex; flex-shrink: 0; gap: 4px; }
-/* Small square buttons: the transport's and the Timeline's zoom. */
-.transport-buttons button, #tl-zoom button {
-    min-width: 30px;
-    height: 28px;
-    padding: 0 6px;
-    font-family: var(--font-symbol);
-    font-size: 12px;
-    color: var(--text-main);
-    background: var(--subtree-fill-0);
-    border: 1px solid var(--border-color);
-    border-radius: 6px;
-    cursor: pointer;
-}
-/* ▶ and ❚❚ in one width, so pausing (live too) doesn't shift the overview. */
-#tr-play { width: 36px; padding: 0; }
-.transport-buttons button:hover:not(:disabled), #tl-zoom button:hover:not(:disabled) {
-    border-color: var(--text-muted);
-}
-.transport-buttons button:disabled, #tl-zoom button:disabled { color: var(--color-IDLE); cursor: default; }
-.transport-buttons button:focus-visible, #tl-zoom button:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
-}
-/* Where the cursor is, beside the buttons, in one button of one width (the
-   longest label's), so nothing beside it moves: an inert green "● Live" (or
-   "● End" for an opened file), or in the past an amber "Go live ⏭" (or
-   "Go to end ⏭") that goes back. */
-#tr-jump {
-    flex-shrink: 0;
-    width: 86px;                /* "Go to end ⏭", the longest (81 px in Chrome) */
-    height: 28px;
-    box-sizing: border-box;
-    padding: 0 6px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    font: inherit;
-    font-size: 0.75rem;
-    white-space: nowrap;
-    border-radius: 999px;
-    border: 1px solid transparent;
-}
-#tr-jump[data-state="live"], #tr-jump[data-state="end"] {
-    cursor: default;
-    color: color-mix(in srgb, var(--color-SUCCESS) 45%, var(--text-main));
-    background: color-mix(in srgb, var(--color-SUCCESS) 16%, var(--panel-bg));
-}
-#tr-jump[data-state="live"]::before, #tr-jump[data-state="end"]::before {
-    content: "";
-    flex-shrink: 0;
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: var(--color-SUCCESS);
-}
-/* TODO(redesign step 8): the past is amber (the RUNNING colour softened toward
-   the text) until the bar gives it the accent, per docs/ui-rules.md §2. */
-#tr-jump[data-state="past"] {
-    cursor: pointer;
-    color: color-mix(in srgb, var(--color-RUNNING) 60%, var(--text-main));
-    background: color-mix(in srgb, var(--color-RUNNING) 18%, var(--panel-bg));
-    border-color: color-mix(in srgb, var(--color-RUNNING) 45%, var(--panel-bg));
-}
-#tr-jump[data-state="past"]:hover { background: color-mix(in srgb, var(--color-RUNNING) 28%, var(--panel-bg)); }
-#tr-jump:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-#tr-clock {
-    flex-shrink: 0;
-    font-family: ui-monospace, "DejaVu Sans Mono", monospace;
-    font-size: 12px;
-    color: var(--text-main);
-}
-/* The overview (overview.js), filling the rest of the transport row: a
-   strip at 8× the Timeline's window (dark where nothing is kept; the
-   activity as amber columns; hatched gaps and pink dashed tree-run starts;
-   the window's box, faint until the pointer is over the overview), the
-   cursor's line over it, and under it a slim scrollbar over the whole
-   recording that fades in while the pointer is over the overview (or a drag
-   is on) and out 400 ms after it leaves. Hidden by opacity, so it keeps its
-   place and size. */
+/* The overview (overview.js), filling the rest of the bar: a strip at 8×
+   the Timeline's window (dark where nothing is kept; the activity as
+   columns; hatched gaps and pink dashed tree-run starts; the window's box,
+   faint until the pointer is over the overview), the cursor's line over it,
+   and under it a slim scrollbar over the whole recording that fades in
+   while the pointer is over the overview (or a drag is on) and out 400 ms
+   after it leaves. Hidden by opacity, so it keeps its place and size. */
 #overview {
     --ov-activity: color-mix(in srgb, var(--color-RUNNING) 62%, var(--panel-bg));
     position: relative;
-    flex: 1;
+    flex: 1 1 auto;
     min-width: 24px;
     align-self: stretch;
+    margin-left: var(--sp-3);
     cursor: pointer;
     touch-action: none;
 }
@@ -1113,8 +1089,8 @@ body.viewing-past .fold-toggle.running .fold-pill { animation: none; }
     position: absolute;
     left: 0;
     right: 0;
-    top: 7px;
-    height: 28px;
+    top: 4px;
+    height: 18px;
     border-radius: 3px;
     overflow: hidden;
     background: color-mix(in srgb, var(--bg-color) 60%, var(--panel-bg));
@@ -1153,19 +1129,17 @@ body.viewing-past .fold-toggle.running .fold-pill { animation: none; }
     background: color-mix(in srgb, var(--text-main) 14%, transparent);
 }
 #overview.panning, #overview.panning #ov-box { cursor: grabbing; }
-/* The cursor's line on the strip and its tick on the scrollbar: amber in
-   the past, blue live (or at an opened file's end). TODO(redesign step 8):
-   the past's amber becomes the accent, like #tr-jump's. */
+/* The cursor's line on the strip and its tick on the scrollbar: the
+   accent, live or in the past (the bar's mode says which). */
 #ov-cursor, #ov-tick {
     position: absolute;
     width: 2px;
-    background: color-mix(in srgb, var(--color-RUNNING) 60%, var(--text-main));
+    background: var(--accent);
     pointer-events: none;
 }
-#ov-cursor.live, #ov-tick.live { background: var(--accent); }
 #ov-cursor {
-    top: 4px;
-    height: 34px;               /* 3 px past the strip either side */
+    top: 2px;
+    height: 22px;               /* 2 px past the strip either side */
     margin-left: -1px;
 }
 #ov-cursor::before {
@@ -1182,7 +1156,7 @@ body.viewing-past .fold-toggle.running .fold-pill { animation: none; }
     position: absolute;
     left: 0;
     right: 0;
-    top: 36px;
+    top: 23px;
     bottom: 0;                  /* the hit area: everything under the strip */
     opacity: 0;
     transition: opacity 120ms ease 400ms;
@@ -1194,10 +1168,10 @@ body.viewing-past .fold-toggle.running .fold-pill { animation: none; }
 /* The scrollbar's rail, its marks and its thumb: one 7 px band. */
 #ov-track, #ov-marks, #ov-thumb {
     position: absolute;
-    top: 2px;
+    top: 1px;
     bottom: auto;
-    height: 7px;
-    border-radius: 4px;
+    height: 6px;
+    border-radius: 3px;
 }
 #ov-track {
     left: 0;
@@ -1210,16 +1184,15 @@ body.viewing-past .fold-toggle.running .fold-pill { animation: none; }
     cursor: grab;
 }
 #overview.panning #ov-thumb { background: color-mix(in srgb, var(--text-muted) 90%, transparent); }
-#ov-tick { top: 0; height: 11px; }
+#ov-tick { top: 0; height: 8px; }
 /* Without a recording, a bare grey strip that ignores presses. */
 #overview.empty { cursor: default; }
 #overview.empty #ov-strip { background: color-mix(in srgb, var(--color-IDLE) 30%, var(--panel-bg)); }
 #overview.empty #ov-scrollbar { display: none; }
-/* The time under the pointer, above the strip (a child of #drawer, as the
-   transport row clips what overflows it); placed by overview.js. */
+/* The time under the pointer, above the bar; placed by overview.js. */
 #ov-tip {
     position: absolute;
-    bottom: calc(100% - 4px);
+    bottom: calc(100% + 4px);
     z-index: 3;
     transform: translateX(-50%);
     padding: 2px 7px;
@@ -1234,158 +1207,19 @@ body.viewing-past .fold-toggle.running .fold-pill { animation: none; }
     pointer-events: none;
 }
 
-/* The filter the Log and the Timeline share, compact, after the connection. */
-#drawer-filter-label { flex-shrink: 0; display: flex; }
-#drawer-filter {
-    width: 110px;
-    height: 28px;
-    box-sizing: border-box;
-    padding: 0 8px;
-    font: inherit;
-    font-size: 0.78rem;
-    color: var(--text-main);
-    background: var(--bg-color);
-    border: 1px solid var(--border-color);
-    border-radius: 6px;
-}
-#drawer-filter:focus { outline: none; border-color: var(--accent); }
-#drawer-filter:not(:placeholder-shown) { border-color: var(--accent); }
-
-/* The Timeline's window length, between its zoom buttons (Timeline view only). */
-#tl-zoom { display: flex; flex-shrink: 0; align-items: center; gap: 6px; }
-#tl-window {
-    min-width: 4.5em;
-    text-align: center;
-    font-family: ui-monospace, "DejaVu Sans Mono", monospace;
-    font-size: 12px;
-    color: color-mix(in srgb, var(--text-muted) 50%, var(--text-main));
-}
-
-/* A size cap, not the time window, decided how far back a history goes. */
-#drawer-note {
-    margin-left: auto;
-    min-width: 0;
-    flex-shrink: 100000;        /* the first to give way; the full text is its title */
-    overflow: hidden;
-    text-overflow: ellipsis;
-    font-size: 0.75rem;
-    color: var(--color-RUNNING);    /* the warn colour, as on the banners */
-}
-
-/* The recorder pill, at the row's far end: red while klein records (the
-   universal "rec" dot), grey when it can't or won't, the accent for an opened
-   file; all tints of the palette. Save is its right half, past a hairline. */
-#drawer-recorder {
-    margin-left: auto;
-    min-width: 0;
-    height: 28px;
-    display: flex;
-    align-items: stretch;
-    border-radius: 999px;
-    overflow: hidden;
-    font-size: 0.75rem;
-    --pill-ink: color-mix(in srgb, var(--color-FAILURE) 25%, var(--text-main));
-    --pill-bg: color-mix(in srgb, var(--color-FAILURE) 18%, var(--panel-bg));
-    --pill-dot: var(--color-FAILURE);
-    color: var(--pill-ink);
-    background: var(--pill-bg);
-}
-#drawer-note:not([hidden]) + #drawer-recorder { margin-left: 0; }
-#drawer-recorder:has(#drawer-chip[data-state="off"]) {
-    --pill-ink: var(--text-muted);
-    --pill-bg: color-mix(in srgb, var(--color-IDLE) 15%, var(--panel-bg));
-    --pill-dot: var(--color-IDLE);
-}
-/* An opened file: not recording, and nothing wrong either. */
-#drawer-recorder:has(#drawer-chip[data-state="file"]) {
-    --pill-ink: var(--text-main);
-    --pill-bg: color-mix(in srgb, var(--accent) 15%, var(--panel-bg));
-    --pill-dot: var(--accent);
-}
-#drawer-chip {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-width: 0;
-    padding: 0 10px 0 12px;
-}
-.drawer-chip-dot {
-    flex-shrink: 0;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--pill-dot);
-}
-/* Narrow windows: the label gives way long before the numbers after it
-   (and the note beside the pill before either). */
-#drawer-chip-text { display: flex; gap: 8px; min-width: 0; overflow: hidden; }
-.drawer-chip-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.drawer-chip-label:empty { display: none; }
-.drawer-chip-stats {
-    flex-shrink: 0;             /* never ellipsised: a squeezed label goes first */
-    font-family: ui-monospace, "DejaVu Sans Mono", monospace;
-    font-size: 11px;
-    color: color-mix(in srgb, var(--pill-ink) 70%, var(--text-muted));
-}
-/* Recording off: its reason in plain text, ellipsised when squeezed. */
-#drawer-chip[data-state="off"] .drawer-chip-stats {
-    flex-shrink: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    font-family: inherit;
-    font-size: inherit;
-}
-
-#drawer-save {
-    flex-shrink: 0;
-    padding: 0 12px 0 10px;
-    font: inherit;
-    color: var(--text-main);
-    background: none;
-    border: 0;
-    border-left: 1px solid color-mix(in srgb, var(--pill-ink) 30%, transparent);
-    cursor: pointer;
-}
-#drawer-save:hover:not(:disabled) { background: color-mix(in srgb, var(--text-main) 10%, transparent); }
-#drawer-save:disabled { color: var(--color-IDLE); cursor: default; }
-#drawer-save:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-
-/* A narrow drawer (≤ 820 px: a 1180 px window with the sidebar): the
-   filter narrows, then (flex) the connection line, the cap note, then the
-   pill's label; the clock drops its µs. The pill's numbers and the zoom
-   stay. */
-#drawer { container: drawer / inline-size; }
-@container drawer (max-width: 820px) {
-    #drawer-transport, #drawer-toolbar { gap: 8px; padding: 0 12px; }
-    #drawer-filter { width: 90px; }
-    .tr-micro { display: none; }
-}
-/* A very narrow one (≤ 480 px: a 800 px window with the sidebar): the clock
-   drops its ms too, the window's length its label and the recorder pill its
-   numbers, so neither row runs past the drawer's edge. */
-@container drawer (max-width: 480px) {
-    #drawer-transport, #drawer-toolbar { gap: 6px; }
-    .transport-buttons { gap: 2px; }
-    .tr-ms, #tl-window, #drawer-chip-text, .status-tracker { display: none; }
-    #drawer-filter { width: 72px; }
-}
-/* Whatever is still too wide is cut at the row's end, never scrolled to. */
-#drawer-transport, #drawer-toolbar { overflow: hidden; }
-
 /* ------------------------------------------------------------------ */
 /* The Timeline view — the Timeline over the Log                       */
 /* ------------------------------------------------------------------ */
-/* Over the canvas, right of the rail and above the drawer, left of the
+/* Over the canvas, right of the rail and above the bar, left of the
    inspector while it is open; laid out but hidden in the Tree view, so each
-   part keeps its scroll position. The Timeline takes what the Log
-   (--log-height, log.js) leaves. */
+   part keeps its scroll position. Under its header, the Timeline takes what
+   the Log (--log-height, log.js) leaves. */
 #timeline-view {
     position: absolute;
     top: 0;
     left: var(--rail);
     right: 0;
-    bottom: var(--drawer-height);
+    bottom: var(--bar-edge);
     z-index: 9;
     display: flex;
     flex-direction: column;
@@ -1393,6 +1227,31 @@ body.viewing-past .fold-toggle.running .fold-pill { animation: none; }
     background: var(--panel-bg);
 }
 body[data-view="timeline"] #timeline-view { visibility: visible; }
+/* The view's header (rules §3, row 13): its name, the filter the Timeline
+   and the Log share, and the window's zoom and fit. */
+#tl-header .panel-title { flex: none; }
+#tl-filter-field { display: flex; flex: none; }
+/* A text field (rules §3, row 6). */
+#tl-filter {
+    width: 160px;
+    height: var(--ctl);
+    box-sizing: border-box;
+    padding: 0 var(--sp-2);
+    font: 400 var(--fs-2)/16px var(--font-ui);
+    color: var(--text-main);
+    background: var(--bg-color);
+    border: 1px solid var(--border-color);
+    border-radius: var(--r-1);
+}
+#tl-filter:hover { border-color: var(--text-faint); }
+#tl-filter:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+#tl-window {
+    min-width: 4.5em;
+    text-align: center;
+    font: 400 var(--fs-2)/16px var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+}
 body.inspecting #timeline-view { right: var(--inspector-width); }
 #tl-panel, #log-body {
     position: relative;         /* the offsetParent log.js measures rows from */
@@ -1557,7 +1416,7 @@ body.inspecting #timeline-view { right: var(--inspector-width); }
     border-bottom: 1px solid var(--subtree-fill-0);
     cursor: ew-resize;
     touch-action: none;
-    overflow-x: clip;           /* a label near the right end must not widen the drawer */
+    overflow-x: clip;           /* a label near the right end must not widen the view */
 }
 #tl-ruler-track {
     position: absolute;
@@ -1614,7 +1473,7 @@ body.inspecting #timeline-view { right: var(--inspector-width); }
 
 /* Not recorded (a gap), or the robot ran another tree: a hatched band over
    every row, headers too, since none of them has bars there. Clipped to the
-   axis, so the start edge near its right end can't widen the drawer. */
+   axis, so the start edge near its right end can't widen the view. */
 #tl-bands {
     position: absolute;
     left: var(--tl-label);
@@ -1652,7 +1511,7 @@ body.inspecting #timeline-view { right: var(--inspector-width); }
 }
 
 /* Where the recording starts, when that is inside the window (nothing is
-   recorded before it; once eviction dropped some, drawer.js droppedNote):
+   recorded before it; once eviction dropped some, recorder.js droppedNote):
    a dashed edge over the rows; its note (#tl-dropped-note) sits in the name
    column beside the axis, clear of the bars. */
 .tl-dropped {

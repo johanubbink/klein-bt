@@ -198,11 +198,15 @@ class KleinGateway:
 
     @property
     def robot_state(self):
-        """The ``robot`` frame's fields: reachability, and what the drawer says
-        about recording: the recorder's ``"on"``, ``"off"`` (--record-buffer
-        0) or ``"unsupported"``, or ``"file"`` (an opened file: no robot)."""
+        """The ``robot`` frame's fields: reachability in words and the robot's
+        address (the canvas waits for it; none for an opened file), and what
+        the dashboard's recorder says about recording: the recorder's
+        ``"on"``, ``"off"`` (--record-buffer 0) or ``"unsupported"``, or
+        ``"file"`` (an opened file: no robot)."""
+        file = self._file is not None
         return {"connected": self._robot_connected, "detail": self._robot_detail,
-                "recording": "file" if self._file is not None else self.recorder.state}
+                "endpoint": "" if file else self.robot_endpoint,
+                "recording": "file" if file else self.recorder.state}
 
     def _publish_robot_state(self):
         """Push the ``robot`` frame to dashboards when it changed.
@@ -296,7 +300,7 @@ class KleinGateway:
                 self._tree_uuid = reply.tree_uuid
                 self._mark_connected()
                 await self.recorder.arm(self.tree)  # every handshake, the unchanged-XML one too
-                # The drawer says whether klein records. After the arm, so that a
+                # The recorder says whether klein records. After the arm, so that a
                 # dashboard told "on" already has the segment it records into,
                 # and one told "unsupported" the end of the last one.
                 self._publish_robot_state()

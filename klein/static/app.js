@@ -1,9 +1,10 @@
 // app.js — the dashboard's entry point and composition root: index.html loads
 // it as a module, and it imports the rest and connects their hooks. It holds
 // the WebSocket, the one render path (KleinView.frame decides what a render
-// shows; the tree canvas, the blackboard panel, the inspector, the drawer,
-// the Timeline and the overview paint it), the one selection, the
-// connection line and the banners, the sidebar's pane, the views (rail.js
+// shows; the tree canvas, the blackboard panel, the inspector, the bar,
+// the recorder, the Timeline and the overview paint it), the one selection,
+// the two links' state, the canvas's waiting line and the banners, the
+// sidebar's pane, the views (rail.js
 // keeps which one is shown; opening one keeps the selection in view), the
 // one key listener (keys.js names a press's action), and the page globals
 // the tests and scripts use.
@@ -15,7 +16,9 @@ import * as KleinCursor from "./cursor.js";
 import * as KleinWindow from "./window.js";
 import * as KleinView from "./view.js";
 import * as KleinUI from "./ui.js";
-import * as KleinDrawer from "./drawer.js";
+import * as KleinFormat from "./format.js";
+import * as KleinRecorder from "./recorder.js";
+import * as KleinIcons from "./icons.js";
 import * as KleinLog from "./log.js";
 import * as KleinTransport from "./transport.js";
 import * as KleinTimeline from "./timeline.js";
@@ -29,14 +32,17 @@ import * as KleinInspector from "./inspector.js";
 import * as KleinRail from "./rail.js";
 
 // The dashboard depends on two links: browser <-> klein (this WebSocket)
-// and klein <-> robot (reported by klein). We track both so the UI can
-// say precisely which one is down.
+// and klein <-> robot (reported by klein, with the robot's address). Either
+// down is the bar's Offline (KleinView.frame's mode), its word's tooltip
+// saying which, and its clock counting from offlineSince.
 let gatewayConnected = false;
 let robotConnected = false;
 let robotDetail = "Connecting to klein gateway…";
+let robotEndpoint = "";
+let offlineSince = performance.now();
 // Whether klein records this robot ("on", "off", "unsupported"), or shows an
 // opened file with no robot ("file"), from the `robot`
-// frame: the drawer's chip says so, and an ended segment gives way to the
+// frame: the recorder says so, and an ended segment gives way to the
 // status frames once klein says the robot is back but can't record. Null
 // until klein has said.
 let recordingSupport = null;
@@ -44,9 +50,10 @@ let recordingSupport = null;
 // ------------------------------------------------------------------ //
 // Sidebar — the Tree view's side panel, resizable and foldable to 0 px
 // ------------------------------------------------------------------ //
-// Right of the rail. The shown width lives in --sidebar-width on <html>, so
-// the drawer's left edge and the banner stack's centre follow it in CSS
-// alone (--side); the camera reads sidebarWidth() (KleinCamera.viewport).
+// Right of the rail, above the bar. The shown width lives in
+// --sidebar-width on <html>, so the banner stack's centre and the past's
+// edge follow it in CSS alone (--side); the camera reads sidebarWidth()
+// (KleinCamera.viewport).
 // The active Tree icon in the rail folds it to nothing and back (rules
 // §6.5), as does a double-click on its edge. See docs/architecture.md,
 // "The sidebar".
@@ -57,8 +64,8 @@ const SIDEBAR_MIN = 200;                    // px; at most half the window
 // The rail's width (--rail), left of everything.
 const RAIL = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--rail"));
 
-// Right is wider. Resized or folded, the drawer under the canvas changed
-// width with it, so the overview is redrawn for its new width.
+// Right is wider. Resized or folded, the canvas changed width with it, so
+// a render follows.
 const sidebarPane = KleinUI.pane({
     el: sidebar, handle: document.getElementById("sidebar-handle"),
     key: "klein.sidebar", sizeName: "width", cssVar: "--sidebar-width", axis: "x", grow: 1,
@@ -83,13 +90,16 @@ function sidebarWidth() {
 KleinUI.blurOnClick(sidebar);
 
 // ------------------------------------------------------------------ //
-// Banners — one stack of pills along the top of the canvas
+// Banners — one stack along the top of the canvas
 // ------------------------------------------------------------------ //
-// A banner is addressed by a stable `key`, so repeated news about the same
-// thing replaces it instead of piling up, and any caller can take its own
-// message down without knowing what else is on screen. `kind` picks the dot
-// colour and the sort order (see .banner.* in styles.css); `timeout` makes it
-// clear itself. A new kind of message costs one showBanner() call.
+// Only for a one-off event that needs a reaction (docs/ui-rules.md §8.3):
+// a persistent state, such as a link down, is the bar's mode. One line
+// each, with a dismiss ✕. A banner is addressed by a stable `key`, so
+// repeated news about the same thing replaces it instead of piling up, and
+// any caller can take its own message down without knowing what else is on
+// screen. `kind` picks the dot colour and the sort order (see .banner.* in
+// styles.css); `timeout` makes it clear itself. A new kind of message costs
+// one showBanner() call.
 const bannerStack = document.getElementById("banner-stack");
 const BANNER_FADE_MS = 450;     // must match the .banner.leaving transition
 const banners = new Map();      // key -> { el, text, timers }
@@ -101,6 +111,13 @@ function showBanner(key, text, { kind = "info", timeout = 0 } = {}) {
         el.dataset.key = key;
         const textEl = el.appendChild(document.createElement("span"));
         textEl.className = "banner-text";
+        const dismiss = el.appendChild(document.createElement("button"));
+        dismiss.type = "button";
+        dismiss.className = "icon-button banner-dismiss";
+        dismiss.setAttribute("aria-label", "Dismiss");
+        dismiss.title = "Dismiss";
+        dismiss.innerHTML = KleinIcons.icon("x");
+        dismiss.addEventListener("click", () => hideBanner(key));
         entry = { el, text: textEl, timers: [] };
         banners.set(key, entry);
     }
@@ -111,6 +128,7 @@ function showBanner(key, text, { kind = "info", timeout = 0 } = {}) {
     const className = `banner ${kind}`;
     if (entry.el.className !== className) entry.el.className = className;
     if (entry.text.textContent !== text) entry.text.textContent = text;
+    entry.text.title = text;                // the whole of a line cut short
     if (timeout > 0) {
         // Removed in two steps: the element has to leave the flex stack to
         // avoid holding a gap open, and that cannot be transitioned — so it
@@ -130,36 +148,37 @@ function hideBanner(key) {
     banners.delete(key);
 }
 
-// Reflect both links: green when the robot is streaming, amber (plus a
-// banner) when klein is up but the robot is unreachable, red when klein
-// itself can't be reached.
+// Whether telemetry arrives: klein and the robot both reachable.
+function online() {
+    return gatewayConnected && robotConnected;
+}
+
+// After either link changed: when it went down (the offline clock counts
+// from then), the RUNNING pulse frozen whenever telemetry has stopped
+// arriving (body.telemetry-stale in styles.css), and a render for the bar.
 function updateConnectionUI() {
-    const dot = d3.select("#conn-dot");
-    const txt = d3.select("#conn-text");
-
-    // Freeze the RUNNING pulse whenever telemetry has stopped arriving, from
-    // either link. See body.telemetry-stale in styles.css.
-    document.body.classList.toggle("telemetry-stale",
-                                   !gatewayConnected || !robotConnected);
-
-    if (!gatewayConnected) {
-        dot.attr("class", "dot");
-        txt.text("klein gateway offline — reconnecting…");
-        showBanner("connection", "Lost connection to the klein gateway — reconnecting…",
-                   { kind: "error" });
-    } else if (shownRecording()?.source === "file") {
-        dot.attr("class", "dot file");
-        txt.text(robotDetail);
-        hideBanner("connection");   // no robot by design: nothing has gone wrong
-    } else if (!robotConnected) {
-        dot.attr("class", "dot warn");
-        txt.text(robotDetail);
-        showBanner("connection", robotDetail, { kind: "warn" });
-    } else {
-        dot.attr("class", "dot online");
-        txt.text(robotDetail);
-        hideBanner("connection");   // robot is streaming: nothing to report
+    const stale = !online();
+    if (stale && !document.body.classList.contains("telemetry-stale")) {
+        offlineSince = performance.now();
     }
+    document.body.classList.toggle("telemetry-stale", stale);
+    requestRender();
+}
+
+// The connection in words, the mode word's tooltip.
+function connectionDetail() {
+    return gatewayConnected ? robotDetail : "klein gateway offline — reconnecting…";
+}
+
+// Until a tree is drawn, the canvas's one muted line (docs/ui-rules.md
+// §8.1): what it waits for, and where.
+const waiting = document.getElementById("canvas-waiting");
+function paintWaiting(rec) {
+    waiting.hidden = Boolean(KleinTree.hierarchy()) || rec?.source === "file";
+    if (waiting.hidden) return;
+    const text = !gatewayConnected ? `Waiting for klein · ${location.host}`
+        : robotEndpoint ? `Waiting for robot · ${robotEndpoint}` : "Waiting for robot";
+    if (waiting.textContent !== text) waiting.textContent = text;
 }
 
 // ------------------------------------------------------------------ //
@@ -187,7 +206,7 @@ function seek(next) {
     requestRender({ boards: true });
 }
 // Arrows, so a render or requestRender a test swaps in reaches them too.
-KleinDrawer.connect({ showBanner });
+KleinRecorder.connect({ showBanner });
 KleinRail.connect({
     openView: (v) => openView(v), togglePanel: () => sidebarPane.toggle(),
     layout: (v) => KleinTree.setOrientation(v),
@@ -283,15 +302,27 @@ function clearSelection() {
 // change in the shown segment, paused there. Nothing to do without a
 // selected node or a recording shown, or with no change that way.
 function stepChange(dir) {
-    const uid = selectedUid();
     const rec = shownRecording();
-    const shown = rec && displaySource === "recording";
-    const pos = shown && KleinCursor.cursorPos(clock, performance.now(), rec);
-    if (uid === null || !pos) return false;
-    const seq = KleinRecording.nodeChange(rec.segment(pos.seg), uid, pos.seq, dir);
+    const pos = rec && displaySource === "recording"
+        && KleinCursor.cursorPos(clock, performance.now(), rec);
+    const seq = changeSeq(selectedUid(), pos, dir);
     if (seq === null) return false;
     seek(KleinCursor.pause(pos.seg, seq));
     return true;
+}
+
+// The seq of node uid's previous (dir -1) or next (+1) change from pos in
+// its segment, or null: no node, no position or no change that way. The
+// inspector asks on every render whether either way has one, so the last
+// answers are kept for their position.
+let changeAsked = { key: null, seqs: {} };
+function changeSeq(uid, pos, dir) {
+    if (uid === null || !pos) return null;
+    const seg = shownRecording().segment(pos.seg);
+    const key = `${uid} ${pos.seg} ${pos.seq} ${seg.startSeq} ${seg.headSeq}`;
+    if (changeAsked.key !== key) changeAsked = { key, seqs: {} };
+    changeAsked.seqs[dir] ??= KleinRecording.nodeChange(seg, uid, pos.seq, dir);
+    return changeAsked.seqs[dir];
 }
 
 // ------------------------------------------------------------------ //
@@ -417,31 +448,35 @@ function sameTree(tree) {
 // decided by KleinView.frame (view.js); this applies it.
 function render() {
     const rec = shownRecording();
-    KleinDrawer.showRecording(rec, recordingSupport);
+    KleinRecorder.show(rec, recordingSupport, online());
     const view = KleinView.frame({ rec, clock, nowMs: performance.now(), frames,
-                                   support: recordingSupport });
+                                   support: recordingSupport, online: online() });
     clock = view.clock;
     if (view.evicted) {             // say so, rather than jump silently
-        showBanner("evicted", `Older than the kept ${KleinDrawer.keptSpan(rec)}: `
+        showBanner("evicted", `Older than the kept ${KleinRecorder.keptSpan(rec)}: `
                    + "moved to the oldest kept transition", { kind: "info", timeout: 6000 });
     }
     if (view.playing) requestRender({ boards: true });     // playing moves on every frame
     if (view.source !== displaySource) boardsDirty = true;
     displaySource = view.source;
-    // The past: amber canvas edge and blackboard note (styles.css). An
-    // opened file has no robot by design: offline, but not stale.
+    // The bar's mode: the past's accent edge (styles.css). Away from live
+    // (the past, an opened file) nothing spins. An opened file has no robot
+    // by design: offline, but not stale.
+    document.body.dataset.mode = view.mode;
     document.body.classList.toggle("viewing-past", view.viewingPast);
     document.body.classList.toggle("viewing-file", rec?.source === "file");
     document.body.classList.toggle("no-blackboard", view.noBoards);
-    KleinTransport.update(view.pos && rec, view.pos);
+    KleinTransport.update(view.pos && rec, view.pos, view.mode,
+                          { detail: connectionDetail(), offlineSince });
     KleinLog.update(view.pos && rec, view.pos);
 
     if (view.tree && !sameTree(view.tree)) showTree(view.tree);
+    paintWaiting(rec);
     // What the Timeline's window and its views show.
-    const drawerRec = view.source === "recording" ? rec : null;
-    KleinWindow.sync(drawerRec, view.pos);
-    KleinTimeline.update(drawerRec, view.pos, KleinTree.hierarchy());
-    KleinOverview.update(drawerRec, view.pos);
+    const shownRec = view.source === "recording" ? rec : null;
+    KleinWindow.sync(shownRec, view.pos);
+    KleinTimeline.update(shownRec, view.pos, KleinTree.hierarchy());
+    KleinOverview.update(shownRec, view.pos);
     if (!KleinTree.hierarchy()) return;
 
     paintStatus(view.status);
@@ -450,13 +485,15 @@ function render() {
 }
 
 // The selection on the canvas and in the inspector, at the frame's state and
-// boards.
+// boards, with whether its ◀ and ▶ have a change to step to.
 function paintSelection(view) {
     const uid = selectedUid();
     KleinTree.paintSelection(uid);
     const node = KleinTree.nodeByUid(uid);
+    const pos = view.source === "recording" ? view.pos : null;
     KleinInspector.show(node && { node, entry: view.status[uid],
-                                  boards: KleinView.boardsAt(view, frames) });
+                                  boards: KleinView.boardsAt(view, frames),
+                                  steps: [-1, 1].map((dir) => changeSeq(uid, pos, dir) !== null) });
 }
 
 // The board panel, for a new input, or for its marks to age out.
@@ -601,9 +638,9 @@ function onGatewayMessage(message) {
     else if (message.type === "robot") {
         robotConnected = message.connected;
         robotDetail = message.detail;
+        robotEndpoint = message.endpoint || "";
         recordingSupport = message.recording;
-        updateConnectionUI();
-        requestRender();        // the drawer's chip
+        updateConnectionUI();   // and a render: the bar and the recorder
     }
 }
 
@@ -620,14 +657,12 @@ window.addEventListener("DOMContentLoaded", connectGatewayPipeline);
 // recordingSupport and swap render, requestRender, showTree or paintStatus:
 // app.js's own calls use the new one from then on. A few names the tests
 // knew from app.js are now the canvas's (tree.js), its camera's (camera.js)
-// or the blackboard panel's (blackboard.js), and KleinDrawer is the drawer as the tests name it:
-// drawer.js, plus the Log's rows and its transport's Go live, and the clock's
-// words (ui.js). KleinRail is the rail: the view shown and the popovers.
+// or the blackboard panel's (blackboard.js). KleinRail is the rail: the
+// view shown and the popovers; KleinRecorder its recorder.
 Object.assign(window, {
     KleinRenderers, KleinRecording, KleinCursor, KleinWindow, KleinView, KleinUI, KleinTree,
     KleinBlackboard, KleinLog, KleinTransport, KleinTimeline, KleinOverview, KleinRail,
-    KleinDrawer: { ...KleinDrawer, debugRows: KleinLog.debugRows, goLive: KleinTransport.goLive,
-                   formatTime: KleinUI.formatTime, formatClock: KleinUI.formatClock },
+    KleinRecorder, KleinFormat,
     kleinDebug, recordingStore, shownRecording, seek, frames, frameTrack, onGatewayMessage,
     selectNode: (uid) => selectNode(uid), clearSelection,
     banners, showBanner, hideBanner,

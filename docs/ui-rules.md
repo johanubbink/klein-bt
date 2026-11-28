@@ -205,7 +205,7 @@ Rules:
 |---|---|---|---|---|
 | Live | Live | filled dot (success) | `now` | running caps spin |
 | Past | — (the slot is the **Go live** primary button; tooltip "Paused · End") | — | `−9.6 s` | accent inset frame round the view shown (the canvas, or the Timeline and Log); spin stops |
-| Offline | Offline | slashed ring (muted) | `12 s` since seen | canvas stale styling; outage hatch grows; rail recorder shows the slashed ring |
+| Offline | Offline | slashed ring (muted) | `12 s` since seen | canvas stale styling; outage hatch grows; rail recorder shows the slashed ring and the length kept; at the head the play button stays ⏸ (the cursor still follows the head, and pausing there works) |
 | File | File | square (muted) | `0:12.4 / 0:47.3` | opens at the start, ▶ ready; no spin; no recorder |
 
 ## 8. Feedback and states

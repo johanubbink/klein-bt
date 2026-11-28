@@ -165,9 +165,11 @@ Groot2 request on its own socket, for driving a target without klein.
   selection, the page global), `select(uid)` and `clear_selection()`,
   `inspector()` (the inspector as shown, from
   its data hooks: the uid, name, cap's words, path, type-and-uid line,
-  ports and box; `None` while closed), `card_box(uid)`, `camera()` (the
-  zoom transform `{x, y, k}`), `on_canvas_background(at)`, `settle()` (no
-  card, link or camera transition left), `klein_debug()`
+  ports and box; `None` while closed), `card_box(uid)` (the card's body,
+  `data-part="card"`), `camera()` (the zoom transform `{x, y, k}`),
+  `on_canvas_background(at)`, `settle()` (no card, link or camera
+  transition left: `SETTLED`, the one copy of that check, also for a test
+  that waits for it together with something else), `klein_debug()`
   (`window.kleinDebug()`), `click`, `click_card(uid, double=False)` (the
   mouse on a card's middle), `click_inspector_path(uid)`,
   `wheel(at, dx, dy, modifier)`, `drag`, `key`,

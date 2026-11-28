@@ -50,7 +50,7 @@ import unittest
 from klein.recording import Recording
 from klein.streaming import backfill_frames
 from tests.harness.model import STATUS, Model, card_label, fmt_time, names
-from tests.harness.probes import BACK_TO_LIVE, NEXT_FRAME
+from tests.harness.probes import BACK_TO_LIVE, NEXT_FRAME, SETTLED
 from tests.helpers import layout
 from tests.ui import CARD_LABELS, OVERVIEW, DashboardCase, mid, overview_t, overview_x
 
@@ -143,9 +143,8 @@ class LogView:
         # Read once no render is queued and no card is moving: the cards are
         # then painted from every recording frame received, a new tree's too.
         return self.page.wait_for_function(
-            "() => !renderQueued && ![...document.querySelectorAll("
-            "'#canvas g.node, #canvas path.link')].some(el => el.__transition)"
-            f" && ({_VIEW})()", polling=1, timeout=10000).json_value()
+            f"() => !renderQueued && {SETTLED} && ({_VIEW})()",
+            polling=1, timeout=10000).json_value()
 
     def listed(self):
         return [tuple(k) for k in self.page.evaluate("() => KleinDrawer.debugRows().keys")]
@@ -780,8 +779,7 @@ class BackToLiveTest(LogView, DashboardCase):
                     await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
                     const at = KleinTimeline.debug().pos;
                     if (!at || !at.live || document.getElementById('tr-clock').textContent
-                        === KleinDrawer.formatTime(at.t) || [...document.querySelectorAll(
-                        '#canvas g.node, #canvas path.link')].some((el) => el.__transition))
+                        === KleinDrawer.formatTime(at.t) || !({SETTLED}))
                         continue;           // (and no swap's cards still leaving)
                     const v = ({_VIEW})(); {action};
                     return {{ ...v, at, playWidth: document.getElementById('tr-play').offsetWidth }};

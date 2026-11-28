@@ -57,7 +57,7 @@ _GEOMETRY = """() => {
     },
     k: d3.zoomTransform(svg.node()).k,
     cards: [...document.querySelectorAll('#canvas g.node')].map(g => {
-      const r = g.querySelector('.node-rect').getBoundingClientRect();
+      const r = g.querySelector('[data-part="card"]').getBoundingClientRect();
       return { uid: g.__data__.data.uid, x: r.left, y: r.top, right: r.right, bottom: r.bottom };
     }),
   };
@@ -405,7 +405,7 @@ class CameraTest(_PanelsCase):
             # centred in the space left.
             b.page.evaluate(_PRESS_R)
             self.settle()
-            centre = "() => { const c = [...document.querySelectorAll('#canvas .node-rect')]" \
+            centre = "() => { const c = [...document.querySelectorAll('#canvas [data-part=card]')]" \
                      ".map(e => e.getBoundingClientRect()); return (Math.min(...c.map(r => r.left))" \
                      " + Math.max(...c.map(r => r.right))) / 2; }"
             before = b.page.evaluate(centre)

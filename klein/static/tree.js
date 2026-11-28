@@ -311,11 +311,13 @@ function appendRings(nodeEnter) {
     ring(nodeEnter, "node-link", 5.5);
 }
 
-// The card: its body (outlined in the status colour, styles.css), the status
-// cap on its left (paintCards fills it), the category glyph and the name.
+// The card: its body (outlined in the status colour, styles.css; the tests
+// measure the card by its data-part), the status cap on its left
+// (paintCards fills it), the category glyph and the name.
 function appendCard(nodeEnter) {
     nodeEnter.append("rect")
         .attr("class", "node-rect")
+        .attr("data-part", "card")
         .attr("x", d => -d.w / 2)
         .attr("y", -NODE_H / 2)
         .attr("width", d => d.w)

@@ -491,9 +491,19 @@ _READ_INSPECTOR = """
 }
 """
 
-# The screen box of a uid's card.
+# The screen box of a uid's card (its body, data-part="card").
 _CARD_BOX = """(u) => [...document.querySelectorAll("#canvas g.node")]
-  .find((g) => g.__data__.data.uid === u).querySelector(".node-rect").getBoundingClientRect().toJSON()"""
+  .find((g) => g.__data__.data.uid === u).querySelector('[data-part="card"]')
+  .getBoundingClientRect().toJSON()"""
+
+# No card or edge has a d3 transition left: d3 deletes ``__transition`` from
+# an element when its last one ends (the enter ones run 250 ms).
+CARDS_SETTLED = ("![...document.querySelectorAll('#canvas g.node, #canvas path.link')]"
+                 ".some(el => el.__transition)")
+# The canvas is still: the cards and edges, and the camera, whose every move
+# is a d3 transition on ``#canvas``. A JS expression, for a test that waits
+# for it together with something else (``BrowserProbe.settle`` alone).
+SETTLED = f"!document.getElementById('canvas').__transition && {CARDS_SETTLED}"
 
 _READ_CONNECTION = """
 () => {
@@ -661,8 +671,7 @@ class BrowserProbe:
         self.page.wait_for_function(
             (f"({UNFOLD_ALL})() === 0 && " if unfold else "")
             + f"document.querySelectorAll('#canvas g.node').length >= {int(count)}"
-            " && ![...document.querySelectorAll('#canvas g.node, #canvas path.link')]"
-            ".some(el => el.__transition)",
+            f" && {CARDS_SETTLED}",
             timeout=timeout * 1000)
 
     def wait_connected(self, timeout=10.0):
@@ -855,12 +864,12 @@ class BrowserProbe:
         return self.page.evaluate("document.activeElement === document.body")
 
     def settle(self, timeout=5.0):
-        """Wait until no card, link or camera transition is left. Every camera
-        move is a d3 transition on ``#canvas``, so the camera is still too
-        (cheaper than ``wait_settled``'s two reads 150 ms apart)."""
-        self.page.wait_for_function("!document.getElementById('canvas').__transition",
-                                    timeout=timeout * 1000)
-        self.wait_for_nodes(1, timeout=timeout)
+        """Wait until at least one card is drawn and no card, link or camera
+        transition is left (``SETTLED``; cheaper than ``wait_settled``'s two
+        reads 150 ms apart)."""
+        self.page.wait_for_function(
+            f"document.querySelectorAll('#canvas g.node').length >= 1 && {SETTLED}",
+            timeout=timeout * 1000)
 
     def wait_settled(self, timeout=5.0):
         """Wait until the camera stops moving: the canvas group's transform is

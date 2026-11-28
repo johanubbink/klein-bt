@@ -94,7 +94,7 @@ FOLD_MARKERS = """() => {
     const t = g.querySelector('.fold-toggle');
     const pill = t && t.querySelector('.fold-pill');
     const folded = pill && getComputedStyle(pill).display !== 'none';
-    return { uid: g.__data__.data.uid, card: box(g.querySelector('.node-rect')),
+    return { uid: g.__data__.data.uid, card: box(g.querySelector('[data-part="card"]')),
       toggle: t ? Number(getComputedStyle(t).opacity) : null,
       marker: folded ? { box: box(t), count: t.querySelector('.fold-count').textContent,
         ring: ring[getComputedStyle(pill).stroke] || getComputedStyle(pill).stroke,
@@ -107,7 +107,7 @@ FOLD_MARKERS = """() => {
 # The screen boxes of a uid's card and of its open fold toggle's "−" knob.
 TOGGLE_BOX = """(u) => {
   const g = [...document.querySelectorAll('#canvas g.node')].find(n => n.__data__.data.uid === u);
-  return { card: g.querySelector('.node-rect').getBoundingClientRect().toJSON(),
+  return { card: g.querySelector('[data-part="card"]').getBoundingClientRect().toJSON(),
            knob: g.querySelector('.tog-knob').getBoundingClientRect().toJSON() };
 }"""
 

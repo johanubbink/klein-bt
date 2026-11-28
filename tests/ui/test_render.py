@@ -628,7 +628,7 @@ class RenderTest(DashboardCase):
                                  "(kleinDebug().stateAtHead['20'])", timeout=10000)
         ran = {uid for _d, status, _bb in mock_robot.NESTED.timeline for uid in status}
         self.fold(layout["uid"])
-        b.page.wait_for_function("() => !svg.node().__transition", timeout=5000)
+        b.settle()
         camera = self.camera()
         cards, folds = visited_folds(layout, ran)
         self.assertEqual(folds, {13: 1, 15: 1, 17: 2})
@@ -1104,7 +1104,7 @@ class RenderTest(DashboardCase):
             for name, shown in names:               # a long name ends in "…"
                 self.assertTrue(name.startswith(shown.rstrip("…")),
                                 f"another tree's card shows {shown!r} for {name!r}")
-            b.page.wait_for_function("!document.getElementById('canvas').__transition")
+            b.settle()
             self.assertNotEqual(b.page.evaluate(_TRANSFORM), moved,
                                 "another tree kept the old tree's camera")
 

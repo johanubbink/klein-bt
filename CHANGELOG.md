@@ -35,7 +35,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   past, `Offline`, `File`) and a clock relative to now (`now`, `−9.6 s`;
   an opened file's position, `0:12.4 / 0:47.3`; offline the seconds since
   the robot was last seen), with the time of day in its tooltip, then the
-  minimap. The rail shows what is kept (`2:27`) and Save. The past is drawn
+  minimap. An opened file opens at its start, paused, ready to play. The
+  rail shows what is kept (`2:27`) and Save. The past is drawn
   in blue, not amber. A lost connection is the Offline mode, not a banner;
   until a tree arrives the canvas says what it waits for. Banners are one
   line with a ✕. The inspector's ◀ ▶ are off with no change to step to, and

@@ -232,7 +232,7 @@ there is one, into an ordinary `Recording` (how the file maps onto it is in
 [protocol.md](protocol.md#opening-a-file)). A `Streamer` with `source:
 "file"` and the file's name streams it, so the dashboard's Log, Timeline,
 cursor and blackboard work as for a robot. The pollers never start; the
-`robot` frame says `connected: false`, `recording: "file"`, no `endpoint`,
+`robot` frame says `connected: false`, `recording: "file"`, an empty `endpoint`,
 and its detail `No robot — viewing FILE`. Nothing evicts, and the `/log` downloads save the
 file's recording again.
 
@@ -699,8 +699,9 @@ board panel's input is `KleinView.panel`'s:
   canvas tells it of a relayout (`cardsMoved`) and of a card hovered
   (`cardHovered`) through the hooks app.js connects.
 - **An opened file** is the same recording source, with
-  three differences: "live" is the file's end (Esc and End return to it),
-  and the bar's mode is File wherever the cursor is, with no Go live and no
+  three differences: it opens paused at its first moment, ▶ ready (once
+  per page, after the first backfill: a reconnect keeps the moment shown);
+  "live" is the file's end (Esc and End return to it), and the bar's mode is File wherever the cursor is, with no Go live and no
   accent edge; without a sidecar the board panel says **No blackboard in
   this file.** at every moment (`body.no-blackboard`); and the rail's
   recorder shows a file icon, the file's name in its tooltip (see

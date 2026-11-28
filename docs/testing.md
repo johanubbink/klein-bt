@@ -148,7 +148,7 @@ Groot2 request on its own socket, for driving a target without klein.
   `wait_for_nodes(count)` (that many cards, and no card or link left in a d3
   transition; `unfold=True` also opens every fold it meets, with one
   relayout (`KleinTree.unfoldAll()`), since a tree opens with its SubTree
-  cards folded, and `open(unfold=True)` and `unfold_all()` use it), `wait_connected()` (the bar's mode, `#tr-mode[data-mode]`, says Live), `nodes()` (each card's uid from its d3
+  cards folded, and `open(unfold=True)` and `unfold_all()` use it), `wait_connected()` (the bar's mode, `#tr-mode[data-mode]`, says Live), `waiting_line()` (the canvas's line until a tree arrives), `nodes()` (each card's uid from its d3
   datum, name, the state it is painted in, its `data-status` and
   `data-from`, which `styles.css` paints the outline and cap by, the words
   its cap says (`aria-label`: "Running", "was Success"), whether it wears

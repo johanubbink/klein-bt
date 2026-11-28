@@ -1050,7 +1050,7 @@ body.viewing-past .fold-toggle.running .fold-pill { animation: none; }
    says (only the file clock, "0:12.4 / 0:47.3", is wider); offline muted. */
 #tr-clock {
     flex: none;
-    min-width: 7ch;
+    min-width: calc(7ch + 1px);     /* the minus sign is a hair wider than a digit */
     margin-left: var(--sp-2);
     font: 500 var(--fs-3)/18px var(--font-mono);
     font-variant-numeric: tabular-nums;
@@ -1400,7 +1400,7 @@ body.inspecting #timeline-view { right: var(--inspector-width); }
     --tl-pad: 16px;                 /* right of the axis */
     --tl-head: 23px;                /* the axis (#tl-ruler: 22 and its border) */
     --tl-run: color-mix(in srgb, var(--color-RUNNING) 80%, var(--panel-bg));
-    --tl-playhead: color-mix(in srgb, var(--color-RUNNING) 45%, var(--text-main));
+    --tl-playhead: var(--accent);   /* the cursor, as on the strip (rules §7.10) */
     position: relative;
 }
 .tl-head {

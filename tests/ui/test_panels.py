@@ -649,7 +649,8 @@ class RecorderTest(_PanelsCase):
         the recorder's one width, which hovering doesn't change either; the
         tooltip holds it all, the size-limit notes on a line of their own. In
         a 700 px window the bar stays one row in both views, live and in the
-        past, and the page never scrolls sideways."""
+        past, its mode slot and clock in one place at one width, and the page
+        never scrolls sideways."""
         b = self.browser
         try:
             # Every render shows this mirror in the recorder instead of the live one.
@@ -678,6 +679,10 @@ class RecorderTest(_PanelsCase):
                                         "blackboard history: last 3 min (size limit)")
         for part, got in hovered.items():
             self.assertEqual(got["boxes"], rest["boxes"], f"hovering {part} moved the recorder")
+        # The mode slot and the clock keep their place and width, live or not.
+        slots = {tuple((i["left"], i["width"]) for i in items[2:4]) for *_, items, _ in fits}
+        self.assertEqual(len(slots), 1, slots)
+        self.assertEqual(slots.pop()[0][1], 76, "the mode slot's width")
         for view, past, page_width, window, items, bar in fits:
             with self.subTest(view=view, past=past):
                 self.assertLessEqual(page_width, window, "the page scrolls sideways")

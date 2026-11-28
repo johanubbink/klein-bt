@@ -140,8 +140,8 @@ The **Timeline** view (`2`) shows the recording in full:
   subtrees you name.
 
 `klein-bt --open-log FILE.btlog` shows a saved recording without a robot, in the
-same Log and Timeline; the clock reads the position in the file, and End
-takes you to its end. Unzip a saved `.zip` first; the `.bb.jsonl` beside the
+same Log and Timeline. It opens paused at its start, ready to play; the
+clock reads the position in the file, and End takes you to its end. Unzip a saved `.zip` first; the `.bb.jsonl` beside the
 file brings its blackboard along.
 
 ## Set up your robot

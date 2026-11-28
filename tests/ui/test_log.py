@@ -51,7 +51,7 @@ import unittest
 
 from klein.recording import Recording
 from klein.streaming import backfill_frames
-from tests.harness.model import REL, STATUS, Model, card_label, fmt_abs, fmt_time, names
+from tests.harness.model import STATUS, Model, card_label, fmt_abs, fmt_rel, fmt_time, names
 from tests.harness.probes import BACK_TO_LIVE, NEXT_FRAME, SETTLED
 from tests.helpers import layout
 from tests.ui import CARD_LABELS, OVERVIEW, DashboardCase, mid, overview_t, overview_x
@@ -286,9 +286,9 @@ class LogTest(LogView, DashboardCase):
             self.assertEqual(v["selected"], list(key))
         self.assertTrue(v["past"], "paused")
         self.assertEqual(v["fading"], 0, "nothing fades in the past")
-        # The clock: how long before now (the newest row's moment can be
-        # now); its tooltip the moment itself.
-        self.assertRegex(v["clock"], f"{REL}|^now$")
+        # The clock: how long before now, the frozen head (the newest row's
+        # moment can be now); its tooltip the moment itself.
+        self.assertEqual(v["clock"], fmt_rel(t - self.model.head_time()))
         self.assertEqual(v["clockTip"], fmt_abs(t))
         self.assertEqual(v["state"], ["past", True], "Go live in the mode's place")
         self.assertTrue(v["edge"], "the past's accent edge")

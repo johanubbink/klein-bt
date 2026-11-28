@@ -607,9 +607,21 @@ function takeBoardChanges({ t, changes, removed, boards }) {
     requestRender({ boards: changes.length + removed.length + boards.length > 0 });
 }
 
+// An opened file opens at its start, paused, ▶ ready (docs/ui-rules.md
+// §7.10). Once per page: a reconnect keeps the moment shown.
+let fileOpened = false;
+function openFileAtStart() {
+    const rec = shownRecording();
+    if (fileOpened || rec?.source !== "file" || rec.head === null || rec.tMin === null) return;
+    fileOpened = true;
+    KleinLog.setFollow(false);
+    seek(KleinCursor.pauseAt(rec, rec.tMin));
+}
+
 // One JSON frame from klein (docs/protocol.md lists them).
 function onGatewayMessage(message) {
     if (recordingStore.ingest(message)) {
+        if (message.type === "backfill_done") openFileAtStart();
         requestRender({ boards: changesBoards(message.type) });
         return;
     }

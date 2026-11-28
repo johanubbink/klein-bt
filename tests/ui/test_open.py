@@ -12,7 +12,7 @@ independent reader, and against Python's ``state_at`` on the same file:
   the sidecar's values on the blackboard panel, and the static change mark
   on exactly the keys changed within a sample; the board with no lines
   (DoorClosed::7) shows "—"; the clock reads the position over the file's
-  length; Home goes to the file's first moment (Python's state there), and
+  length; the file opens paused at its first moment, ▶ ready; Home goes to the file's first moment (Python's state there), and
   Esc and End return to the file's last state, where ▶ is off (nothing to
   pause); the mode stays File throughout and nothing in the bar moves;
 * the Timeline's window, longer than the file, ends at the file's end, its
@@ -106,6 +106,9 @@ class OpenFileTest(DashboardCase):
         cls.browser.view("timeline")            # the Log is the Timeline view's
         cls.page.wait_for_function("KleinLog.debugRows().count > 0")
         cls.frame()
+        cls.opened = cls.page.evaluate(_READ_VIEW)          # before any test moves it
+        cls.opened_play = [cls.page.get_attribute("#tr-play", "aria-label"),
+                           cls.page.is_disabled("#tr-play")]
         cls.browser.screenshot(SHOTS, "opened_log")
 
     def setUp(self):
@@ -194,6 +197,12 @@ class OpenFileTest(DashboardCase):
 
     # -- a stepped cursor ------------------------------------------------ #
     def test_a_stepped_cursor_shows_python_state_at_every_position(self):
+        # Opened: paused at the file's first moment, ▶ ready.
+        view = self.opened
+        self.assertEqual((view["pos"]["t"], view["pos"]["live"], view["pos"]["mode"]),
+                         (self.segment.t_start, False, "paused"))
+        self.assertEqual(view["state"], ["file", self.clock(view), False, False])
+        self.assertEqual(self.opened_play, ["Play", False])
         self.browser.go_live()
         self.page.evaluate("() => { document.getElementById('log-body').scrollTop = 0; }")
         self.frame()

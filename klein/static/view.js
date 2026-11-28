@@ -20,6 +20,7 @@
 
 import * as R from "./recording.js";
 import * as C from "./cursor.js";
+import { formatCount } from "./format.js";
 
 // ------------------------------------------------------------------ //
 // The frame: what one render shows
@@ -313,11 +314,10 @@ function cardGeometry(name, measure) {
              truncated: label !== name };
 }
 
-// What a folded card's pill says: +N for the N nodes it hides, as
-// docs/ui-rules.md §9.5 writes numbers (no separator below 10 000; then
-// 12.3k).
+// What a folded card's pill says: +N for the N nodes it hides, written as
+// every count is (format.js's formatCount, docs/ui-rules.md §9.5).
 function foldCount(n) {
-    return n < 1e4 ? `+${n}` : `+${(n / 1e3).toFixed(1)}k`;
+    return `+${formatCount(n)}`;
 }
 
 // The horizontal layout's columns, one per depth (docs/ui-rules.md §3,

@@ -117,10 +117,6 @@ def fmt_abs(t):
             + time.strftime("%Y-%m-%d", s))
 
 
-# The bar's clock in the past, as a pattern: −9.6 s or −2:03.4.
-REL = "^\u2212(\\d+\\.\\d s|(\\d+:)?\\d+:\\d\\d\\.\\d)$"
-
-
 def fmt_file(us):
     """An opened file's position from its start, or its length (§7.3)."""
     return _tenths(math.floor(max(0, us) / 1e5 + 0.5))

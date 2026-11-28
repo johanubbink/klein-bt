@@ -312,12 +312,15 @@ class SaveTreeSwapTest(_SaveCase):
 
 class SaveEmptyTest(_SaveCase):
     def test_disabled_while_nothing_is_recorded_and_the_tooltip_counts_runs(self):
-        """No robot: greyed out, "Nothing recorded yet". Then a hand-made mirror:
-        segments of one layout (a restart or an outage) are one run, as
-        Recording.runs(): A, A (restart), B, A is 3 runs in 4 segments."""
-        gw = GatewayProbe(free_port()).start()          # no robot there
+        """No robot: greyed out, "Nothing recorded yet", and the canvas says
+        which robot it waits for. Then a hand-made mirror: segments of one
+        layout (a restart or an outage) are one run, as Recording.runs(): A,
+        A (restart), B, A is 3 runs in 4 segments."""
+        port = free_port()
+        gw = GatewayProbe(port).start()                 # no robot there
         self.addCleanup(gw.stop)
         self.show(gw, nodes=0)
+        self.assertEqual(self.browser.waiting_line(), f"Waiting for robot · tcp://127.0.0.1:{port}")
         self.assertEqual(self.page.evaluate(_SAVE), {
             "shown": True, "disabled": True, "recorder": "offline",
             "title": "Nothing recorded yet"})

@@ -865,6 +865,13 @@ class BrowserProbe:
         """Click the pane control ``name`` (``CONTROLS``) with the mouse."""
         self._reach(name).click()
 
+    def waiting_line(self):
+        """The canvas's line until a tree is drawn (what it waits for, and
+        where), or ``None`` while it is hidden."""
+        return self.page.evaluate(
+            "() => { const w = document.getElementById('canvas-waiting');"
+            " return w.hidden ? null : w.textContent; }")
+
     # -- views and the rail ------------------------------------------------ #
     def shown_view(self):
         """The view shown, ``"tree"`` or ``"timeline"``."""

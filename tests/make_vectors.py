@@ -1309,7 +1309,7 @@ def _fold_pill_cases():
     (``columnLefts``): 48 px apart, wider only where a folded card's pill
     (8 px of stub, the pill, 4 px clear) would reach the next column."""
     counts = [(6, "+6"), (999, "+999"), (9999, "+9999"), (10_000, "+10.0k"),
-              (12_345, "+12.3k"), (123_456, "+123.5k")]
+              (12_345, "+12.3k"), (123_456, "+123.5k"), (999_950, "+1.0M")]
     card = lambda depth, width, pill=0: {"depth": depth, "width": width, "pill": pill}  # noqa: E731
     table = [
         ("one column", [card(0, 100)], [0]),

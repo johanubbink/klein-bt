@@ -199,12 +199,12 @@ KleinTree.connect({
     rightInset: () => (selection.get() ? KleinInspector.WIDTH : 0),
     cardsMoved: KleinBlackboard.cardsMoved, cardHovered: KleinBlackboard.linkCardRows,
     visited: () => visitedInRecording(),
-    cardClicked: (uid) => selectNode(uid, selection.click(nodeSelection(uid))),
+    cardClicked: (uid) => selectNode(uid, { click: true }),
     restoreSelection: () => selected(selection.restore()),
     backgroundClicked: () => clearSelection(),
 });
 KleinInspector.connect({
-    select: (uid) => selectNode(uid, selection.select(nodeSelection(uid))),
+    select: (uid) => selectNode(uid),
     close: () => clearSelection(), step: (dir) => stepChange(dir),
 });
 
@@ -235,10 +235,11 @@ function selected(changed) {
     return changed;
 }
 
-// A node was selected (or selected again): reveal it, once.
-function selectNode(uid, changed) {
-    selected(changed);
-    if (changed) KleinTree.reveal(uid);
+// Select a node and, if that changed the selection, reveal it, once. A
+// card's click (`click`) remembers what it replaced, for its double-click.
+function selectNode(uid, { click = false } = {}) {
+    const sel = nodeSelection(uid);
+    if (selected(click ? selection.click(sel) : selection.select(sel))) KleinTree.reveal(uid);
 }
 
 function clearSelection() {
@@ -590,12 +591,11 @@ window.addEventListener("DOMContentLoaded", connectGatewayPipeline);
 // words (ui.js).
 Object.assign(window, {
     KleinRenderers, KleinRecording, KleinCursor, KleinWindow, KleinView, KleinUI, KleinTree,
-    KleinBlackboard, KleinLog, KleinTransport, KleinTimeline, KleinOverview, KleinSelection,
-    KleinInspector,
+    KleinBlackboard, KleinLog, KleinTransport, KleinTimeline, KleinOverview,
     KleinDrawer: { ...KleinDrawer, debugRows: KleinLog.debugRows, goLive: KleinTransport.goLive,
                    formatTime: KleinUI.formatTime, formatClock: KleinUI.formatClock },
     kleinDebug, recordingStore, shownRecording, seek, frames, frameTrack, onGatewayMessage,
-    selectNode: (uid) => selectNode(uid, selection.select(nodeSelection(uid))), clearSelection,
+    selectNode: (uid) => selectNode(uid), clearSelection,
     banners, showBanner, hideBanner,
     sidebarWidth,
     svg: KleinTree.svg, zoomBehavior: KleinTree.zoomBehavior,

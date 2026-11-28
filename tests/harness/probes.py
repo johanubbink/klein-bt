@@ -738,9 +738,24 @@ class BrowserProbe:
         or ``{"kind": "key", "board", "key"}``."""
         return self.page.evaluate("() => selection")
 
+    def select(self, uid):
+        """Select the node ``uid`` as the inspector's path does (it is
+        revealed: unfolded, brought into view)."""
+        self.page.evaluate("(u) => selectNode(u)", uid)
+
+    def clear_selection(self):
+        self.page.evaluate("() => clearSelection()")
+
     def inspector(self):
         """The inspector as shown (``_READ_INSPECTOR``), or ``None`` while closed."""
         return self.page.evaluate(_READ_INSPECTOR)
+
+    def on_canvas_background(self, at):
+        """Whether the point ``at`` (``(x, y)``) is on the canvas's bare
+        background: no card, edge or panel over it."""
+        return self.page.evaluate(
+            "([x, y]) => document.elementFromPoint(x, y) === document.getElementById('canvas')",
+            list(at))
 
     def card_box(self, uid):
         """The screen box (``getBoundingClientRect``) of ``uid``'s card."""
@@ -775,6 +790,10 @@ class BrowserProbe:
         box = self.card_box(uid)
         at = (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
         (self.page.mouse.dblclick if double else self.page.mouse.click)(*at)
+
+    def click_inspector_path(self, uid):
+        """Click the ancestor ``uid`` in the inspector's path."""
+        self.page.click(f'#insp-path button[data-uid="{int(uid)}"]')
 
     def wheel(self, at, dx=0, dy=0, modifier=None):
         """Turn the wheel by ``(dx, dy)`` with the pointer at ``at`` (``(x,
@@ -834,6 +853,14 @@ class BrowserProbe:
     def focus_released(self):
         """Whether no element holds the keyboard focus (it is on the page)."""
         return self.page.evaluate("document.activeElement === document.body")
+
+    def settle(self, timeout=5.0):
+        """Wait until no card, link or camera transition is left. Every camera
+        move is a d3 transition on ``#canvas``, so the camera is still too
+        (cheaper than ``wait_settled``'s two reads 150 ms apart)."""
+        self.page.wait_for_function("!document.getElementById('canvas').__transition",
+                                    timeout=timeout * 1000)
+        self.wait_for_nodes(1, timeout=timeout)
 
     def wait_settled(self, timeout=5.0):
         """Wait until the camera stops moving: the canvas group's transform is

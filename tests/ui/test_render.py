@@ -453,7 +453,7 @@ class RenderTest(DashboardCase):
                 self._wheel_pans_and_zooms(b)
                 self._background_and_esc_clear(b)
             finally:
-                b.page.evaluate("() => clearSelection()")
+                b.clear_selection()
                 b.go_live()
                 b.unfold_all()
                 b.key("r")
@@ -461,8 +461,7 @@ class RenderTest(DashboardCase):
     def _settled(self, b):
         """Painted, with no camera move, card or link transition left."""
         b.next_frame()
-        b.page.wait_for_function("!svg.node().__transition", timeout=5000)
-        b.wait_for_nodes(1)
+        b.settle()
 
     def assert_selected(self, uid, what):
         """``uid`` is the selection: only its card wears the ring, every
@@ -487,7 +486,7 @@ class RenderTest(DashboardCase):
         page = b.page
         b.click_card(11)                                # PickLock, a leaf
         self.assert_selected(11, "a leaf clicked")
-        page.click('#insp-path button[data-uid="8"]')  # tryOpen, in its path
+        b.click_inspector_path(8)                       # tryOpen, in its path
         self.assert_selected(8, "a path button")
         b.screenshot(SHOTS, "selected")
         b.click_card(7)                                 # DoorClosed, a container
@@ -495,9 +494,11 @@ class RenderTest(DashboardCase):
         page.mouse.move(5, 5)
         page.wait_for_function(
             "(" + FOLD_MARKERS + ")().cards.find(c => c.uid === 7).toggle === 1", timeout=5000)
+        camera = b.camera()
         b.click_card(4, double=True)                    # the Fallback: folds, 7 stays selected
         self._settled(b)
         self.assertEqual(b.selection(), {"kind": "node", "uid": 7}, "the double-click's selection")
+        self.assertEqual(b.camera(), camera, "a double-click never zooms")
         self.assert_fold_markers({4: 8}, "a double-click folds")
         b.click_card(4, double=True)
         self._settled(b)
@@ -535,8 +536,7 @@ class RenderTest(DashboardCase):
     def _empty_spot(self, b):
         """A point on the canvas's background, left of the tree."""
         at = b.page.evaluate("() => [sidebarWidth() + 40, visibleViewport().top + 20]")
-        self.assertEqual(b.page.evaluate("([x, y]) => document.elementFromPoint(x, y).id", at),
-                         "canvas")
+        self.assertTrue(b.on_canvas_background(at), at)
         return at
 
     def _wheel_pans_and_zooms(self, b):
@@ -659,12 +659,13 @@ class RenderTest(DashboardCase):
         """Exactly the cards of ``want``'s uids show +N, each hiding as many
         nodes as it says and matching ``fold_summary`` for the state painted
         (read in the same task): its count, its ring (the most urgent hidden
-        status), its pulse (while a Running node hides in it) and its
-        tooltip. ``placed``, the layout ("vertical" or "horizontal") to check
+        status), its pulse (while a Running node hides in it, live only) and
+        its tooltip. ``placed``, the layout ("vertical" or "horizontal") to check
         the +N's places in: none overlaps another card, and each starts at
         its own card's out-edge (below it vertical, right of it horizontal),
         centred on it."""
         got = self.browser.page.evaluate(FOLD_MARKERS)
+        live = self.browser.page.evaluate("() => clock.mode === 'live'")
         cards = {c["uid"]: c for c in got["cards"]}
         shown = {uid for uid, c in cards.items() if c["marker"]}
         self.assertEqual(shown, set(want), what)
@@ -675,8 +676,8 @@ class RenderTest(DashboardCase):
                 self.assertEqual(oracle["count"], count)
                 self.assertEqual(m["count"], f"+{count}")
                 self.assertEqual(m["ring"], oracle["worst"])
-                self.assertEqual(m["pulse"] == "klein-pill-pulse", bool(oracle["running"]),
-                                 m["pulse"])
+                self.assertEqual(m["pulse"] == "klein-pill-pulse",
+                                 live and bool(oracle["running"]), m["pulse"])
                 self.assertEqual(m["title"], oracle["title"])
                 if placed:
                     self.assert_marker_placed(m["box"], card, cards, uid, placed)
@@ -949,7 +950,7 @@ class RenderTest(DashboardCase):
                     self.assertEqual(b.inspector()["ports"], want)
             self.assertGreaterEqual(resolved, 3, "pos, door_open and goal have values")
         finally:
-            b.page.evaluate("() => clearSelection()")
+            b.clear_selection()
             b.go_live()
 
     # -- pulse, outage --------------------------------------------------- #

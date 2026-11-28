@@ -162,12 +162,15 @@ Groot2 request on its own socket, for driving a target without klein.
   from every frame `statusCount` counts, not an animation frame behind),
   `status_frames(first, last)` (status frames by number; the page keeps the
   latest 50, for checks that allow a poll of lag), `selection()` (the one
-  selection, the page global), `inspector()` (the inspector as shown, from
+  selection, the page global), `select(uid)` and `clear_selection()`,
+  `inspector()` (the inspector as shown, from
   its data hooks: the uid, name, cap's words, path, type-and-uid line,
   ports and box; `None` while closed), `card_box(uid)`, `camera()` (the
-  zoom transform `{x, y, k}`), `klein_debug()`
+  zoom transform `{x, y, k}`), `on_canvas_background(at)`, `settle()` (no
+  card, link or camera transition left), `klein_debug()`
   (`window.kleinDebug()`), `click`, `click_card(uid, double=False)` (the
-  mouse on a card's middle), `wheel(at, dx, dy, modifier)`, `drag`, `key`,
+  mouse on a card's middle), `click_inspector_path(uid)`,
+  `wheel(at, dx, dy, modifier)`, `drag`, `key`,
   `key_acted(key)` (whether
   the dashboard acted on a press: `preventDefault`ed it),
   `focus_control(name)`, `click_control(name)` and `focus_released()` (the
@@ -206,8 +209,7 @@ the dashboard through globals that `app.js` puts on `window` for them, in
 one block at its end ("Page globals"): the modules as app.js imports them
 (`KleinRecording`, `KleinCursor`, `KleinWindow`, `KleinView`, `KleinUI`,
 `KleinTree`, `KleinBlackboard`, `KleinLog`, `KleinTransport`, `KleinDrawer`,
-`KleinTimeline`, `KleinOverview`, `KleinRenderers`, `KleinSelection`,
-`KleinInspector`), `kleinDebug`, app.js's
+`KleinTimeline`, `KleinOverview`, `KleinRenderers`), `kleinDebug`, app.js's
 own state and functions (`clock`, `selection`, `selectNode`,
 `clearSelection`, `seek`, `render`, `recordingStore`, …),
 and a few names that now live in a module but keep the name the tests know:

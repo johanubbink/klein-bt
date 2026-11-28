@@ -83,7 +83,7 @@ class _PanelsCase(DashboardCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        # No 500 ms camera flights (reduced motion): where R and F land is
+        # No 300 ms camera flights (reduced motion): where R and F land is
         # checked, not the animation.
         cls.page.emulate_media(reduced_motion="reduce")
 
@@ -101,12 +101,8 @@ class _PanelsCase(DashboardCase):
         self.settle()
 
     def settle(self):
-        """No card, link or camera transition left. Every camera move is a d3
-        transition on #canvas, so that also means the camera is still (no
-        ``wait_settled``, whose two reads cost 150 ms a call)."""
-        b = self.browser
-        b.page.wait_for_function("!document.getElementById('canvas').__transition", timeout=5000)
-        b.wait_for_nodes(1)
+        """No card, link or camera transition left (``BrowserProbe.settle``)."""
+        self.browser.settle()
 
     def geometry(self):
         return self.browser.page.evaluate(_GEOMETRY)
@@ -432,20 +428,24 @@ class CameraTest(_PanelsCase):
         the open inspector, and a click on any card selects it without the
         inspector covering it."""
         b = self.browser
+        camera = b.page.evaluate(_TRANSFORM)
         b.click_card(2)                                 # Script, far left: in view
         self.settle()
-        camera = b.page.evaluate(_TRANSFORM)
         self.assert_beside_inspector(2, "selected in view")
         self.assertEqual(b.page.evaluate(_TRANSFORM), camera, "the camera moved")
         before = b.camera()
         b.page.evaluate("() => svg.call(zoomBehavior.translateBy, -2000, 0)")   # 13 off screen
-        b.page.evaluate("() => selectNode(13)")
+        b.select(13)
         self.settle()
         self.assert_beside_inspector(13, "selected off screen")
         self.assertEqual(b.camera()["k"], before["k"], "revealing zooms")
+        g = self.geometry()                 # only as far as it takes: it stops at the left edge
+        card = next(c for c in g["cards"] if c["uid"] == 13)
+        self.assertLess(card["x"] - g["view"]["left"], card["right"] - card["x"],
+                        "revealing moved past the edge")
         b.page.evaluate(FOLD, 7)                        # DoorClosed hides PickLock
         self.settle()
-        b.page.evaluate("() => selectNode(11)")
+        b.select(11)
         self.settle()
         self.assert_beside_inspector(11, "selected in a fold")
         b.page.set_viewport_size({"width": 1280, "height": 720})
@@ -457,7 +457,7 @@ class CameraTest(_PanelsCase):
             self.settle()
             self.assertEqual(b.selection(), {"kind": "node", "uid": uid})
             self.assert_beside_inspector(uid, "1280 × 720")
-        b.page.evaluate("() => clearSelection()")
+        b.clear_selection()
 
     def assert_beside_inspector(self, uid, what):
         """uid's card is in the visible viewport, wholly left of the open

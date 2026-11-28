@@ -1099,6 +1099,93 @@ def _frame_scenario():
     return cases
 
 
+# The canvas (view.js): which edges the running path lights, how wide a card
+# is for its name, and which cards a new tree opens folded. All by hand from
+# docs/ui-rules.md (§3, "Node", "Fold toggle", "Edge") and docs/architecture.md,
+# "Folds".
+#
+#   1 Sequence ─┬─ 2 Fallback ─┬─ 3
+#               │              └─ 4
+#               └─ 5 Parallel ─┬─ 6
+#                              └─ 7 SubTree ── 8 SubTree ── 9
+CANVAS_TREE = _node(1, "Sequence", [
+    _node(2, "Fallback", [_node(3, "a"), _node(4, "b")]),
+    _node(5, "Parallel", [_node(6, "c"),
+                          _node(7, "Outer", [_node(8, "Inner", [_node(9, "d")], subtree=True)],
+                                subtree=True)])])
+RUN, OK = {"status": "RUNNING", "from": None}, {"status": "SUCCESS", "from": None}
+
+
+def _running_path_cases():
+    """``runningPath(tree, status, folded)``: the edges into every Running
+    card shown (the root has none), and the stub of every fold that hides a
+    Running node; a "was Running" lights nothing."""
+    run = lambda *uids: {u: RUN for u in uids}        # noqa: E731
+    table = [
+        ("nothing runs", {}, [], [], []),
+        ("only the root runs: it has no edge", run(1), [], [], []),
+        ("one leaf", run(1, 2, 3), [], ["n2", "n3"], []),
+        ("two branches of a Parallel", run(1, 5, 6, 7, 8, 9), [],
+         ["n5", "n6", "n7", "n8", "n9"], []),
+        ("a Running node in a fold lights its stub", run(1, 5, 7, 8, 9), ["n7"],
+         ["n5", "n7"], ["n7"]),
+        ("a fold in a fold: the outer one shows", run(1, 5, 7, 8, 9), ["n8", "n5"],
+         ["n5"], ["n5"]),
+        ("a fold hiding only finished nodes stays dark", {**run(1, 5), 6: OK}, ["n5"],
+         ["n5"], []),
+        ("was Running is not lit", {**run(1, 2), 3: {"status": "IDLE", "from": "RUNNING"}},
+         [], ["n2"], []),
+    ]
+    return [{"name": f"runningPath: {what}", "call": "KleinView.runningPath",
+             "args": [CANVAS_TREE, status, folded], "expect": {"edges": edges, "stubs": stubs}}
+            for what, status, folded, edges, stubs in table]
+
+
+def _card_geometry_cases():
+    """``cardGeometry``: a card is its cap, glyph and name wide (48 px before
+    the name, 10 after), at most 220; a longer name ends in "…" where it
+    fits. Measured here at 10 px a character (tests/js/measure.js)."""
+    table = [
+        ("a short name", "fetch", {"width": 108, "label": "fetch", "truncated": False}),
+        ("sixteen characters just fit", "x" * 16,
+         {"width": 218, "label": "x" * 16, "truncated": False}),
+        ("seventeen end in an ellipsis", "y" * 17,
+         {"width": 218, "label": "y" * 15 + "…", "truncated": True}),
+        ("a long name keeps what fits", "RetryUntilSuccessfulPickLock",
+         {"width": 218, "label": "RetryUntilSucce…", "truncated": True}),
+        ("a fraction rounds up", "ab", {"width": 79, "label": "ab", "truncated": False}, 10.5),
+    ]
+    return [{"name": f"cardGeometry: {what}", "call": "Measure.cardGeometry",
+             "args": [name, advance[0] if advance else 10], "expect": want}
+            for what, name, want, *advance in table]
+
+
+def _default_fold_cases():
+    """``defaultFolds(tree, fit, orientation)``: a tree whose fit keeps names
+    readable (11 px of 14: fit ≥ 11/14) opens unfolded; otherwise its SubTree
+    cards fold, nested ones too, or in the horizontal layout only the
+    innermost (no SubTree below it)."""
+    side = _node(10, "Side", [_node(11, "e")], subtree=True)
+    tree = {**CANVAS_TREE, "children": [*CANVAS_TREE["children"], side]}
+    table = [
+        ("fits at 1:1", 1, "vertical", []),
+        ("readable exactly at 11/14", 11 / 14, "vertical", []),
+        ("too small: every SubTree folds", 0.78, "vertical", ["n7", "n8", "n10"]),
+        ("horizontal: only the innermost", 0.5, "horizontal", ["n8", "n10"]),
+    ]
+    return [{"name": f"defaultFolds: {what}", "call": "KleinView.defaultFolds",
+             "args": [tree, fit, orientation], "expect": want}
+            for what, fit, orientation, want in table]
+
+
+def canvas_vectors():
+    """The canvas's rules (``runningPath``, ``cardGeometry``,
+    ``defaultFolds``), each as a hand-written table."""
+    return {"modules": {"KleinView": str(STATIC / "view.js"),
+                        "Measure": str(Path(__file__).parent / "js" / "measure.js")},
+            "cases": _running_path_cases() + _card_geometry_cases() + _default_fold_cases()}
+
+
 def frame_vectors():
     """The view's frame and the blackboard panel's input (``KleinView.frame``
     and ``panel``), case by case: which source shows, the clock rewritten,

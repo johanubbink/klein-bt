@@ -24,11 +24,24 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the system setting. A value that just changed is now marked in blue.
 - **`--open` is now `--open-log`**, to say what it opens. `--open` still
   works.
-- **A tree opens with its subtrees folded**, nested ones too: click a
-  SubTree card to open it, and the subtrees inside it are still folded.
+- **Compact nodes**: each card is as wide as its name, with a status mark
+  (filled once finished, a spinning arc while running live) and its type
+  as a small glyph; the type, ports and uid moved to its tooltip. A fold
+  toggle sits on the branch it folds (`−` on hover, `+N` when folded,
+  ringed in the most urgent state inside), and the edges to the running
+  nodes light up.
+- **A tree that fits opens unfolded**; one too big to read opens with its
+  subtrees folded, nested ones too (in the horizontal layout only the
+  innermost): click a SubTree card to open it, and the subtrees inside it
+  are still folded.
 - **R fits any tree, however big**: the zoom-out limit follows the tree.
 - **Folding on a tree of hundreds of cards no longer animates**: the cards
   jump to their places.
+
+### Removed
+- **The writer dot**: a card no longer gets a dot when a key it writes
+  changes; the blackboard row's own mark, and the hover outline on its
+  writers, show it.
 
 ### Fixed
 - **Reconnecting to klein running the same tree keeps your folds and

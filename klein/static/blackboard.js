@@ -1,8 +1,7 @@
 // blackboard.js — the sidebar's blackboard panel: a group per board, in tree
 // order, its rows' values and change marks (KleinView.rowMarks); and the keys
 // linked to the cards on the canvas: a hovered key row outlines the cards
-// that write and read it, a hovered card rings its keys' rows, and the cards
-// writing a key that just changed pulse. app.js shows a new tree's boards
+// that write and read it, and a hovered card rings its keys' rows. app.js shows a new tree's boards
 // (show), the boards at each render (render), and fills frameTrack from the
 // blackboard frames; the tree's card hover and relayout reach here through
 // its hooks (linkCardRows, cardsMoved). The cards are tree.js's
@@ -239,7 +238,7 @@ function paintValue(row, value) {
 }
 
 // A row's change marks at one `paint` (render): KleinView.rowMarks
-// decides, this applies them and collects the keys for the writer pulse.
+// decides, this applies them and notes whether a row keeps a mark.
 function markRow(row, ref, shown, paint) {
     const change = KleinRecording.bbChange(paint.track, ref.board, ref.key, paint.rule.t);
     const marks = KleinView.rowMarks({ ...paint.rule, change, shown, seen: row.tChange });
@@ -247,9 +246,7 @@ function markRow(row, ref, shown, paint) {
     const classes = row.row.classList;
     classes.toggle("bb-stream", marks.streaming);
     classes.toggle("bb-mark", marks.marked);
-    if (marks.streaming) paint.streaming = true;
-    if (marks.marked) paint.marked.push(linkRef(ref.board, ref.key));
-    if (marks.fire) paint.fired.push(linkRef(ref.board, ref.key));
+    if (marks.streaming || marks.marked) paint.marked = true;
     if (marks.fade === "restart") restartClass(row.row, "bb-fresh");
     else if (marks.fade === "clear") classes.remove("bb-fresh");
 }
@@ -272,7 +269,7 @@ function paintGroup(group, entries, paint) {
 // default frameTrack, the status frames' at their newest), shown in `mode`
 // ("live", "playing", "paused"); `empty`: what the panel says listing no
 // board. Each row's marks are KleinView.rowMarks': a mode or source switch
-// only primes the rows, and the writers pulse alike. Returns whether a row
+// only primes the rows. Returns whether a row
 // kept a mark that time ends (streaming, or the static mark): see
 // KleinView.marksAgeOut, and docs/architecture.md, "Rendering".
 function render(boards, { track = frameTrack, t = track.tLast, mode = "live",
@@ -280,18 +277,17 @@ function render(boards, { track = frameTrack, t = track.tLast, mode = "live",
     const painting = track === frameTrack ? "frames" : mode;
     const rule = { t, mode, primed: painting === bbLastMode, reducedMotion: reducedMotion() };
     bbLastMode = painting;
-    // marked, fired: for the writer pulse; streaming: a row has the mark
-    const paint = { track, rule, marked: [], fired: [], streaming: false };
+    // marked: a row has a mark that time ends
+    const paint = { track, rule, marked: false };
     const listed = listBoards(boards);
     syncKeyed(bbGroups, [...listed.keys()], bbGroupEls, (name) => createBBGroup(listed.get(name)),
               (group, name) => paintGroup(group, boards[name], paint));
-    setPulses(paint.marked, paint.fired, mode === "live" || mode === "playing");
 
     bbCount.textContent = listed.size ? String(listed.size) : "";
     // Per-board dashes cover empty boards; this line is for having none at all.
     bbEmpty.hidden = listed.size > 0;
     bbEmpty.textContent = empty;
-    return paint.streaming || paint.marked.length > 0;
+    return paint.marked;
 }
 
 // A new tree means new boards: drop the old ones rather than leave values that
@@ -317,7 +313,6 @@ function show(root) {
     linkedRef = null;
     linkedRows = [];
     linkedCard = null;
-    pulseMarked = new Set();
     reset();
 }
 
@@ -332,9 +327,7 @@ function highlightNode(node, on) {
 // ------------------------------------------------------------------ //
 // Each node lists the blackboard entries its ports reach (`bindings`, see
 // docs/protocol.md): a hovered key row outlines its writers (out/inout) solid
-// and its readers dashed, and accents the key on their port lines; a hovered
-// card marks its keys' rows.
-// Only the pulse runs per frame.
+// and its readers dashed; a hovered card marks its keys' rows.
 function linkRef(board, key) {
     return board + "\u0000" + key;
 }
@@ -376,8 +369,7 @@ function linkKey(board, key, on) {
     paintKeyLink();
 }
 
-// The hovered key's outlines and port-line accents, onto whichever cards
-// stand for its nodes now (also after a fold: cardsMoved). Each card keeps
+// The hovered key's outlines, onto whichever cards stand for its nodes now (also after a fold: cardsMoved). Each card keeps
 // the role last painted on it (`_linkRole`, on the element: a card that
 // (re)appears is a new element, so it is painted afresh).
 function paintKeyLink() {
@@ -387,8 +379,7 @@ function paintKeyLink() {
         for (const node of link.readers) roles.set(shownCard(node), "read");
         for (const node of link.writers) roles.set(shownCard(node), "write");   // wins
     }
-    const cards = KleinTree.cards();
-    cards.each(function(d) {
+    KleinTree.cards().each(function(d) {
         const role = roles.get(d) || null;
         if (this._linkRole === role) return;
         this._linkRole = role;
@@ -396,8 +387,6 @@ function paintKeyLink() {
         outline.classList.toggle("write", role === "write");
         outline.classList.toggle("read", role === "read");
     });
-    cards.selectAll("tspan.port-key")
-        .classed("hl", p => linkedRef !== null && p.bindings.some(b => linkOf(b) === linkedRef));
 }
 
 let linkedRows = [];            // the rows a hovered card marked
@@ -425,58 +414,12 @@ function linkCardRows(card, on) {
     }
 }
 
-// The writer pulse: the cards writing a key that just changed, under the
-// panel's own rule (KleinView.rowMarks). `pulseMarked` holds the writers of
-// the keys marked statically (paused, or reduced motion); fire() starts the
-// one-shot fade on the writers of a change seen live or playing.
-let pulseMarked = new Set();
-let pulseFiring = false;        // some card may still be fading
-
-// The nodes writing these keys (linkRefs), each as card(node).
-function writersOf(refs, card = (node) => node) {
-    const nodes = new Set();
-    for (const ref of refs) for (const node of bbLinks.get(ref)?.writers || []) nodes.add(card(node));
-    return nodes;
-}
-
-function setPulses(markedRefs, firedRefs, moving) {
-    const marked = writersOf(markedRefs);
-    const same = marked.size === pulseMarked.size && [...marked].every(n => pulseMarked.has(n));
-    if (!same) {
-        pulseMarked = marked;
-        paintPulses();
-    }
-    if (pulseFiring && (!moving || reducedMotion())) {
-        KleinTree.cards().selectAll(".node-pulse.fire").classed("fire", false);
-        pulseFiring = false;
-    }
-    const fired = writersOf(firedRefs, shownCard);
-    if (!fired.size) return;
-    pulseFiring = true;
-    KleinTree.cards().filter(d => fired.has(d)).select(".node-pulse")
-        .each(function() { restartClass(this, "fire"); });
-}
-
-// The static pulses, onto whichever cards stand for their writers now. Each
-// card keeps the mark last painted on it (`_pulse`, on the element, as
-// `_linkRole`).
-function paintPulses() {
-    const cards = new Set([...pulseMarked].map(shownCard));
-    KleinTree.cards().each(function(d) {
-        const on = cards.has(d);
-        if (this._pulse === on) return;
-        this._pulse = on;
-        this.querySelector(".node-pulse").classList.toggle("mark", on);
-    });
-}
-
 // The cards were laid out again (KleinTree: a new tree, a fold, the layout
-// selector): the hovered key's outlines, the hovered card's rows and the
-// static pulses go onto whichever cards stand for their nodes now.
+// selector): the hovered key's outlines and the hovered card's rows go
+// onto whichever cards stand for their nodes now.
 function cardsMoved() {
     paintKeyLink();
     if (linkedCard) linkCardRows(linkedCard, true);
-    paintPulses();
 }
 
 export { show, render, reset, linkCardRows, cardsMoved, frameTrack, bbGroupEls, bbGroupOpen };

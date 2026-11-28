@@ -42,7 +42,8 @@ The code:
 - [`klein/static/`](../klein/static/): the dashboard. `app.js` is its
   composition root: the WebSocket, the one render path, the connection line,
   the banners and the sidebar's pane. `tree.js` is the tree canvas (cards,
-  folding, the camera); `blackboard.js` the sidebar's blackboard panel and
+  folding, the camera) and `icons.js` the marks it draws (status and
+  category, as SVG); `blackboard.js` the sidebar's blackboard panel and
   its links to the cards; `ui.js` the toolkit the views share (drags,
   panels, writes, words); `renderers.js` formats blackboard values;
   `recording.js` and `cursor.js` mirror the recording (see
@@ -577,8 +578,9 @@ board panel's input is `KleinView.panel`'s:
   A reconnect to klein running the same tree so keeps the reader's folds and
   camera; one to another tree redraws (`KleinTree.show` drops the old cards,
   whose ids may match) and resets them.
-- **Painting.** The same `KleinTree.paintStatus` (tree.js: strokes and
-  pills, skipping cards whose status is unchanged) and
+- **Painting.** The same `KleinTree.paintStatus` (tree.js: each card's
+  `data-status` and `data-from`, skipping cards whose status is unchanged;
+  then the fold toggles and the running path) and
   `KleinBlackboard.render` (blackboard.js) draw either source. A relayout
   (`updateTreeLayout`) repaints the displayed state too, so cards revealed by
   unfolding show it at once. `KleinBlackboard.render(boards, {track, t, mode})`
@@ -611,12 +613,43 @@ board panel's input is `KleinView.panel`'s:
   recording (the `head` frames, or the empty `blackboard_changes` frames,
   move the time). Paused (the time still), or with no mark, an idle panel
   is never repainted.
+- **Cards.** A card is 28 px high and as wide as its name
+  (`KleinView.cardGeometry`, measured with a 2D canvas in the name's font;
+  48 px before the name for the status cap and the category glyph, 10 after,
+  at most 220, a longer name ending in "…"). Its state is the card's
+  `data-status` and `data-from` ("was X"), which `styles.css` paints the
+  outline and the cap by: the cap is filled only for a finished status
+  (Success toned to `--cap-SUCCESS`), a ¾ arc for Running, a ring for Idle,
+  a dashed ring in X's colour for "was X" (marks from `icons.js`); its
+  `aria-label` says it in words ("Running", "was Success"). The arc spins
+  only while telemetry arrives at the moment shown (not under
+  `body.telemetry-stale` or `body.viewing-past`, nor with reduced motion);
+  offline, the cards, edges and folds are desaturated
+  (`body.telemetry-stale`, except on an opened file, `body.viewing-file`).
+  A SubTree card wears a pink ring. Type, ports and uid are in the card's
+  tooltip (`<title>`). Vertically, d3's tree puts siblings their half
+  widths plus 16 px apart (cousins 24) and a level every 56 px; horizontally,
+  rows are 36 px apart and each depth is a column as wide as its widest
+  card, 48 px from the next.
 - **Folds.** A card's click folds it (moves `children` to `_children`) or
-  unfolds it. A new tree opens with every SubTree card folded, nested ones
-  included (`KleinTree.show`), each keeping its own fold: unfolding one shows
-  the ones inside it still folded. A redraw (a reconnect to another tree, a
-  tree swap) folds them again; a same-tree restart or reconnect doesn't
-  redraw, so it keeps the reader's folds. **V** folds the tree down to the part that has
+  unfolds it, and so does its **fold toggle**, on its outgoing connector
+  (14 px past the bottom centre vertical, the right middle horizontal): a
+  "−" knob shown while the card is hovered, and while folded a dashed stub
+  to a `+N` pill (N: every node below it, nested folds included), always
+  shown, ringed in the most urgent status it hides (Failure, Running,
+  Success, Skipped; otherwise like an idle card) and pulsing while a
+  Running node hides in it, live. Its tooltip says `+N hidden` and names the
+  running frontier and the failed nodes inside. A toggle click stops there,
+  so it never reaches the card; Alt+click folds every other subtree
+  (`foldOthers`). A toggle is rewritten only when what it says changed
+  (`_foldKey`). A new tree's first folds are `KleinView.defaultFolds`: none
+  when the whole unfolded tree fits the visible canvas at a scale that keeps
+  names readable (11 px of 14), otherwise every SubTree card, nested ones
+  included, or in the horizontal layout only the innermost ones
+  (`KleinTree.show`). Each keeps its own fold: unfolding one shows the ones
+  inside it still folded. A redraw (a reconnect to another tree, a tree
+  swap) decides again; a same-tree restart or reconnect doesn't redraw, so
+  it keeps the reader's folds. **V** folds the tree down to the part that has
   run, in one walk over the hierarchy: a node with a visited node below it is
   unfolded, every other node with children folded (the root too, when
   nothing ran). So every visited node and its ancestors have a card, no
@@ -629,22 +662,12 @@ board panel's input is `KleinView.panel`'s:
   returns a node that ran to plain IDLE), joined with every uid the cards
   have shown running since the tree was drawn (`paintStatus`), so V works
   without a recording (`--record-buffer 0`) too.
-- **The fold marker.** A folded card wears a marker so it doesn't read as a
-  leaf: a dashed stub off its out-edge (bottom centre vertical, right centre
-  horizontal) to a pill saying `+N`, N being every node the fold hides,
-  nested folds included. Along the pill's lower inside edge a strip splits
-  into the hidden nodes' displayed statuses (FAILURE, RUNNING, SUCCESS,
-  IDLE, as wide as their shares; a "was X", a node with no entry and
-  SKIPPED count as IDLE), and its ring is the most urgent of them, pulsing
-  like a card while one runs.
-  Its tooltip names the running frontier and the failed nodes inside; a
-  click on it is the card's, so it unfolds. Stub and pill fit the gap
-  between depths (74 px vertical, 60 px horizontal, where a cousin's card
-  can sit straight beyond the folded one), so a marker never covers a card.
-  `foldSummary` walks the fold on every paint, but like the status a marker
-  is rewritten only when what it says changed (`_foldKey`: the counts and
-  the tooltip; null while hidden and on a card that (re)appears). Its place
-  is set on every relayout, since the layout selector moves the same cards.
+- **The running path.** `KleinView.runningPath(tree, status, folded)` gives
+  the cards shown whose edge in is lit (the node is Running; a "was
+  Running" is not) and the folds shown whose stub is lit (a Running node
+  hides inside). Those edges and stubs are drawn 2 px in `--color-RUNNING`,
+  static; repainted only when the path changed or a relayout redrew the
+  edges.
 - **Relayout.** `updateTreeLayout` moves the links and cards to their new
   places over 250 ms (d3 transitions), or at once when more than
   `MANY_CARDS` (300) cards are shown: hundreds of moving cards cost more
@@ -654,23 +677,14 @@ board panel's input is `KleinView.panel`'s:
   `bindings` once: `(board, key)` to its writers (`out`, `inout`) and readers (`in`), a node
   that does both counting as a writer. Hovering a key row outlines the
   writers' cards solid and the readers' dashed (`rect.node-link`, outside
-  the card, so the status stroke stays readable) and accents the key on
-  their port lines: `.node-ports` is split into tspans (`portPieces`, cut
-  at each binding's `at`) whose text joins to exactly the truncated line,
-  so nothing moves. A node hidden by a fold is outlined on its outermost
-  folded ancestor's card, and a fold or unfold while hovering moves the
-  outline there. Hovering a card rings its keys' rows (`.linked`; a folded
-  card's include the nodes it hides, and folding the hovered card by its
-  click re-rings them). The canvas knows nothing of the panel: the panel
-  paints its outlines and pulses on `KleinTree.cards()`, and the canvas
-  tells it of a relayout (`cardsMoved`) and of a card hovered
+  the card, so the status outline stays readable). A node hidden by a fold
+  is outlined on its outermost folded ancestor's card, and a fold or unfold
+  while hovering moves the outline there. Hovering a card rings its keys'
+  rows (`.linked`; a folded card's include the nodes it hides, and folding
+  the hovered card by its click re-rings them). The canvas knows nothing of
+  the panel: the panel paints its outlines on `KleinTree.cards()`, and the
+  canvas tells it of a relayout (`cardsMoved`) and of a card hovered
   (`cardHovered`) through the hooks app.js connects.
-  **The writer pulse** follows the row marks:
-  `KleinBlackboard.render` hands `setPulses` the keys it marks statically and
-  the ones whose fade it would start (whether or not their board is open),
-  and a `--changed` dot at the writers' card corner holds (`mark`) or fades
-  once (`fire`, 1.8 s). Streaming keys don't pulse. Only changed cards are
-  written.
 - **An opened file** is the same recording source, with
   three differences in wording only: "live" is the file's end, so the
   drawer says `● End` there and offers **Go to end** elsewhere (Esc and End
@@ -679,7 +693,7 @@ board panel's input is `KleinView.panel`'s:
   also hides the "sampled 2×/s" note); and the recorder pill and the
   connection line say there is no robot (see [The drawer](#the-drawer)).
 - **The past.** `body.viewing-past` (the cursor isn't live) stops the
-  RUNNING pulse, like `body.telemetry-stale`, shows the blackboard's "sampled
+  Running caps' spin, like `body.telemetry-stale`, shows the blackboard's "sampled
   2×/s" note, and draws a thin amber edge round the visible canvas (right of
   the sidebar, above the drawer: `#past-edge`). Which moment is shown is the
   drawer's clock, beside its **Go live** (see
@@ -719,17 +733,17 @@ A node card shows each piece of information in its own place:
 
 | question | shown by | from |
 | --- | --- | --- |
-| what is it doing? | outline colour and status pill | the displayed state (recording or `status`) |
-| is that still live? | RUNNING cards pulse only while telemetry arrives | `robot` |
-| which subtree is it in? | a pink ring, and a fill that gets lighter and pinker per nesting level | `is_subtree_root` |
-| what kind of node is it? | a tinted glyph before the label | `category` |
-| what does it read and write? | its port line; hovering a key row outlines it (solid: writes, dashed: reads); a corner dot when a key it writes just changed | `bindings` |
+| what is it doing? | outline colour and status cap | the displayed state (recording or `status`) |
+| is that still live? | a Running cap spins only while telemetry arrives; offline the canvas is desaturated | `robot` |
+| which subtree is it in? | a pink ring on its SubTree card | `is_subtree_root` |
+| what kind of node is it? | a category glyph before the name | `category` |
+| what does it read and write? | hovering a key row outlines it (solid: writes, dashed: reads); its ports in the tooltip | `bindings` |
 
-When the robot is unreachable, the pulse stops but the colours stay, so you can
-still read the last known state. Type is shown by glyph and name as well as
-colour, so cards read fine with colour vision deficiency. If a node's name is
-just its type (BT.CPP writes `name="Inverter"` on an unnamed `<Inverter>`), the
-card shows it once.
+When the robot is unreachable, the spin stops but the colours stay, so you can
+still read the last known state. Status is shown by the cap's shape as well
+as colour, and type by glyph and name, so cards read fine with colour vision
+deficiency. If a node's name is just its type (BT.CPP writes
+`name="Inverter"` on an unnamed `<Inverter>`), the card shows it once.
 
 ### Theming
 

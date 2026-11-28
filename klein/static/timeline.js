@@ -16,6 +16,7 @@ import * as R from "./recording.js";
 import * as C from "./cursor.js";
 import * as W from "./window.js";
 import * as V from "./view.js";
+import { catMark } from "./icons.js";
 import * as KleinDrawer from "./drawer.js";
 import { drag, formatClock, formatWindow } from "./ui.js";
 
@@ -50,9 +51,8 @@ const empty = document.getElementById("tl-empty");
 const droppedNoteEl = document.getElementById("tl-dropped-note");
 const tooManyEl = document.getElementById("tl-too-many");
 
-// app.js: move the shared cursor, fold the canvas, and the cards' glyphs
-// (the last two tree.js's).
-let hooks = { seek() {}, toggleFold() {}, foldOthers() {}, glyphFor: () => "" };
+// app.js: move the shared cursor, and fold the canvas (tree.js's).
+let hooks = { seek() {}, toggleFold() {}, foldOthers() {} };
 let rec = null;                     // what update() was last given
 let pos = null;
 let root = null;                    // the canvas's d3 hierarchy (its fold state)
@@ -128,7 +128,7 @@ function makeRow(item, header) {
     }
     const glyph = label.appendChild(document.createElement("span"));
     glyph.className = "tl-glyph";
-    glyph.textContent = hooks.glyphFor(item);
+    glyph.innerHTML = catMark(item.category, item.type);
     label.appendChild(document.createElement("span")).className = "tl-name";
     label.lastChild.textContent = item.label;
     const meta = header ? `${item.count} nodes` : item.folded ? `+${item.hidden}` : "";

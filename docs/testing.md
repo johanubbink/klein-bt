@@ -149,8 +149,12 @@ Groot2 request on its own socket, for driving a target without klein.
   transition; `unfold=True` also opens every fold it meets, with one
   relayout (`KleinTree.unfoldAll()`), since a tree opens with its SubTree
   cards folded, and `open(unfold=True)` and `unfold_all()` use it), `wait_connected()`, `nodes()` (each card's uid from its d3
-  datum, name, pill label, classes, stroke), `state()` (`{uid: {status, from}}`
-  as painted), `snapshot()` (cards, the last `status` frame the page received,
+  datum, name, the state it is painted in, its `data-status` and
+  `data-from`, which `styles.css` paints the outline and cap by, the words
+  its cap says (`aria-label`: "Running", "was Success"), and its classes),
+  `state()` (`{uid: {status, from}}` as painted; a card whose cap's words
+  disagree with its paint gets a status naming that, so no oracle passes
+  it), `snapshot()` (cards, the last `status` frame the page received,
   `statusCount`, the connection dot, and `kleinDebug`'s
   `displayed`/`displaySource`, read in one JS task so they agree;
   `painted=True` reads once no render is queued, so `displayed` is painted
@@ -181,9 +185,12 @@ none), `VIEWPORT` and `OPEN` (cards to wait for on a fresh open, every fold
 opened; `None` leaves the page blank). `setUpClass` starts them with class cleanups, so a
 failing set-up leaks no process, and every test fails on an uncaught page
 error. Its `assert_hover_links(layout, folded=(), opened_folded=())` hovers every key row and
-card and checks the outlines, port-line accents and linked rows against
-`links(layout)`, which reads them from the layout's `bindings` on its own;
-`PULSES` reads the cards' writer pulses.
+card and checks the outlines and linked rows against `links(layout)`, which
+reads them from the layout's `bindings` on its own. `CARD_LABELS` reads what
+every card's cap says, `FOLD_MARKERS` the fold toggles as drawn (shown, and
+a +N's count, ring, pulse and tooltip, checked against `fold_summary`), and
+`RUNNING_PATH` the lit edges and stubs, checked against `running_path`, an
+independent reading of docs/ui-rules.md §3 ("Edge").
 
 The page code the UI tests, `BrowserProbe` and `scripts/` evaluate reaches
 the dashboard through globals that `app.js` puts on `window` for them, in
@@ -313,7 +320,12 @@ from the harness `Model`. `keys.js`'s `chord` and `resolve` get a table
 written out by hand from docs/ui-rules.md, "Keyboard" (`key_vectors`):
 each bound key, AltGr and Shift on a symbol, Ctrl/Cmd and Alt left to the
 browser, Shift on a letter or arrow its own press, and what a focused text
-field, choice or button keeps. `python -m tests.make_vectors FILE.json` writes
+field, choice or button keeps. The canvas's rules (`canvas_vectors`) are hand
+tables too: `KleinView.runningPath` (nothing running, one leaf, two branches,
+a Running node in a fold and a fold in a fold, "was Running" unlit),
+`cardGeometry` (measured by `tests/js/measure.js`, a monospace stand-in for
+the canvas's text measure) and `defaultFolds` (fits, the 11/14 edge,
+vertical and horizontal). `python -m tests.make_vectors FILE.json` writes
 the replay vectors out, to read a failure.
 
 ### Fixtures — `tests/fixtures/`

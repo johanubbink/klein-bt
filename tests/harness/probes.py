@@ -448,23 +448,21 @@ _CAPTURE_WS = """
 """
 
 # Every node card, straight from the DOM. The uid is read from the d3 datum the
-# card is bound to; everything else is what the user sees.
+# card is bound to; everything else is what the user sees: the name, and the
+# state the card is painted in (its data-status and data-from, which
+# styles.css paints the outline and the cap by) with the words its cap says.
 _READ_NODES = """
 () => [...document.querySelectorAll("#canvas g.node")].map((g) => {
   const d = (g.__data__ && g.__data__.data) || {};
-  const q = (s) => g.querySelector(s);
-  const attr = (s, a) => (q(s) ? q(s).getAttribute(a) : null);
+  const name = g.querySelector(".node-name"), cap = g.querySelector(".node-cap");
   return {
     uid: d.uid === undefined ? null : d.uid,
     id: d.id === undefined ? null : d.id,
-    name: q(".node-name") ? q(".node-name").textContent : null,
-    type: q(".node-type") ? q(".node-type").textContent : null,
-    label: q(".node-status-text") ? q(".node-status-text").textContent : null,
+    name: name ? name.textContent : null,
+    status: g.dataset.status === undefined ? null : g.dataset.status,
+    from: g.dataset.from === undefined ? null : g.dataset.from,
+    label: cap ? cap.getAttribute("aria-label") : null,
     classes: g.getAttribute("class"),
-    rect_classes: attr(".node-rect", "class"),
-    pill_classes: attr(".status-pill", "class"),
-    stroke: q(".node-rect") ? q(".node-rect").style.stroke : null,
-    pill_fill: q(".status-pill") ? q(".status-pill").style.fill : null,
   };
 })
 """
@@ -506,10 +504,21 @@ UNFOLD_ALL = "() => KleinTree.unfoldAll()"
 
 
 def label_to_state(label):
-    """A status pill's text as ``{"status", "from"}``: "was SUCCESS" is IDLE-from-SUCCESS."""
+    """A card cap's words as ``{"status", "from"}``: "Running" is RUNNING,
+    "was Success" is IDLE-from-SUCCESS."""
     if label and label.startswith("was "):
-        return {"status": "IDLE", "from": label[4:]}
-    return {"status": label, "from": None}
+        return {"status": "IDLE", "from": label[4:].upper()}
+    return {"status": label.upper() if label else label, "from": None}
+
+
+def card_state(node):
+    """A card's state as painted (``nodes()``'s ``status`` and ``from``), or,
+    when its cap's words say otherwise, a status naming the disagreement, so
+    no oracle can pass it."""
+    painted = {"status": node["status"], "from": node["from"]}
+    if label_to_state(node["label"]) != painted:
+        return {"status": f"cap says {node['label']!r}, painted {painted}", "from": None}
+    return painted
 
 
 def dot_state(classes):
@@ -643,8 +652,8 @@ class BrowserProbe:
         return self.page.evaluate(_READ_NODES)
 
     def state(self, nodes=None):
-        """``{uid: {"status", "from"}}`` as the cards show it."""
-        return {n["uid"]: label_to_state(n["label"])
+        """``{uid: {"status", "from"}}`` as the cards show it (``card_state``)."""
+        return {n["uid"]: card_state(n)
                 for n in (nodes if nodes is not None else self.nodes()) if n["uid"] is not None}
 
     def snapshot(self, before_js=None, painted=False):

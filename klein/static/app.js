@@ -185,11 +185,10 @@ KleinTimeline.connect({
     seek,
     toggleFold: (id) => { const d = KleinTree.nodeById(id); if (d) KleinTree.toggleFold(d); },
     foldOthers: (id) => { const d = KleinTree.nodeById(id); if (d) KleinTree.foldOthers(d); },
-    glyphFor: KleinTree.glyphFor,
 });
 // The canvas asks for a render after a fold, scrolls the Timeline on F, keeps
 // the camera right of the sidebar, tells the blackboard panel when its
-// cards move or are hovered (the panel's outlines and pulses are on them),
+// cards move or are hovered (the panel's outlines are on them),
 // and asks what the drawn tree has run in the recording (V).
 KleinTree.connect({
     requestRender: () => requestRender(), revealRows: KleinTimeline.revealRows, sidebarWidth,
@@ -327,8 +326,10 @@ function render() {
     if (view.playing) requestRender({ boards: true });     // playing moves on every frame
     if (view.source !== displaySource) boardsDirty = true;
     displaySource = view.source;
-    // The past: amber canvas edge and blackboard note (styles.css).
+    // The past: amber canvas edge and blackboard note (styles.css). An
+    // opened file has no robot by design: offline, but not stale.
     document.body.classList.toggle("viewing-past", view.viewingPast);
+    document.body.classList.toggle("viewing-file", rec?.source === "file");
     document.body.classList.toggle("no-blackboard", view.noBoards);
     KleinTransport.update(view.pos && rec, view.pos);
     KleinLog.update(view.pos && rec, view.pos);

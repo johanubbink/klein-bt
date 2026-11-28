@@ -3,10 +3,13 @@
 // after the render's rewrites, the tree, the status and the blackboard
 // panel's input (frame, panel); each blackboard row's change marks
 // (rowMarks) and when they age out (marksAgeOut); what the Timeline's
-// window shows (timelineWindow); and which row the Log keeps at its top
-// (anchorAfter). app.js, blackboard.js, timeline.js and log.js compute them
-// and then apply them: the painters, the body classes, the banners, the
-// rows' classes, the lanes, the scroll position.
+// window shows (timelineWindow); which row the Log keeps at its top
+// (anchorAfter); and the canvas's rules: how wide a card is (cardGeometry),
+// which cards a new tree opens folded (defaultFolds) and which edges the
+// running path lights (runningPath). app.js, tree.js, blackboard.js,
+// timeline.js and log.js compute them and then apply them: the painters, the
+// body classes, the banners, the rows' classes, the lanes, the scroll
+// position.
 // Pure: no DOM, no d3.
 // See docs/architecture.md, "Rendering" and "The drawer".
 
@@ -154,9 +157,9 @@ function paintRule(mode, primed, reducedMotion) {
 // `seen`, the change the row was last painted for (undefined until its first
 // paint, which is not a change: the key is just being seen). Returns
 //   streaming   the steady streaming mark (bb-stream, a dim edge)
-//   marked      the static mark (bb-mark); its writers hold the pulse
-//   fire        a change seen as it passes: its writers' pulse fades once,
-//               shown or not
+//   marked      the static mark (bb-mark)
+//   fire        a change seen as it passes, shown or not (a shown row's
+//               fade restarts for it)
 //   fade        the row's one-shot fade (bb-fresh): "restart" it, "clear" it
 //               (also one a hidden row never played: an animation doesn't
 //               run under display: none, and would play on showing, long
@@ -260,4 +263,85 @@ function anchorAfter(rows, topRow) {
     return row && row.seg === topRow.seg && row.seq === topRow.seq ? index : null;
 }
 
-export { frame, panel, rowMarks, marksAgeOut, timelineWindow, anchorAfter };
+// ------------------------------------------------------------------ //
+// The canvas: card widths, first folds, the running path
+// ------------------------------------------------------------------ //
+// A card's horizontal parts (docs/ui-rules.md §3, "Node"): the 26 px status
+// cap, the 12 px category glyph and their gaps put the name at 48; 10 px
+// after it; never wider than 220.
+const CARD = { nameX: 48, padRight: 10, maxWidth: 220 };
+const ELLIPSIS = "\u2026";
+
+// How wide the card for `name` is, by `measure` (text -> px, the card name's
+// font): {width, label, truncated}. A name too long for the widest card
+// keeps the longest start that fits beside an end ellipsis.
+function cardGeometry(name, measure) {
+    const fits = (w) => CARD.nameX + w + CARD.padRight <= CARD.maxWidth;
+    let label = name, textWidth = measure(name);
+    if (!fits(textWidth)) {
+        let n = name.length - 1;
+        while (n > 1 && !fits(measure(name.slice(0, n) + ELLIPSIS))) n--;
+        label = name.slice(0, n) + ELLIPSIS;
+        textWidth = measure(label);
+    }
+    return { width: Math.ceil(CARD.nameX + textWidth + CARD.padRight), label,
+             truncated: label !== name };
+}
+
+// Names stay readable at 11 px of their 14: the smallest fit scale at which
+// a new tree opens with nothing folded.
+const READABLE_FIT = 11 / 14;
+
+// Each node of a layout tree, in tree order.
+function eachLayoutNode(node, fn) {
+    fn(node);
+    for (const child of node.children || []) eachLayoutNode(child, fn);
+}
+
+// Whether a SubTree card sits somewhere below node.
+function hasSubtreeBelow(node) {
+    return (node.children || []).some((c) => c.is_subtree_root || hasSubtreeBelow(c));
+}
+
+// The ids of the cards a new tree opens folded, from its layout `tree`, the
+// scale at which the whole unfolded tree just fits the canvas (`fit`) and
+// the `orientation`: none when that keeps names readable; otherwise every
+// SubTree card, nested ones included, or in the horizontal layout only the
+// innermost ones, so the canvas isn't left mostly empty.
+function defaultFolds(tree, fit, orientation) {
+    if (fit >= READABLE_FIT) return [];
+    const folds = [];
+    eachLayoutNode(tree, (node) => {
+        if (!node.is_subtree_root || !node.children?.length) return;
+        if (orientation === "horizontal" && hasSubtreeBelow(node)) return;
+        folds.push(node.id);
+    });
+    return folds;
+}
+
+// The running path at a moment (docs/ui-rules.md §3, "Edge"): `edges`, the
+// ids of the cards shown whose incoming edge is lit (the node is Running;
+// the root has no edge), and `stubs`, the folded cards shown whose stub into
+// their +N is lit (a Running node hides inside). `status` is {uid: {status,
+// from}} (a "was Running" is not Running), `folded` the ids of the folded
+// nodes. Both in tree order.
+function runningPath(tree, status, folded) {
+    const isFolded = new Set(folded);
+    const running = (node) => status[node.uid]?.status === "RUNNING";
+    const runsBelow = (node) => (node.children || []).some((c) => running(c) || runsBelow(c));
+    const edges = [], stubs = [];
+    (function walk(node, parent) {
+        if (parent && running(node)) edges.push(node.id);
+        if (isFolded.has(node.id)) {
+            if (runsBelow(node)) stubs.push(node.id);
+            return;
+        }
+        for (const child of node.children || []) walk(child, node);
+    })(tree, null);
+    return { edges, stubs };
+}
+
+export {
+    frame, panel, rowMarks, marksAgeOut, timelineWindow, anchorAfter, cardGeometry, defaultFolds,
+    runningPath, CARD,
+};

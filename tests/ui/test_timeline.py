@@ -48,7 +48,7 @@ from pathlib import Path
 from tests.harness.model import Model, fmt_time, names
 from tests.harness.probes import BACK_TO_LIVE, NEXT_FRAME
 from tests.harness.targets import ReplayTarget
-from tests.ui import OVERVIEW, DashboardCase, mid, overview_t, overview_x
+from tests.ui import CARD_LABELS, OVERVIEW, DashboardCase, mid, overview_t, overview_x
 
 SHOTS = "timeline"
 FIXTURE = Path(__file__).resolve().parent.parent / "fixtures" / "t11_filelogger2.btlog"
@@ -62,8 +62,7 @@ MARK_SETTLED_US = 300_000       # on t11: how long until a single mark is surely
 # The cards, the transport's clock and Live / Go live button and the
 # Timeline's cursor, read in one task.
 _READ = """() => ({
-  cards: [...document.querySelectorAll('#canvas g.node')].map(g => [
-    g.__data__.data.uid, g.querySelector('.node-status-text').textContent]),
+  cards: """ + CARD_LABELS + """,
   past: document.body.classList.contains('viewing-past'),
   clock: document.getElementById('tr-clock').textContent,
   state: (j => [j.dataset.state, j.textContent, j.disabled])(document.getElementById('tr-jump')),
@@ -851,9 +850,10 @@ class TimelineReplayTest(DashboardCase):
         self.assertEqual(len(got), len(want), (got, want))
         for g, w in zip(got, want):
             self.assertLessEqual(abs(g - w), 1)
-        fill = self.page.evaluate("""() => getComputedStyle([...document.querySelectorAll('#canvas g.node')]
-            .find(g => g.__data__.data.uid === 7).querySelector('.node-rect')).fill""")
-        self.assertEqual(door["bg"], fill, "the header is tinted like its canvas region")
+        fill = self.page.evaluate("""() => { const e = document.createElement('div');
+            e.style.background = 'var(--subtree-fill-1)'; document.body.append(e);
+            const c = getComputedStyle(e).backgroundColor; e.remove(); return c; }""")
+        self.assertEqual(door["bg"], fill, "the header is tinted like its subtree region")
 
     def test_a_folded_row_marks_each_change_below_it(self):
         """Inverter folded: its row marks every change of IsDoorClosed (uid 6)."""

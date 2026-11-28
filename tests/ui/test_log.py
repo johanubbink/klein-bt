@@ -14,14 +14,13 @@ gateway hold exactly the same records:
   with no window the strip follows the cursor;
 * random row clicks: cards = ``state_at_seq``, blackboard panel =
   ``BlackboardTrack.at(t)``, the row's "to" on its card, nothing fading
-  and the static change mark on exactly the keys the Model calls fresh, and
-  the writer pulse on exactly those keys' writers (the layout's bindings); the
+  and the static change mark on exactly the keys the Model calls fresh; the
   transport row's clock and its "Go live" button, and the canvas's
   amber edge;
 * the filter across both trees (every cell, Δ to the row above as listed),
   and a subtree-name click fills it without pausing;
-* playing from a row before a blackboard change fades the key in, and its
-  writers' pulse, as the change passes, and nothing at the start; a jump to
+* playing from a row before a blackboard change fades the key in as the
+  change passes, and nothing at the start; a jump to
   it from a paused moment does not fade either;
 * ↑/↓ across a segment boundary, filtered ↓ to the next match, ↑ from live
   to the newest row, and the keyboard guards (sidebar, filter input); the
@@ -53,7 +52,7 @@ from klein.streaming import backfill_frames
 from tests.harness.model import STATUS, Model, card_label, fmt_time, names
 from tests.harness.probes import BACK_TO_LIVE, NEXT_FRAME
 from tests.helpers import layout
-from tests.ui import OVERVIEW, PULSES, DashboardCase, links, mid, overview_t, overview_x
+from tests.ui import CARD_LABELS, OVERVIEW, DashboardCase, mid, overview_t, overview_x
 
 SHOTS = "log"
 WIDTH, HEIGHT = 1400, 900
@@ -101,10 +100,8 @@ _VIEW = """() => {
     edge: getComputedStyle(document.getElementById('past-edge')).display !== 'none',
     note: getComputedStyle(document.getElementById('bb-past-note')).display !== 'none',
     fading: document.querySelectorAll('#bb-panel .bb-fresh').length, marked,
-    pulses: (""" + PULSES + """)(),
     atEnd: body.scrollTop + body.clientHeight >= body.scrollHeight - 1,
-    cards: [...document.querySelectorAll('#canvas g.node')].map(g => [
-      g.__data__.data.uid, g.querySelector('.node-status-text').textContent]),
+    cards: """ + CARD_LABELS + """,
     boards, segments: kleinDebug().segments,
   };
 }"""
@@ -117,16 +114,14 @@ _OPEN_BOARD = """(board) => {
 }"""
 
 # Paint the panel at t0 in mode `before` (null: no paint, the rows built
-# afresh), then live at t1, with the key's board open: does the key fade, and
-# which cards' pulses fade?
+# afresh), then live at t1, with the key's board open: does the key fade?
 _JUMP = """([seg, t0, t1, before, board, key]) => {
   const s = recordingStore.recording.segment(seg);
-  for (const c of document.querySelectorAll('#canvas .node-pulse.fire')) c.classList.remove('fire');
   if (before === null) resetBlackboards();
   else renderBlackboards(KleinRecording.bbAt(s, t0), { track: s.bb, t: t0, mode: before });
   (""" + _OPEN_BOARD + """)(board);
   renderBlackboards(KleinRecording.bbAt(s, t1), { track: s.bb, t: t1, mode: 'live' });
-  return [bbGroupEls[board].rows[key].row.classList.contains('bb-fresh'), (""" + PULSES + """)()[1]];
+  return bbGroupEls[board].rows[key].row.classList.contains('bb-fresh');
 }"""
 
 class LogView:
@@ -297,17 +292,14 @@ class LogTest(LogView, DashboardCase):
         self.assertEqual(cards, {u: card_label(st[u]) for u in cards}, key)
         # Off by one: the card of the row's node shows the row's "to".
         if uid in cards:
-            self.assertIn(cards[uid], ([to] if to != "IDLE" else ["IDLE"]) +
-                          ([f"was {s}" for s in STATUS] if to == "IDLE" else []))
+            self.assertIn(cards[uid], [to.capitalize()] +
+                          ([f"was {s.capitalize()}" for s in STATUS] if to == "IDLE" else []))
         boards = self.model.bb_at(seg, t)
         if boards is None:
             return v
         self.assertEqual(v["boards"], self.browser.value_summaries(boards), key)
         fresh = self.model.bb_fresh(seg, t)
         self.assertEqual({tuple(m) for m in v["marked"]}, fresh, key)
-        roles = links(self.layouts[str(seg)])[0]
-        writers = {u for ref in fresh for u, role in roles.get(ref, {}).items() if role == "write"}
-        self.assertEqual([set(v["pulses"][0]), v["pulses"][1]], [writers, []], key)
         return v
 
     # ------------------------------------------------------------------ #
@@ -486,11 +478,8 @@ class LogTest(LogView, DashboardCase):
         jump to the change from a paused moment does not fade it; moving onto
         it while live does."""
         rows, bb = self.model.rows(), self.state["blackboard"]
-        writers = lambda seg, board, key: {
-            u for u, role in links(self.layouts[str(seg)])[0].get((board, key), {}).items()
-            if role == "write"}
         # A change of a key already shown 0.6 s before, with a row before
-        # that; one a node writes if there is one.
+        # that.
         found = []
         for e in bb:
             seg = e["seg"]
@@ -502,8 +491,7 @@ class LogTest(LogView, DashboardCase):
                     found.append((start[0], board, key, t, t0))
         if not found:
             self.skipTest("no row shortly before a change that is not streaming")
-        row, board, key, t, t0 = max(found, key=lambda f: bool(writers(f[0][0][0], *f[1:3])))
-        wrote = writers(row[0][0], board, key)
+        row, board, key, t, t0 = found[0]
         self.click(row[0])
         self.frame()                # its tree drawn (its boards' open state reset)
         self.page.evaluate(_OPEN_BOARD, board)
@@ -521,19 +509,16 @@ class LogTest(LogView, DashboardCase):
                          ["playing", "past", "❚❚"], "playing is the past too")
         self.assertLess(started["t"], t, "read before the change")
         self.assertEqual(started["fading"], 0, "starting to play is not a change")
-        fired = self.page.wait_for_function(
+        self.page.wait_for_function(
             "([b, k]) => bbGroupEls[b] && bbGroupEls[b].rows[k]"
-            " && bbGroupEls[b].rows[k].row.classList.contains('bb-fresh')"
-            " && (" + PULSES + ")()[1]",
-            arg=[board, key], timeout=5000).json_value()
-        self.assertLessEqual(wrote, set(fired), "the writers pulse as the change passes")
+            " && bbGroupEls[b].rows[k].row.classList.contains('bb-fresh')",
+            arg=[board, key], timeout=5000)
         # The panel painted at t0, then live at the change, in one task
         # (nothing repaints in between).
         for before, fades in (("paused", False), ("live", True), (None, False)):
             with self.subTest(before=before):
-                fading, fired = self.page.evaluate(_JUMP, [row[0][0], t0, t, before, board, key])
+                fading = self.page.evaluate(_JUMP, [row[0][0], t0, t, before, board, key])
                 self.assertEqual(fading, fades)
-                self.assertEqual(set(fired) & wrote, wrote if fades else set(), fired)
 
     def test_keys_across_a_boundary_and_guards(self):
         rows = self.model.rows()

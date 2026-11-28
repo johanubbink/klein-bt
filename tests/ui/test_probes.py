@@ -26,19 +26,29 @@ class BrowserProbeTest(DashboardCase):
         return b
 
     def test_snapshot_reads_the_card_text_so_tampering_is_caught(self):
-        # Hand-edit one card's pill in the same JS task as the read: the probe's
-        # state comes from the text the user sees, not from the d3 datum, so it
-        # no longer equals what the page says it painted.
+        # Hand-edit one card in the same JS task as the read: the state it is
+        # painted in (its data-status, which styles.css paints its outline
+        # and cap by), or only the words its cap says. The probe's state
+        # comes from what the user sees, not from the d3 datum, so it no
+        # longer equals what the page says it painted.
+        card = ("const g = [...document.querySelectorAll('#canvas g.node')]"
+                ".find(n => n.__data__.data.uid === 13);")
+        tampers = {
+            "painted": card + "g.dataset.status = g.dataset.status === 'FAILURE' ? 'SUCCESS'"
+                              " : 'FAILURE'; delete g.dataset.from",
+            "words": card + "const c = g.querySelector('.node-cap');"
+                            "c.setAttribute('aria-label', c.getAttribute('aria-label') === 'Failure'"
+                            " ? 'Success' : 'Failure')",
+        }
         with MockTarget() as robot, GatewayProbe(robot.port) as gw:
-            tampered = self._open(gw).snapshot(
-                "const g = [...document.querySelectorAll('#canvas g.node')]"
-                ".find(n => n.__data__.data.uid === 13);"
-                "const t = g.querySelector('.node-status-text');"
-                "t.textContent = t.textContent === 'FAILURE' ? 'SUCCESS' : 'FAILURE'")
-        self.assertIsNotNone(tampered["displayed"])
-        failed = state_matches(tampered["state"], tampered["displayed"])
-        self.assertFalse(failed)
-        self.assertIn("uid 13", failed.detail)
+            b = self._open(gw)
+            for what, js in tampers.items():
+                with self.subTest(what):
+                    tampered = b.snapshot(js)
+                    self.assertIsNotNone(tampered["displayed"])
+                    failed = state_matches(tampered["state"], tampered["displayed"])
+                    self.assertFalse(failed)
+                    self.assertIn("uid 13", failed.detail)
 
     def test_t11_shows_thirteen_cards_online(self):
         with T11Target() as robot, GatewayProbe(robot.port) as gw:

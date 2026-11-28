@@ -9,8 +9,8 @@ independent reader, and against Python's ``state_at`` on the same file:
   connection warning;
 * the Log lists exactly the file's records (time, node, from → to);
 * every position a stepped cursor reaches shows Python's state on the cards,
-  the sidecar's values on the blackboard panel, and the writer pulse on
-  exactly the writers of the keys changed within a sample; the board with no lines
+  the sidecar's values on the blackboard panel, and the static change mark
+  on exactly the keys changed within a sample; the board with no lines
   (DoorClosed::7) shows "—"; Home goes to the file's first moment (Python's
   state there), and Esc, End and the transport's "Go to end" return to
   the file's last state ("● End"), where ▶ is off (nothing to pause); that
@@ -34,7 +34,7 @@ from tests.harness import btlog_ref
 from tests.harness.model import BB_SAMPLE, Model
 from tests.harness.probes import GatewayProbe
 from tests.helpers import T11_BOARDS, T11_SIDECAR, opened, sidecar_at, t11_sidecar
-from tests.ui import PULSES, DashboardCase, links, mid, overview_t
+from tests.ui import DashboardCase, mid, overview_t
 
 SHOTS = "open"                      # screenshot group (KLEIN_SHOTS=1)
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
@@ -44,16 +44,19 @@ T11 = FIXTURES / "t11_filelogger2.btlog"
 _READ_VIEW = """() => {
   const rec = shownRecording();
   const pos = KleinCursor.cursorPos(clock, performance.now(), rec);
-  const boards = {}, counts = {};
+  const boards = {}, counts = {}, marked = [];
   for (const [name, g] of Object.entries(bbGroupEls)) {
     boards[name] = {};
-    for (const [key, row] of Object.entries(g.rows)) boards[name][key] = row.value.textContent;
+    for (const [key, row] of Object.entries(g.rows)) {
+      boards[name][key] = row.value.textContent;
+      if (row.row.classList.contains('bb-mark')) marked.push([name, key]);
+    }
     counts[name] = g.count.textContent;
   }
   const empty = document.getElementById('bb-empty');
   return { pos, boards, counts, empty: empty.hidden ? null : empty.textContent,
            pastNote: getComputedStyle(document.getElementById('bb-past-note')).display !== 'none',
-           pulses: (""" + PULSES + """)(),
+           marked,
            state: (j => [j.dataset.state, j.textContent, j.disabled])(document.getElementById('tr-jump')) };
 }"""
 
@@ -123,17 +126,14 @@ class OpenFileTest(DashboardCase):
         self.assertEqual(view["boards"], self.browser.value_summaries(boards),
                          f"panel at +{t - self.first} us")
         self.assertEqual(view["counts"]["DoorClosed::7"], "—")
-        # Paused, the writers of every key changed within a sample (the
-        # first sample is no change; none streams) hold the static pulse.
+        # Paused, every key changed within a sample (the first sample is
+        # no change; none streams) holds the static mark.
         at = t - self.first
-        fresh = {("MainTree", line["key"]) for line in T11_SIDECAR
-                 if 0 < line["t"] <= at and at - line["t"] < BB_SAMPLE
-                 and line["key"] in boards["MainTree"]}
-        roles = links(self.segment.layout.tree)[0]
-        writers = set() if pos["live"] else {
-            uid for ref in fresh for uid, role in roles.get(ref, {}).items() if role == "write"}
-        self.assertEqual([set(view["pulses"][0]), view["pulses"][1]], [writers, []],
-                         f"pulses at +{at} us")
+        fresh = set() if pos["live"] else {
+            ("MainTree", line["key"]) for line in T11_SIDECAR
+            if 0 < line["t"] <= at and at - line["t"] < BB_SAMPLE
+            and line["key"] in boards["MainTree"]}
+        self.assertEqual({tuple(m) for m in view["marked"]}, fresh, f"marks at +{at} us")
 
     # -- the recorder pill ----------------------------------------------- #
     def test_the_chip_says_file_and_no_robot_and_nothing_warns(self):

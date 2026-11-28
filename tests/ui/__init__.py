@@ -37,23 +37,20 @@ TIMELINE_START = """() => {
 }"""
 
 # The hover links as drawn, in one task: per card its uid, outline role
-# (write/read/null), the outline's dash, its port line's text and accented
-# tokens; and the rows a card hover marked.
+# (write/read/null) and the outline's dash; and the rows a card hover marked.
 LINKS = """() => ({
   cards: [...document.querySelectorAll('#canvas g.node')].map(g => {
     const o = g.querySelector('.node-link');
     return [g.__data__.data.uid,
             o.classList.contains('write') ? 'write' : o.classList.contains('read') ? 'read' : null,
-            getComputedStyle(o).strokeDasharray, g.querySelector('.node-ports').textContent,
-            [...g.querySelectorAll('.node-ports tspan.hl')].map(t => t.textContent)]; }),
+            getComputedStyle(o).strokeDasharray]; }),
   linked: Object.entries(bbGroupEls).flatMap(([b, g]) => Object.entries(g.rows)
     .filter(([k, r]) => r.row.classList.contains('linked')).map(([k]) => [b, k])),
 })"""
 
-# The cards' writer pulses: [uids with the static mark, uids fading].
-PULSES = """() => ['mark', 'fire'].map(c => [...document.querySelectorAll('#canvas g.node')]
-  .filter(g => g.querySelector('.node-pulse').classList.contains(c))
-  .map(g => g.__data__.data.uid))"""
+# Every card's [uid, what its status cap says] ("Running", "was Success").
+CARD_LABELS = """[...document.querySelectorAll('#canvas g.node')].map(g => [
+    g.__data__.data.uid, g.querySelector('.node-cap').getAttribute('aria-label')])"""
 
 # A mouse event on the card of a uid, through d3's handler.
 CARD_EVENT = """([uid, type]) => [...document.querySelectorAll('#canvas g.node')]
@@ -68,7 +65,7 @@ _HOVER_SWEEP = """() => {
     r.row.dispatchEvent(new MouseEvent('mouseenter'));
     const on = links().cards;
     r.row.dispatchEvent(new MouseEvent('mouseleave'));
-    return [b, k, on, links().cards.filter(c => c[1] || c[4].length).map(c => c[0])]; }));
+    return [b, k, on, links().cards.filter(c => c[1]).map(c => c[0])]; }));
   const cards = [...document.querySelectorAll('#canvas g.node')].map(g => {
     const uid = g.__data__.data.uid;
     card([uid, 'mouseenter']);
@@ -78,43 +75,49 @@ _HOVER_SWEEP = """() => {
   return { rows, cards };
 }"""
 
-# The fold markers as drawn, with the state and layout they were painted
-# from, in one task: per card its uid, its card's box and, when its marker
-# shows, the marker's box, count, ring status (by colour), whether the ring
-# pulses, the strip's [status, width] segments in order and the tooltip.
+# The fold toggles as drawn, with the state and layout they were painted
+# from, in one task: per card its uid, its card's box and, for a container,
+# its toggle: shown (its opacity), and when folded the +N's box (stub and
+# pill), count, ring status (by colour), whether the pill pulses and the
+# tooltip.
 FOLD_MARKERS = """() => {
   const colour = (v) => { const e = document.createElement('div'); e.style.color = v;
     document.body.append(e); const c = getComputedStyle(e).color; e.remove(); return c; };
-  const ring = {}, strip = {};
-  for (const s of ['FAILURE', 'RUNNING', 'SUCCESS', 'IDLE']) {
-    strip[colour(`var(--color-${s})`)] = s;
-    ring[colour(s === 'IDLE' ? 'var(--text-muted)' : `var(--color-${s})`)] = s;
-  }
+  const ring = {};
+  for (const s of ['FAILURE', 'RUNNING', 'SUCCESS', 'SKIPPED', 'IDLE'])
+    ring[colour(s === 'IDLE' ? 'var(--border-color)' : `var(--color-${s})`)] = s;
   const box = (e) => e.getBoundingClientRect().toJSON();
   const cards = [...document.querySelectorAll('#canvas g.node')].map(g => {
-    const m = g.querySelector('.fold-marker');
-    const shown = m && getComputedStyle(m).display !== 'none';
-    const pill = shown && m.querySelector('.fold-pill');
+    const t = g.querySelector('.fold-toggle');
+    const pill = t && t.querySelector('.fold-pill');
+    const folded = pill && getComputedStyle(pill).display !== 'none';
     return { uid: g.__data__.data.uid, card: box(g.querySelector('.node-rect')),
-      marker: shown ? { box: box(m), count: m.querySelector('.fold-count').textContent,
+      toggle: t ? Number(getComputedStyle(t).opacity) : null,
+      marker: folded ? { box: box(t), count: t.querySelector('.fold-count').textContent,
         ring: ring[getComputedStyle(pill).stroke] || getComputedStyle(pill).stroke,
         pulse: getComputedStyle(pill).animationName,
-        strip: [...m.querySelectorAll('.fold-strip rect')].map(r =>
-          [strip[getComputedStyle(r).fill] || getComputedStyle(r).fill, r.getBoundingClientRect().width]),
-        title: m.querySelector('title').textContent } : null };
+        title: t.querySelector('title').textContent } : null };
   });
   return { cards, displayed: kleinDebug().displayed, layout: rootNodeSnapshot.data };
 }"""
 
-FOLD_ORDER = ("FAILURE", "RUNNING", "SUCCESS", "IDLE")    # strip order, most urgent first
+# The running path as drawn, in one task: the ids of the cards whose edge in
+# is lit, of the folds whose stub is lit, and the state, layout and folds
+# it was painted from.
+RUNNING_PATH = """() => {
+  const e = document.createElement('div'); e.style.color = 'var(--color-RUNNING)';
+  document.body.append(e); const run = getComputedStyle(e).color; e.remove();
+  const lit = (sel) => [...document.querySelectorAll(sel)]
+    .filter(p => getComputedStyle(p).display !== 'none' && getComputedStyle(p).stroke === run)
+    .map(p => p.__data__.target ? p.__data__.target.data.id : p.__data__.data.id);
+  const folded = [];
+  (function walk(n) { if (n._children) folded.push(n.data.id);
+    for (const c of n.children || n._children || []) walk(c); })(rootNodeSnapshot);
+  return { edges: lit('#canvas path.link'), stubs: lit('#canvas .fold-toggle .fold-stub'),
+           displayed: kleinDebug().displayed, layout: rootNodeSnapshot.data, folded };
+}"""
 
-MAX_PORT_CHARS = 36           # tree.js: (220 px card - 2 * 12 px) / (9 px * 0.6) monospace
-
-
-def port_line(ports):
-    """A card's port line: every ``port=value``, truncated as tree.js does."""
-    text = "  ".join(f"{p}={v}" for p, v in (ports or {}).items())
-    return text if len(text) <= MAX_PORT_CHARS else text[:MAX_PORT_CHARS - 1] + "…"
+FOLD_ORDER = ("FAILURE", "RUNNING", "SUCCESS", "SKIPPED")    # a fold's ring: most urgent first
 
 
 def overview_span(v, where="strip"):
@@ -147,20 +150,16 @@ def links(layout, folded=()):
     that stands for each node (one hidden by folds: its outermost folded
     ancestor), a writer (out, inout) winning over a reader (in). ``keys``:
     ``{uid: {(board, key)}}`` per card, a folded card's including those it
-    hides. ``tokens``: ``{(board, key): {uid}}``, the cards whose port line
-    shows a bound port whole. ``lines``: ``{uid: port line}`` for every node."""
-    roles, keys, tokens, lines = {}, {}, {}, {}
+    hides."""
+    roles, keys = {}, {}
 
     def walk(node, card):
         uid = node["uid"]
         shown = uid if card is None else card
-        line = lines[uid] = port_line(node.get("ports"))
         mine = {}
         for b in node.get("bindings", []):
             ref = (b["board"], b["key"])
             mine[ref] = "write" if b["dir"] != "in" or mine.get(ref) == "write" else "read"
-            if f"{b['port']}={node['ports'][b['port']]}" in line:
-                tokens.setdefault(ref, set()).add(uid)
         keys.setdefault(shown, set()).update(mine)
         for ref, role in mine.items():
             if roles.setdefault(ref, {}).get(shown) != "write":
@@ -170,37 +169,37 @@ def links(layout, folded=()):
             walk(child, inner)
 
     walk(layout, None)
-    return roles, keys, tokens, lines
+    return roles, keys
 
 
 def fold_summary(layout, displayed, uid):
-    """What the fold marker on ``uid``'s card says when it is folded, from a
+    """What the fold toggle on ``uid``'s card says when it is folded, from a
     layout (``rootNodeSnapshot.data``) and a displayed state (``kleinDebug``'s
     ``displayed``, keyed by str uid): ``count`` (every node it hides, nested
-    folds included), ``counts`` by status (a "was X" entry, a node with no
-    entry and any other status count as IDLE), ``worst`` (the most urgent
-    status with a count) and the tooltip ``title`` (the running frontier and
-    the failed nodes among the hidden ones, in tree order, four names then
-    "+k more")."""
+    folds included), ``worst`` (the most urgent hidden status in
+    ``FOLD_ORDER``, else IDLE: a "was X" and a node with no entry are IDLE),
+    ``running`` (the running frontier among the hidden nodes, in tree order)
+    and the tooltip ``title`` (``+count hidden``, then that frontier and the
+    failed nodes, four names then "+k more")."""
     def find(node):
         if node["uid"] == uid:
             return node
         return next(filter(None, map(find, node["children"])), None)
 
-    counts = dict.fromkeys(FOLD_ORDER, 0)
-    running, failed = [], []
+    seen, running, failed = set(), [], []
 
     def walk(node):                         # whether node or one below it runs
-        entry = displayed.get(str(node["uid"])) or {}
-        status = entry.get("status") if entry.get("status") in FOLD_ORDER else "IDLE"
-        counts[status] += 1
-        label = node["name"]                # the card's label: its name, else its type (equal then)
+        status = (displayed.get(str(node["uid"])) or {}).get("status", "IDLE")
+        seen.add(status)
         if status == "FAILURE":
-            failed.append(label)
+            failed.append(node["name"])
         below = any([walk(child) for child in node["children"]])
         if status == "RUNNING" and not below:
-            running.append(label)
+            running.append(node["name"])
         return below or status == "RUNNING"
+
+    def size(node):
+        return sum(1 + size(c) for c in node["children"])
 
     for child in find(layout)["children"]:
         walk(child)
@@ -208,11 +207,39 @@ def fold_summary(layout, displayed, uid):
     def names(xs):
         return ", ".join(xs[:4]) + (f" +{len(xs) - 4} more" if len(xs) > 4 else "")
 
-    count = sum(counts.values())
-    parts = [f"{count} hidden node{'' if count == 1 else 's'}"]
+    count = size(find(layout))
+    parts = [f"+{count} hidden"]
     parts += [f"{what}: {names(xs)}" for what, xs in (("running", running), ("failed", failed)) if xs]
-    return {"count": count, "counts": counts, "title": " · ".join(parts + ["click to unfold"]),
-            "worst": next((s for s in FOLD_ORDER if counts[s]), "IDLE")}
+    return {"count": count, "running": running, "title": " · ".join(parts),
+            "worst": next((s for s in FOLD_ORDER if s in seen), "IDLE")}
+
+
+def running_path(layout, displayed, folded):
+    """The running path as docs/ui-rules.md §3 ("Edge") draws it, from a
+    layout, a displayed state (keyed by str uid) and the folded ids:
+    ``(edges, stubs)``, the ids of the cards shown whose edge in is lit (the
+    node is Running; the root has no edge) and of the folds shown hiding a
+    Running node."""
+    def running(node):
+        return (displayed.get(str(node["uid"])) or {}).get("status") == "RUNNING"
+
+    def runs_below(node):
+        return any(running(c) or runs_below(c) for c in node["children"])
+
+    edges, stubs = set(), set()
+
+    def walk(node, root):
+        if not root and running(node):
+            edges.add(node["id"])
+        if node["id"] in folded:
+            if runs_below(node):
+                stubs.add(node["id"])
+            return
+        for child in node["children"]:
+            walk(child, False)
+
+    walk(layout, True)
+    return edges, stubs
 
 
 def opened_folds(layout):
@@ -389,28 +416,24 @@ class DashboardCase(unittest.TestCase):
 
     def assert_hover_links(self, layout, folded=(), opened_folded=()):
         """Hovering every key row outlines exactly the cards ``links`` names
-        (writers solid, readers dashed) and accents the key on the port
-        lines that show it, every port line's text unchanged; leaving clears
-        it all. Hovering every card marks exactly its keys' rows. ``folded``:
-        those uids' cards are folded first, in order (and unfolded after,
-        in reverse); ``opened_folded``: those were folded as the tree
-        opened. One row is hovered by the mouse, the rest by events."""
+        (writers solid, readers dashed); leaving clears it. Hovering every
+        card marks exactly its keys' rows. ``folded``: those uids' cards are
+        folded first, in order (and unfolded after, in reverse);
+        ``opened_folded``: those were folded as the tree opened. One row is
+        hovered by the mouse, the rest by events."""
         for uid in folded:
             self.fold(uid)
-        roles, keys, tokens, lines = links(layout, (*opened_folded, *folded))
+        roles, keys = links(layout, (*opened_folded, *folded))
         self.page.evaluate("() => { for (const g of Object.values(bbGroupEls))"
                            " if (g.body.hidden && !g.toggle.disabled) g.toggle.click(); }")
 
         def check_row(ref, cards, left):
             with self.subTest(key=ref, folded=folded):
-                drawn = {uid: role for uid, role, *_ in cards if role}
+                drawn = {uid: role for uid, role, _dash in cards if role}
                 self.assertEqual(drawn, roles.get(ref, {}))
-                for uid, role, dash, text, _hl in cards:
-                    self.assertEqual(text, lines[uid], uid)
+                for uid, role, dash in cards:
                     if role:
                         self.assertEqual(dash == "none", role == "write", (uid, dash))
-                self.assertEqual({uid for uid, *_x, hl in cards if hl},
-                                 tokens.get(ref, set()) & set(drawn))
                 self.assertEqual(left, [], "unhovered")
 
         sweep = self.page.evaluate(_HOVER_SWEEP)
@@ -420,8 +443,7 @@ class DashboardCase(unittest.TestCase):
                                   list(rows[0])).as_element().hover()
         cards = self.page.evaluate(LINKS)["cards"]
         self.page.mouse.move(5, 5)                  # the sidebar's title: no row
-        check_row(rows[0], cards, [c[0] for c in self.page.evaluate(LINKS)["cards"]
-                                   if c[1] or c[4]])
+        check_row(rows[0], cards, [c[0] for c in self.page.evaluate(LINKS)["cards"] if c[1]])
         for b, k, cards, left in sweep["rows"]:
             check_row((b, k), cards, left)
         for uid, on, off in sweep["cards"]:

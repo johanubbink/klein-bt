@@ -63,10 +63,11 @@ checks the contrast below and that the two Crisp blocks agree.
 
 Derived (shared by both themes, `color-mix` of the above): `--hover` = text
 7 %, `--pressed` = text 12 %, `--selected` = accent 16 %; `--changed` =
-`--accent`; `--cap-SUCCESS` = Success 60 % on `--node-fill`; `--density` =
+`--accent`; `--cap-SUCCESS` = Success 75 % on `--node-fill` (so the
+`--on-status` check on it clears 3:1 in both themes); `--density` =
 `--text-faint` 30 %, `--density-line` = `--text-faint` 85 %; `--hatch` as today.
 
-- **Dropped:** `--font-symbol` (glyphs are SVG); `--drawer-height` goes with the drawer.
+- **Dropped:** `--font-symbol` once no chevron needs it (the canvas's glyphs are SVG; the drawer's buttons and the Timeline's chevrons still use it); `--drawer-height` goes with the drawer.
 - **Not tokens:** the node's 28 px height is a layout constant in `tree.js`, which places the cards, so there is no `--node`; gaps are hatched with `--hatch` alone (no separate `--hatch-ink` until something draws a hatch in SVG).
 - **Kept as is:** `--fade`, `--sidebar-width`. Existing token names stay; no renames.
 - **Retired:** the Classic theme (the old dark palette).
@@ -110,7 +111,7 @@ Hover never changes size, weight, border width or content.
 | 14 | **Tooltip** | fs-1, padding 4 8, r4, inverted (`--text-main` bg, `--panel-bg` text), max 240 px | After **500 ms**, gone on leave; never interactive | Names, keys, absolute times, full text of truncated labels, sizes. |
 | 15 | **Popover** | `--panel-bg`, 1 px border, r6, `--shadow`, padding 8 | Click popover only (settings, `?` sheet, search list): stays until Esc, outside click or the same trigger. **No hover popovers**; node details live in the inspector. | Details or choices that would otherwise be permanent clutter. |
 | 16 | **Node** | 28 high, as wide as its name (truncated), r6, 1.5 px outline, neutral body (`--node-fill`) | Outline in status colour (`--border-color` Idle, `--color-TRANSITION` "was X"). Cap left (filled only when finished; Success toned to `--cap-SUCCESS`), then category glyph and name; nothing else on the card (type, when it differs from the name, `#uid` and ports are in the inspector). **"was X":** a plain dashed ring in X's colour on an empty cap. **Selected:** 2 px accent ring, 2 px gap. **Writer / reader:** 1.5 px accent outline, solid / dashed. **Match:** accent underline on matched characters. **Non-match:** 35 %. **Stale / offline:** 20 % saturation, 70 % opacity, edges too. **SubTree:** pink outer ring. **Truncated name:** full name in a 500 ms tooltip. | The canvas only. The tree map uses dot + name with the same states. |
-| 17 | **Fold toggle** | 16 px, on the parent's outgoing connector (bottom centre vertical, right middle horizontal), inside the gap between levels | **Open:** a `−` knob, shown on hover or while the parent is selected. **Folded:** `+N`, always shown, ringed in the worst status inside, same spot; accent underline when search matches are hidden inside (the count stays in the search list). A click toggles both ways and never selects; Alt+click folds every other container. Timeline rows keep the left chevron and show the same ringed `+N` after the name when folded. | Every container on the canvas. |
+| 17 | **Fold toggle** | 16 px, on the parent's outgoing connector (bottom centre vertical, right middle horizontal), inside the gap between levels | **Open:** a `−` knob, shown on hover or while the parent is selected. **Folded:** `+N`, always shown, ringed in the worst status inside, same spot; accent underline when search matches are hidden inside (the count stays in the search list). A click toggles both ways and never selects; Alt+click folds every other container. Tooltip: `+N hidden`, then the running and failed nodes inside. **First folds:** a new tree opens unfolded when the whole of it fits the canvas with names at 11 px or more; otherwise its SubTree cards fold (horizontal: only the innermost). Timeline rows keep the left chevron and show the same ringed `+N` after the name when folded. | Every container on the canvas. |
 | 18 | **Edge** | 1.5 px `--link-color`; dashed stub into a `+N` | **Running path:** edges whose child is Running (root to every running node, and into a `+N` hiding one) in `--color-RUNNING` at 2 px, at the cursor's moment (live: now). Static: no flowing dashes, no pulse. Stale: desaturated with the nodes. | The canvas and the Timeline tree map. |
 
 ## 4. Interaction grammar

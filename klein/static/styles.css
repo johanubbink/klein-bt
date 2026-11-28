@@ -33,8 +33,7 @@
     --t-fast: 100ms;                /* a colour or state change */
     --t-move: 200ms;                /* a fold, a layout change, a popover */
     --t-camera: 300ms;              /* the camera */
-    /* A change's fade: the blackboard row's and the writer pulse's
-       (view.js BB_FADE). */
+    /* A change's fade: the blackboard row's (view.js BB_FADE). */
     --fade: 1.8s;
 
     /* Set by app.js: the sidebar's shown width (the 49 px strip when
@@ -52,7 +51,7 @@
     --panel-bg: #2b3139;            /* panels, popovers */
     --border-color: #444c56;        /* around controls */
     --rule: #38404a;                /* between regions */
-    --link-color: #6e7a88;          /* the tree's edges, and a fold marker's stub */
+    --link-color: #6e7a88;          /* the tree's edges, and a fold's stub */
     --text-main: #d5dee8;
     --text-muted: #aab5c1;
     --text-faint: #909ca8;
@@ -156,8 +155,9 @@
     /* A blackboard value that just changed. */
     --changed: var(--accent);
     --node-fill: var(--subtree-fill-0);
-    /* A finished Success cap, toned down so Running and Failure dominate. */
-    --cap-SUCCESS: color-mix(in srgb, var(--color-SUCCESS) 60%, var(--node-fill));
+    /* A finished Success cap, toned down so Running and Failure dominate,
+       yet dark enough (light enough in Dim) for its --on-status check. */
+    --cap-SUCCESS: color-mix(in srgb, var(--color-SUCCESS) 75%, var(--node-fill));
     /* The overview's activity: an area and its line. */
     --density: color-mix(in srgb, var(--text-faint) 30%, transparent);
     --density-line: color-mix(in srgb, var(--text-faint) 85%, transparent);
@@ -379,54 +379,24 @@ h1 {
 }
 
 .legend-glyph {
+    display: inline-flex;
     flex-shrink: 0;
     width: 16px;
-    text-align: center;
-    font-size: 12px;
-    font-family: var(--font-symbol);
-    color: var(--cat-ink);      /* the .cat-* rules below the canvas cards share */
+    justify-content: center;
 }
-/* The refinement marks named inline in a label, not swatches in the gutter. */
-.legend-mark { font-family: var(--font-symbol); }
 
-/* A card in miniature, so the swatch is literally what the canvas draws. The
-   border stays faint: these three differ by one ~1.13:1 step of fill, and a
-   hard outline on a 16px chip is all the eye would see. */
-.legend-chip {
-    flex-shrink: 0;
-    width: 16px;
-    height: 11px;
-    border: 1px solid var(--rule);
-    border-radius: 2px;
-}
-.legend-chip { background: var(--sub-fill, var(--subtree-fill-0)); }
-/* Ringed, because that is what a card in a subtree actually wears. */
-.legend-chip.sub-1, .legend-chip.sub-2 { border-color: var(--type-SubTree); }
-
-.legend-pill {
-    flex-shrink: 0;
-    width: 16px;
-    height: 11px;
-    border-radius: 3px;
-}
-.legend-pill.st-IDLE       { background: var(--color-IDLE); }
-.legend-pill.st-RUNNING    { background: var(--color-RUNNING); }
-.legend-pill.st-SUCCESS    { background: var(--color-SUCCESS); }
-.legend-pill.st-FAILURE    { background: var(--color-FAILURE); }
-.legend-pill.st-SKIPPED    { background: var(--color-SKIPPED); }
-.legend-pill.st-TRANSITION { background: var(--color-TRANSITION); }
-/* The fold marker's pill in miniature: ringed, its count inside. */
+/* The fold's +N pill in miniature. */
 .legend-fold {
     flex-shrink: 0;
     width: 16px;
     height: 11px;
     box-sizing: border-box;
-    border: 1px solid var(--text-muted);
-    border-radius: 6px;
+    border: 1px solid var(--border-color);
+    border-radius: 999px;
     background: var(--panel-bg);
-    font: bold 7px/9px monospace;
+    font: 600 7px/9px var(--font-ui);
     text-align: center;
-    color: var(--text-main);
+    color: var(--text-muted);
 }
 
 /* ------------------------------------------------------------------ */
@@ -524,8 +494,7 @@ body.no-blackboard #bb-past-note { display: none; }     /* an opened file withou
     white-space: nowrap;
 }
 
-/* Same treatment as .node-uid on the canvas card, so the badge and the card it
-   points at read as one label split across the panel and the tree. */
+/* The board's locate badge: muted monospace, like the uid it names. */
 .bb-group-locate {
     flex-shrink: 0;
     padding: 2px 4px;
@@ -758,146 +727,141 @@ svg {
 }
 svg:active { cursor: grabbing; }
 
-.node { cursor: pointer; }
+/* ---- Cards (tree.js; docs/ui-rules.md §3, "Node") ----------------------
+   28 px high and as wide as the name: a neutral body outlined in the status
+   colour, the status cap on the left, the category glyph, the name. The
+   state is the card's data-status (and data-from, "was X"), which these
+   rules paint and the tests read, so what a test reads is what is painted.
+   --st is the outline's colour, --mk the cap's. */
+.node { cursor: pointer; --st: var(--border-color); }
+.node[data-status="RUNNING"] { --st: var(--color-RUNNING); }
+.node[data-status="SUCCESS"] { --st: var(--color-SUCCESS); }
+.node[data-status="FAILURE"] { --st: var(--color-FAILURE); }
+.node[data-status="SKIPPED"] { --st: var(--color-SKIPPED); }
+.node[data-from] { --st: var(--color-TRANSITION); }
 
 .node-rect {
-    fill: var(--sub-fill, var(--subtree-fill-0));
-    stroke-width: 2px;
-    transition: stroke var(--t-fast) ease, fill var(--t-move) ease;
+    fill: var(--node-fill);
+    stroke: var(--st);
+    stroke-width: 1.5px;
+    transition: stroke var(--t-fast) ease;
 }
-
-/* RUNNING nodes pulse (task spec: "Yellow/Pulse") */
-@keyframes klein-pulse {
-    0%, 100% { opacity: 1; }
-    50%      { opacity: 0.4; }
+.node-name {
+    font: 600 var(--fs-3) var(--font-ui);
+    fill: var(--text-main);
+    dominant-baseline: central;
 }
-.node-rect.running,
-.status-pill.running { animation: klein-pulse 1.1s ease-in-out infinite; }
+/* The category glyph, in its category's ink (the glyph only, §2). */
+.node-glyph { color: var(--cat-ink, var(--text-muted)); overflow: visible; }
+.cap-fill { fill: var(--mk); }
 
-/* ...but only while telemetry is actually arriving. The pulse is the canvas
-   saying "this node is running *right now*", and once the robot or the gateway
-   is unreachable there is no "right now" — a tree that keeps pulsing over a
-   dead connection is the most convincing thing on screen and the only untrue
-   one. Colours stay, so the last known state is still readable; the motion
-   stops, because motion is what reads as live. `animation: none` returns the
-   element to full opacity, so nothing is left stranded mid-fade. */
-body.telemetry-stale .node-rect.running,
-body.telemetry-stale .status-pill.running,
-/* The same for a moment in the past: what ran then is not running now. */
-body.viewing-past .node-rect.running,
-body.viewing-past .status-pill.running,
-body.telemetry-stale .fold-pill.running,
-body.viewing-past .fold-pill.running { animation: none; }
+/* ---- Marks (icons.js): status and category ------------------------------
+   A status mark's colour comes from the data-status (and data-from) of the
+   card or mark it sits in. A finished Success is toned (--cap-SUCCESS); a
+   "was Success" ring is not. */
+:is(.node, .mk) { --mk: var(--color-IDLE); }
+:is(.node, .mk)[data-status="RUNNING"] { --mk: var(--color-RUNNING); }
+:is(.node, .mk)[data-status="SUCCESS"] { --mk: var(--cap-SUCCESS); }
+:is(.node, .mk)[data-status="FAILURE"] { --mk: var(--color-FAILURE); }
+:is(.node, .mk)[data-status="SKIPPED"] { --mk: var(--color-SKIPPED); }
+:is(.node, .mk)[data-from="RUNNING"] { --mk: var(--color-RUNNING); }
+:is(.node, .mk)[data-from="SUCCESS"] { --mk: var(--color-SUCCESS); }
+:is(.node, .mk)[data-from="FAILURE"] { --mk: var(--color-FAILURE); }
+:is(.node, .mk)[data-from="SKIPPED"] { --mk: var(--color-SKIPPED); }
+.mk { width: 14px; height: 14px; flex-shrink: 0; }
+.mk-ring, .mk-was, .mk-track, .mk-arc { fill: none; stroke: var(--mk); }
+.mk-ring, .mk-was { stroke-width: 1.5px; }
+.mk-was { stroke-dasharray: 3.2 2.04; }
+.mk-track { stroke-width: 2px; stroke-opacity: 0.3; }
+.mk-arc { stroke-width: 2px; stroke-linecap: round; transform-box: fill-box; transform-origin: 50% 50%; }
+.mk-disc { fill: var(--mk); }
+.mk-glyph { fill: none; stroke: var(--on-status); stroke-width: 1.8px; stroke-linecap: round; stroke-linejoin: round; }
+.cat-mark { width: 12px; height: 12px; flex-shrink: 0; color: var(--cat-ink, var(--text-muted)); }
+.cat-line { fill: none; stroke: currentColor; stroke-width: 1.5px; stroke-linecap: round; stroke-linejoin: round; }
+.cat-fill { fill: currentColor; }
+
+/* A Running cap's arc spins (rules §8.7) only while telemetry is actually
+   arriving at the moment shown: once the robot or the gateway is
+   unreachable, or the cursor is in the past (or on an opened file, which no
+   robot sends), what ran is not running now. The arc then stands still. */
+@keyframes klein-spin { to { transform: rotate(360deg); } }
+.node .mk-arc { animation: klein-spin 1.1s linear infinite; }   /* only Running has one */
+body.telemetry-stale .mk-arc,
+body.viewing-past .mk-arc { animation: none; }
+
+/* Stale (offline): the data at 20 % saturation and 70 % opacity, edges and
+   folds (inside their cards) too; layout and colours unchanged (rules
+   §8.4). An opened file is not stale: it has no robot by design. */
+body.telemetry-stale:not(.viewing-file) :is(.node, .link) {
+    filter: saturate(0.2);
+    opacity: 0.7;
+}
 
 /* Picked from the blackboard panel: say which card the camera just flew to,
-   without permanently recoloring a node whose status stroke means something. */
+   without permanently recoloring a node whose status outline means something. */
 @keyframes klein-focus {
     0%, 100% { stroke: var(--accent); stroke-width: 2px; }
     50%      { stroke: var(--accent); stroke-width: 5px; }
 }
 .node-rect.focused { animation: klein-focus 0.5s ease-in-out 2; }
 
-/* Hovering a board row in the panel: say which card it belongs to. The stroke
-   is set inline by paintStatus (tree.js), so this has to shout to be
-   heard. */
-.node-rect.highlight { stroke: var(--accent) !important; stroke-width: 4px; }
+/* Hovering a board row in the panel: say which card it belongs to. */
+.node-rect.highlight { stroke: var(--accent); stroke-width: 2px; }
+
+/* A SubTree card's pink ring (subtree pink: the ring only, §2). */
+.node-subtree-ring { fill: none; stroke: var(--type-SubTree); stroke-width: 1.5px; }
 
 /* Hovering a key row in the panel: its writers' outline is solid, its
-   readers' dashed, just outside the card so the status stroke still shows. */
-.node-link { fill: none; stroke: var(--accent); stroke-width: 2px; opacity: 0; pointer-events: none; }
+   readers' dashed, just outside the card so the status outline still shows. */
+.node-link { fill: none; stroke: var(--accent); stroke-width: 1.5px; opacity: 0; pointer-events: none; }
 .node-link.write { opacity: 1; }
-.node-link.read { opacity: 1; stroke-dasharray: 6 4; }
-/* ...and the key itself on their port line: ink only, so nothing moves. */
-.node-ports .port-key.hl { fill: var(--accent); }
+.node-link.read { opacity: 1; stroke-dasharray: 4 3; }
 
-/* The writer pulse: a --changed dot at the card's corner when a key the node
-   writes just changed. It fades like the row's mark while live or playing and
-   holds while paused (blackboard.js, setPulses). A dot, never a stroke: on
-   the canvas an accent outline already means a hovered key's writer. */
-.node-pulse { fill: var(--changed); opacity: 0; pointer-events: none; }
-.node-pulse.mark { opacity: 1; }
-.node-pulse.fire { animation: fade-out var(--fade) ease-in; }
-
-/* A folded card's marker (tree.js, paintFold): a dashed stub off the card's
-   out-edge to a pill saying how many nodes the fold hides, its ring the most
-   urgent status among them (pulsing like a card while one runs), and a strip
-   of their statuses along its lower inside edge. */
-.fold-stub { fill: none; stroke: var(--link-color); stroke-width: 2px; stroke-dasharray: 3 4; }
-.fold-pill { fill: var(--panel-bg); stroke: var(--text-muted); stroke-width: 1.75px; }
-.fold-pill.running { animation: klein-pulse 1.1s ease-in-out infinite; }
+/* ---- The fold toggle (tree.js; rules §3, "Fold toggle") -------------------
+   On a container's outgoing connector. Open: a "−" knob, shown while the
+   card is hovered. Folded: always shown, a dashed stub to a +N pill ringed
+   in the most urgent status it hides (data-worst), pulsing while a Running
+   node hides in it, live. */
+.fold-toggle { cursor: pointer; opacity: 0; transition: opacity var(--t-fast); }
+.node:hover .fold-toggle, .fold-toggle.folded { opacity: 1; }
+.tog-hit { fill: transparent; }
+.tog-knob { fill: var(--panel-bg); stroke: var(--text-faint); stroke-width: 1px; }
+.fold-toggle:hover .tog-knob { stroke: var(--text-muted); }
+.tog-minus { stroke: var(--text-main); stroke-width: 1.5px; stroke-linecap: round; }
+.fold-stub, .fold-pill, .fold-count { display: none; }
+.fold-toggle.folded :is(.fold-stub, .fold-pill, .fold-count) { display: inline; }
+.fold-toggle.folded :is(.tog-knob, .tog-minus, .tog-hit) { display: none; }
+.fold-stub { fill: none; stroke: var(--link-color); stroke-width: 1.5px; stroke-dasharray: 3 3; }
+.fold-pill { fill: var(--panel-bg); stroke: var(--border-color); stroke-width: 1.5px; }
+.fold-toggle:hover .fold-pill { fill: var(--hover); }
+.fold-toggle[data-worst="RUNNING"] .fold-pill { stroke: var(--color-RUNNING); }
+.fold-toggle[data-worst="SUCCESS"] .fold-pill { stroke: var(--color-SUCCESS); }
+.fold-toggle[data-worst="FAILURE"] .fold-pill { stroke: var(--color-FAILURE); }
+.fold-toggle[data-worst="SKIPPED"] .fold-pill { stroke: var(--color-SKIPPED); }
 .fold-count {
-    font-size: 11px;
-    font-weight: bold;
-    font-family: monospace;
+    font: 600 var(--fs-1) var(--font-ui);
+    fill: var(--text-muted);
+    dominant-baseline: central;
     text-anchor: middle;
-    fill: var(--text-main);
 }
+@keyframes klein-pill-pulse { 50% { stroke-width: 3px; } }
+.fold-toggle.running .fold-pill { animation: klein-pill-pulse 1.6s ease-in-out infinite; }
+body.telemetry-stale .fold-toggle.running .fold-pill,
+body.viewing-past .fold-toggle.running .fold-pill { animation: none; }
 
-/* Node Text Elements */
-.node-name { font-size: 13px; font-weight: 500; fill: var(--text-main); }
-.node-type { font-size: 10px; font-weight: bold; fill: var(--cat-ink, var(--accent)); text-transform: uppercase; letter-spacing: 0.05em; }
-.node-uid { font-size: 9px; font-family: monospace; fill: var(--sub-muted, var(--text-muted)); }
-/* The node's ports, along the bottom of the card. Same muted monospace as
-   .node-uid: supporting detail, never competing with the name above it. */
-.node-ports { font-size: 9px; font-family: monospace; fill: var(--sub-muted, var(--text-muted)); }
-.node-status-text { font-size: 10px; font-weight: bold; fill: var(--on-status); }
-
-/* ---- Type channel -------------------------------------------------------
-   A glyph in the card's left gutter and the caption beside it share one colour
-   per category. Neither touches the stroke or the pill, so the status channel
-   is untouched — and applyStatus() writes no fill on .node-rect, so these class
-   rules win on specificity alone, with no !important anywhere. */
-.node-glyph {
-    font-size: 13px;            /* sits on the 13px label row, so it matches it */
-    text-anchor: middle;
-    fill: var(--cat-ink, var(--accent));   /* unknown category */
-    font-family: var(--font-symbol);
-}
-
-/* The one category -> colour mapping, read by the canvas cards and the legend
-   alike. A node with no .cat-* class leaves --cat-ink unset, and each reader
-   below falls back to its own default ink. */
+/* The node's category, for its glyph's ink. A node with no .cat-* class
+   leaves --cat-ink unset, and each reader falls back to its own default. */
 .cat-Control   { --cat-ink: var(--type-Control); }
 .cat-Decorator { --cat-ink: var(--type-Decorator); }
 .cat-Condition { --cat-ink: var(--type-Condition); }
 .cat-Action    { --cat-ink: var(--type-Action); }
 .cat-SubTree   { --cat-ink: var(--type-SubTree); }
 
-/* "unnamed": the author never named this instance, so the big row is showing
-   the type and takes the type's ink. A card with a real name keeps the text's.
-   TODO(redesign step 4): category ink on text breaks docs/ui-rules.md §2 (the
-   glyph only); the compact card draws every name in the text colour. */
-.node.unnamed .node-name { fill: var(--cat-ink, var(--text-main)); }
-
-/* ---- Region channel -----------------------------------------------------
-   How deep in subtree nesting this card sits. The fill is the only cue painted
-   with the card's whole area, so it is the only one still readable zoomed out.
-   The one depth -> fill mapping, read by the cards and the legend chips alike;
-   each level owns its muted ink too, because --text-muted lands near 4:1 on
-   the deepest tint, under the 4.5:1 it clears on every shallower card. */
-.sub-1 { --sub-fill: var(--subtree-fill-1); }
-.sub-2 { --sub-fill: var(--subtree-fill-2); }
-.sub-3 { --sub-fill: var(--subtree-fill-3); --sub-muted: color-mix(in srgb, var(--text-muted) 50%, var(--text-main)); }
-
-/* Subtree membership: a ring 3px outside every card in the region. A separate
-   element rather than a second stroke, because the card's stroke is the status
-   channel — concentric, so a card inside a subtree says "in this region" and
-   "FAILURE" at once. Lighter than the card's own 2px stroke, and solid while a
-   RUNNING card pulses, because a region marker should not blink. */
-.node-subtree-frame {
-    fill: none;
-    stroke: var(--type-SubTree);
-    stroke-width: 1.25px;
-    opacity: 0.75;
-}
-
-/* Links/Edges connecting nodes */
-.link {
-    fill: none;
-    stroke: var(--link-color);
-    stroke-width: 2px;
-    transition: stroke var(--t-move) ease;
-}
+/* The edges: 1.5 px, and on the running path (tree.js, paintRunningPath:
+   the edges into Running cards and the stub into a +N hiding one) 2 px in
+   the Running colour, static (rules §3, "Edge"). */
+.link { fill: none; stroke: var(--link-color); stroke-width: 1.5px; }
+.link.run, .fold-toggle.run .fold-stub { stroke: var(--color-RUNNING); stroke-width: 2px; }
 
 /* The two camera keys, named in the watermark. Sized down from the surrounding
    0.8rem so the caps do not outweigh the prose they sit in. */
@@ -1712,7 +1676,7 @@ body.viewing-past .fold-pill.running { animation: none; }
 span.tl-chevron { cursor: default; }
 .tl-chevron:hover { color: var(--text-main); }
 .tl-chevron:focus-visible { outline: 1px solid var(--accent); }
-.tl-glyph { flex-shrink: 0; font-family: var(--font-symbol); color: var(--cat-ink, var(--text-muted)); }
+.tl-glyph { display: inline-flex; flex-shrink: 0; }
 .tl-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .tl-meta { flex-shrink: 0; font-size: 10px; font-weight: 400; color: var(--color-IDLE); }
 
@@ -1748,12 +1712,12 @@ span.tl-chevron { cursor: default; }
    transition above at equal specificity. */
 @media (prefers-reduced-motion: reduce) {
     .bb-row.bb-fresh::before, .bb-row.bb-fresh .bb-value { animation: none; }
-    .node-pulse.fire { animation: none; }
     .bb-chevron, .segmented span { transition: none; }
     .fold-chevron { transition: none; }
     .node-rect { transition: none; }
-    .node-rect.running, .status-pill.running, .fold-pill.running { animation: none; }
-    .node-rect.focused { animation: none; stroke: var(--accent) !important; }
+    .node .mk-arc, .fold-toggle.running .fold-pill { animation: none; }
+    .fold-toggle { transition: none; }
+    .node-rect.focused { animation: none; stroke: var(--accent); }
     .banner { animation: none; }
     .banner.leaving { transition: none; }
 }

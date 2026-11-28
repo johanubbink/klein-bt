@@ -277,8 +277,8 @@ class PanelsTest(_PanelsCase):
             page.add_init_script("Object.defineProperty(window, 'localStorage',"
                                  " { get() { throw new Error('storage blocked'); } });")
             page.goto(self.gw.url)
-            # CrossDoor as it opens, DoorClosed folded.
-            page.wait_for_function("document.querySelectorAll('#canvas g.node').length === 8")
+            # CrossDoor as it opens: it fits, so unfolded.
+            page.wait_for_function("document.querySelectorAll('#canvas g.node').length === 13")
             self.assertEqual(page.evaluate(THEME), "dark")
             for panel, p in PANELS.items():
                 with self.subTest(panel):
@@ -353,7 +353,7 @@ class CameraTest(_PanelsCase):
     def test_r_and_f_frame_the_space_the_panels_leave(self):
         b = self.browser
         with self.subTest("a load fits the tree as R does"):
-            b.open(wait_nodes=8)                            # DoorClosed folded, as it opens
+            b.open(wait_nodes=13)                           # it fits, so it opens unfolded
             self.settle()
             loaded = b.page.evaluate(_TRANSFORM)
             b.key("r")

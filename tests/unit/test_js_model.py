@@ -56,6 +56,9 @@ class ReplayVectorsTest(unittest.TestCase):
     def test_a_press_names_the_action_the_rules_bind(self):
         assert_vectors_pass(self, make_vectors.key_vectors())
 
+    def test_the_running_path_card_widths_and_first_folds_follow_the_rules(self):
+        assert_vectors_pass(self, make_vectors.canvas_vectors())
+
     def test_a_frame_shows_the_source_the_rules_pick(self):
         data = make_vectors.frame_vectors()
         got = {c["name"]: c["expect"] for c in data["cases"] if "expect" in c}

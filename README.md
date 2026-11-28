@@ -4,7 +4,7 @@ klein lets you watch a running BehaviorTree.CPP v4 tree live in your browser.
 You see which nodes are running, succeeding or failing, plus the current
 blackboard values, as the robot ticks.
 
-![klein showing a live CrossDoor behavior tree: running nodes pulse, the blackboard updates, and the Timeline below draws each node's RUNNING spans as the robot ticks](https://raw.githubusercontent.com/johanubbink/klein-bt/main/assets/klein-demo.gif)
+![klein showing a live CrossDoor behavior tree: running nodes light up, the blackboard updates, and the Timeline below draws each node's RUNNING spans as the robot ticks](https://raw.githubusercontent.com/johanubbink/klein-bt/main/assets/klein-demo.gif)
 
 ## Install
 
@@ -60,11 +60,13 @@ you trust, or use an SSH tunnel instead
 
 - Node colours show status: green is SUCCESS, pulsing amber is RUNNING, red is
   FAILURE, grey is IDLE.
-- Scroll to zoom and drag to pan. Click a node to fold or unfold its children.
-  A tree opens with its subtrees folded.
+- Scroll to zoom and drag to pan. Click a node, or the `−` under it, to fold
+  or unfold its children; a folded node shows `+N` for what it hides. A tree
+  that fits opens unfolded, a bigger one with its subtrees folded. The
+  edges to the running nodes light up.
 - Press `R` to see the whole tree again, or `F` to jump to whatever is running.
   `V` folds the tree down to the part that has run.
-- Hover a node to see its ports.
+- Hover a node to see its type, ports and uid.
 - **Layout** switches between a vertical and a horizontal tree.
 - The **Blackboards** list shows every subtree's values. A value that just
   changed gets a thin blue edge that fades; a key that changes all the time
@@ -72,8 +74,7 @@ you trust, or use an SSH tunnel instead
   row to expand it, or hover a board to find its node in the tree. See
   [docs/blackboards.md](https://github.com/johanubbink/klein-bt/blob/main/docs/blackboards.md) for how values are shown.
 - Hover a key to see which nodes use it: writers outlined solid, readers
-  dashed. Hover a node to ring its keys. Writers get a small blue dot when
-  the key changes.
+  dashed. Hover a node to ring its keys.
 - Drag the side panel's right edge to make it wider or narrower, or fold it
   away with its `◂` button (or a double-click on the edge) for more room.
   klein remembers both.

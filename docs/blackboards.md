@@ -28,12 +28,9 @@ With reduced motion turned on, nothing fades: a fresh change keeps the
 steady mark.
 
 Hover a key to see which nodes use it: the cards that write it get a solid
-blue outline, the ones that read it a dashed one, and the key is picked out
-on their port lines. A node folded away is outlined on the folded card that
-hides it. Hover a card to ring the rows of the keys it reads and writes.
-When a key changes, the cards that write it get a small blue dot at their
-corner, with the same rules as the row's mark: it fades while live or
-playing, holds while paused, and stays off for a streaming key. Which node
+blue outline, the ones that read it a dashed one. A node folded away is
+outlined on the folded card that hides it. Hover a card to ring the rows of
+the keys it reads and writes. Which node
 writes what comes from the robot's port directions and BT.CPP's remapping
 rules (scripts best-effort); a key in an autoremapped subtree is linked to
 that subtree's own board (a robot's tree XML doesn't carry `_autoremap`).

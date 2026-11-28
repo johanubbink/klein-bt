@@ -174,7 +174,7 @@ function syncKeyed(container, keys, cache, create, update) {
 }
 
 // Whether the reader asked the system for reduced motion: the camera then
-// moves at once, and nothing on the blackboard fades or pulses.
+// moves at once, and nothing on the blackboard fades.
 const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
 function reducedMotion() {
     return motion.matches;

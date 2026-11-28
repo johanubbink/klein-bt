@@ -96,8 +96,9 @@ def pairs():
     out = [(f"name on node, depth {d}", "text", "--text-main", f"--subtree-fill-{d}")
            for d in DEPTHS]
     for s in STATUSES:
-        if s in FINISHED:
-            out.append((f"cap glyph, {s}", "mark", "--on-status", f"--color-{s}"))
+        if s in FINISHED:       # the glyph on the filled cap, as styles.css fills it
+            cap = "--cap-SUCCESS" if s == "SUCCESS" else f"--color-{s}"
+            out.append((f"cap glyph, {s}", "mark", "--on-status", cap))
         else:
             out += [(f"cap, {s}, depth {d}", "mark", f"--color-{s}", f"--subtree-fill-{d}")
                     for d in DEPTHS]

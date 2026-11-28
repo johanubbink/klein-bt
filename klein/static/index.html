@@ -65,28 +65,23 @@
                 <div class="legend-body">
                     <p class="legend-title">Node type</p>
                     <ul class="legend-list">
-                        <li><span class="legend-glyph cat-Control" data-cat="Control" aria-hidden="true"></span>Control
-                            <em>(<span class="legend-mark" data-type="Fallback"></span> fallback, <span class="legend-mark" data-type="Parallel"></span> parallel)</em></li>
-                        <li><span class="legend-glyph cat-Decorator" data-cat="Decorator" aria-hidden="true"></span>Decorator</li>
-                        <li><span class="legend-glyph cat-Condition" data-cat="Condition" aria-hidden="true"></span>Condition</li>
-                        <li><span class="legend-glyph cat-Action" data-cat="Action" aria-hidden="true"></span>Action</li>
-                        <li><span class="legend-glyph cat-SubTree" data-cat="SubTree" aria-hidden="true"></span>SubTree <em>(opens a region)</em></li>
+                        <li><span class="legend-glyph" data-cat="Control" data-type="Sequence" aria-hidden="true"></span>Control: sequence</li>
+                        <li><span class="legend-glyph" data-cat="Control" data-type="Fallback" aria-hidden="true"></span>Control: fallback</li>
+                        <li><span class="legend-glyph" data-cat="Control" data-type="Parallel" aria-hidden="true"></span>Control: parallel</li>
+                        <li><span class="legend-glyph" data-cat="Decorator" aria-hidden="true"></span>Decorator</li>
+                        <li><span class="legend-glyph" data-cat="Condition" aria-hidden="true"></span>Condition</li>
+                        <li><span class="legend-glyph" data-cat="Action" aria-hidden="true"></span>Action</li>
+                        <li><span class="legend-glyph" data-cat="SubTree" aria-hidden="true"></span>SubTree <em>(ringed in pink)</em></li>
                     </ul>
-                    <p class="legend-title">Subtree nesting <em>(cards ringed in pink)</em></p>
+                    <p class="legend-title">Status <em>(card outline &amp; cap)</em></p>
                     <ul class="legend-list">
-                        <li><span class="legend-chip sub-0" aria-hidden="true"></span>Main tree</li>
-                        <li><span class="legend-chip sub-1" aria-hidden="true"></span>Inside a subtree</li>
-                        <li><span class="legend-chip sub-2" aria-hidden="true"></span>Nested deeper</li>
-                    </ul>
-                    <p class="legend-title">Status <em>(card outline &amp; pill)</em></p>
-                    <ul class="legend-list">
-                        <li><span class="legend-pill st-IDLE" aria-hidden="true"></span>Idle &mdash; not ticked</li>
-                        <li><span class="legend-pill st-RUNNING" aria-hidden="true"></span>Running <em>(pulses)</em></li>
-                        <li><span class="legend-pill st-SUCCESS" aria-hidden="true"></span>Success</li>
-                        <li><span class="legend-pill st-FAILURE" aria-hidden="true"></span>Failure</li>
-                        <li><span class="legend-pill st-SKIPPED" aria-hidden="true"></span>Skipped</li>
-                        <li><span class="legend-pill st-TRANSITION" aria-hidden="true"></span>&ldquo;was &hellip;&rdquo; &mdash; idle again, last result</li>
-                        <li><span class="legend-fold" aria-hidden="true">+N</span>Folded: +N hidden nodes <em>(ring: most urgent)</em></li>
+                        <li><span class="legend-glyph" data-mark="IDLE" aria-hidden="true"></span>Idle</li>
+                        <li><span class="legend-glyph" data-mark="RUNNING" aria-hidden="true"></span>Running</li>
+                        <li><span class="legend-glyph" data-mark="SUCCESS" aria-hidden="true"></span>Success</li>
+                        <li><span class="legend-glyph" data-mark="FAILURE" aria-hidden="true"></span>Failure</li>
+                        <li><span class="legend-glyph" data-mark="SKIPPED" aria-hidden="true"></span>Skipped</li>
+                        <li><span class="legend-glyph" data-mark="IDLE" data-from="SUCCESS" aria-hidden="true"></span>Was Success: idle again</li>
+                        <li><span class="legend-fold" aria-hidden="true">+N</span>Folded: N hidden</li>
                     </ul>
                 </div>
             </details>

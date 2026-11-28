@@ -41,8 +41,11 @@ def decode(value):
 
 
 def card_label(value):
-    """A card's status pill for a STATUS byte: "RUNNING", or "was SUCCESS"."""
-    return f"was {STATUS[value - IDLE_TRANSITION]}" if value >= IDLE_TRANSITION else STATUS[value]
+    """What a card's status cap says for a STATUS byte: "Running", or "was
+    Success" (an IDLE node that was SUCCESS)."""
+    word = lambda status: status.capitalize()          # noqa: E731
+    return (f"was {word(STATUS[value - IDLE_TRANSITION])}" if value >= IDLE_TRANSITION
+            else word(STATUS[value]))
 
 
 def names(tree):

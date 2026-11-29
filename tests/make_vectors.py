@@ -36,8 +36,9 @@ from klein.groot2_protocol import decode_transitions
 from klein.layout import parse_layout
 from klein.recording import BlackboardTrack, Recording, apply_transition, decode_state
 from klein.streaming import Streamer
-from tests.harness.model import (BB_RECENT, BB_STREAMING, Model, change_words, flag_place, fmt_abs, fmt_elapsed, fmt_log,
-                                 fmt_range, fmt_span, fmt_wall, long_strip, strip_window, transitions)
+from tests.harness.model import (BB_RECENT, BB_STREAMING, Model, change_words, children, flag_place, fmt_abs,
+                                 fmt_elapsed, fmt_log, fmt_range, fmt_span, fmt_wall, long_strip, strip_window,
+                                 transitions)
 from tests.helpers import layout
 
 STATIC = Path(__file__).resolve().parents[1] / "klein" / "static"
@@ -1413,7 +1414,7 @@ def _failure_cases(name, tree, steps, hand, keep_us):
     """``failures`` on a recording of ``tree`` after each step of records
     (GAP_STEP: time passes, then a few records),
     as ``hand`` lists their pins and as the harness Model has them."""
-    uids = sorted(_uids(tree))
+    uids = sorted(children(tree))
     lay = layout(tree=tree, uids=uids)
     rec, frames, ref = Recording(keep_us=keep_us), [], {"$ref": f"{name}_rec"}
     Streamer(rec, lambda clients, f: frames.append(f)).subscribe(name)
@@ -1436,10 +1437,6 @@ def _failure_cases(name, tree, steps, hand, keep_us):
         cases.append({"name": f"{name}: failures after step {i}", "call": "KleinRecording.failures",
                       "args": [ref], "expect": want})
     return cases
-
-
-def _uids(tree):
-    return [tree["uid"]] + [u for kid in tree["children"] for u in _uids(kid)]
 
 
 def _count_cases(name, rec):

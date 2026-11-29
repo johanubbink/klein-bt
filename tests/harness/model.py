@@ -273,11 +273,11 @@ def flag_place(x, w, width):
     return min(max(left, 0), max(0, width - w)), "left" if flip else "right"
 
 
-def _children(tree):
+def children(tree):
     """``{uid: set of its children's uids}`` over a layout tree."""
     out = {tree["uid"]: {kid["uid"] for kid in tree["children"]}}
     for kid in tree["children"]:
-        out.update(_children(kid))
+        out.update(children(kid))
     return out
 
 
@@ -533,7 +533,7 @@ class Model:
             tree = self.layouts.get(seg)
             if tree is None:
                 continue
-            kids = _children(tree)
+            kids = children(tree)
             for i, (ts, uid, status) in enumerate(records):
                 if uid == tree["uid"] and status == 3:
                     out.append((seg, s["start_seq"] + i + 1, ts, _cause(records, kids, uid, i)))

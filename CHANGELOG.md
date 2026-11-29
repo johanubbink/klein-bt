@@ -45,8 +45,7 @@ A redesign of the dashboard.
 - Reconnecting to the same tree keeps the folds and camera; another tree no longer keeps the old names.
 - Folding a tree of hundreds of cards jumps instead of animating.
 - A recording cut by an outage, or an opened file, ends at its last blackboard sample.
-- A robot restarting between two requests no longer records the new tree's transitions or blackboard into the old one.
-- A refused baseline request no longer leaves recording stuck: klein arms again on the next poll.
+- A robot restarting between two requests no longer records into the old tree, and a refused baseline no longer stalls recording.
 - A subtree named after its own tree ID links its ports to its blackboard.
 - A blackboard value that never changes shows on its lane when the window starts before the first sample.
 - A click on the live Timeline lands on the moment under the pointer while its bars wait to redraw.

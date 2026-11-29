@@ -771,9 +771,11 @@ class TimelineTest(DashboardCase):
         # Following a busy tree, the bars and the axis rebuild only so often
         # (tracks.js rebuildNow) while the window moves on with the head: a
         # click is read against the axis as painted. The wait is made long
-        # by putting performance.now 1000 s back after a paint.
+        # by putting performance.now 30 s back after a paint: long enough to
+        # click in, short enough that the rebuild timer it sets runs out
+        # and clears soon after the clock is restored.
         self.page.evaluate("() => { const real = performance.now.bind(performance);"
-                           " window.realNow = real; performance.now = () => real() - 1e9; }")
+                           " window.realNow = real; performance.now = () => real() - 3e4; }")
         self.addCleanup(self.page.evaluate, "() => { performance.now = window.realNow; }")
         drift = ("() => { const tl = KleinTimeline.debug();"
                  " return tl.t1 - tl.barsT1 > 20 * tl.span / tl.width; }")

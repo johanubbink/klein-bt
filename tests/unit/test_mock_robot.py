@@ -592,6 +592,10 @@ class EveryTreeTest(unittest.TestCase):
         self.assertEqual(was, {"SUCCESS", "FAILURE"}, "reset children read was Success / was Failure")
         self.assertTrue(kept & {u for u, c in children.items() if c and u != 1},
                         "a finished control node keeps its colour while its parent runs")
+        boards = [bb for _dur, _status, bb in tree.timeline]
+        self.assertTrue(any(bb["TakeOrder::13"]["payment"] == "paid" for bb in boards)
+                        and any(bb["PlaceCup::19"]["cup_present"] for bb in boards),
+                        "a Condition answering at once still writes its board")
 
     def test_the_barista_fails_now_and_then_and_skips_milk_for_black_coffee(self):
         # Its orders, one root run each: some succeed; one fails at the root

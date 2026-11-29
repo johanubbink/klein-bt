@@ -404,15 +404,14 @@ class _BaristaRun:
         return result
 
     def _leaf(self, uid, tag):
-        if tag in self.conditions:
-            return SUCCESS if self._succeeds(uid, tag) else FAILURE
-        if uid not in self.mem:
-            base = BARISTA_TICKS[tag]
-            self.mem[uid] = {"left": base + self.rng.randint(0, max(1, base // 3))}
-        mem = self.mem[uid]
-        if mem["left"] > 0:
-            mem["left"] -= 1
-            return RUNNING
+        if tag not in self.conditions:
+            if uid not in self.mem:
+                base = BARISTA_TICKS[tag]
+                self.mem[uid] = {"left": base + self.rng.randint(0, max(1, base // 3))}
+            mem = self.mem[uid]
+            if mem["left"] > 0:
+                mem["left"] -= 1
+                return RUNNING
         if not self._succeeds(uid, tag):
             return FAILURE
         _barista_effect(self.bb, uid, tag, self.current)

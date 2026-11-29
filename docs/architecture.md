@@ -898,7 +898,7 @@ ones, the tree map's ring and outlines, and the Log's filled rows (each
   `::uid`), the full path in the tooltip; then its value at the moment shown
   (`KleinView.boardsAt`) as `renderers.js` prints it, with the renderer's
   detail (the fields of a struct, or pretty JSON); its strip
-  (`KleinView.keyActivity`, `lanes.js` `keyStrip` over its `keyLane`, kind
+  (`KleinFacts.keyActivity`, `lanes.js` `keyStrip` over its `keyLane`, kind
   `KleinFacts.keyKind`): a number a step sparkline, an enum or a string
   shaded segments labelled where the label fits, anything else a tick per
   change, with ‹ › (`KleinRecording.keyChange`, as `[` and `]`); the facts

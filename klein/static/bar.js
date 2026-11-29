@@ -33,7 +33,7 @@ import { blurOnClick, setText, setAttr } from "./ui.js";
 let hooks = { seek() {}, selectFailing() {}, stepRow: () => false, follow() {} };
 let rec = null;                     // the recording last shown
 let pos = null;                     // the position last shown, or moved to here since
-let shown = { mode: "offline", detail: "", offline: 0, fails: [], at: -1 };   // update()'s context
+let shown = { mode: "offline", detail: "", offline: 0, fails: [] };   // update()'s context
 
 // What the dashboard shows, from app.js's render(): the recording (null
 // without one), the cursor's position (KleinCursor.cursorPos), the bar's

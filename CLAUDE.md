@@ -73,11 +73,11 @@ browser dashboard.
   mirror of the recording and the shared cursor, with `[` / `]`'s steps), `window.js` (the Timeline's
   window and a typed length, `parseSpan`; where the bar's long strip lies: `longStrip`, with `stripWindow` its scrollbar read backwards), `view.js` (what a render shows, blackboard marks, the Timeline's
   window contents and key levels, the Log's anchor, card widths, first
-  folds, fold rings and tooltips, the running path, matches below a fold, a node's ports with their values, where the cursor flag sits (`flagPlace`)), `keys.js` (the key table, what a
+  folds, fold rings and tooltips, the running path, matches below a fold, a node's ports with their values, a node's or a key's activity and facts over the window, where the cursor flag sits (`flagPlace`)), `keys.js` (the key table, what a
   press means and the `?` sheet: `chord`, `resolve`, `sheet`), `format.js`
   (the words for relative times, durations, lengths and counts; `escapeHtml`), `search.js`
   (what a query finds: the fuzzy matcher, ranked results, the Timeline's
-  filter), `findlist.js` (the search list's markup and ↑ / ↓), `lanes.js` (the Timeline's lanes as markup), `words.js`
+  filter), `findlist.js` (the search list's markup and ↑ / ↓), `lanes.js` (the Timeline's lanes and the inspector's strips as markup), `words.js`
   (what is kept, the strips' tooltip, a Log row's change),
   `selection.js` (the one selection: a
   click, the double-click that undoes it). `styles.css` (the Dim and Crisp theme blocks: all

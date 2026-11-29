@@ -139,11 +139,6 @@ def _is_pointer(text):
     return t == "=" or (len(t) >= 3 and t[0] == "{" and t[-1] == "}")
 
 
-# Where the inspector's column ends in the Tree view: where the Blackboard
-# panel ends, above the zoomed-in strip and the bar (both at --bottom).
-_BAR_TOP = "() => document.getElementById('sidebar').getBoundingClientRect().bottom"
-
-
 def _ports(node, summaries):
     """The inspector's ports for ``node``: each as written, a pointer's
     with the value its binding's entry holds in ``summaries`` (as the
@@ -1327,6 +1322,12 @@ class RenderTest(DashboardCase):
     _CURSOR = ("() => { const p = KleinCursor.cursorPos(clock, performance.now(), shownRecording());"
                " const w = KleinWindow.get(); return [p.seg, p.seq, p.t, w.t0, w.t1]; }")
 
+    @staticmethod
+    def _column_end(b):
+        """Where the inspector's column ends in the Tree view: on the
+        zoomed-in strip, above the bar."""
+        return b.zoom_buttons()["clear"]["zoomed"]["y"]
+
     def _seek(self, b, t):
         b.page.evaluate("(t) => seek(KleinCursor.pauseAt(shownRecording(), t))", t)
         b.next_frame()
@@ -1340,13 +1341,15 @@ class RenderTest(DashboardCase):
         counts = [want["ok"], want["bad"]] if want["ok"] or want["bad"] else None
         self.assertEqual(got["facts"], {"lead": want["lead"], "counts": counts}, what)
         strip = got["strip"]
-        fails = [iv[0] for iv in model.intervals(seg, uid, t0, t1)[1:] if iv[2] == 3]
+        tree = model.segments[seg][0]["layout_id"]        # its row joins the segments of its tree
+        fails = [iv[0] for s, _records in model.segments.values() if s["layout_id"] == tree
+                 for iv in model.intervals(s["id"], uid, t0, t1)[1:] if iv[2] == 3]
         self.assertEqual((strip["kind"], strip["t0"], strip["t1"]), ("node", t0, t1), what)
         self.assertEqual(sum(1 for shape, _s in strip["shapes"] if shape == "pin"), len(fails), what)
         self.assertEqual(strip["current"], t in fails, what)
         self.assertAlmostEqual(strip["cursor"], (t - t0) * strip["box"]["width"] / (t1 - t0), delta=0.6)
         self.assertTrue(got["fits"], f"{what}: all of it shown")
-        self.assertEqual(got["box"]["bottom"], b.page.evaluate(_BAR_TOP), f"{what}: down to the bar")
+        self.assertEqual(got["box"]["bottom"], self._column_end(b), f"{what}: down to the bar")
         return seg, seq, t, got
 
     def _node_activity(self, b, model, layout):
@@ -1416,7 +1419,7 @@ class RenderTest(DashboardCase):
                 labels = {n["uid"]: n["label"] for n in b.nodes()}
                 self.assertEqual(got["marks"], [labels[u] for u in got["writers"] + got["readers"]])
                 self.assertTrue(got["fits"], "all of it shown")
-                self.assertEqual(got["box"]["bottom"], b.page.evaluate(_BAR_TOP), "down to the bar")
+                self.assertEqual(got["box"]["bottom"], self._column_end(b), "down to the bar")
 
     # -- pulse, outage --------------------------------------------------- #
     def assert_running_path(self, what):

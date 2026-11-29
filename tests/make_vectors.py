@@ -2080,7 +2080,7 @@ def _facts_cases():
            {"t0": 2 * S, "t1": 3 * S, "status": 1}, {"t0": 3 * S, "t1": 4 * S, "status": 3},
            {"t0": 4 * S, "t1": 5 * S, "status": 13}, {"t0": 5 * S, "t1": 6 * S, "status": 2}]
     cases += [{"name": "nodeFacts: counts in the window up to t", "call": "KleinView.nodeFacts",
-               "args": [[start(13)], ivs, 4.5 * S, 0],
+               "args": [[start(13)], [ivs[:4], ivs[4:]], 4.5 * S, 0],
                "expect": {"lead": "Was Failure", "ok": 1, "bad": 1}},
               {"name": "nodeFacts: no counts without intervals", "call": "KleinView.nodeFacts",
                "args": [[start(0)], None, 4.5 * S, 0], "expect": {"lead": "Not run", "ok": None, "bad": None}}]
@@ -2103,18 +2103,17 @@ def _node_activity_cases():
     """``nodeActivity(rec, pos, uid, t0, t1, maxRecords)``'s facts on
     ``build_named`` (eviction, a restart, a swap, duplicate timestamps), for
     every uid at every other cursor seq of every segment, with a window
-    ending past the cursor: as the harness Model's ``node_facts``. The window
-    starts no earlier than the segment's first kept record. Too many records
-    in the window: no counts."""
+    ending past the cursor: as the harness Model's ``node_facts``, the
+    segments of one tree joined. Too many records in the window: no
+    counts."""
     rec, frames = build_named()
     model = Model(dump(rec))
     cases = store_cases("facts", frames)
     for s in rec.segments:
-        seg, records = model.segments[s.id]
-        first = records[0][0]
+        seg, _records = model.segments[s.id]
         for seq in range(seg["start_seq"], seg["head_seq"] + 1, 2):
             t = time_at_seq(s, seq) + 1
-            t0, t1 = max(first, t - 3000), t + 500
+            t0, t1 = t - 3000, t + 500
             pos = {"seg": s.id, "seq": seq, "t": t, "live": False}
             for uid in s.layout.uids:
                 name = f"facts s{s.id} seq {seq} uid {uid}"

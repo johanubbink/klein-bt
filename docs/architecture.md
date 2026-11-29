@@ -866,7 +866,8 @@ ones, the tree map's ring and outlines, and the Log's filled rows (each
   a recording shown, the **activity strip**: 24 px over the shared window
   (`KleinWindow`), the node's Timeline row (`lanes.js` `nodeStrip`: the same
   bars, caps and marks as `nodeTrack`, from `KleinRecording.timelineMarks`
-  over the window in the cursor's segment) with a red pin at each of its
+  over the window, every segment of the cursor's tree joined as its row
+  joins them, `KleinView.nodeActivity`) with a red pin at each of its
   failures (the cursor's current) and the cursor line; a press on it pauses
   the cursor there (`KleinCursor.pauseAt`), or exactly on a failure when a
   pin is within 4 px. ‹ › at its two ends step the node's changes

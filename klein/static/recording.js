@@ -1083,4 +1083,5 @@ export {
     timelineSections, historyDropped, gapsIn, treeName, eachNode, sameTree, treeRuns,
     nodeChange, nodeChanges, countIn, busiestColumn, createStore, createTrack, ranIn,
     ranInTree, failures, nodeNames, searchNodes, runNumber, keyLane,
+    RUNNING, SUCCESS, FAILURE, IDLE_TRANSITION, isOutcome,
 };

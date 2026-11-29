@@ -212,7 +212,7 @@ class OpenFileTest(DashboardCase):
         self.browser.go_live()
         self.page.evaluate("() => { document.getElementById('log-body').scrollTop = 0; }")
         self.frame()
-        self.page.click('#log-rows .log-row[data-seq="0"]:not([hidden])')
+        self.browser.click_log_row(0)
         self.browser.clear_selection()              # the row's node: so Esc goes live, below
         view = self.view()
         self.assertEqual(view["pos"]["seq"], 1)
@@ -291,7 +291,7 @@ class OpenFileTest(DashboardCase):
         try:
             self.browser.select(PICKLOCK)
             self.frame()
-            inspector, side = self.browser.inspector()["box"], self.page.locator("#tl-side").bounding_box()
+            inspector, side = self.browser.inspector()["box"], self.browser.treemap()["column"]
             self.assertAlmostEqual(inspector["left"], side["x"], delta=1, msg="in the right column")
             self.assertGreater(inspector["top"], self.browser.treemap()["box"]["top"], "under the map")
             self.assertEqual(self.page.evaluate(width), start)

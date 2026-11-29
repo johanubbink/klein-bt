@@ -92,7 +92,7 @@ _WATCH_MARKS = """() => {
     for (const key of ['tick', 'robot_position', 'mission_phase']) {
       const r = rows[key];
       if (!r) continue;
-      const marks = [r.row.dataset.mark, r.row.classList.contains('bb-fresh') && 'fresh'];
+      const marks = [r.row.dataset.mark, r.row.hasAttribute('data-fresh') && 'fresh'];
       window.__bbMarks.push([now, key, r.value.textContent, marks.filter(Boolean),
                                     getComputedStyle(r.row).backgroundColor,
                                     recordingStore.recording?.segments.at(-1)?.id,
@@ -1000,11 +1000,11 @@ class RenderTest(DashboardCase):
                                      {"rgba(0, 0, 0, 0)"})
             b.page.emulate_media(reduced_motion="no-preference")
             if SHOTS_ON:
-                b.page.wait_for_function("!document.querySelector('#bb-panel .bb-fresh')",
+                b.page.wait_for_function("!document.querySelector('#bb-panel [data-fresh]')",
                                          timeout=15000)
                 b.screenshot("blackboard", "streaming")
                 b.page.wait_for_function(
-                    "bbGroupEls.MainTree.rows.mission_phase.row.classList.contains('bb-fresh')",
+                    "bbGroupEls.MainTree.rows.mission_phase.row.hasAttribute('data-fresh')",
                     timeout=15000)
                 b.screenshot("blackboard", "fresh_live")
 
@@ -1045,7 +1045,7 @@ class RenderTest(DashboardCase):
                 timeout=20000)
             page.wait_for_timeout(2000)
             fading = page.evaluate("() => { const g = bbGroupEls.MainTree; g.toggle.click();"
-                                   " return [...g.body.querySelectorAll('.bb-fresh')]"
+                                   " return [...g.body.querySelectorAll('[data-fresh]')]"
                                    ".map(r => r.firstChild.textContent); }")
             self.assertEqual(fading, [])
 

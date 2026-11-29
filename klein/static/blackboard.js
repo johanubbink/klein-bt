@@ -19,7 +19,7 @@ import * as KleinFrames from "./frames.js";
 import * as KleinView from "./view.js";
 import * as KleinTree from "./tree.js";
 import { catMark, icon } from "./icons.js";
-import { restartClass, syncKeyed, reducedMotion } from "./ui.js";
+import { restartAttr, syncKeyed, reducedMotion } from "./ui.js";
 
 // app.js: select a key row's key (the selection's gestures, app.js's one set).
 let hooks = { select() {} };
@@ -120,7 +120,7 @@ function setOpen(entry, open) {
     bbGroupOpen[entry.board] = open;
     entry.body.hidden = !open;
     // Stop fades on closing, or they replay on opening.
-    for (const row of entry.body.querySelectorAll(".bb-fresh")) row.classList.remove("bb-fresh");
+    for (const row of entry.body.querySelectorAll("[data-fresh]")) row.removeAttribute("data-fresh");
     entry.toggle.setAttribute("aria-expanded", String(open));
 }
 
@@ -160,7 +160,7 @@ function createBBRow(group, key) {
     row.addEventListener("mouseleave", () => linkKey(group.board, key, false));
     // The fade ran out: the change is no longer news.
     row.addEventListener("animationend", (event) => {
-        if (event.animationName === "fade-out") row.classList.remove("bb-fresh");
+        if (event.animationName === "fade-out") row.removeAttribute("data-fresh");
     });
     return entry;
 }
@@ -204,7 +204,7 @@ function paintValue(row, value) {
 
 // A row's change marks at one `paint` (render): KleinView.rowMarks
 // decides, this applies them (data-mark "streaming" or "changed", and the
-// bb-fresh fade) and notes whether a row keeps a mark.
+// data-fresh fade) and notes whether a row keeps a mark.
 function markRow(row, ref, shown, paint) {
     const change = KleinRecording.bbChange(paint.track, ref.board, ref.key, paint.rule.t);
     const marks = KleinView.rowMarks({ ...paint.rule, change, shown, seen: row.tChange });
@@ -216,8 +216,8 @@ function markRow(row, ref, shown, paint) {
     } else {
         delete row.row.dataset.mark;
     }
-    if (marks.fade === "restart") restartClass(row.row, "bb-fresh");
-    else if (marks.fade === "clear") row.row.classList.remove("bb-fresh");
+    if (marks.fade === "restart") restartAttr(row.row, "data-fresh");
+    else if (marks.fade === "clear") row.row.removeAttribute("data-fresh");
 }
 
 // One board's header and rows. A closed board, or the collapsed sidebar,

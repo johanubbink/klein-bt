@@ -516,7 +516,7 @@ kbd {
 
 /* A value that just changed: a 2 px edge left of the key and the value
    in --changed, the accent. Live or playing, both fade out once over
-   --fade (bb-fresh); paused on a moment, they hold while the change is
+   --fade (data-fresh); paused on a moment, they hold while the change is
    under one sample old (data-mark="changed"). A key that changes at nearly
    every sample (data-mark="streaming") is not news each time: a steady dim
    edge instead. */
@@ -539,8 +539,8 @@ kbd {
 @keyframes bb-fresh-text {
     from { color: var(--changed); }
 }
-.bb-row.bb-fresh::before { animation: fade-out var(--fade) ease-in; }
-.bb-row.bb-fresh .bb-value { animation: bb-fresh-text var(--fade) ease-in; }
+.bb-row[data-fresh]::before { animation: fade-out var(--fade) ease-in; }
+.bb-row[data-fresh] .bb-value { animation: bb-fresh-text var(--fade) ease-in; }
 
 /* Banners — one stack along the top of the canvas (rules §8.3).
    ------------------------------------------------------------------
@@ -1814,7 +1814,7 @@ button.tl-chevron:focus-visible { outline: 2px solid var(--accent); }
 /* Reduced motion: last in the file, so it overrides every animation and
    transition above at equal specificity. */
 @media (prefers-reduced-motion: reduce) {
-    .bb-row.bb-fresh::before, .bb-row.bb-fresh .bb-value { animation: none; }
+    .bb-row[data-fresh]::before, .bb-row[data-fresh] .bb-value { animation: none; }
     .bb-chevron .icon, #log-collapse .icon { transition: none; }
     .node-rect { transition: none; }
     .node .mk-arc, .fold-toggle.running .fold-pill { animation: none; }

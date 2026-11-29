@@ -193,7 +193,7 @@ function paintRule(mode, primed, reducedMotion) {
 // paint, which is not a change: the key is just being seen). Returns
 //   streaming   the steady streaming mark (data-mark="streaming", a dim edge)
 //   marked      the static mark (data-mark="changed")
-//   fade        the row's one-shot fade (bb-fresh): "restart" it for a
+//   fade        the row's one-shot fade (data-fresh): "restart" it for a
 //               change seen as it passes in a shown row, "clear" it
 //               (also one a hidden row never played: an animation doesn't
 //               run under display: none, and would play on showing, long

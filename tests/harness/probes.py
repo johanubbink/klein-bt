@@ -524,7 +524,7 @@ _READ_INSPECTOR = """
 # The Blackboard panel as shown, from its data hooks, in one task: its
 # header's title and count; per board (data-board) its count and per key
 # (data-key) the value shown; the keys marked as just changed (data-mark
-# "changed"), the rows fading (.bb-fresh), the selected key ([board, key],
+# "changed"), the rows fading (data-fresh), the selected key ([board, key],
 # aria-current), the boards open (aria-expanded) and the empty line (null
 # while hidden). Also a part of other one-task reads.
 BOARDS = """() => {
@@ -542,10 +542,10 @@ BOARDS = """() => {
     }
   }
   const empty = document.getElementById("bb-empty");
-  return { title: document.querySelector("#sidebar .panel-title").textContent,
+  return { title: document.querySelector('#sidebar [data-part="title"]').textContent,
            count: document.getElementById("bb-count").textContent,
            boards, counts, open, marked, selected,
-           fading: document.querySelectorAll("#bb-groups .bb-fresh").length,
+           fading: document.querySelectorAll("#bb-groups [data-fresh]").length,
            empty: empty.hidden ? null : empty.textContent };
 }"""
 
@@ -954,6 +954,28 @@ class BrowserProbe:
         """A locator for the Blackboard panel's row of ``key`` on ``board``."""
         return self.page.locator(f'#bb-groups [data-board="{board}"] [data-key="{key}"]')
 
+    def click_log_row(self, seq, seg=None):
+        """Click the Log's row of record ``seq`` (of segment ``seg``, or
+        any), in view, with the mouse."""
+        where = "" if seg is None else f'[data-seg="{seg}"]'
+        self.page.click(f'#log-rows [data-seq="{seq}"]{where}:not([hidden])')
+
+    def click_log_row_in_view(self, nth):
+        """Click the ``nth`` Log row shown whole (or the last), found and
+        clicked in one task: the rows in view are reused as records arrive,
+        so a row found first may be another record when clicked. Returns its
+        ``(seg, seq, uid)``."""
+        return tuple(self.page.evaluate("""(nth) => {
+          const body = document.getElementById('log-body').getBoundingClientRect();
+          const head = document.querySelector('.log-head').getBoundingClientRect().bottom;
+          const rows = [...document.querySelectorAll('#log-rows [data-seq]:not([hidden])')]
+            .filter(r => { const b = r.getBoundingClientRect(); return b.top >= head && b.bottom <= body.bottom; })
+            .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
+          const pick = rows[Math.min(nth, rows.length - 1)];
+          pick.click();
+          return [Number(pick.dataset.seg), Number(pick.dataset.seq), Number(pick.dataset.uid)];
+        }""", nth))
+
     def board_row_in_view(self, board, key):
         """Whether the Blackboard panel shows the row of ``key`` on
         ``board`` whole, inside its scrolled list."""
@@ -978,6 +1000,46 @@ class BrowserProbe:
     def timeline_rows(self):
         """The Timeline's rows as listed, in order (``_TIMELINE_ROWS``)."""
         return self.page.evaluate(_TIMELINE_ROWS)
+
+    def short_timeline(self, px):
+        """The Log made tall, so the Timeline is ``px`` high, then the next
+        frame; returns a function that puts the Log's height back."""
+        old = self.page.evaluate(
+            "(px) => { const s = document.documentElement.style, old = s.getPropertyValue('--log-height');"
+            " s.setProperty('--log-height', (document.getElementById('timeline-view').clientHeight"
+            " - px) + 'px'); return old; }", px)
+        self.next_frame()
+        return lambda: self.page.evaluate(
+            "(h) => document.documentElement.style.setProperty('--log-height', h)", old)
+
+    def timeline_row_box(self, uid):
+        """``uid``'s Timeline row on screen (top, bottom), the axis's bottom
+        (below) and height (head), the panel's bottom (end) and how far it
+        is scrolled."""
+        return self.page.evaluate("""(uid) => {
+          const p = document.getElementById('tl-panel');
+          const r = document.querySelector(`#tl-rows [data-uid="${uid}"]`).getBoundingClientRect();
+          const head = p.querySelector('.tl-head').getBoundingClientRect();
+          return { top: r.top, bottom: r.bottom, below: head.bottom, head: head.bottom - p.getBoundingClientRect().top,
+                   end: p.getBoundingClientRect().top + p.clientHeight, scrolled: p.scrollTop };
+        }""", uid)
+
+    def scroll_timeline(self, by):
+        """Scroll the Timeline's rows ``by`` px (``None``: to the end), then
+        the next frame."""
+        self.page.evaluate("(by) => { const p = document.getElementById('tl-panel');"
+                           " p.scrollTop = by === null ? p.scrollHeight : p.scrollTop + by; }", by)
+        self.next_frame()
+
+    def timeline_on_top(self, uid):
+        """The uid of the row drawn just under the Timeline's axis, at the
+        label of ``uid``'s row (a sticky section header covers others)."""
+        return self.page.evaluate("""(uid) => {
+          const top = document.querySelector('#tl-panel .tl-head').getBoundingClientRect().bottom;
+          const left = document.querySelector(`#tl-rows [data-uid="${uid}"]`).getBoundingClientRect().left;
+          const row = document.elementFromPoint(left + 120, top + 8)?.closest('[data-id]');
+          return row && row.dataset.uid !== undefined ? Number(row.dataset.uid) : null;
+        }""", uid)
 
     def timeline_shapes(self):
         """Every Timeline row's shapes on screen (``_TIMELINE_SHAPES``)."""
@@ -1014,9 +1076,10 @@ class BrowserProbe:
     def treemap(self):
         """The tree map as drawn (``KleinTreemap.debug``): every dot with its
         uid, place, status, "was" status, selected, link, hover and dim flags
-        and the name shown beside it; the lit edges; its box. ``None``
-        without one."""
-        return self.page.evaluate("() => KleinTreemap.debug()")
+        and the name shown beside it; the lit edges; its box; and the box of
+        the right column it heads (``column``). ``None`` without one."""
+        return self.page.evaluate("() => { const d = KleinTreemap.debug(); return d && { ...d,"
+                                  " column: document.getElementById('tl-side').getBoundingClientRect().toJSON() }; }")
 
     def click_map(self, uid):
         """Click ``uid``'s dot on the tree map, then wait for the next frame."""

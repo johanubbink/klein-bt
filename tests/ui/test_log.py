@@ -119,7 +119,7 @@ _JUMP = """([seg, t0, t1, before, board, key]) => {
   else renderBlackboards(KleinRecording.bbAt(s, t0), { track: s.bb, t: t0, mode: before });
   (""" + _OPEN_BOARD + """)(board);
   renderBlackboards(KleinRecording.bbAt(s, t1), { track: s.bb, t: t1, mode: 'live' });
-  return bbGroupEls[board].rows[key].row.classList.contains('bb-fresh');
+  return bbGroupEls[board].rows[key].row.hasAttribute('data-fresh');
 }"""
 
 class LogView:
@@ -169,7 +169,7 @@ class LogView:
           body.scrollTop = i === keys.length - 1 ? i * row : Math.min(middle, short); }""",
                            [*key, ROW])
         self.frame()
-        self.page.click(f'#log-rows .log-row[data-seg="{key[0]}"][data-seq="{key[1]}"]:not([hidden])')
+        self.browser.click_log_row(key[1], seg=key[0])
 
 
 class LogTest(LogView, DashboardCase):
@@ -497,7 +497,7 @@ class LogTest(LogView, DashboardCase):
           await (""" + NEXT_FRAME + """)();
           return { mode: clock.mode, state: document.getElementById('tr-mode').dataset.mode,
                    play: document.getElementById('tr-play').getAttribute('aria-label'),
-                   fading: document.querySelectorAll('#bb-panel .bb-fresh').length,
+                   fading: document.querySelectorAll('#bb-panel [data-fresh]').length,
                    t: KleinCursor.cursorPos(clock, performance.now(), shownRecording()).t };
         }""")
         self.assertEqual([started["mode"], started["state"], started["play"]],
@@ -506,7 +506,7 @@ class LogTest(LogView, DashboardCase):
         self.assertEqual(started["fading"], 0, "starting to play is not a change")
         self.page.wait_for_function(
             "([b, k]) => bbGroupEls[b] && bbGroupEls[b].rows[k]"
-            " && bbGroupEls[b].rows[k].row.classList.contains('bb-fresh')",
+            " && bbGroupEls[b].rows[k].row.hasAttribute('data-fresh')",
             arg=[board, key], timeout=5000)
         # The panel painted at t0, then live at the change, in one task
         # (nothing repaints in between).

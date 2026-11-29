@@ -176,6 +176,13 @@ function restartClass(el, cls) {
     el.classList.add(cls);
 }
 
+// The same for an attribute (a blackboard row's data-fresh fade).
+function restartAttr(el, name) {
+    el.removeAttribute(name);
+    void el.getBoundingClientRect();
+    el.setAttribute(name, "");
+}
+
 // Reconcile `container`'s children with `keys`, in that order, through
 // `cache`: key -> its entry, whose `nodes` are its elements. A new key's
 // entry is create(key), its nodes appended; every key's entry is then
@@ -212,6 +219,6 @@ function reducedMotion() {
 }
 
 export {
-    drag, dragEdge, blurOnClick, pane, stored, store, setText, setAttr, setStyle, el, restartClass,
+    drag, dragEdge, blurOnClick, pane, stored, store, setText, setAttr, setStyle, el, restartClass, restartAttr,
     syncKeyed, reducedMotion,
 };

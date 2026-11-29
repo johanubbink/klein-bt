@@ -418,18 +418,7 @@ class TimelineTest(DashboardCase):
         # A Log row click...
         self.page.evaluate("() => { document.getElementById('log-body').scrollTop = 100; }")
         self.frame()
-        # Found and clicked in one task: the rows in view are reused as
-        # records arrive, so a row found first may be another record when clicked.
-        seg, seq, uid = self.page.evaluate("""(row) => {
-          const body = document.getElementById('log-body').getBoundingClientRect();
-          const rows = [...document.querySelectorAll('#log-rows .log-row:not([hidden])')]
-            .filter(r => { const b = r.getBoundingClientRect();
-                           return b.top >= body.top + row && b.bottom <= body.bottom; })
-            .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
-          const pick = rows[Math.min(8, rows.length - 1)];
-          pick.click();
-          return [Number(pick.dataset.seg), Number(pick.dataset.seq), Number(pick.dataset.uid)];
-        }""", ROW)
+        seg, seq, uid = self.browser.click_log_row_in_view(8)
         model = Model(self.gw.require_debug_state())
         t = model.record(seg, seq)[0]
         # ...selects its node, and puts the playhead on its time.
@@ -461,36 +450,15 @@ class TimelineTest(DashboardCase):
         }""", ROW)
         self.assertEqual(sel, [pos["seg"], pos["seq"] - 1, True, True])
 
-    def short_timeline(self, px):
-        """The Log made tall, so the Timeline is ``px`` high; returns a
-        function that puts the Log's height back."""
-        old = self.page.evaluate(
-            "(px) => { const s = document.documentElement.style, old = s.getPropertyValue('--log-height');"
-            " s.setProperty('--log-height', (document.getElementById('timeline-view').clientHeight"
-            " - px) + 'px'); return old; }", px)
-        self.frame()
-        return lambda: self.page.evaluate(
-            "(h) => document.documentElement.style.setProperty('--log-height', h)", old)
-
-    def row_box(self, uid):
-        """``uid``'s Timeline row on screen, the axis's bottom, the panel's
-        bottom and how far it is scrolled."""
-        return self.page.evaluate("""(uid) => {
-          const p = document.getElementById('tl-panel');
-          const r = document.querySelector(`#tl-rows .tl-row[data-uid="${uid}"]`).getBoundingClientRect();
-          const head = document.querySelector('.tl-head').getBoundingClientRect();
-          return { top: r.top, bottom: r.bottom, below: head.bottom,
-                   end: p.getBoundingClientRect().top + p.clientHeight, scrolled: p.scrollTop };
-        }""", uid)
-
     def test_f_scrolls_the_timeline_to_the_running_rows(self):
         _model, runs = self.attempts()
         self.click_time((runs[2][0] + runs[2][1]) / 2)          # PickLock running
-        self.addCleanup(self.short_timeline(120))               # its row out of view
+        self.addCleanup(self.browser.short_timeline(120))               # its row out of view
         body = "document.getElementById('tl-panel')"
         self.page.evaluate(f"() => {{ {body}.scrollTop = 0; document.activeElement.blur(); }}")
         self.frame()
-        self.assertGreater(self.row_box(PICKLOCK)["bottom"], self.row_box(PICKLOCK)["end"])
+        box = self.browser.timeline_row_box(PICKLOCK)
+        self.assertGreater(box["bottom"], box["end"])
         self.page.evaluate("() => zoomBehavior.translateBy(svg, 3000, 0)")  # the cards off-screen
         self.addCleanup(self.page.evaluate, "() => zoomBehavior.translateBy(svg, -3000, 0)")
         camera = self.browser.camera()
@@ -498,7 +466,7 @@ class TimelineTest(DashboardCase):
         self.frame()
         self.browser.settle()
         self.assertEqual(self.browser.camera(), camera, "the hidden canvas's camera stays")
-        box = self.row_box(PICKLOCK)
+        box = self.browser.timeline_row_box(PICKLOCK)
         self.assertGreater(box["scrolled"], 0)
         self.assertGreaterEqual(box["top"], box["below"] + ROW - 1, "under the sticky header")
         self.assertLessEqual(box["bottom"], box["end"])
@@ -506,11 +474,11 @@ class TimelineTest(DashboardCase):
         # (rules §5.3).
         self.page.evaluate(f"() => {{ {body}.scrollTop -= 12; }}")
         self.frame()
-        box = self.row_box(PICKLOCK)
+        box = self.browser.timeline_row_box(PICKLOCK)
         self.assertLessEqual(box["bottom"], box["end"])
         self.page.keyboard.press("f")
         self.frame()
-        self.assertEqual(self.row_box(PICKLOCK)["scrolled"], box["scrolled"])
+        self.assertEqual(self.browser.timeline_row_box(PICKLOCK)["scrolled"], box["scrolled"])
 
     def test_open_in_timeline_keeps_selection_and_cursor(self):
         """The inspector's other-view button and the keys 1 and 2 switch views
@@ -520,7 +488,7 @@ class TimelineTest(DashboardCase):
         _model, runs = self.attempts()
         self.click_time(runs[1][0])
         cursor = self.page.evaluate("clock")
-        self.addCleanup(self.short_timeline(120))
+        self.addCleanup(self.browser.short_timeline(120))
         b.view("tree")
         b.select(PICKLOCK)
         self.page.evaluate("() => { document.getElementById('tl-panel').scrollTop = 0; }")
@@ -531,7 +499,7 @@ class TimelineTest(DashboardCase):
         self.assertEqual(b.inspector()["open"], ["tree", "Open in Tree 1"])
         self.assertEqual(b.selection(), {"kind": "node", "uid": PICKLOCK})
         self.assertEqual(self.page.evaluate("clock"), cursor)
-        box = self.row_box(PICKLOCK)
+        box = self.browser.timeline_row_box(PICKLOCK)
         self.assertGreaterEqual(box["top"], box["below"] - 1, "the row under the axis")
         self.assertLessEqual(box["bottom"], box["end"] + 1, "the row in view")
         b.screenshot(SHOTS, "opened_on_a_selection")
@@ -541,7 +509,8 @@ class TimelineTest(DashboardCase):
         self.page.evaluate("() => { document.getElementById('tl-panel').scrollTop = 0; }")
         self.assertTrue(b.key_acted("2"))           # 2, then 1: the same
         self.assertEqual((b.shown_view(), b.selection()["uid"]), ("timeline", PICKLOCK))
-        self.assertLessEqual(self.row_box(PICKLOCK)["bottom"], self.row_box(PICKLOCK)["end"] + 1)
+        box = self.browser.timeline_row_box(PICKLOCK)
+        self.assertLessEqual(box["bottom"], box["end"] + 1)
         self.assertFalse(b.key_acted("2"), "2 in the Timeline view: nothing to do")
         self.assertTrue(b.key_acted("1"))
         self.assertEqual((b.shown_view(), self.page.evaluate("clock")), ("tree", cursor))
@@ -1034,41 +1003,23 @@ class TimelineReplayTest(DashboardCase):
             self.assertLessEqual(abs(g - w), 1)
 
     def test_nested_header_sticks_only_inside_its_section(self):
-        page = self.page
-        height = page.evaluate("() => document.documentElement.style.getPropertyValue('--log-height')")
-        page.evaluate("() => document.documentElement.style.setProperty('--log-height',"
-                      " (document.getElementById('timeline-view').clientHeight - 77) + 'px')")
-        self.frame()
-        geometry = """() => {
-          const body = document.getElementById('tl-panel');
-          const top = document.querySelector('#tl-panel .tl-head').getBoundingClientRect().bottom;
-          const box = (uid) => document.querySelector(`#tl-rows .tl-row[data-uid="${uid}"]`)
-                                .getBoundingClientRect();
-          const hit = document.elementFromPoint(box(1).left + 120, top + 8);
-          return { scroll: body.scrollTop, max: body.scrollHeight - body.clientHeight, top,
-                   door: box(7).top, pass: box(13).top, main: box(1).top,
-                   onTop: hit && hit.closest('.tl-row') && hit.closest('.tl-row').dataset.uid };
-        }"""
+        b = self.browser
+        restore = b.short_timeline(b.timeline_row_box(1)["head"] + 2 * ROW)     # the axis and two rows
         try:
-            # Inside DoorClosed (PickLock's row at the top): its header is the stuck one.
-            page.evaluate("""() => { const b = document.getElementById('tl-panel');
-              const r = document.querySelector('#tl-rows .tl-row[data-uid="11"]');
-              b.scrollTop += r.getBoundingClientRect().top - b.getBoundingClientRect().top - 84; }""")
-            self.frame()
-            g = page.evaluate(geometry)
-            self.assertAlmostEqual(g["door"], g["top"], delta=1, msg=g)
-            self.assertEqual(g["onTop"], "7", g)
+            # Inside DoorClosed (PickLock's row at the panel's bottom): its header is the stuck one.
+            box = b.timeline_row_box(PICKLOCK)
+            b.scroll_timeline(box["top"] - box["below"] - 2 * ROW)
+            self.assertAlmostEqual(b.timeline_row_box(7)["top"], box["below"], delta=1)
+            self.assertEqual(b.timeline_on_top(1), 7)
             # Scrolled past DoorClosed (back in the main tree): the main header again.
-            page.evaluate("() => { const b = document.getElementById('tl-panel');"
-                          " b.scrollTop = b.scrollHeight; }")
-            self.frame()
-            g = page.evaluate(geometry)
-            self.assertGreater(g["scroll"], 0, g)
-            self.assertLess(g["pass"] - g["top"], 2 * ROW, f"scrolled past DoorClosed: {g}")
-            self.assertAlmostEqual(g["main"], g["top"], delta=1, msg=f"main header stuck: {g}")
-            self.assertLessEqual(g["door"] + ROW, g["pass"] + 1, f"DoorClosed's header let go: {g}")
+            b.scroll_timeline(None)
+            door, passing, main = (b.timeline_row_box(u) for u in (7, 13, 1))
+            self.assertGreater(main["scrolled"], 0, main)
+            self.assertLess(passing["top"] - main["below"], 2 * ROW, f"scrolled past DoorClosed: {passing}")
+            self.assertAlmostEqual(main["top"], main["below"], delta=1, msg=f"main header stuck: {main}")
+            self.assertLessEqual(door["top"] + ROW, passing["top"] + 1, f"DoorClosed's header let go: {door}")
         finally:
-            page.evaluate("(h) => document.documentElement.style.setProperty('--log-height', h)", height)
+            restore()
 
 
 if __name__ == "__main__":

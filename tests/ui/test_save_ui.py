@@ -306,7 +306,7 @@ class SaveTreeSwapTest(_SaveCase):
         self.browser.view("timeline")
         self.page.evaluate("() => { document.getElementById('log-body').scrollTop = 0; }")
         self.frame()
-        self.page.click('#log-rows .log-row[data-seq="3"]:not([hidden])')
+        self.browser.click_log_row(3)
         self.frame()
         self.assertTrue(self.page.evaluate("document.body.classList.contains('viewing-past')"))
         self.assertEqual(self.page.evaluate(_PANEL), NO_BOARD)

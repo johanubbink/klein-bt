@@ -686,6 +686,15 @@ FLAG = f"""() => {{
                        .map(t => t.getBoundingClientRect().toJSON()) }};
 }}"""
 
+# The long strip's scrollbar as drawn (``BrowserProbe.scrollbar``).
+SCROLLBAR = """() => {
+  const el = document.getElementById('overview');
+  const box = (sel) => { const e = el.querySelector(sel);
+                         return e.hidden ? null : e.getBoundingClientRect().toJSON(); };
+  return { shown: getComputedStyle(el.querySelector('[data-part="scrollbar"]')).opacity === '1',
+           track: box('[data-part="scrollbar"]'), thumb: box('[data-part="thumb"]'),
+           ov: strips.bar.debug() }; }"""
+
 # The bar as shown: its mode (data-mode), the live box (its data-state:
 # "live", "go-live", "offline", "end", "go-end"; its word and tooltip), the
 # time shown and its tooltip (the cursor flag's), whether the live box is a button (Go live, Go
@@ -1360,17 +1369,20 @@ class BrowserProbe:
         leaves shown."""
         return self.page.evaluate(FLAG)
 
-    def scrollbar(self):
+    def scrollbar(self, shown=False):
         """The long strip's scrollbar as drawn: ``shown`` (opacity 1: the
         pointer is over the strip), ``track`` and ``thumb`` (``None``
-        without one) boxes, and the strip's debug (``ov``)."""
-        return self.page.evaluate("""() => {
-          const el = document.getElementById('overview');
-          const box = (sel) => { const e = el.querySelector(sel);
-                                 return e.hidden ? null : e.getBoundingClientRect().toJSON(); };
-          return { shown: getComputedStyle(el.querySelector('[data-part="scrollbar"]')).opacity === '1',
-                   track: box('[data-part="scrollbar"]'), thumb: box('[data-part="thumb"]'),
-                   ov: strips.bar.debug() }; }""")
+        without one) boxes, and the strip's debug (``ov``). With ``shown``,
+        once it has faded in."""
+        if shown:
+            self.page.wait_for_function(f"({SCROLLBAR})().shown", timeout=3000)
+        return self.page.evaluate(SCROLLBAR)
+
+    def wait_live_title_change(self, title):
+        """Until the live box's tooltip is no longer ``title`` (offline it
+        counts the seconds since last seen on); the bar then."""
+        self.page.wait_for_function(f"(c) => ({_READ_BAR})().live.title !== c", arg=title, timeout=3000)
+        return self.bar()
 
     def type_span(self, text, key="Enter"):
         """Type ``text`` into the bar's window length, as a person does

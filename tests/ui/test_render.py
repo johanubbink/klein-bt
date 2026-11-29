@@ -1277,9 +1277,8 @@ class RenderTest(DashboardCase):
                 self.assertEqual((rec["state"], rec["mark"], rec["red"]), ("offline", "slashed", False))
                 self.assertEqual((offline["time"], b.flag()), ("", None), "offline: no time shown")
                 seen = lambda title: int(title.split()[2])          # noqa: E731
-                b.page.wait_for_function("(c) => document.getElementById('tr-live').title !== c",
-                                         arg=offline["live"]["title"], timeout=3000)
-                self.assertGreater(seen(b.bar()["live"]["title"]), seen(offline["live"]["title"]),
+                later = b.wait_live_title_change(offline["live"]["title"])
+                self.assertGreater(seen(later["live"]["title"]), seen(offline["live"]["title"]),
                                    "the time since seen counts on")
                 # No step back: the last state painted stays painted, and it is
                 # the recording's head.

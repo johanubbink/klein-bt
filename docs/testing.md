@@ -222,8 +222,9 @@ Groot2 request on its own socket, for driving a target without klein.
   tests read the time shown only there, through `SHOWN_TIME` /
   `SHOWN_TIME_TIP` or `flag()` (the shown view's cursor flag, its
   `[data-time]` hook: text, tooltip, side, view and boxes; `None` live and
-  offline)), `scrollbar()` (the long strip's scrollbar: shown, its track
-  and thumb),
+  offline)), `wait_live_title_change(title)` (until the live box's tooltip
+  moves on), `scrollbar(shown)` (the long strip's scrollbar: shown, its
+  track and thumb; `shown=True` waits for it to fade in),
   `type_span(text, key)` (the window's length typed into the bar, then Enter
   or Esc), `recorder()` (the rail's recorder: state, mark, whether it is the
   recorder's red, tooltip, Save, rows and boxes), `banners()` (key, text, whether it fades),

@@ -358,9 +358,7 @@ class EvictionTest(DashboardCase):
         page.evaluate("() => KleinWindow.set(KleinCursor.headTime(shownRecording()))")
         self.frame()
         b.hover_strip("bar", b.strip_box("bar")["x"] + 20)
-        page.wait_for_function("getComputedStyle(document.querySelector("
-                               "'#overview [data-part=\"scrollbar\"]')).opacity === '1'", timeout=3000)
-        sb = b.scrollbar()
+        sb = b.scrollbar(shown=True)
         ov = sb["ov"]
         kb = ov["width"] / (head - T0)
         self.assertEqual((ov["sb"]["t0"], ov["sb"]["t1"]), (T0, head))

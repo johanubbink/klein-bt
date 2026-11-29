@@ -194,9 +194,10 @@ and why it loses nothing, is in [protocol.md](protocol.md#how-klein-records).
   segment, same run.
 - **Outage**: a request timeout from either poller or the handshake (`T`)
   marks that the robot may have gone; a good `S` clears the mark, so a lone
-  timed-out `B` changes nothing. A timed-out `S` ends the open segment at the
-  head (`end_at_head`), the last drain and so the last time klein heard from
-  the robot; the re-handshake when telemetry resumes re-arms and adds an
+  timed-out `B` changes nothing. A timed-out `S` ends the open segment when
+  klein last heard from the robot (`end_at_head`): the head (the last drain),
+  or the newest blackboard sample if a `B` was answered after it, so every
+  sample lies inside its segment; the re-handshake when telemetry resumes re-arms and adds an
   `outage` gap from that end (`ended_at`) to the new `t_begin`. If only a
   `B` timed out and the robot is back as a new publisher by the next `S`,
   the re-arm ends the segment the same way and adds the same gap. A restart

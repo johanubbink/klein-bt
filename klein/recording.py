@@ -264,6 +264,7 @@ class BlackboardTrack:
 
     def __init__(self):
         self.t_start = None         # the first sample, moved up by eviction
+        self.t_last = None          # the newest sample
         self.nbytes = 0
         self._boards = {}           # board -> time first seen, in tree order
         self._current = BlackboardDiff()    # the values as of the newest sample
@@ -280,6 +281,7 @@ class BlackboardTrack:
         ``[(board, key, json_or_None)]``."""
         if self.t_start is None:
             self.t_start = t
+        self.t_last = t
         for board in boards:
             self._boards.setdefault(board, t)
         changes = self._current.update(boards)
@@ -335,7 +337,7 @@ class BlackboardTrack:
     def snapshot(self):
         """A copy that later samples and evictions leave as it is."""
         copy = BlackboardTrack()
-        copy.t_start, copy.nbytes = self.t_start, self.nbytes
+        copy.t_start, copy.t_last, copy.nbytes = self.t_start, self.t_last, self.nbytes
         copy._boards = dict(self._boards)
         copy._current = self._current.copy()
         copy._ts = {name: list(times) for name, times in self._ts.items()}
@@ -421,11 +423,13 @@ class Recording:
         self._notify("segment_end", segment)
 
     def end_at_head(self):
-        """End the open segment, if any, at the head (or at its begin, before
-        the head reaches it)."""
+        """End the open segment, if any, when klein last heard from the robot:
+        at the head or at its newest blackboard sample, whichever is later (a
+        ``B`` answered after the last drain), and never before its begin."""
         segment = self.open_segment
         if segment is not None:
-            self.end_segment(max(self.head or segment.t_begin, segment.t_begin))
+            heard = [t for t in (self.head, segment.blackboard.t_last) if t is not None]
+            self.end_segment(max(heard + [segment.t_begin]))
 
     def append(self, records):
         segment = self.open_segment

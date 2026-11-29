@@ -14,7 +14,8 @@ docs/architecture.md, "Recording", and for the wire side docs/protocol.md,
 * ``drain``: one ``t`` into the open segment; a drain of the publisher's cap
   adds an ``overflow`` gap and re-arms. Then eviction, and the head moves.
 * ``note_timeout`` and ``robot_lost``: the evidence of an outage. The open
-  segment ends at the head, the last time klein heard from the robot.
+  segment ends when klein last heard from the robot: the head, or a
+  blackboard sample answered after the last drain.
 
 It hides the session's state (armed, a publisher that can't record, a
 timeout since the last good poll) and the mapping of klein's monotonic
@@ -172,13 +173,13 @@ class Recorder:
     def note_timeout(self):
         """A request timed out: the robot may have gone. A good status poll
         (``drain``) clears this; an ``arm`` before one ends the open segment
-        at the head and adds the outage gap."""
+        (``Recording.end_at_head``) and adds the outage gap."""
         self._timed_out = True
 
     def robot_lost(self):
-        """A status poll timed out: end the open segment at the head, the last
-        time klein heard from the robot. The re-handshake when telemetry
-        resumes arms again, after the outage gap from that end."""
+        """A status poll timed out: end the open segment when klein last
+        heard from the robot (``Recording.end_at_head``). The re-handshake
+        when telemetry resumes arms again, after the outage gap from that end."""
         self.armed = False
         if self.recording is not None:
             self.recording.end_at_head()

@@ -88,7 +88,7 @@ class RecorderTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(list(s[1:] for s in second.iter_records(0, second.head_seq)),
                          [(self.robot.starts[1] + 3, 4, 1)])
 
-    async def test_an_outage_ends_the_segment_at_the_head_and_the_next_arm_adds_a_gap(self):
+    async def test_an_outage_ends_the_segment_when_klein_last_heard_and_the_next_arm_adds_a_gap(self):
         async def lost(recorder):
             recorder.robot_lost()
 
@@ -98,8 +98,15 @@ class RecorderTest(unittest.IsolatedAsyncioTestCase):
         async def good_poll(recorder):
             await recorder.drain()
 
+        async def sample(recorder):
+            self.now += 0.003               # a B reply between the drain and the freeze
+            recorder.add_blackboard(self.now, {"MainTree": {"n": 1}})
+
         cases = [
             ("a status poll timed out", [lost], False, True),
+            # It ends at that sample instead, the last time klein heard from
+            # the robot, so the sample lies inside its segment.
+            ("a blackboard sample, then a status poll timed out", [sample, lost], False, True),
             # A blackboard poll timed out, and the robot is back as a new
             # publisher before any status poll did.
             ("a timeout, then the next handshake", [timeout], True, True),
@@ -112,17 +119,18 @@ class RecorderTest(unittest.IsolatedAsyncioTestCase):
                 await self.arm()
                 self.now += 0.25
                 await self.drain([(5, 1, 1)])
-                head = self.rec.head
                 for step in steps:
                     await step(self.recorder)
+                heard = max([self.rec.head] + [c[0] for c in
+                                               self.rec.segments[0].blackboard.changes()])
                 self.assertEqual(self.recorder.armed, armed)
                 await self.arm()                        # the re-handshake
                 first, second = self.rec.segments
                 self.assertIs(first.layout, second.layout)
                 self.assertEqual(self.runs(), [[0, 1]])
                 if outage:
-                    self.assertEqual(first.t_end, head)
-                    self.assertEqual(self.rec.gaps, [(head, second.t_begin, "outage")])
+                    self.assertEqual(first.t_end, heard)
+                    self.assertEqual(self.rec.gaps, [(heard, second.t_begin, "outage")])
                 else:
                     self.assertEqual(first.t_end, second.t_begin)
                     self.assertEqual(self.rec.gaps, [])

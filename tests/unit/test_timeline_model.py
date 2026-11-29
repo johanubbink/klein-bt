@@ -393,7 +393,51 @@ def lane_shape_vectors():
                "args": [{"$ref": "track"}, "B", key, 1500, 4000, width, 3500], "expect": want}
               for key, width, want in lanes]
     return {"modules": {"KleinRecording": str(STATIC / "recording.js"),
-                        "KleinLanes": str(STATIC / "lanes.js")}, "cases": cases}
+                        "KleinLanes": str(STATIC / "lanes.js")}, "cases": cases + strip_shape_cases()}
+
+
+def strip_shape_cases():
+    """The inspector's strips by hand: a node's row with a pin per failure
+    (the cursor's current, two in one pixel drawn once unless one is
+    current); a number's step sparkline over its area, unset left blank; an
+    enum's segments, shaded by first appearance (a value back again keeps
+    its shade), the cursor's emphasised, labelled (escaped) only where the
+    label fits; an object's ticks on a base line to the head, the last one
+    at or before the cursor emphasised."""
+    marks = {"bars": [{"t0": 1000, "t1": 1400, "end": 3}], "marks": [{"t": 1600, "status": 3}],
+             "failures": [1400, 1600, 1601], "changes": []}
+    cases = [{"name": "nodeStrip", "call": "KleinLanes.nodeStrip", "args": [marks, 1000, 0.1, 1600],
+              "expect": _shape("bar", "tl-bar s-3", "0.00", "40.00", 3) + _shape("cap", "tl-cap s-3", "37.00", status=3)
+              + _shape("mark", "tl-mark s-3", "58.50", status=3)
+              + '<i class="ov-pin" data-shape="pin" style="left:40.00px"></i>'
+              + '<i class="ov-pin current" data-shape="pin" data-current style="left:60.00px"></i>'
+              + '<i class="ov-pin" data-shape="pin" style="left:60.10px"></i>'},
+             {"name": "nodeStrip with no marks", "call": "KleinLanes.nodeStrip", "args": [None, 1000, 0.1, 1600],
+              "expect": ""}]
+    svg = '<svg class="ln-strip" width="{}" height="24">{}</svg>'
+    seg = ('<rect class="ln-seg v{}{}" data-shape="seg" data-value="{}" x="{}" y="6" width="{}" height="12"'
+           ' rx="2"/>')
+    label = '<text class="ln-seg-t{}" data-shape="label" x="{}" y="16">{}</text>'
+    tick = '<line class="ln-tick{}" data-shape="tick" x1="{x}" x2="{x}" y1="6" y2="18"/>'
+    strips = [
+        ("a number", {"start": 1, "changes": [{"t": 2000, "value": 3}, {"t": 3000, "value": None}]}, 40, 2500,
+         {"kind": "number", "html": svg.format(40, '<path class="ln-area" data-shape="area" '
+                                                   'd="M0.0 24V20.0H8.0V24ZM8.0 24V4.0H24.0V24Z"/>'
+                                                   '<path class="ln-spark" data-shape="spark" '
+                                                   'd="M0.0 20.0H8.0M8.0 20.0V4.0M8.0 4.0H24.0"/>')}),
+        ("a string", {"start": "go", "changes": [{"t": 3000, "value": "a<b"}, {"t": 3400, "value": "go"}]}, 400,
+         3200, {"kind": "enum", "html": svg.format(400, seg.format(0, "", "go", "0.5", "239.0")
+                                                   + label.format("", "4.0", "go")
+                                                   + seg.format(1, " on", "a&lt;b", "240.5", "63.0")
+                                                   + label.format(" on", "244.0", "a&lt;b")
+                                                   + seg.format(0, "", "go", "304.5", "15.0"))}),
+        ("an object", {"start": {"x": 1}, "changes": [{"t": 2000, "value": {"x": 2}}, {"t": 3000, "value": {"x": 3}}]},
+         40, 2500, {"kind": "object", "html": svg.format(40, '<line class="ln-base" x1="0" x2="32.0" y1="12" y2="12"/>'
+                                                         + tick.format(" on", x="8.0") + tick.format("", x="24.0"))}),
+    ]
+    return cases + [{"name": f"keyStrip: {what}", "call": "KleinLanes.keyStrip",
+                     "args": [lane, 1500, 4000, width, 3500, t], "expect": want}
+                    for what, lane, width, t, want in strips]
 
 
 class TimelineModelTest(unittest.TestCase):

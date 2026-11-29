@@ -2,9 +2,12 @@
 // row's track): a node's soft bars capped in their outcome, its single
 // marks, a folded row's changes below it and a section header's failures
 // inside it (nodeShapes, nodeTrack); a blackboard key's value as a step
-// line with a dot per change (keyTrack). Each shape carries data-shape
-// ("bar", "cap", "mark", "kid", "fail") and, coloured by a status,
-// data-status, for the tests.
+// line with a dot per change (keyTrack). And the inspector's 24 px strips
+// over the same window (inspector.js): a node's row with a pin at each
+// failure (nodeStrip); a key's value as a step sparkline, labelled
+// segments or change ticks (keyStrip). Each shape carries data-shape
+// ("bar", "cap", "mark", "kid", "fail", "pin"; "area", "spark", "seg",
+// "label", "tick") and, coloured by a status, data-status, for the tests.
 // Pure: no DOM. Checked by gjs vectors (tests/unit/test_timeline_model.py,
 // lane_shape_vectors).
 // See docs/architecture.md, "The Timeline view".
@@ -16,6 +19,8 @@ import { escapeHtml } from "./format.js";
 
 const MARK = 3;                     // px: an outcome cap or a single mark
 const ROW = 22;                     // px, as .tl-row
+const STRIP = 24;                   // px, as #insp-strip
+const CHAR = 6.6;                   // px: a character of a lane's mono label, about
 
 // Shapes for a row's track as HTML, each drawn once per pixel.
 function shapes() {
@@ -103,4 +108,88 @@ function keyTrack(track, board, key, t0, t1, width, headT) {
         + `d="${path.join("")}"/>${dots.join("")}</svg>`;
 }
 
-export { nodeShapes, nodeTrack, keyTrack };
+// The inspector's strip for a node as HTML, from its timelineMarks over
+// the window starting at t0, k px per µs: its Timeline row's shapes
+// (nodeTrack), then a red pin at each failure, as the bar's strips draw
+// them, the one at t (the cursor's) current.
+function nodeStrip(marks, t0, k, t) {
+    const { put, html } = shapes();
+    for (const f of marks?.failures || []) {
+        const current = f === t;
+        put(`ov-pin${current ? " current" : ""}`, `data-shape="pin"${current ? " data-current" : ""}`,
+            (f - t0) * k);
+    }
+    return nodeTrack({ own: marks, kids: [], fails: [] }, t0, k) + html();
+}
+
+// The inspector's strip for a key, from its keyLane over the window (t0,
+// t1] drawn `width` px wide, up to `end` (the time shown at the head), the
+// cursor at t: {kind, html}, kind KleinView.keyKind's. A number: a step
+// sparkline over a soft area (unset left blank). An enum or a string: a
+// segment per value, one of four neutral shades per value in the order
+// they first appear, labelled where the label fits; the cursor's
+// emphasised. Anything else: a base line and a tick per change, the last
+// one at or before t emphasised.
+function keyStrip(lane, t0, t1, width, end, t) {
+    const points = [{ t: t0, value: lane.start }, ...lane.changes];
+    const kind = V.keyKind(points.map((p) => p.value));
+    const k = width / (t1 - t0);
+    const x = (time) => Math.max(0, (time - t0) * k);
+    let at = -1;
+    points.forEach((p, i) => { if (p.t <= t) at = i; });
+    const spans = points.map((p, i) => ({ ...p, i, on: i === at, x0: x(p.t),
+                                          x1: x(i + 1 < points.length ? points[i + 1].t : end) }));
+    const draw = kind === "number" ? sparkline : kind === "enum" ? segments : ticks;
+    return { kind, html: `<svg class="ln-strip" width="${width}" height="${STRIP}">`
+                         + `${draw(spans, x(end))}</svg>` };
+}
+
+// A number's spans as a step line over its area, from 20 px (the least) up
+// to 4 px (the most).
+function sparkline(spans) {
+    const levels = V.keyLevels(spans.map((p) => p.value));
+    const y = (i) => (20 - levels[i] * 16).toFixed(1);
+    const line = [], area = [];
+    for (const p of spans) {
+        if (p.value === null || p.x1 < p.x0) continue;
+        const [a, b] = [p.x0.toFixed(1), p.x1.toFixed(1)];
+        if (p.i > 0 && spans[p.i - 1].value !== null) line.push(`M${a} ${y(p.i - 1)}V${y(p.i)}`);
+        line.push(`M${a} ${y(p.i)}H${b}`);
+        area.push(`M${a} ${STRIP}V${y(p.i)}H${b}V${STRIP}Z`);
+    }
+    return `<path class="ln-area" data-shape="area" d="${area.join("")}"/>`
+        + `<path class="ln-spark" data-shape="spark" d="${line.join("")}"/>`;
+}
+
+// An enum's or a string's spans as shaded segments, labelled where the
+// label fits.
+function segments(spans) {
+    const order = [];
+    const out = [];
+    for (const p of spans) {
+        if (p.value === null || p.x1 <= p.x0) continue;
+        const label = renderValue(p.value).summary;
+        if (!order.includes(label)) order.push(label);
+        const on = p.on ? " on" : "", w = p.x1 - p.x0;
+        out.push(`<rect class="ln-seg v${order.indexOf(label) % 4}${on}" data-shape="seg" `
+                 + `data-value="${escapeHtml(label)}" x="${(p.x0 + 0.5).toFixed(1)}" y="6" `
+                 + `width="${Math.max(1, w - 1).toFixed(1)}" height="12" rx="2"/>`);
+        if (w > 8 + CHAR * label.length) {
+            out.push(`<text class="ln-seg-t${on}" data-shape="label" x="${(p.x0 + 4).toFixed(1)}" `
+                     + `y="16">${escapeHtml(label)}</text>`);
+        }
+    }
+    return out.join("");
+}
+
+// Any other value's changes as ticks on a base line to the head.
+function ticks(spans, xEnd) {
+    const out = [`<line class="ln-base" x1="0" x2="${xEnd.toFixed(1)}" y1="12" y2="12"/>`];
+    for (const p of spans.slice(1)) {
+        out.push(`<line class="ln-tick${p.on ? " on" : ""}" data-shape="tick" x1="${p.x0.toFixed(1)}" `
+                 + `x2="${p.x0.toFixed(1)}" y1="6" y2="18"/>`);
+    }
+    return out.join("");
+}
+
+export { nodeShapes, nodeTrack, keyTrack, nodeStrip, keyStrip };

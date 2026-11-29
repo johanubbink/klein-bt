@@ -2033,11 +2033,113 @@ def _port_value_cases():
             for what, ports, bindings, b, want in table]
 
 
+def _facts_cases():
+    """The inspector's facts line by hand (docs/ui-rules.md §3, "Inspector"):
+    ``nodeFacts(recent, ivs, t, origin)`` for each lead (running, since
+    before the kept start, an outcome after a run or in one tick, idle after
+    a run, a halt, a one-tick outcome, an outcome before the kept start,
+    never run; a minute-long run; times from the session's start) and the
+    ✓ / ✕ counts in the window up to t (the first interval's status is
+    no change, a change after t not yet; none without intervals);
+    ``keyFacts(tChange, count, origin)``; and ``keyKind(values)``, the
+    value strip's kind."""
+    S = 1_000_000
+
+    def ch(t0, status):
+        return {"t0": t0, "status": status}
+
+    start = lambda status: ch(None, status)            # noqa: E731
+    leads = [
+        ("running", [start(0), ch(S, 1)], 3.3 * S, 0, "Running 2.3 s"),
+        ("running since before the kept start", [start(1)], 5 * S, 0, "Running"),
+        ("running a minute and more", [start(0), ch(S, 1)], 126 * S, 0, "Running 2:05"),
+        ("failure after its run", [start(0), ch(S, 1), ch(1.4 * S, 3)], 2 * S, 0,
+         "Failure after 400 ms"),
+        ("success in one tick", [start(0), ch(2 * S, 2)], 3 * S, 0, "Success"),
+        ("an outcome whose run began before the kept start", [start(1), ch(2 * S, 2)], 3 * S, 0,
+         "Success"),
+        ("idle after a success", [ch(S, 1), ch(2.1 * S, 2), ch(3 * S, 12)], 10 * S, 0,
+         "Last run 1.1 s \u00b7 at 0:02.1"),
+        ("idle after a halt", [start(0), ch(S, 1), ch(1.5 * S, 11)], 4 * S, 0,
+         "Last run 500 ms \u00b7 at 0:01.5"),
+        ("idle after a one-tick success", [ch(S, 13), ch(2 * S, 2), ch(2.5 * S, 12)], 4 * S, 0,
+         "Last run at 0:02.0"),
+        ("idle after a skip in one tick", [start(0), ch(2 * S, 4), ch(2.5 * S, 14)], 4 * S, 0,
+         "Last run at 0:02.0"),
+        ("idle, the outcome before the kept start", [start(2), ch(3 * S, 12)], 4 * S, 0,
+         "Was Success"),
+        ("never run", [start(0)], 4 * S, 0, "Not run"),
+        ("times from the session's start", [start(0), ch(T0 + 140 * S, 1), ch(T0 + 141 * S, 2),
+                                           ch(T0 + 142 * S, 12)], T0 + 150 * S, T0,
+         "Last run 1.0 s \u00b7 at 2:21.0"),
+    ]
+    cases = [{"name": f"nodeFacts: {what}", "call": "KleinView.nodeFacts",
+              "args": [recent, [], t, origin], "expect": {"lead": want, "ok": 0, "bad": 0}}
+             for what, recent, t, origin, want in leads]
+    ivs = [{"t0": 0, "t1": S, "status": 2}, {"t0": S, "t1": 2 * S, "status": 2},
+           {"t0": 2 * S, "t1": 3 * S, "status": 1}, {"t0": 3 * S, "t1": 4 * S, "status": 3},
+           {"t0": 4 * S, "t1": 5 * S, "status": 13}, {"t0": 5 * S, "t1": 6 * S, "status": 2}]
+    cases += [{"name": "nodeFacts: counts in the window up to t", "call": "KleinView.nodeFacts",
+               "args": [[start(13)], ivs, 4.5 * S, 0],
+               "expect": {"lead": "Was Failure", "ok": 1, "bad": 1}},
+              {"name": "nodeFacts: no counts without intervals", "call": "KleinView.nodeFacts",
+               "args": [[start(0)], None, 4.5 * S, 0], "expect": {"lead": "Not run", "ok": None, "bad": None}}]
+    keys = [("never changed", None, 0, 0, {"lead": "Unchanged", "count": ""}),
+            ("changed, counted", 140 * S, 23, 0, {"lead": "Changed at 2:20.0", "count": "23 changes"}),
+            ("one change, from the session's start", T0 + 5 * S, 1, T0,
+             {"lead": "Changed at 0:05.0", "count": "1 change"}),
+            ("many", 0, 12_345, 0, {"lead": "Changed at 0:00.0", "count": "12.3k changes"})]
+    cases += [{"name": f"keyFacts: {what}", "call": "KleinView.keyFacts", "args": [t, n, origin],
+               "expect": want} for what, t, n, origin, want in keys]
+    kinds = [("numbers, one unset", [1, 2.5, None], "number"), ("strings", ["a", "b"], "enum"),
+             ("booleans", [True, False], "enum"), ("numbers and a string", [1, "b"], "enum"),
+             ("a struct", [{"x": 1}, None], "object"), ("an array", [[1, 2]], "object"),
+             ("all unset", [None], "enum")]
+    return cases + [{"name": f"keyKind: {what}", "call": "KleinView.keyKind", "args": [values],
+                     "expect": want} for what, values, want in kinds]
+
+
+def _node_activity_cases():
+    """``nodeActivity(rec, pos, uid, t0, t1, maxRecords)``'s facts on
+    ``build_named`` (eviction, a restart, a swap, duplicate timestamps), for
+    every uid at every other cursor seq of every segment, with a window
+    ending past the cursor: as the harness Model's ``node_facts``. The window
+    starts no earlier than the segment's first kept record. Too many records
+    in the window: no counts."""
+    rec, frames = build_named()
+    model = Model(dump(rec))
+    cases = store_cases("facts", frames)
+    for s in rec.segments:
+        seg, records = model.segments[s.id]
+        first = records[0][0]
+        for seq in range(seg["start_seq"], seg["head_seq"] + 1, 2):
+            t = time_at_seq(s, seq) + 1
+            t0, t1 = max(first, t - 3000), t + 500
+            pos = {"seg": s.id, "seq": seq, "t": t, "live": False}
+            for uid in s.layout.uids:
+                name = f"facts s{s.id} seq {seq} uid {uid}"
+                cases += [{"name": name, "call": "KleinView.nodeActivity",
+                           "args": [{"$ref": "facts_rec"}, pos, uid, t0, t1, 100_000], "save": "act"},
+                          {"name": f"{name}: facts", "get": "$act.facts",
+                           "expect": model.node_facts(s.id, uid, seq, t, t0, t1)}]
+    s = rec.segments[-1]
+    pos = {"seg": s.id, "seq": s.head_seq, "t": rec.head, "live": False}
+    cases += [{"name": "facts: too many records", "call": "KleinView.nodeActivity",
+               "args": [{"$ref": "facts_rec"}, pos, s.layout.uids[0], rec.head - 3000, rec.head, 0],
+               "save": "act"},
+              {"name": "facts: too many records: no counts", "get": "$act.facts.ok", "expect": None}]
+    return cases
+
+
 def inspector_vectors():
-    """The selection and the inspector's ports, each a hand table."""
+    """The selection, the inspector's ports and facts, each a hand table;
+    a node's facts on a recording, against the harness Model."""
+    with mock.patch.object(recording, "CHUNK_SIZE", CHUNK_SIZE):
+        activity = _node_activity_cases()
     return {"modules": {"KleinSelection": str(STATIC / "selection.js"),
+                        "KleinRecording": str(STATIC / "recording.js"),
                         "KleinView": str(STATIC / "view.js")},
-            "cases": _selection_cases() + _port_value_cases()}
+            "cases": _selection_cases() + _port_value_cases() + _facts_cases() + activity}
 
 
 def frame_vectors():

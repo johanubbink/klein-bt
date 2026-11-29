@@ -78,7 +78,7 @@ class ReplayVectorsTest(unittest.TestCase):
     def test_the_running_path_card_widths_and_first_folds_follow_the_rules(self):
         assert_vectors_pass(self, make_vectors.canvas_vectors())
 
-    def test_a_click_selects_a_double_click_restores_and_ports_show_their_entries(self):
+    def test_a_click_selects_ports_show_their_entries_and_facts_their_runs(self):
         assert_vectors_pass(self, make_vectors.inspector_vectors())
 
     def test_a_frame_shows_the_source_the_rules_pick(self):

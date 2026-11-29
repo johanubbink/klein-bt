@@ -150,6 +150,51 @@ def fmt_elapsed(us):
     return _clock(tenths // 10) + (f".{tenths % 10}" if tenths < 36_000 else "")
 
 
+def fmt_dur(us):
+    """A duration (docs/ui-rules.md §7.7): "340 ms" below 1 s, "9.6 s" below
+    1 min, then m:ss."""
+    ms = math.floor(max(0, us) / 1e3 + 0.5)             # JS Math.round: ties up
+    if ms < 1000:
+        return f"{ms} ms"
+    tenths = math.floor(us / 1e5 + 0.5)
+    return f"{tenths // 10}.{tenths % 10} s" if tenths < 600 else _clock(math.floor(us / 1e6 + 0.5))
+
+
+def counted(n, word):
+    """A count and its noun: "1 change", "23 changes" (no thousands
+    separator below 10 000, then "12.3k")."""
+    text = str(n) if n < 10_000 else f"{math.floor(n / 100 + 0.5) / 10:.1f}k"
+    return f"{text} {word}{'' if n == 1 else 's'}"
+
+
+def node_lead(recent, t, origin):
+    """The inspector's facts about a node, its lead (docs/ui-rules.md §3,
+    "Inspector"), from ``recent``: its last changes up to the cursor's time
+    t, oldest first, at most three ``(time, byte)``, behind ``(None, byte)``
+    for the kept start's state when there are fewer. Running: "Running
+    2.3 s"; an outcome: "Failure after 400 ms" when it ran before it, else
+    the word; idle: "Last run 1.1 s · at 2:20.0" (the run's length and end),
+    "Last run at 2:20.0" with its length unknown, "Was Success" with no run
+    kept, "Not run"."""
+    word = lambda byte: STATUS[byte].capitalize()       # noqa: E731
+    (t_cur, cur), *older = reversed(recent)
+    t_prev, prev = older[0] if older else (None, None)
+    t_prev2, prev2 = older[1] if len(older) > 1 else (None, None)
+    if cur == 1:
+        return "Running" if t_cur is None else f"Running {fmt_dur(t - t_cur)}"
+    if cur in (2, 3, 4):
+        ran = prev == 1 and t_prev is not None
+        return word(cur) + (f" after {fmt_dur(t_cur - t_prev)}" if ran else "")
+    if prev == 1:
+        end, length = t_cur, (None if t_prev is None else t_cur - t_prev)
+    elif prev in (2, 3, 4) and t_prev is not None:
+        end, length = t_prev, (t_prev - t_prev2 if prev2 == 1 and t_prev2 is not None else None)
+    else:
+        return "Not run" if cur == 0 else f"Was {word(cur - IDLE_TRANSITION)}"
+    at = f"at {fmt_elapsed(end - origin)}"
+    return f"Last run {at}" if length is None else f"Last run {fmt_dur(length)} · {at}"
+
+
 def fmt_wall(t):
     """Wall-clock time of day, local, rounded to a tenth as ``fmt_elapsed``
     rounds: "10:28:06.7" (tooltips only)."""
@@ -432,6 +477,35 @@ class Model:
                 start, value = ts, state[uid]
         out.append((start, t1, value))
         return out
+
+    def node_facts(self, seg, uid, seq, t, t0, t1):
+        """The inspector's facts about ``uid`` with the cursor at (seg, seq,
+        t) and the window [t0, t1]: ``{"lead", "ok", "bad"}``, the lead by
+        ``node_lead`` from its last three changes up to seq (``changes``),
+        and the Successes and Failures it entered in (t0, min(t1, t)]."""
+        s, _records = self.segments[seg]
+        recent = [(self.record(seg, c - 1)[0], self.state_at_seq(seg, c)[uid])
+                  for c in [c for c in self.changes(seg, uid) if c <= seq][-3:]]
+        if len(recent) < 3:
+            recent.insert(0, (None, s["start_state"][uid]))
+        b = min(t1, t)
+        ivs = self.intervals(seg, uid, t0, b)[1:] if t0 <= b else []
+        return {"lead": node_lead(recent, t, self.state["t_origin"]),
+                "ok": sum(1 for iv in ivs if iv[2] == 2), "bad": sum(1 for iv in ivs if iv[2] == 3)}
+
+    def key_facts(self, seg, board, key, t, t0, t1):
+        """The inspector's facts about a key at t, the window [t0, t1]:
+        ``{"lead", "count"}``: "Changed at 2:20.0" (its last change at or
+        before t, ``bb_change``) or "Unchanged"; its changes in (t0, t1],
+        "23 changes", or "" for none."""
+        e = next(b for b in self.state["blackboard"] if b["seg"] == seg)
+        t_change = self.bb_change(seg, board, key, t)[0]
+        n = sum(1 for ts, b, k, _text in e["changes"]
+                if (b, k) == (board, key) and t0 < ts <= t1
+                and e["t_start"] is not None and ts > e["t_start"])
+        origin = self.state["t_origin"]
+        return {"lead": "Unchanged" if t_change is None else f"Changed at {fmt_elapsed(t_change - origin)}",
+                "count": counted(n, "change") if n else ""}
 
     def failures(self):
         """``failures``: ``(seg, seq, t, uid)`` per kept record of a

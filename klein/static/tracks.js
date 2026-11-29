@@ -24,10 +24,10 @@ const RUN_LABEL = 36;               // px from one run number to the next, at le
 // of the last rebuild's script and layout time (painting it costs about half
 // as much again): see rebuildNow.
 const BUSY_FACTOR = 8;
-// The most records a window's bars are drawn for, so that rebuilding them
-// stays well inside a frame's budget (docs/testing.md). A wider window shows
-// "Zoom in to see bars" instead; its axis, bands and playhead still work.
-const MAX_WINDOW_RECORDS = 20_000;
+// The most records a window's bars are drawn for (KleinView's, the
+// inspector's strip's too). A wider window shows "Zoom in to see bars"
+// instead; its axis, bands and playhead still work.
+const { MAX_WINDOW_RECORDS } = V;
 
 const rulerTrack = document.getElementById("tl-ruler-track");
 const runsEl = document.getElementById("tl-runs");

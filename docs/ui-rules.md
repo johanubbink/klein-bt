@@ -10,7 +10,7 @@ if a rule has to move.
 1. **Data is loud, chrome is quiet.** Saturated colour, weight and motion belong to the robot's state. Controls are grey until you use them.
 2. **One gesture means one thing everywhere.** Click selects, a container folds, a drag moves the view, Ctrl+wheel zooms, on every surface.
 3. **One selection, one cursor.** Every view shows the same selected thing at the same moment.
-4. **You always know when and what you're looking at.** Mode (Live, Paused, Offline, File) and time are always on screen, in words and shapes, not colour alone.
+4. **You always know when and what you're looking at.** The mode (Live, Paused, Offline, File) is always on screen, and away from live the moment's time, in words and shapes, not colour alone.
 5. **Nothing moves unless you asked.** Layout, folds and camera change only because of your action, and only as much as needed.
 
 ## 2. Visual tokens
@@ -75,11 +75,13 @@ Derived (shared by both themes, `color-mix` of the above): `--hover` = text
 
 **Colour budget.** Only these may use saturated colour:
 1. Status: marks, node outlines, Timeline bars, failure pins, edges on the running path.
-2. Accent: focus, selection, time cursor and playhead, the past (Go live, the view's frame), search matches, changed values, the active view, the one primary button.
+2. Accent: focus, selection, time cursor, playhead and cursor flag, the past (Go live, Go to end, the view's frame), search matches, changed values, the active view, the one primary button.
 3. Category ink: on the 12 px glyph only, never on text or fills.
 4. Subtree pink: the Timeline's region fills and the SubTree ring only. Node bodies are neutral; a Success cap is toned down (`--cap-SUCCESS`) so Running outlines and Failure dominate.
+5. Success tint: the live box in Live and at a file's End (§7.10), the one tinted control.
+6. Recorder red: the steady muted-red recorder dot (`--rec`, §7.9), the one red that isn't Failure.
 
-Everything else is neutral: run tabs, the recorder dot, chrome. No new hues, no gradients, no tinted chrome.
+Everything else is neutral: run tabs, chrome. No new hues, no gradients, no other tinted chrome.
 
 ## 3. Components
 
@@ -97,16 +99,16 @@ Hover never changes size, weight, border width or content.
 |---|---|---|---|---|
 | 1 | **Icon button** | 24×24, 16 px icon, r4, no border | Tooltip gives name and key: "Previous transition ←" | Frequent action with a well-known icon (transport, Save, fit, close, panel toggle). Otherwise a text button. |
 | 2 | **Text button** | 24 high, padding 0 8, fs-2/500, no border | Same states | Rare or unclear action. 1–3 words. |
-| 3 | **Primary button** | as text button, `--accent` fill, `--panel-bg` text | One on screen at a time | Only **Go live** while in the past. |
-| 4 | **Button group** | joined buttons, no gaps, no outer border | — | Transport; the Timeline view's zoom `− 30 s +`. |
+| 3 | **Primary button** | as text button, `--accent` fill, `--panel-bg` text | One on screen at a time | Only the live box's **Go live** in the past and **Go to end** in a file (§7.10). |
+| 4 | **Boxed group** | buttons in one box: 1 px `--border-color`, r4, 4 px gaps and padding | — | Small control groups in the bar only: transport, failure stepper, `− 30 s +`, the live box. No other boxed cards. |
 | 5 | **Segmented control** | 24 high, 2 px inset, r4, `--bg-color` track; chosen segment `--panel-bg` + 1 px border | Arrows move within it (ARIA radio group) | 2–3 exclusive options. **Only inside the settings popover**, so arrow keys never get trapped elsewhere. |
 | 6 | **Text field** | 24 high, padding 0 8, r4, `--bg-color`, 1 px `--border-color`; leading search icon | Hover: border `--text-faint`. Focus: border + 1 px accent ring. Filled: ✕ clear icon. Match count ("1/5") inside on the right, fs-1 faint. Key chip (`/`) only while empty and unfocused. | Search and Filter. One-word placeholder. |
 | 7 | **Badge** | 16 high, padding 0 6, r999, `--hover` fill, fs-1 muted | Never coloured | Counts only ("3", "+6"). |
 | 8 | **Key chip** (`kbd`) | 14 high, mono fs-1, 1 px border | — | Only in tooltips, the `?` sheet and the empty search field. |
 | 9 | **Status mark** | 14 px in rows, 26 px cap on nodes | **Filled disc = finished:** Success ✓, Failure ✕, Skipped –. **Empty:** Running = ¾ arc, spinning only live with fresh data; Idle = ring. "was X" = a plain dashed ring in X's colour. | Wherever a status is shown. Never a filled text pill. |
-| 10 | **Mode mark** | 8 px dot + word, fs-2/500 | Live = filled success dot. Paused = accent ring. Offline = muted slashed ring. File = muted square. | The bar only. |
+| 10 | **Mode mark** | 8 px dot + word, fs-2/500 | Live and End = filled success dot. Offline = muted slashed ring. | The live box only (§7.10). |
 | 11 | **List row** | 22 high, padding 0 8, indent 14 per level | Hover; selected = `--selected` fill; selected with keyboard focus = plus 1 px accent inset; search non-match = 35 % opacity | Blackboard keys, search results (grouped under `Nodes` / `Keys`), Timeline labels. |
-| 12 | **Table row** | 22, mono times right-aligned, status mark column | As list row, plus a **cursor row** marked by a 2 px accent bar on the left | The Log: `s` (seconds from now), the new status's mark, Node, Change ("Idle → Running"), a sticky head row. The selected node's rows are filled; selected rows and cursor row can differ. |
+| 12 | **Table row** | 22, mono times right-aligned, status mark column | As list row, plus a **cursor row** marked by a 2 px accent bar on the left | The Log: Time (from the session's start, `2:20.603`), the new status's mark, Node, Change ("Idle → Running"), a sticky head row. The selected node's rows are filled; selected rows and cursor row can differ. |
 | 13 | **Panel header** | 32 high, padding 0 4 0 12, fs-2/600, then count badge, flexible space, icon buttons; 1 px `--rule` below | No uppercase, no boxed cards; sections inside a panel are divided by 1 px `--rule` | Every panel (Blackboard, Inspector, Log). One header per panel. |
 | 14 | **Tooltip** | fs-1, padding 4 8, r4, inverted (`--text-main` bg, `--panel-bg` text), max 240 px | After **500 ms**, gone on leave; never interactive | Names, keys, absolute times, full text of truncated labels, sizes. |
 | 15 | **Popover** | `--panel-bg`, 1 px border, r6, `--shadow`, padding 8 | Click popover only (settings, `?` sheet, search list): stays until Esc, outside click or the same trigger. **No hover popovers**; node details live in the inspector. | Details or choices that would otherwise be permanent clutter. |
@@ -137,7 +139,7 @@ Rules:
 4. A 3 px threshold separates click from drag on every surface.
 5. Folds belong to their view: the canvas has its own, the Timeline's rows theirs (a new tree's rows start from the canvas's first folds). No view changes another view's folds; selecting reveals in the view shown, and the other view reveals the selection when it is opened (§5.2).
 6. No gesture is the only route: every hover and double-click action is also on a key, in the inspector, or both.
-7. The Timeline view's header, the corner left of its axis, holds the one visible zoom control, a compact `− 30 s +` (the window's length between the buttons). Ctrl+wheel and R remain; no other view has zoom buttons, nor a fit button (R fits).
+7. **Dropped:** the Timeline header's zoom. The one visible zoom control is the bar's `− 30 s +` (§7.8); until it moves there, the corner left of the Timeline's axis holds it. Ctrl+wheel and R remain; no fit button (R fits).
 
 ## 5. Selection, focus and cross-linking
 
@@ -190,23 +192,23 @@ Rules:
 
 ## 7. Time and mode
 
-1. **Time is relative to now**, with the minus sign U+2212: `now`; `−9.6 s` below 1 min (one decimal); `−2:03.4` from 1 min up.
-2. **Absolute wall time** (`10:28:06.7 · 2026-11-28`) only in tooltips, never in the bar or on axes.
-3. **File:** position from the file's start over its length, `0:12.4 / 0:47.3`.
-4. **Offline:** the clock counts time since last seen, `12 s`, muted.
-5. **Log times:** relative seconds with 3 decimals (`−9.603`); column header `s`. An opened file's from its start (`12.400`).
-6. **Axes and ticks:** relative (`−30 s`, `−20 s`, `now`); an opened file's from its start (`0:05`). The Timeline numbers the root's runs above its ticks (no `#`).
+1. **Time counts up from the session's start** in `m:ss`, one decimal: `2:21.5`; from 1 h `1:02:21`. The session starts at klein's first recorded moment (a new klein process is a new session; an opened file: its start). Eviction never moves it, so a time once shown never changes.
+2. **Wall-clock time** (`10:28:06.7 · 2026-11-28`) only in tooltips, never in the bar or on axes.
+3. **The cursor flag replaces the clock:** in Past and File an accent flag at the cursor shows its time, in the zoomed strip's tick row (Tree view) or the ruler (Timeline view). It flips at the edges and never covers a pin. Live shows no time; the long strip's tooltip gives the total length. Until the flag lands, the bar's clock shows the same time (a file's: `2:21.5 / 4:00.0`).
+4. **Offline:** the time since last seen, `12 s`, muted.
+5. **Log times:** from the session's start to the ms (`2:20.603`); column header `Time`.
+6. **Axes and ticks:** from the session's start (`0:05`, `2:00`, `0:12.5` when the span needs it); none before the start. The Timeline numbers the root's runs above its ticks (no `#`).
 7. **Durations:** `340 ms` below 1 s, `9.6 s` below 1 min, `2:03` above.
-8. **The bar**, one 32 px row: transport · 8 px · failure stepper slot (pin-shaped arrows; reserved with no failures) · 20 px · mode slot (76 px) · clock (left-aligned, sized to `−2:03.4`) · overview strip to the right edge. Only the file clock (`0:24.8 / 0:47.3`) may push the strip, and only between sessions. The bar's window box always equals the zoomed-in strip's range; in the Timeline view it is the brush. The zoomed-in strip spans the whole width above the bar (Tree view only). The stepper reads `n/N` only while the cursor is on failure n, else `N`. A cursor moved out of the window in the past or a file (a step, a failure, a Log row) brings the window along with the cursor two thirds into it, so a stepped-to pin is never on the edge; playing re-centres it. A failure's pin stands for the last leaf that failed in that root run (docs/architecture.md, "Failures").
-9. **The recorder lives in the rail**, a fixed-height stack above `?` and settings: dot (neutral: red means Failure) · length (`2:27`; from 1 h `1.0 h` / `12 h`, full time in the tooltip) · Save icon. Offline: slashed ring + length, tooltip "Not recording · 2:27". File: file icon (name in the tooltip), length and Save rows blank but reserved.
-10. **Mode is always one word plus a dot shape**, in the same place in the bar, with a second cue besides colour. **One control, one slot:** in the past the mode word is replaced in place by the Go live button, so the status and the action to leave it are the same control, fixed width in every mode. The past is drawn in the accent, never in Running's amber.
+8. **The bar**, one 32 px row, the same in both views: boxed transport · boxed failure stepper (pin-shaped arrows; reserved with no failures) · the live box · `− 30 s +` · overview strip to the right edge; 4 px gaps, 24 px buttons. The bar's window box always equals the zoomed-in strip's range; in the Timeline view it is the brush. The zoomed-in strip spans the whole width above the bar (Tree view only). The stepper reads `n/N` only while the cursor is on failure n, else `N`. A cursor moved out of the window in the past or a file (a step, a failure, a Log row) brings the window along with the cursor two thirds into it, so a stepped-to pin is never on the edge; playing re-centres it. A failure's pin stands for the last leaf that failed in that root run (docs/architecture.md, "Failures").
+9. **The recorder lives in the rail**, a fixed-height stack above `?` and settings: dot (steady muted red, `--rec`, while recording: the one red that isn't Failure) · length (`2:27`; from 1 h `1.0 h` / `12 h`, full time in the tooltip) · Save icon. Offline: slashed ring + length, tooltip "Not recording · 2:27". File: file icon (name in the tooltip), length and Save rows blank but reserved.
+10. **The live box:** one fixed 94 px box, in the same place in every mode, that is both the mode and the action to leave it. A word plus a mark, so colour is never the only cue. Live and End are success-tinted and inert; Go live and Go to end are filled accent (the primary button). The past is drawn in the accent, never in Running's amber.
 
-| Mode | Word | Mark | Clock | Other cues |
-|---|---|---|---|---|
-| Live | Live | filled dot (success) | `now` | running caps spin |
-| Past | — (the slot is the **Go live** primary button; tooltip "Paused · End") | — | `−9.6 s` | accent inset frame round the view shown (the canvas, or the Timeline and Log); spin stops |
-| Offline | Offline | slashed ring (muted) | `12 s` since seen | canvas stale styling; outage hatch grows; rail recorder shows the slashed ring and the length kept; at the head the play button stays ⏸ (the cursor still follows the head, and pausing there works) |
-| File | File | square (muted) | `0:12.4 / 0:47.3` | opens at the start, ▶ ready; no spin; no recorder |
+| Mode | Live box | Time | Other cues |
+|---|---|---|---|
+| Live | `● Live`, success tint, inert | none | running caps spin |
+| Past | **Go live** (tooltip "Paused · End") | flag `2:21.5` | accent inset frame round the view shown (the canvas, or the Timeline and Log); spin stops |
+| Offline | `Offline` with the slashed ring, neutral | none (`12 s` since seen in its tooltip) | canvas stale styling; outage hatch grows; rail recorder shows the slashed ring and the length kept; at the head the play button stays ⏸ (the cursor still follows the head, and pausing there works) |
+| File | `● End` at the end (success tint, inert), else **Go to end** | flag `2:21.5` | opens at the start, ▶ ready; no spin; no recorder |
 
 ## 8. Feedback and states
 
@@ -242,7 +244,7 @@ Rules:
 
 ## 10. Don'ts
 
-1. A filled colour pill or chip for a normal state (Live, Running, Recording).
+1. A filled colour pill or chip for a normal state (Running, Recording), or red for anything but Failure. The exceptions: the live box's success tint (§2) and the recorder's steady dot (§7.9).
 2. A hex, rgb or hsl literal outside the theme blocks of `styles.css`. `python scripts/check.py` fails on one, with or without `--diff`.
 3. A new hue or colour family, a gradient, or category/subtree colour on text.
 4. Text or hover that changes a control's width.

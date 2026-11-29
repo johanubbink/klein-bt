@@ -8,13 +8,14 @@ reference:
   at each time, and the time shown that moment (its tooltip) with Go live;
 * the bar's step buttons visit consecutive seqs (unfiltered, every record is
   a row);
-* the rows keep folds of their own: a card's double-click folds no row, a
-  row's chevron, +N and double-click fold no card; a folded row shows its
-  ringed +N; selecting a node a fold hides unfolds its row ancestors;
+* the folds are one set: a card's double-click, a row's chevron, +N and
+  double-click and the map's pill fold or unfold the canvas, the rows and
+  the map alike, in both layouts; a folded row shows its ringed +N, the
+  map its pill; selecting a node a fold hides unfolds its ancestors;
 * the tree map shows every node's status at the cursor, the running path
   lit, and shares the selection with the rows, the Log and the inspector
   both ways; a selected key's writers and readers are outlined on both,
-  and a Log row hovered outlines its node on both;
+  and a Log row hovered outlines its node on both, a dot hovered its row;
 * at 1280×720 at least 12 rows and 6 Log rows show;
 * a Log row click selects its node and moves the playhead, and dragging the
   playhead scrolls the Log to its row;
@@ -219,7 +220,9 @@ class TimelineTest(DashboardCase):
             self.click_time(tl["t1"] - tl["span"] / 2)
             ph = self.page.locator("#tl-playhead").bounding_box()
             lanes = self.page.locator("#tl-lanes").bounding_box()
-            x, y = ph["x"] + ph["width"] / 2 + 2, lanes["y"] + min(60, lanes["height"] / 2)
+            below = self.page.locator("#tl-panel .tl-head").bounding_box()      # the lanes in view start here
+            top = max(lanes["y"], below["y"] + below["height"])
+            x, y = ph["x"] + ph["width"] / 2 + 2, top + min(60, lanes["height"] / 2)
             self.assertEqual(self.page.evaluate("([x, y]) => document.elementFromPoint(x, y).id",
                                                 [x, y]), "tl-playhead", "pressed on the line")
             mouse.move(x, y)
@@ -280,39 +283,55 @@ class TimelineTest(DashboardCase):
         self.assertEqual(seqs, [s, s + 1, s + 2, s + 3, s + 4, s + 3, s + 2, s + 1, s, s - 1, s - 2])
         self.assertTrue(view["past"])
 
-    def test_timeline_rows_keep_their_own_folds(self):
+    def test_folds_are_shared_by_the_canvas_the_rows_and_the_map(self):
+        """One fold set: a fold made on the canvas, on a row (its chevron,
+        +N or a label's double-click) or on the map's pill shows on all
+        three, in both layouts; selecting a node a fold hides unfolds its
+        ancestors everywhere."""
         b = self.browser
         inside = {8, 9, 10, 11, 12}
+
+        def shown():
+            """The uids each of the three shows: the cards, the rows, the dots."""
+            b.settle()
+            return {"cards": set(self.card_uids()), "rows": self.row_uids(),
+                    "map": {n["uid"] for n in b.treemap()["nodes"]}}
+
+        def assert_folded(folded, what):
+            for where, uids in shown().items():
+                self.assertEqual(bool(inside & uids), not folded, f"{what}: {where}")
+                self.assertEqual(inside <= uids, not folded, f"{what}: {where}")
         try:
-            # A card's double-click folds the canvas, not the rows...
+            # A card's double-click folds the rows and the map too: the
+            # folded row shows its ringed +N, the map its pill.
             b.view("tree")
             b.click_card(DOOR_CLOSED, double=True)
-            b.wait_for_nodes(1)
-            self.assertFalse(inside & set(self.card_uids()))
             b.view("timeline")
-            self.assertTrue(inside <= self.row_uids(), "the rows keep theirs")
-            # ...and a row's chevron folds the rows, not the canvas: the
-            # folded row shows its ringed +N (as the canvas words a count).
-            b.view("tree")
-            b.click_card(DOOR_CLOSED, double=True)
-            b.wait_for_nodes(1)
-            b.view("timeline")
-            b.click_row(DOOR_CLOSED, "chevron")
+            assert_folded(True, "a card's double-click")
             door = next(r for r in self.rows() if r["uid"] == DOOR_CLOSED)
-            self.assertFalse(inside & self.row_uids())
             self.assertEqual((door["folded"], door["fold"]), (True, "+5"))
             self.assertIn(door["worst"], ("IDLE", "RUNNING", "SUCCESS", "FAILURE"))
-            self.assertTrue(inside <= set(self.card_uids()), "the canvas keeps its folds")
+            dot = next(n for n in b.treemap()["nodes"] if n["uid"] == DOOR_CLOSED)
+            self.assertEqual(dot["fold"], "+5")
+            self.assertIn(dot["worst"], ("IDLE", "RUNNING", "SUCCESS", "FAILURE"))
             shot(b, "folded_section")
-            # The +N unfolds the row; a double-click on a label folds it and
-            # keeps the selection its first click made (rules §4).
+            # The row's +N unfolds all three; its chevron folds them, and the
+            # map's pill unfolds them again, in either layout.
             b.click_row(DOOR_CLOSED, "fold")
-            self.assertTrue(inside <= self.row_uids())
+            assert_folded(False, "the row's +N")
+            for layout in ("horizontal", "vertical"):
+                b.set_layout(layout)
+                b.click_row(DOOR_CLOSED, "chevron")
+                assert_folded(True, f"{layout}: the row's chevron")
+                b.click_map(DOOR_CLOSED, "fold")
+                assert_folded(False, f"{layout}: the map's pill")
+            # A double-click on a label folds its row everywhere and keeps
+            # the selection its first click made (rules §4).
             b.select(PICKLOCK)
             b.click_row(5, double=True)
-            self.assertNotIn(6, self.row_uids())
             self.assertEqual(b.selection(), {"kind": "node", "uid": PICKLOCK})
-            self.assertIn(6, self.card_uids())
+            self.assertTrue(all(6 not in uids for uids in shown().values()))
+            b.click_row(5, "fold")
             # A bar's click selects its node; a bar's double-click (away
             # from the playhead the click left) puts back the selection its
             # first click replaced, as a label's does.
@@ -336,27 +355,28 @@ class TimelineTest(DashboardCase):
             self.page.mouse.dblclick(x2, y2)
             self.frame()
             self.assertEqual(b.selection(), {"kind": "node", "uid": PICKLOCK}, "its double-click restores")
-            # Selecting a node a row fold hides unfolds its row ancestors,
-            # once; the canvas's folds stay as they were.
+            # Selecting a node a fold hides unfolds its ancestors, once, on
+            # the rows, the map and the canvas alike.
             b.click_row(DOOR_CLOSED, "chevron")
             self.assertNotIn(PICKLOCK, self.row_uids())
             b.clear_selection()
             b.select(PICKLOCK)
             self.frame()
-            self.assertIn(PICKLOCK, self.row_uids())
+            assert_folded(False, "selecting PickLock")
             self.assertTrue(next(r for r in self.rows() if r["uid"] == PICKLOCK)["selected"])
-            self.assertTrue(inside <= set(self.card_uids()))
-        finally:                        # leave every row unfolded for the other tests
+        finally:                        # leave every fold open for the other tests
             b.clear_selection()
-            while folded := next((r for r in self.rows() if r["folded"]), None):
-                b.click_row(folded["uid"], "chevron")
+            b.set_layout("vertical")
+            b.unfold_all()
+            self.frame()
 
     def test_the_tree_map_shares_selection_and_cursor(self):
         """The tree map: a dot per node in its status at the cursor (the
         Model's), the running path lit (``running_path``), and the one
         selection both ways with the rows, the Log and the inspector; a
         selected key's writers and readers outlined on the map and on the
-        rows alike (``links``); a Log row hovered outlines its node on both."""
+        rows alike (``links``); a Log row hovered outlines its node on both;
+        a dot hovered outlines its row, a row hovered its dot."""
         b = self.browser
         _model, runs = self.attempts()
         self.click_time((runs[2][0] + runs[2][1]) / 2)          # PickLock running
@@ -392,6 +412,17 @@ class TimelineTest(DashboardCase):
         self.frame()
         self.assertFalse(any(n["hover"] for n in b.treemap()["nodes"]))
         self.assertFalse(any(r["hover"] for r in self.rows()))
+        # A map dot hovered outlines its Timeline row; a Timeline row
+        # hovered, its dot.
+        b.hover_map(DOOR_CLOSED)
+        self.assertEqual([r["uid"] for r in self.rows() if r["hover"]], [DOOR_CLOSED])
+        b.timeline_row(PICKLOCK).locator(".tl-name").hover()
+        self.frame()
+        self.assertEqual([n["uid"] for n in b.treemap()["nodes"] if n["hover"]], [PICKLOCK])
+        self.page.mouse.move(1, 1)
+        self.frame()
+        self.assertFalse(any(r["hover"] for r in self.rows()))
+        self.assertFalse(any(n["hover"] for n in b.treemap()["nodes"]))
         # A row's label selects too, and the map follows.
         b.click_row(DOOR_CLOSED)
         self.assertEqual([n["uid"] for n in b.treemap()["nodes"] if n["selected"]], [DOOR_CLOSED])

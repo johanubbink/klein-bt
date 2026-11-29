@@ -768,9 +768,10 @@ board panel's input is `KleinView.panel`'s:
   the tree map and the Log select and hover through app.js's one set of
   selection gestures (see [Selection](#selection); a Log row's node is
   selected in its segment's tree, deferred like a failure's until that
-  tree is drawn); the rows fold only themselves. The
+  tree is drawn); the rows and the map fold the canvas's folds, the one
+  set (see [The Timeline view](#the-timeline-view), "Folds"). The
   Timeline, the tree map and the Log are painted only while the Timeline view is shown
-  (`KleinRail.view()`), the Log only while its panel is open, so a change of
+  (`KleinRail.view()`), the Log and the map only while the top isn't folded, so a change of
   view renders at once (`KleinRail.onView`, views.js's, then app.js brings the
   selection into the view; the view is painted when the click returns)
   and a fold on the next frame. The zoomed-in strip is
@@ -838,10 +839,10 @@ ones, the tree map's ring and outlines, and the Log's filled rows (each
   writers and readers stay outlined on the canvas, and the inspector shows
   it. A board's header folds the board.
 - **Revealing, once.** Selecting a node reveals it in the view shown;
-  in the Timeline view its row (`KleinTimeline.reveal`: the rows' own
-  folds above it unfold, a key's board node too, and the row scrolls into
-  view if it is out of it), the canvas left as it is until the Tree view
-  is opened. In the Tree view, selecting a node (a card's click, a path
+  in the Timeline view its row (`KleinTimeline.reveal`: the folds above it
+  unfold, a key's board node too, through `KleinTree.unfold`, which leaves
+  the camera be; the row scrolls into view if it is out of it), the
+  canvas's camera left as it is until the Tree view is opened. In the Tree view, selecting a node (a card's click, a path
   button in the inspector, `selectNode` from the tests; not a double-click's
   restore) reveals it (`KleinTree.reveal`): its folded ancestors unfold,
   and stay unfolded, then the camera pans the least that puts its card
@@ -860,9 +861,10 @@ ones, the tree map's ring and outlines, and the Log's filled rows (each
   height between selections).
   The camera keeps it clear (`rightInset`, read from the same token, so
   `visibleViewport()` ends at its left edge: R, F and revealing all frame
-  the space beside it). In the Timeline view it opens in the right column
-  under the tree map (`--insp-top: 40px + --map-height`), over nothing: the
-  right column is there whether or not it is open. Its header is the
+  the space beside it). In the Timeline view it docks at the map pane's
+  right edge, under the search field and down to the Timeline
+  (`--split-top`), the map fitting into the width left of it; while the
+  top is folded it hides, the selection kept. Its header is the
   node's status mark (its words in the tooltip, sentence case), its name
   and, faint after it, `#uid`; the other view's rail icon ("Open in
   Timeline 2" in the Tree view, "Open in Tree 1" in the Timeline view; see
@@ -996,26 +998,37 @@ A rail icon, the inspector's other-view button and the keys `1` / `2` all go
 through `KleinRail.setView(v)`: the selection and the cursor stay, and
 app.js's `onView` listener brings the selection into the new view
 (rules §5.8, `revealSelection`), its row in the
-Timeline (`KleinTimeline.reveal`: a node's or a key's, its row ancestors
-unfolded, as it paints) or a node's card on the canvas
+Timeline (`KleinTimeline.reveal`: a node's or a key's, the folds above
+it opened, as it paints) or a node's card on the canvas
 (`KleinTree.reveal`, once painted), each moved only if it is out of view. The shown
 view's key does nothing. Clicking the shown view's icon toggles that view's
 side panel (rules §6.5): the Tree view's is the Blackboard panel (its
 tooltip and aria-label then read "Blackboard"; see
-[The sidebar](#the-sidebar)); the Timeline view has none yet. The icons
+[The sidebar](#the-sidebar)); the Timeline view has none. The icons
 are `aria-pressed` for the view shown.
 
 **The Timeline view** (`#timeline-view`) covers the canvas right of the
-rail, above the bar and left of its right column (`#tl-side`,
-`--inspector-width` wide: the search field, the tree map `#tl-map`, the
-inspector): the Timeline (`#tl-panel`, see
-[The Timeline view](#the-timeline-view)) takes what the Log leaves, each scrolling on its own. The Log (`#log-panel`, log.js)
-is a panel under it with a header (`Log`, its row count, a fold button):
-its top edge drags it between 100 px and all but 120 px of the view, a
-double-click on the edge or the button folds it to its header and back,
-and the height and fold are kept in `localStorage` (`klein.log`; 280 px
-without storage), through the same `pane(...)` as the sidebar. Folded, the
-Log isn't painted.
+rail and above the bar: on top (`#tl-top`) the Log (`#log-panel`,
+log.js) on the left and the tree map's pane (`#tl-map-pane`) on the
+right, the search field over its top right corner and the inspector,
+when open, docked at its right edge under the search; under them the
+Timeline (`#tl-panel`, see [The Timeline view](#the-timeline-view)) across
+the whole width. Each scrolls on its own. Only the Log has a header (`Log`
+and its row count); the corner left of the ruler
+stays empty, and the view has no Blackboard panel (its keys are Timeline
+rows). Two splitters (splits.js, each through the same `pane(...)` as the
+sidebar): the Log's right edge (`#split-side`, `--split-side`: at least
+320 px, leaving the map pane 460, the inspector's 300 and 160 of map;
+half the view at first; a double-click splits the top in half) and the
+top's bottom edge (`#split-top`, `--split-top`: at least 120 px, leaving
+the Timeline 160; 40 % of the view at first; a double-click folds the top
+to its 32 px strip, the Log's header, which hides the map and the
+inspector and keeps the selection, and back). The limits are the pure
+`KleinView.splitSize` (`SPLITS`), applied again when the window resizes.
+The sizes and the fold are kept per browser in `localStorage`
+(`klein.split.side` `{width}`, `klein.split.top` `{height, collapsed}`;
+the defaults without storage). The Log and the map repaint when their
+boxes resize (a `ResizeObserver` each). Folded, neither is painted.
 
 ### The key sheet and the settings
 
@@ -1322,15 +1335,15 @@ Fallback trying its next child) is no failure.
 
 ## The Timeline view
 
-The Timeline view (see [Views](#views)) is the Timeline over the Log on the
-left, and a right column, full height down to the bar: the search field on
-top (see [Search](#search); it filters the rows and the Log), the tree map
-under it, and the inspector, when something is selected, under the map
-(`--map-height`), scrolling inside the column. The Log spans only the
-Timeline's label and lane columns. The window's zoom is the bar's
-`− 30 s +` (see [The bar and strips](#the-bar-and-strips)).
+The Timeline view (see [Views](#views)) is the Log (top left) and the tree
+map (top right, the inspector docked at its right edge when something is
+selected) over the Timeline, full width, split by two splitters; the
+search field sits top right (see [Search](#search); it filters the rows
+and the Log). The window's zoom is the bar's `− 30 s +` (see
+[The bar and strips](#the-bar-and-strips)). In the past one accent frame
+goes round all the panes, the docked inspector's too.
 
-- **The Log** (the bottom of the left side) lists one table row per
+- **The Log** (top left) lists one table row per
   retained transition, oldest first (docs/ui-rules.md §3 row 12): Time, the
   new status's mark, node, change. Time is elapsed since the session's
   start to the ms (`2:20.603`, `KleinFormat.logElapsed`), so a row's time
@@ -1364,11 +1377,10 @@ Timeline's label and lane columns. The window's zoom is the bar's
   rows sit one line lower. While nothing was dropped the Log has no such
   line. The Timeline marks where the recording starts whenever that is in
   its window (panned back to the oldest record, or a window longer than the
-  recording): a dashed edge over the rows at
-  `rec.tMin`, nothing drawn left of it, and a note in the corner beside
-  the axis, `⇤ Recording starts` (an opened file too), or once eviction
-  dropped some, the Log's note (`⇤ Transitions older…`, cut to fit, the
-  whole text its tooltip).
+  recording): a dashed edge over the rows at `rec.tMin`, nothing drawn
+  left of it, and its mark on the ruler (`data-part="edge"`), each with
+  the tooltip `Recording starts` (an opened file too), or once eviction
+  dropped some, the Log's note.
 - **The filter** (the search field, placeholder `Filter` in this view,
   shared by the Log and the Timeline) keeps the rows whose node name or
   subtree name matches the query by the search's own fuzzy matcher
@@ -1402,29 +1414,35 @@ Timeline's label and lane columns. The window's zoom is the bar's
   playing), the Log scrolls its row into view (the next listed row when the
   filter hides it), at once or when the Log is shown again; going live by any
   route follows the newest row again.
-- **The tree map** (`klein/static/treemap.js`, the right column under the
-  search field) is the whole drawn tree, folds ignored, as a dot and a
-  name per node, in the Layout setting's orientation: leaves spread across
-  the column (vertical) or down it (horizontal), a parent centred over its
-  children, at most half the column's height. Each dot is the node's status
-  mark at the cursor (`--map-height` tells the inspector where the map
-  ends). Names are placed once per tree, beside or above their dot, clear
-  of every dot, edge and name placed before (the root's and the SubTree
-  nodes' first, then the leaves'; a tree over 400 nodes names only the
-  first two kinds), so nothing moves as the robot runs. The edges into
+- **The tree map** (`klein/static/treemap.js`, the top right pane) is the
+  drawn tree with the one fold set (see Folds), as a dot and a name per
+  node, in the Layout setting's orientation: leaves spread across the pane
+  (vertical) or down it (horizontal), a parent centred over its children,
+  fitted to the pane left of the docked inspector and below the search
+  field's band. A folded node's dot carries its `+N` pill (beyond the dot
+  along the depth axis), ringed in the most urgent status it hides
+  (`KleinView.foldSummary`); the pill's click unfolds it, and a hidden
+  node's hover or selection shows on that dot. Each dot is the node's
+  status mark at the cursor. Names are placed once per tree, fold and
+  size, beside or above their dot, clear of every dot, pill, edge and
+  name placed before (the root's and the SubTree nodes' first, then the
+  leaves'; a tree over 400 nodes names only the first two kinds), so
+  nothing moves as the robot runs. The edges into
   Running nodes are lit (`KleinView.runningPath`, as on the canvas). The
   selected node is ringed and its name bold; a name with no clear place
   is shown while selected, over the names it would cover. A selected key's
   writers and readers are outlined (solid, dashed). A dot's click selects
   its node; a row hovered, in the Timeline or the Log, outlines its dot
   (and a Log row's, its Timeline row too: the gestures' `hover`, nothing
-  for a row of another tree's segment).
-- **The Timeline** (`klein/static/timeline.js`, the top of the left side;
+  for a row of another tree's segment), and a dot hovered outlines its
+  Timeline row.
+- **The Timeline** (`klein/static/timeline.js`, the bottom, full width;
   its rows are `rows.js`'s, what is drawn along the axis `tracks.js`'s,
   in markup from the pure `lanes.js`)
   has a row per node of the tree on the canvas (the cursor's segment's
-  tree), in tree order, under a time axis that stays at the top (its zoom
-  is in the corner beside it, its stepping and playing in the bar). A
+  tree), in tree order, under a time axis that stays at the top (the
+  corner beside it is empty; its zoom, stepping and playing are in the
+  bar). A
   240 px label column (indent, chevron, the card's glyph, name; a folded row
   the ringed `+N` after it) is followed by the lanes.
   - **Sections.** One per subtree: the root opens the main tree's (its header
@@ -1444,18 +1462,23 @@ Timeline's label and lane columns. The window's zoom is the bar's
     with a short value beside each change's dot where there is room; unset
     stretches are blank, a removal a hollow dot; more than one change per
     4 px draws the line alone.
-  - **Folds.** The rows have their own folds, apart from the canvas's: a
-    chevron or a folded row's `+N` (ringed in the most urgent status it
-    hides, `KleinView.foldWorst`; counted as the canvas counts,
-    `KleinView.foldCount`), or a double-click on a container's row (which
-    keeps the selection its first click made). A new tree's rows start
-    from the canvas's first folds. A folded row carries small grey marks
-    where a hidden node changed, and hides its keys too. **V** in this view
-    folds the rows down to what ran in the window (`foldsToRan`). Selecting
-    a node or a key in this view, or opening it on a selection, unfolds
-    the rows above it (a key: its board's node too), once, and scrolls its
-    row into view only if it is out of view. The canvas's folds never
-    change from here, nor the rows' from the canvas.
+  - **Folds.** One fold set for the canvas, the rows and the tree map:
+    the canvas's hierarchy (a folded node keeps its children in
+    `_children`), so folding a node anywhere folds it everywhere, in both
+    layouts, and a reconnect to the same tree keeps it (`sameTree` keeps
+    the hierarchy). A row folds by its chevron or its `+N` (ringed in the
+    most urgent status it hides, `KleinView.foldWorst`; counted as the
+    canvas counts, `KleinView.foldCount`), or a double-click on a
+    container's row (which keeps the selection its first click made); the
+    map by its pill; each through app.js to `KleinTree.toggleFold`. The
+    first folds are the canvas's (`defaultFolds`), and **V** folds the one
+    set down to what ran in the zoomed-in strip's window in either view
+    (`foldsToRan`), refitting the canvas's camera. A folded row carries
+    small grey marks where a hidden node changed, and hides its keys too.
+    Selecting a node or a key in this view, or opening it on a selection,
+    unfolds the folds above it (a key: its board's node too), once
+    (`KleinTree.unfold`, the camera left be), and scrolls its row into view
+    only if it is out of view.
   - **Selection.** A label's click selects its node or key; a click on a
     bar (3 px either side) or on a key's lane selects it and moves the
     cursor there; a click on an empty lane only moves the cursor. Either
@@ -1537,11 +1560,11 @@ Timeline's label and lane columns. The window's zoom is the bar's
     failure) that leaves the window brings the window along with the
     cursor two thirds into it, so what led up to it shows; playing, the
     window re-centres on the cursor, so as much lies ahead as behind.
-  - **F** in the Timeline view unfolds the rows above the running frontier
+  - **F** in the Timeline view unfolds the folds above the running frontier
     and scrolls its first row into view, under the axis and its section's
     header, only if it is out of view (rules §5.3); so does opening the
-    view on a selection (see [Views](#views)). The hidden canvas stays as
-    it was, its folds and camera (tree.js's `canvasShown` hook). The axis
+    view on a selection (see [Views](#views)). The hidden canvas's camera
+    stays as it was (tree.js's `canvasShown` hook). The axis
     repaints whenever it changes width (a `ResizeObserver`: the window
     resized).
 

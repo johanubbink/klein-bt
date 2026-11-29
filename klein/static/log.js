@@ -1,8 +1,6 @@
-// log.js — the Log, under the Timeline in the Timeline view: a virtual list
-// of the recording's transitions under the search field's filter (app.js
-// passes it: setFilter),
-// in a panel whose top edge drags to size and folds it to its header (its
-// pane, "klein.log"). A row is a table row (docs/ui-rules.md §3 row 12): its
+// log.js — the Log, the Timeline view's top left pane (its size is
+// splits.js's): a virtual list of the recording's transitions under the
+// search field's filter (app.js passes it: setFilter). A row is a table row (docs/ui-rules.md §3 row 12): its
 // time from the session's start ("2:20.603"), its new status's mark,
 // its node, the change ("Idle → Running") and, on a segment's first row
 // after another, why the recording starts again there. It follows the
@@ -13,7 +11,7 @@
 // and moves the cursor to it (the pick hook); a row hovered outlines its
 // node (app.js's selection gestures, connect). app.js calls
 // KleinLog.update on every render. It paints only while it is on screen:
-// the Timeline view shown (KleinViews.view) and the panel open.
+// the Timeline view shown (KleinViews.view) and the top not folded.
 // See docs/architecture.md, "The Timeline view".
 
 import * as R from "./recording.js";
@@ -21,7 +19,7 @@ import * as V from "./view.js";
 import { droppedNote, changeWords } from "./words.js";
 import * as KleinViews from "./views.js";
 import * as KleinIcons from "./icons.js";
-import { pane, setText } from "./ui.js";
+import { setText } from "./ui.js";
 import { abs, logElapsed, formatCount } from "./format.js";
 
 // One row per retained transition, oldest first. Only the rows in view (plus
@@ -41,16 +39,8 @@ const OVERSCAN = 4;                 // rows kept beyond each edge of the view
 // 1.8e7 px); 450k rows of 22 px stay well under both.
 const MAX_SPACER = 1e7;
 
-const LOG_DEFAULT = 280;            // px
-const LOG_MIN = 100;                // px: the header and a few rows
-const TIMELINE_MIN = 120;           // px left above it for the Timeline: its axis and rows
-
 const logBody = document.getElementById("log-body");
-const logPanel = document.getElementById("log-panel");
-const logHeader = logPanel.querySelector(".panel-header");
 const logCount = document.getElementById("log-count");
-const timelineView = document.getElementById("timeline-view");
-const collapseButton = document.getElementById("log-collapse");
 const logRowsEl = document.getElementById("log-rows");
 const logEmpty = document.getElementById("log-empty");
 const logDropped = document.getElementById("log-dropped");
@@ -175,8 +165,9 @@ function fillRow(el, index, row, prev, { cursor, base, shift, tree }) {
     el.toggleAttribute("data-selected", row.uid === selectedUid && rec.segment(row.seg).layoutId === tree);
 }
 
+// On screen: its view shown, and the top not folded to its strip.
 function logShown() {
-    return KleinViews.view() === "timeline" && !logPane.collapsed();
+    return KleinViews.view() === "timeline" && logBody.clientHeight > 0;
 }
 
 // The cursor moved, here or in the Timeline: bring its row into view (the
@@ -381,7 +372,7 @@ logBody.addEventListener("scroll", () => {
     paint();
 });
 
-// Shown again (its view, or the panel unfolded): the rows were not kept
+// Shown again (its view, or the top unfolded): the rows were not kept
 // current while hidden, and the cursor may have moved meanwhile.
 function shownAgain() {
     paintKey = null;
@@ -389,22 +380,14 @@ function shownAgain() {
 }
 KleinViews.onView(shownAgain);
 
-// The panel: up is taller, from LOG_MIN to all but TIMELINE_MIN of the
-// view; folded, its header alone (and its top border).
-const logPane = pane({
-    el: logPanel, handle: document.getElementById("log-handle"), button: collapseButton,
-    key: "klein.log", sizeName: "height", cssVar: "--log-height", axis: "y", grow: -1,
-    initial: LOG_DEFAULT,
-    strip: () => logHeader.offsetHeight + logPanel.offsetHeight - logPanel.clientHeight,
-    clamp: (h) => Math.round(Math.max(LOG_MIN, Math.min(h, timelineView.clientHeight - TIMELINE_MIN))),
-    labels: ["Collapse Log", "Expand Log"], ariaLabel: true,
-    onResize: () => update(rec, pos),
-    onFold: () => {
-        shownAgain();
-        update(rec, pos);
-    },
-});
-collapseButton.innerHTML = KleinIcons.icon("chevronDown");
+// Resized (a splitter, the window) or unfolded: the rows in view again.
+let wasShown = false;
+new ResizeObserver(() => {
+    const now = logShown();
+    if (now && !wasShown) shownAgain();
+    wasShown = now;
+    update(rec, pos);
+}).observe(logBody);
 
 // For the tests: the rows as listed ([seg, seq] each) and the filter.
 function debugRows() {

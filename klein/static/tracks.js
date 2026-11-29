@@ -33,7 +33,7 @@ const rulerTrack = document.getElementById("tl-ruler-track");
 const runsEl = document.getElementById("tl-runs");
 const lanes = document.getElementById("tl-lanes");
 const bandsEl = document.getElementById("tl-bands");
-const droppedNoteEl = document.getElementById("tl-dropped-note");
+const ruler = document.getElementById("tl-ruler");
 const tooManyEl = document.getElementById("tl-too-many");
 
 let barsKey = null;
@@ -41,6 +41,7 @@ let nextBarsAt = 0;                 // following live: no rebuild before this (p
 let barsTimer = null;
 let barsT1 = null;                  // the window's right edge the bars were last drawn for
 let shownPer = new Map();           // the bars last drawn, per uid (onBar)
+let edgeMark = null;                // the start edge's mark on the ruler (paintEdge)
 
 // The axis: px from the track's left edge to µs and back, for the window shown.
 function trackWidth() {
@@ -149,20 +150,25 @@ function paintRunNumbers(runs, k, t0, width) {
 
 // Where the recording starts, when that is inside the window (a window
 // longer than the recording, or panned back to its oldest record): a
-// dashed edge over the rows, its note in the corner beside the axis.
-// Once eviction dropped history, the note says what was dropped. After
-// paintBands, whose container it shares.
+// dashed edge over the rows and its mark on the ruler, each titled
+// "Recording starts", or once eviction dropped history what was dropped
+// (as the Log's dropped line says). After paintBands, whose container it
+// shares.
 function paintEdge(edge, dropped, k, t0) {
+    edgeMark?.remove();
+    edgeMark = null;
+    if (edge === null) return;
     const note = dropped || "Recording starts";
-    if (edge !== null) {
-        const mark = bandsEl.appendChild(document.createElement("div"));
-        mark.className = "tl-dropped";
-        mark.style.left = `${((edge - t0) * k).toFixed(2)}px`;
-        mark.title = note;
-    }
-    droppedNoteEl.hidden = edge === null;
-    droppedNoteEl.textContent = edge !== null ? `⇤ ${note}` : "";
-    droppedNoteEl.title = edge !== null ? note : "";        // cut to fit the corner
+    const left = `${((edge - t0) * k).toFixed(2)}px`;
+    const mark = bandsEl.appendChild(document.createElement("div"));
+    mark.className = "tl-dropped";
+    mark.style.left = left;
+    mark.title = note;
+    edgeMark = ruler.appendChild(document.createElement("div"));
+    edgeMark.className = "tl-edge";
+    edgeMark.dataset.part = "edge";
+    edgeMark.style.left = left;
+    edgeMark.title = note;
 }
 
 // The axis: a tick and its label every tickStep, counted from the

@@ -12,18 +12,19 @@ LAYOUTS = """() => Object.fromEntries(shownRecording().segments.map(s => [String
 
 # The Timeline's start edge as drawn, in one task, or null while a render is
 # queued or the bars are drawn for another window: its debug, the newest
-# moment and the oldest, the edge's x (null when not drawn) and title, the
-# note's text (null when hidden) and title, and the playhead's middle.
+# moment and the oldest, the edge's x (null when not drawn) and title, its
+# mark on the ruler's x and title (null when not drawn), and the playhead's
+# middle.
 TIMELINE_START = """() => {
   const tl = KleinTimeline.debug(), rec = shownRecording();
   if (renderQueued || tl.barsT1 !== tl.t1) return null;
   const edge = document.querySelector('#tl-bands .tl-dropped');
-  const note = document.getElementById('tl-dropped-note');
+  const mark = document.querySelector('#tl-ruler [data-part="edge"]');
   const p = document.getElementById('tl-playhead').getBoundingClientRect();
   const body = document.getElementById('tl-panel');
   return { tl, head: KleinCursor.headTime(rec), tMin: rec.tMin,
            edge: edge && edge.getBoundingClientRect().left, title: edge && edge.title,
-           note: note.hidden ? null : note.textContent, noteTitle: note.title,
+           mark: mark && mark.getBoundingClientRect().left, markTitle: mark && mark.title,
            playhead: (p.left + p.right) / 2, overflow: body.scrollWidth - body.clientWidth };
 }"""
 
@@ -428,8 +429,8 @@ class DashboardCase(unittest.TestCase):
         (``TIMELINE_START``): the window ends at the newest moment (unless
         not ``at_head``: paused, it holds still) and starts before the
         oldest, the start edge sits at the oldest (±1 px) with ``note`` as
-        its title and its note's (``⇤ note``), live the playhead is the
-        axis's right end (±1 px), and nothing (an axis label, the edge)
+        its title, and so does its mark on the ruler, live the playhead is
+        the axis's right end (±1 px), and nothing (an axis label, the edge)
         widens the Timeline. Returns the view."""
         v = self.page.wait_for_function(TIMELINE_START, polling="raf", timeout=10000).json_value()
         tl = v["tl"]
@@ -440,7 +441,8 @@ class DashboardCase(unittest.TestCase):
         self.assertIsNotNone(v["edge"], what)
         self.assertAlmostEqual(v["edge"], tl["left"] + (v["tMin"] - tl["t0"]) * tl["width"] / tl["span"],
                                delta=1, msg=what)
-        self.assertEqual((v["note"], v["noteTitle"], v["title"]), (f"⇤ {note}", note, note), what)
+        self.assertAlmostEqual(v["mark"], v["edge"], delta=1, msg=what)
+        self.assertEqual((v["markTitle"], v["title"]), (note, note), what)
         if tl["pos"]["live"]:
             self.assertAlmostEqual(v["playhead"], tl["left"] + tl["width"], delta=1, msg=what)
         return v

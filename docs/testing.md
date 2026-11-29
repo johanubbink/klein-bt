@@ -7,7 +7,7 @@ klein's tests are stdlib `unittest`, in one directory per tier:
 | `tests/unit/` | in-process: the protocol, gateway logic (a stubbed robot), the recording model, `.btlog` files, streaming, the mock (each request through `handle`), the harness's own oracles, and the dashboard's JS models under gjs | pyzmq; gjs for the JS models | CI, ~3 s |
 | `tests/smoke/` | one end-to-end run: the mock and `klein-bt` as processes, from the page and live frames to a downloaded `.btlog` | — | CI, ~2 s |
 | `tests/integration/` | real processes against ground truth: what the gateway records from the mock and from BT.CPP's real `t11`, the wire tap, the mock target | g++ and a BehaviorTree.CPP build for t11 | locally |
-| `tests/ui/` | the dashboard in a real browser: cards, the rail and its views, settings, sidebar and Log panels, camera, Log, Timeline, eviction, Save and opening a file | Playwright + Chrome (or Playwright's Chromium) | locally |
+| `tests/ui/` | the dashboard in a real browser: cards, the rail and its views, settings, the sidebar and the Timeline view's splitters, camera, Log, Timeline, eviction, Save and opening a file | Playwright + Chrome (or Playwright's Chromium) | locally |
 
 ```bash
 pip install -e '.[dev]'                         # adds playwright (drives installed Chrome)
@@ -203,9 +203,9 @@ Groot2 request on its own socket, for driving a target without klein.
   double)` (a row's label, chevron or `+N`), `timeline_row_box(uid)`,
   `scroll_timeline(by)`, `timeline_on_top(uid)` (the row a sticky header
   shows under the axis), `short_timeline(px)`, `treemap()` (the tree map's
-  dots: status, selected, link, hover, dim, name shown; its lit edges; the
-  right column's box) and
-  `click_map(uid)`, `rows_in_view()` (the Log's rows in view: record,
+  dots: status, selected, link, hover, dim, name shown, fold pill; its lit
+  edges; its pane's box), `click_map(uid, part)` (a dot or its fold's pill)
+  and `hover_map(uid)`, `rows_in_view()` (the Log's rows in view: record,
   node, time, filled, cursor, whole; how many Timeline rows show whole),
   `hover_log_row(seg, seq)`, `click_log_row(seq, seg)` and
   `click_log_row_in_view(nth)` (found and clicked in one task),
@@ -216,7 +216,9 @@ Groot2 request on its own socket, for driving a target without klein.
   `view(name)` and `shown_view()` (the Tree or the Timeline view, by its
   rail icon), `rail_icon(view)` (its tooltip, aria-label and pressed
   state), `toggle_panel(panel)` (the Tree view's side panel by its rail
-  icon again, or the Log by its fold button) and `panel_size(panel)`,
+  icon again, or the Timeline view's top by a double-click on its
+  splitter) and `panel_size(panel)` (the sidebar, the Log's width, the
+  top's height),
   `popover()`, `toggle_popover(name)` and `popover_boxes()` (the key sheet
   or the settings, and where it sits by its button), `setting(name)`,
   `set_setting(setting, value)`, `set_layout(value)` and `tree_layout()`
@@ -278,7 +280,8 @@ one block at its end ("Page globals"): the modules as app.js imports them
 (`KleinRecording`, `KleinCursor`, `KleinWindow`, `KleinView`, `KleinUI`,
 `KleinFormat`, `KleinTree`, `KleinBlackboard`, `KleinLog` (its `debugRows`),
 `KleinBar` (the bar: its `goLive`), `KleinTimeline` (its `debug`, with
-the rows' own folds), `KleinTreemap` (its `debug`), `KleinRail` (its
+the folds its rows show), `KleinTreemap` (its `debug`), `KleinSplits` (the
+Timeline view's splitters: its `debug`), `KleinRail` (its
 `view`), `KleinSettings` (its `treeLayout`), `KleinRecorder` (its
 `summary`, `show`), `KleinRenderers`, `KleinFind` (the search field: its
 `debug`, `clear`)), `kleinDebug`, the two overview

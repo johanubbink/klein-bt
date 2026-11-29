@@ -292,8 +292,9 @@ class OpenFileTest(DashboardCase):
         self.assert_hover_links(layout)     # folded: test_render's live one
 
     def test_opening_the_inspector_keeps_the_timeline(self):
-        # The inspector opens in the Timeline view's right column, under the
-        # tree map: the Timeline keeps its width and its ticks their places.
+        # The inspector docks at the map pane's right edge, under the search
+        # field and down to the Timeline, the map beside it: the Timeline
+        # keeps its width and its ticks their places.
         ticks = """() => { const t = document.getElementById('tl-ruler-track').getBoundingClientRect();
           return [...document.querySelectorAll('.tl-tick')]
             .map(e => (e.getBoundingClientRect().left - t.left) / t.width); }"""
@@ -308,9 +309,13 @@ class OpenFileTest(DashboardCase):
         try:
             self.browser.select(PICKLOCK)
             self.frame()
-            inspector, side = self.browser.inspector()["box"], self.browser.treemap()["column"]
-            self.assertAlmostEqual(inspector["left"], side["x"], delta=1, msg="in the right column")
-            self.assertGreater(inspector["top"], self.browser.treemap()["box"]["top"], "under the map")
+            inspector, tm = self.browser.inspector()["box"], self.browser.treemap()
+            pane, search = tm["pane"], self.page.locator("#find").bounding_box()
+            self.assertAlmostEqual(inspector["right"], pane["right"], delta=1, msg="at the pane's right edge")
+            self.assertAlmostEqual(inspector["bottom"], pane["bottom"], delta=1, msg="down to the Timeline")
+            self.assertGreaterEqual(inspector["top"], search["y"] + search["height"], "under the search")
+            self.assertLessEqual(tm["box"]["left"] + tm["box"]["width"], inspector["left"] + 1,
+                                 "the map beside it")
             self.assertEqual(self.page.evaluate(width), start)
             self.assertEqual(self.page.evaluate(ticks), before)
             # The 9 s file in the 30 s window: it ends at the file's end, its start marked.

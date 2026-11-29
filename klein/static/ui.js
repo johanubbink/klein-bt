@@ -5,9 +5,9 @@
 // animation, the reader's reduced-motion preference). The words times,
 // counts and sizes are written in are format.js's. Generic: it knows no view
 // and keeps no state of its own. The bar, the recorder, the Log, the
-// Timeline, the overview, the tree, the blackboard panel, the rail, its
-// popovers, the inspector, the cursor flag and app.js import it; it imports
-// nothing.
+// Timeline, its splitters, the overview, the tree, the blackboard panel,
+// the rail, its popovers, the inspector, the cursor flag and app.js import
+// it; it imports nothing.
 // See docs/architecture.md, "The sidebar", "Views" and "The bar and strips".
 
 // ------------------------------------------------------------------ //
@@ -57,8 +57,9 @@ function blurOnClick(el) {
 
 // A panel dragged to size on one edge and folded by its button, a
 // double-click on that edge or toggle(), remembered in localStorage: the
-// Blackboard panel (app.js) and the Log (log.js). Its shown size goes in a
-// custom property on <html>, so whatever sits beside it follows in CSS alone.
+// Blackboard panel (app.js) and the Timeline view's two splitters
+// (splits.js). Its shown size goes in a custom property on <html>, so
+// whatever sits beside it follows in CSS alone.
 //   el, handle, button  the panel, its edge, its fold button (or none)
 //   key, sizeName       the storage key, holding {[sizeName]: px, collapsed}
 //   cssVar              the custom property
@@ -69,10 +70,13 @@ function blurOnClick(el) {
 //                       aria-label with ariaLabel
 //   onResize()          after every change of the shown size
 //   onFold(before)      after a fold or an unfold, with the size shown before
-// Returns {shown(), collapsed(), toggle()}.
+//   double()            what a double-click on the edge does instead of
+//                       folding (the Log | map splitter halves)
+// Returns {shown(), collapsed(), toggle(), resize(px)}: resize opens it at
+// px, clamped, and remembers that.
 function pane({ el, handle, button = null, key, sizeName, cssVar, axis, grow, initial, clamp,
                 strip, labels = ["", ""], ariaLabel = false, onResize = () => {},
-                onFold = () => {} }) {
+                onFold = () => {}, double = null }) {
     let size = initial;
     let collapsed = false;
     let saved = null;
@@ -107,20 +111,29 @@ function pane({ el, handle, button = null, key, sizeName, cssVar, axis, grow, in
         onFold(before);
     }
 
-    dragEdge(handle, axis, () => (axis === "x" ? el.offsetWidth : el.offsetHeight), (from, d) => {
+    function resize(px) {
         collapsed = false;
-        size = clamp(from + grow * d);
+        size = clamp(px);
         apply();
         onResize();
-    }, save);
-    handle.addEventListener("dblclick", toggle);
+    }
+
+    dragEdge(handle, axis, () => (axis === "x" ? el.offsetWidth : el.offsetHeight),
+             (from, d) => resize(from + grow * d), save);
+    handle.addEventListener("dblclick", () => (double ? double() : toggle()));
     if (button) {
         button.addEventListener("click", toggle);
         blurOnClick(button);
     }
     window.addEventListener("resize", apply);   // the limits follow the window
     apply();
-    return { shown, collapsed: () => collapsed, toggle };
+    return {
+        shown, collapsed: () => collapsed, toggle,
+        resize: (px) => {
+            resize(px);
+            save();
+        },
+    };
 }
 
 // ------------------------------------------------------------------ //

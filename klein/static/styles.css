@@ -50,8 +50,10 @@
     /* The zoomed-in strip above the bar in the Tree view, its border
        included: 8 px, its 24 px band, its 16 px row of ticks. */
     --zoom-strip: 49px;
-    /* Set by log.js: the Log's height in the Timeline view. */
-    --log-height: 280px;
+    /* Set by splits.js: the Timeline view's Log width (beside the map) and
+       top height (over the Timeline; 32 px folded). */
+    --split-side: 620px;
+    --split-top: 340px;
     /* The inspector's width, which the camera keeps clear while it is open
        (inspector.js). */
     --inspector-width: 300px;
@@ -1240,15 +1242,15 @@ body:not([data-view="timeline"]) #bar {
     box-shadow: inset 0 0 0 1px var(--accent);
 }
 
-/* The grips: the sidebar's right edge and the Log's top edge, a pill in the
-   middle that only says so. */
-#log-handle::after, #sidebar-handle::after {
+/* The grips: the sidebar's right edge and the Timeline view's splitters, a
+   pill in the middle that only says so. */
+.split::after, #sidebar-handle::after {
     content: "";
     position: absolute;
     border-radius: 2px;
     background: var(--color-IDLE);
 }
-#log-handle:hover::after, #sidebar-handle:hover::after { background: var(--text-muted); }
+.split:hover::after, #sidebar-handle:hover::after { background: var(--text-muted); }
 
 /* The overview strips (overview.js; rules §7.8), both a 24 px band: the
    bar's long strip, flexible to the right edge, its scrollbar under it;
@@ -1417,18 +1419,18 @@ body:not([data-view="timeline"]) #bar {
 body[data-view="timeline"] #zoomed { visibility: hidden; }
 
 /* ------------------------------------------------------------------ */
-/* The Timeline view — the Timeline over the Log, the tree map beside   */
+/* The Timeline view — the Log and the tree map over the Timeline       */
 /* ------------------------------------------------------------------ */
-/* Over the canvas, right of the rail, left of the right column and above
-   the bar; laid out but hidden in the Tree view, so each part keeps its
-   scroll position. The Timeline takes what the Log (--log-height, log.js)
-   leaves. */
+/* Over the canvas, right of the rail and above the bar; laid out but hidden
+   in the Tree view, so each part keeps its scroll position. On top
+   (--split-top high, splits.js) the Log (--split-side wide) and the map
+   pane; the Timeline takes the rest, the whole width. */
 #timeline-view {
     position: absolute;
     top: 0;
     left: var(--rail);
-    right: var(--inspector-width);
-    bottom: var(--bar-edge);
+    right: 0;
+    bottom: calc(var(--bar-row) + 1px);     /* its --bar-edge, laid out so in either view */
     z-index: 9;
     display: flex;
     flex-direction: column;
@@ -1436,25 +1438,41 @@ body[data-view="timeline"] #zoomed { visibility: hidden; }
     background: var(--panel-bg);
 }
 body[data-view="timeline"] #timeline-view { visibility: visible; }
-/* The right column (docs/ui-rules.md §3 row 16): the search field (#find)
-   on top, the tree map under it, and the inspector, when open, under the
-   map, scrolling inside, down to the bar. */
-#tl-side {
-    position: absolute;
-    top: 0;
-    right: 0;
-    bottom: var(--bar-edge);
-    width: var(--inspector-width);
+#tl-top {
+    position: relative;
+    flex: none;
+    height: var(--split-top);
     box-sizing: border-box;
-    z-index: 9;
-    visibility: hidden;
-    background: var(--panel-bg);
-    border-left: 1px solid var(--rule);
+    display: flex;
+    overflow: hidden;
+    border-bottom: 1px solid var(--rule);
 }
-body[data-view="timeline"] #tl-side { visibility: visible; }
-body[data-view="timeline"] { --insp-top: calc(40px + var(--map-height, 0px)); }
-body[data-view="timeline"] #inspector { box-shadow: none; }
-body[data-view="timeline"] #past-edge { right: var(--inspector-width); }
+/* Folded to its 32 px strip: the Log's header alone; the map and the
+   inspector hidden, the selection kept. */
+#tl-top.collapsed #tl-map-pane, #tl-top.collapsed #split-side { visibility: hidden; }
+body[data-view="timeline"]:has(#tl-top.collapsed) #inspector { display: none; }
+#tl-map-pane {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+}
+/* The splitters: the Log's right edge and the top's bottom edge, each a
+   10 px grip straddling its border. */
+.split { position: absolute; z-index: 5; touch-action: none; }
+#split-side { top: 0; bottom: 0; left: calc(var(--split-side) - 5px); width: 10px; cursor: col-resize; }
+#split-side::after { top: 50%; left: 3px; width: 4px; height: 36px; margin-top: -18px; }
+#split-top { left: 0; right: 0; top: calc(var(--split-top) - 5px); height: 10px; cursor: row-resize; }
+#split-top::after { top: 3px; left: 50%; width: 36px; height: 4px; margin-left: -18px; }
+/* The inspector docks at the map pane's right edge, under the search field
+   and down to the Timeline. */
+body[data-view="timeline"] #inspector {
+    bottom: auto;
+    height: calc(var(--split-top) - var(--insp-top) - 1px);
+    box-shadow: none;
+}
+/* One past-mode frame round all the panes, the docked inspector's too. */
+body[data-view="timeline"] #past-edge { z-index: 16; }
 #tl-panel, #log-body {
     position: relative;         /* the offsetParent log.js measures rows from */
     flex: 1;
@@ -1465,29 +1483,13 @@ body[data-view="timeline"] #past-edge { right: var(--inspector-width); }
     scrollbar-color: var(--border-color) transparent;
 }
 #log-panel {
-    position: relative;
     flex: none;
-    height: var(--log-height);
+    width: var(--split-side);
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
-    border-top: 1px solid var(--rule);
+    border-right: 1px solid var(--rule);
 }
-#log-panel.collapsed #log-body { display: none; }
-#log-panel.collapsed #log-collapse .icon { transform: rotate(180deg); }
-#log-collapse .icon { transition: transform var(--t-move) ease; }
-/* The whole top edge is the grip, straddling the border so it is easy to hit. */
-#log-handle {
-    position: absolute;
-    top: -5px;
-    left: 0;
-    right: 0;
-    height: 10px;
-    z-index: 5;
-    cursor: row-resize;
-    touch-action: none;
-}
-#log-handle::after { top: 3px; left: 50%; width: 36px; height: 4px; margin-left: -18px; }
 .panel-space { flex: 1; }
 /* A count (rules §3, row 7). */
 .badge {
@@ -1502,16 +1504,16 @@ body[data-view="timeline"] #past-edge { right: var(--inspector-width); }
 .badge:empty { display: none; }
 
 /* ---- The tree map (treemap.js) ------------------------------------------
-   A dot and a name per node, under the search field: the dot is the status
-   mark at the cursor, ringed while selected, outlined as a selected key's
-   writer (solid) or reader (dashed); the edges into Running nodes lit. */
+   A dot and a name per node, fitted to its pane left of the docked
+   inspector: the dot is the status mark at the cursor, ringed while
+   selected, outlined as a selected key's writer (solid) or reader
+   (dashed); the edges into Running nodes lit. */
 #tl-map {
     --tm-font: 400 var(--fs-1) var(--font-ui);
     position: absolute;
-    top: 40px;
-    left: 0;
-    right: 0;
+    inset: 0;
 }
+body:has(#inspector:not([hidden])) #tl-map { right: var(--inspector-width); }
 .tm { display: block; }
 .tm-link { fill: none; stroke: var(--link-color); stroke-width: 1.5px; }
 .tm-link.run { stroke: var(--color-RUNNING); stroke-width: 2px; }
@@ -1536,6 +1538,20 @@ body[data-view="timeline"] #past-edge { right: var(--inspector-width); }
     stroke-linejoin: round;
 }
 .tm-label.sel { fill: var(--text-main); font-weight: 600; }
+/* A folded node's +N pill (the canvas's folds, one set), ringed in the
+   most urgent status it hides; its click unfolds. */
+.tm-fold rect { fill: var(--panel-bg); stroke: var(--border-color); stroke-width: 1.5px; }
+.tm-fold:hover rect { fill: var(--hover); }
+.tm-fold[data-worst="RUNNING"] rect { stroke: var(--color-RUNNING); }
+.tm-fold[data-worst="SUCCESS"] rect { stroke: var(--color-SUCCESS); }
+.tm-fold[data-worst="FAILURE"] rect { stroke: var(--color-FAILURE); }
+.tm-fold[data-worst="SKIPPED"] rect { stroke: var(--color-SKIPPED); }
+.tm-fold text {
+    font: 600 var(--fs-1) var(--font-ui);
+    fill: var(--text-muted);
+    dominant-baseline: central;
+    text-anchor: middle;
+}
 
 /* ---- The Log ------------------------------------------------------------
    One table row per transition (rules §3 row 12), in fixed --row rows so
@@ -1647,21 +1663,8 @@ body[data-mode="past"] .log-row[data-cursor] { box-shadow: inset 4px 0 0 var(--a
     width: var(--tl-label);
     height: var(--bar);
     box-sizing: border-box;
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    padding: 0 var(--sp-1) 0 var(--sp-3);
     background: var(--panel-bg);
     border-right: 1px solid var(--rule);
-}
-#tl-dropped-note {
-    flex: 1;
-    min-width: 0;
-    font: 400 var(--fs-1)/16px var(--font-ui);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    color: var(--text-muted);
 }
 /* The axis: press or drag anywhere on it to move the playhead. The root's
    run numbers on its top line, the ticks on its bottom one. */
@@ -1794,8 +1797,16 @@ body[data-mode="past"] .log-row[data-cursor] { box-shadow: inset 4px 0 0 var(--a
     .tl-band span { display: none; }
 }
 /* Where the recording starts, when that is inside the window (nothing is
-   recorded before it): a dashed edge over the rows; its note
-   (#tl-dropped-note) sits in the corner beside the axis. */
+   recorded before it): a dashed edge over the rows, and its mark on the
+   ruler, whose tooltip says so ("Recording starts", or what eviction
+   dropped: the Log's dropped line says it too). */
+.tl-edge {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 6px;
+    border-left: 2px dashed var(--text-faint);
+}
 .tl-dropped {
     position: absolute;
     top: 0;
@@ -1945,7 +1956,7 @@ button.tl-chevron:focus-visible { outline: 2px solid var(--accent); }
    transition above at equal specificity. */
 @media (prefers-reduced-motion: reduce) {
     .bb-row[data-fresh]::before, .bb-row[data-fresh] .bb-value { animation: none; }
-    .bb-chevron .icon, #log-collapse .icon { transition: none; }
+    .bb-chevron .icon { transition: none; }
     .node-rect { transition: none; }
     .node .mk-arc, .fold-toggle.running .fold-pill { animation: none; }
     .fold-toggle { transition: none; }

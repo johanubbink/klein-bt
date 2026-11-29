@@ -35,9 +35,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Tree and Timeline are two views on a rail; settings and a key sheet
   replace the legend and the hint line.** The rail on the left switches
   views (or `1` and `2`), keeping the selection and the moment shown; the
-  inspector opens the other view on its node. The Timeline view puts the
-  Timeline over the Log, with a split you drag, under a header with the
-  filter and the window's zoom. Clicking the Tree icon again folds the
+  inspector opens the other view on its node. Clicking the Tree icon again folds the
   Blackboard panel away. `?` lists every key; the settings choose the theme
   (Auto, Light, Dark) and the layout, and klein remembers both and the view.
 - **One bottom bar, and the recorder moves to the rail.** The bar is one
@@ -50,7 +48,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   until a tree arrives the canvas says what it waits for. Banners are one
   line with a ✕. The inspector's ◀ ▶ are off with no change to step to, and
   counts below 10 000 are written in full.
-- **Timeline rows fold on their own**, apart from the canvas; a folded row shows its ringed `+N`.
+- **The Timeline view's layout**: the Log and the tree map on top (the inspector docked beside the map), the Timeline full width below; two splitters, remembered (a double-click halves, or folds the top).
+- **One set of folds** for the canvas, the Timeline's rows and the tree map; a folded row shows its ringed `+N`, the map its pill.
 - **Timeline rows select**: a label selects, a bar selects and seeks; soft bars capped in their outcome.
 - **Times count up from the session's start** (`2:21.5`) on the clock, strips, axis and Log, and hold still when old data is dropped; the time of day is in the tooltips.
 - **A quieter Log**: Time, status mark, Node, Change ("Idle → Running"); a row's click selects its node, its hover outlines it.

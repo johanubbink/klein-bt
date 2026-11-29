@@ -7,8 +7,9 @@
 // step line with a dot per change. The root's runs are faint alternating
 // bands, numbered on the axis.
 //
-// Three parts: the rows, with their own folds and the selection's reveal
-// (rows.js); what is drawn along the axis for the window, tracks, bands
+// Three parts: the rows and the selection's reveal (rows.js), their folds
+// the canvas's (one fold set: a fold asked for here goes to app.js's fold
+// hook); what is drawn along the axis for the window, tracks, bands
 // and ticks (tracks.js, with lanes.js's markup); and this module, which
 // paints both on every update and the playhead, and holds the gestures. A label's click selects; a bar's click
 // selects and moves the cursor there; a click on an empty lane only moves
@@ -44,8 +45,10 @@ const empty = document.getElementById("tl-empty");
 
 // app.js: move the shared cursor; select a node or a key (`click`: a
 // label's click, which a double-click undoes); put back the selection a
-// double-click's first click replaced; a row hovered (its uid, or null).
-let hooks = { seek() {}, select() {}, restoreSelection() {}, hover() {} };
+// double-click's first click replaced; a row hovered (its uid, or null);
+// fold or unfold a node (its layout id); unfold what hides hierarchy nodes
+// (unfold(above, open): their folded ancestors, and `open` themselves).
+let hooks = { seek() {}, select() {}, restoreSelection() {}, hover() {}, fold() {}, unfold() {} };
 let rec = null;                     // what update() was last given
 let pos = null;
 let root = null;                    // the canvas's d3 hierarchy (its tree)
@@ -69,7 +72,8 @@ function paintEmpty(ready) {
 
 function paint() {
     if (!shown()) return;
-    const revealed = Rows.applyPending(root);
+    const target = Rows.takePending(root);
+    if (target) hooks.unfold(target.above, target.open);
     const seg = pos && rec.segment(pos.seg);
     const rowsKey = Rows.refresh(root, seg, ctx.query);
     const rows = Rows.list();
@@ -79,7 +83,7 @@ function paint() {
     Tracks.paint(rec, pos, rows, rowsKey, paint);
     Rows.paintState(ctx);
     Rows.paintValues(rec, pos);
-    if (revealed) Rows.scrollTo(revealed);
+    if (target) Rows.scrollTo(target.scroll);
     paintPlayhead();
 }
 
@@ -114,9 +118,10 @@ function update(recording, position, hierarchy, context) {
 // ------------------------------------------------------------------ //
 // Folds and reveal (rows.js)
 // ------------------------------------------------------------------ //
+// A fold asked for here (a chevron, a +N, a double-click): the shared
+// fold, through app.js, which renders it.
 function toggleFold(id) {
-    Rows.toggleFold(id);
-    paint();
+    hooks.fold(id);
 }
 
 // F (the running frontier, tree.js): these nodes' rows (layout ids)
@@ -130,14 +135,6 @@ function revealRows(ids) {
 // the selection asks for, which has drawn its tree.
 function reveal(sel) {
     Rows.reveal(sel);
-}
-
-// V in the Timeline view: the rows folded down to the nodes in `ran` (uids)
-// and their ancestors. True if it acted.
-function whatRan(ran) {
-    if (!Rows.foldToRan(ran)) return false;
-    paint();
-    return true;
 }
 
 // A node hovered elsewhere (a Log row; its uid, or null): its row outlined.
@@ -274,8 +271,8 @@ new ResizeObserver(() => {
 }).observe(document.getElementById("tl-ruler-track"));
 
 // For the tests: the window (KleinWindow.get), the axis's place on screen,
-// the cursor, the right edge the bars were last drawn for, and the rows'
-// own folds (layout ids).
+// the cursor, the right edge the bars were last drawn for, and the folds
+// the rows show (layout ids: the canvas's).
 function debug() {
     return { ...W.get(), ...Tracks.debug(), pos, folds: Rows.folds() };
 }
@@ -285,4 +282,4 @@ function connect(h) {
     hooks = { ...hooks, ...h };
 }
 
-export { update, revealRows, reveal, whatRan, hover, debug, connect };
+export { update, revealRows, reveal, hover, debug, connect };

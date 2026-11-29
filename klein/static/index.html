@@ -67,19 +67,42 @@
     </aside>
 
     <!-- The Timeline view (body[data-view=timeline]), over the canvas right
-         of the rail, left of its right column and above the bar: the
-         Timeline (timeline.js) over the Log (log.js), split by a dragged
-         edge. Each scrolls on its own; the search field filters both. -->
+         of the rail and above the bar (splits.js): on top the Log (log.js)
+         left and the tree map (treemap.js) right, the inspector docked at
+         the map pane's right edge under the search field; under them the
+         Timeline (timeline.js) across the whole width. Two splitters:
+         Log | map, and top | Timeline. -->
     <main id="timeline-view" aria-label="Timeline">
-        <!-- Filled by timeline.js: the axis stays at the top, beside the
-             corner, then a section per subtree, each header sticking while
-             its section scrolls under it. -->
+        <div id="tl-top">
+            <!-- Only the rows in view exist (log.js); #log-rows is as tall
+                 as all of them, so the scrollbar is the whole log. -->
+            <section id="log-panel" aria-label="Log">
+                <header class="panel-header">
+                    <span class="panel-title" data-part="title">Log</span>
+                    <span id="log-count" class="badge"></span>
+                </header>
+                <div id="log-body">
+                    <div class="log-head" aria-hidden="true">
+                        <span>Time</span><span></span><span>Node</span><span>Change</span>
+                    </div>
+                    <div id="log-rows"><div id="log-dropped" hidden></div></div>
+                    <p id="log-empty" hidden></p>
+                </div>
+            </section>
+            <div id="split-side" class="split" role="separator" aria-orientation="vertical"
+                 aria-label="Resize the Log" title="Drag to resize · double-click to split in half"></div>
+            <div id="tl-map-pane" aria-label="Tree map">
+                <div id="tl-map"></div>
+            </div>
+        </div>
+        <div id="split-top" class="split" role="separator" aria-orientation="horizontal"
+             aria-label="Resize the Timeline" title="Drag to resize · double-click to fold"></div>
+        <!-- Filled by timeline.js: the axis stays at the top beside the
+             empty corner, then a section per subtree, each header sticking
+             while its section scrolls under it. -->
         <div id="tl-panel">
             <div class="tl-head">
-                <div id="tl-corner">
-                    <!-- Where the kept history starts, when it is in the window. -->
-                    <span id="tl-dropped-note" hidden></span>
-                </div>
+                <div id="tl-corner"></div>
                 <div id="tl-ruler" title="Click or drag to move the playhead">
                     <div id="tl-runs" aria-hidden="true"></div>
                     <div id="tl-ruler-track"></div>
@@ -95,34 +118,7 @@
             </div>
             <p id="tl-empty" hidden></p>
         </div>
-        <!-- The Log's height and collapse in log.js; collapsed, its header. -->
-        <section id="log-panel" aria-label="Log">
-            <div id="log-handle" role="separator" aria-orientation="horizontal"
-                 aria-label="Resize the Log" title="Drag to resize · double-click to collapse"></div>
-            <header class="panel-header">
-                <span class="panel-title" data-part="title">Log</span>
-                <span id="log-count" class="badge"></span>
-                <span class="panel-space"></span>
-                <button id="log-collapse" class="icon-button" type="button" aria-expanded="true"
-                        aria-controls="log-body" aria-label="Collapse Log" title="Collapse Log"></button>
-            </header>
-            <!-- Only the rows in view exist (log.js); #log-rows is as tall
-                 as all of them, so the scrollbar is the whole log. -->
-            <div id="log-body">
-                <div class="log-head" aria-hidden="true">
-                    <span>Time</span><span></span><span>Node</span><span>Change</span>
-                </div>
-                <div id="log-rows"><div id="log-dropped" hidden></div></div>
-                <p id="log-empty" hidden></p>
-            </div>
-        </section>
     </main>
-    <!-- The Timeline view's right column, full height down to the bar: the
-         search field on top (#find), the tree map (treemap.js) under it,
-         and the inspector, when open, under the map (--map-height). -->
-    <aside id="tl-side" aria-label="Tree map">
-        <div id="tl-map"></div>
-    </aside>
 
     <!-- The zoomed-in strip (overview.js), the Tree view's only: the
          Timeline's window, across the whole width right of the rail, above
@@ -169,7 +165,8 @@
     <div id="banner-stack" role="status" aria-live="polite"></div>
 
     <!-- The inspector (inspector.js): the selected node or key, on the
-         right below the top strip, down to the bar; open only
+         right below the top strip, down to the bar (in the Timeline view
+         down to the Timeline, and hidden while its top is folded); open only
          while something is selected (data-kind). Its header: the status
          mark, the name, the uid (a key: its board), the other view's
          button and ✕. Then a node's path or a key's value, the activity
@@ -218,7 +215,7 @@
     <!-- The search field (find.js), top right in both views and never
          moved: Search in the Tree view, with its ranked list under it while
          focused; Filter in the Timeline view (the Timeline's and the Log's
-         rows). -->
+         rows), over the map pane's top right corner. -->
     <div id="find" role="search">
         <div id="find-field">
             <span id="find-icon" aria-hidden="true"></span>
@@ -237,7 +234,8 @@
     <!-- Until a tree is drawn: one muted line over the canvas (app.js). -->
     <p id="canvas-waiting" hidden></p>
     <!-- While the cursor is in the past (body[data-mode=past]): an accent
-         edge round the view shown, right of the side panel (--side). -->
+         edge round the view shown, right of the side panel (--side); in the
+         Timeline view round all its panes. -->
     <div id="past-edge" aria-hidden="true"></div>
     <!-- The canvas's zoom (camera.js; docs/ui-rules.md §3 row 4), the Tree
          view's only: one boxed group in its bottom-right corner, above the

@@ -38,6 +38,7 @@ import * as KleinBanners from "./banners.js";
 import * as KleinFrames from "./frames.js";
 import * as KleinIcons from "./icons.js";
 import * as KleinFind from "./find.js";
+import * as KleinSplits from "./splits.js";
 
 // Whether klein records this robot ("on", "off", "unsupported"), or shows an
 // opened file with no robot ("file"), from the `robot`
@@ -148,9 +149,12 @@ KleinBar.connect({ seek, selectFailing: (f) => selectIn(f.segId, f.uid), stepRow
 // Every view that selects gets the selection's gestures (gestures): the
 // Timeline (a label, a bar), the tree map (a dot), the Log (a row), the
 // canvas (a card), the Blackboard panel (a key row) and the inspector (a
-// writer, a reader, its path).
-KleinTimeline.connect({ seek, ...gestures("timeline") });
-KleinTreemap.connect(gestures("treemap"));
+// writer, a reader, its path). The folds are one set, the canvas's: the
+// Timeline's rows and the tree map fold through it (fold, by layout id),
+// and the Timeline's reveal unfolds it without moving the camera.
+const fold = (id) => KleinTree.toggleFold(KleinTree.nodeById(id));
+KleinTimeline.connect({ seek, ...gestures("timeline"), fold, unfold: KleinTree.unfold });
+KleinTreemap.connect({ ...gestures("treemap"), fold });
 KleinLog.connect({ ...gestures("log"), pick: KleinBar.goTo });
 // The canvas asks for a render after a fold, whether it is the view shown
 // (F moves its camera only then), scrolls the Timeline on F, tells
@@ -340,15 +344,8 @@ function fitAll() {
     return KleinRail.view() === "timeline" ? KleinWindow.fit() : KleinTree.actions.fit();
 }
 
-// V folds the view shown down to what ran in the window: the canvas, or
-// the Timeline's rows.
-function whatRan() {
-    if (KleinRail.view() !== "timeline") return KleinTree.actions.whatRan();
-    return KleinTimeline.whatRan(ranInWindow() ?? []);
-}
-
 const keyActions = {
-    ...KleinBar.actions, ...KleinTree.actions, ...KleinFind.actions, fit: fitAll, whatRan,
+    ...KleinBar.actions, ...KleinTree.actions, ...KleinFind.actions, fit: fitAll,
     back: () => escapeSteps.some((step) => step()),
     previousChange: () => stepChange(-1), nextChange: () => stepChange(1),
     treeView: () => KleinRail.setView("tree"), timelineView: () => KleinRail.setView("timeline"),
@@ -661,7 +658,7 @@ KleinConnection.open({
 Object.assign(window, {
     KleinRenderers, KleinRecording, KleinCursor, KleinWindow, KleinView, KleinUI, KleinTree,
     KleinBlackboard, KleinLog, KleinBar, KleinTimeline, KleinTreemap, KleinRail, KleinSettings,
-    KleinRecorder, KleinFormat, KleinFind,
+    KleinRecorder, KleinFormat, KleinFind, KleinSplits,
     kleinDebug, recordingStore, shownRecording, seek, frames, frameTrack: KleinFrames.track,
     onGatewayMessage, strips,
     selectNode: (uid) => selectNode(uid), clearSelection,

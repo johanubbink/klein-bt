@@ -242,7 +242,7 @@ class EvictionTest(DashboardCase):
 
         # The Timeline at a 5 s window, longer than the 4 s kept: the window
         # ends at the head, and the start edge at the oldest kept record says
-        # what was dropped, its note beside the axis.
+        # what was dropped, and so does its mark on the ruler.
         self.zoom_to(5_000_000)
         self.assertEqual(self.assert_timeline_starts(note, "dropped")["tMin"], synth.rec.t_min)
         self.browser.screenshot(SHOTS, "timeline_dropped_marker")
@@ -252,7 +252,7 @@ class EvictionTest(DashboardCase):
         self.zoom_to(1_000_000)
         self.frame()
         self.assertEqual(self.page.evaluate("document.querySelectorAll('#tl-bands .tl-dropped').length"), 0)
-        self.assertTrue(self.page.evaluate("document.getElementById('tl-dropped-note').hidden"))
+        self.assertEqual(self.page.evaluate("document.querySelectorAll('#tl-ruler [data-part=edge]').length"), 0)
         # Zoom to fit (R): the window is exactly what is kept.
         self.page.keyboard.press("r")
         debug = self.page.evaluate("KleinTimeline.debug()")

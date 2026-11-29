@@ -1105,15 +1105,15 @@ class BrowserProbe:
         return self.page.evaluate(_TIMELINE_ROWS)
 
     def short_timeline(self, px):
-        """The Log made tall, so the Timeline is ``px`` high, then the next
-        frame; returns a function that puts the Log's height back."""
+        """The top made tall, so the Timeline is ``px`` high, then the next
+        frame; returns a function that puts the top's height back."""
         old = self.page.evaluate(
-            "(px) => { const s = document.documentElement.style, old = s.getPropertyValue('--log-height');"
-            " s.setProperty('--log-height', (document.getElementById('timeline-view').clientHeight"
+            "(px) => { const s = document.documentElement.style, old = s.getPropertyValue('--split-top');"
+            " s.setProperty('--split-top', (document.getElementById('timeline-view').clientHeight"
             " - px) + 'px'); return old; }", px)
         self.next_frame()
         return lambda: self.page.evaluate(
-            "(h) => document.documentElement.style.setProperty('--log-height', h)", old)
+            "(h) => document.documentElement.style.setProperty('--split-top', h)", old)
 
     def timeline_row_box(self, uid):
         """``uid``'s Timeline row on screen (top, bottom), the axis's bottom
@@ -1177,17 +1177,29 @@ class BrowserProbe:
         self.next_frame()
 
     def treemap(self):
-        """The tree map as drawn (``KleinTreemap.debug``): every dot with its
-        uid, place, status, "was" status, selected, link, hover and dim flags
-        and the name shown beside it; the lit edges; its box; and the box of
-        the right column it heads (``column``). ``None`` without one."""
+        """The tree map as drawn (``KleinTreemap.debug``): every dot shown
+        with its uid, place, status, "was" status, selected, link, hover and
+        dim flags, the name shown beside it and its fold's +N (``fold``,
+        ``None`` unfolded) and ring (``worst``); the lit edges; its box; and
+        the box of the pane it fills (``pane``, the inspector docked at its
+        right edge). ``None`` without one."""
         return self.page.evaluate("() => { const d = KleinTreemap.debug(); return d && { ...d,"
-                                  " column: document.getElementById('tl-side').getBoundingClientRect().toJSON() }; }")
+                                  " pane: document.getElementById('tl-map-pane').getBoundingClientRect().toJSON() }; }")
 
-    def click_map(self, uid):
-        """Click ``uid``'s dot on the tree map, then wait for the next frame."""
-        dot = next(n for n in self.treemap()["nodes"] if n["uid"] == uid)
-        self.page.mouse.click(dot["x"], dot["y"])
+    def click_map(self, uid, part="dot"):
+        """Click ``uid``'s dot on the tree map, or its fold's pill (``part``
+        ``"fold"``), then wait for the next frame."""
+        if part == "fold":
+            self.page.click(f'#tl-map .tm-node[data-uid="{uid}"] [data-part="fold"]')
+        else:
+            dot = next(n for n in self.treemap()["nodes"] if n["uid"] == uid)
+            self.page.mouse.click(dot["x"], dot["y"])
+        self.next_frame()
+
+    def hover_map(self, uid):
+        """Put the mouse on ``uid``'s dot on the tree map, then wait for the
+        next frame."""
+        self.page.hover(f'#tl-map .tm-node[data-uid="{uid}"] .tm-hit')
         self.next_frame()
 
     def on_canvas_background(self, at):
@@ -1373,22 +1385,24 @@ class BrowserProbe:
         self.next_frame()
 
     def toggle_panel(self, panel="sidebar"):
-        """Fold or unfold a panel by its toggle, its view shown first: the
-        Tree view's side panel (``"sidebar"``) by its rail icon, again; the
-        Log (``"log"``) by its fold button."""
-        if panel == "log":
+        """Fold or unfold a panel, its view shown first: the Tree view's
+        side panel (``"sidebar"``) by its rail icon, again; the Timeline
+        view's top (``"top"``) by a double-click on its splitter."""
+        if panel == "top":
             self.view("timeline")
-            self.page.click("#log-collapse")
+            self.page.dblclick("#split-top")
+            self.next_frame()
             return
         self.view("tree")
         self.page.click('#rail [data-view="tree"]')
 
     def panel_size(self, panel):
         """A panel's size as shown, px: the side panel's width
-        (``"sidebar"``), the Log's height (``"log"``)."""
+        (``"sidebar"``), the Log's width beside the map (``"side"``), the
+        Timeline view's top's height (``"top"``)."""
         return self.page.evaluate(
-            "(p) => p === 'log' ? document.getElementById('log-panel').offsetHeight"
-            " : document.getElementById('sidebar').offsetWidth", panel)
+            "(p) => p === 'top' ? document.getElementById('tl-top').offsetHeight"
+            " : document.getElementById(p === 'side' ? 'log-panel' : 'sidebar').offsetWidth", panel)
 
     def tree_layout(self):
         """The tree's layout as the canvas lays it out, ``"vertical"`` or

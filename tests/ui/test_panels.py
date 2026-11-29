@@ -1,12 +1,16 @@
-"""The two resizable panels, the Tree view's sidebar (the Blackboard panel)
-and the Timeline view's Log, the camera that frames the canvas beside the
-sidebar and above the bar, the settings, and the rail's recorder.
+"""The resizable panels, the Tree view's sidebar (the Blackboard panel) and
+the Timeline view's two splitters (Log | map, top | Timeline), the camera
+that frames the canvas beside the sidebar and above the bar, the settings,
+and the rail's recorder.
 
 Checked in a real browser (Playwright) against the mock robot. Each panel
-drags to resize within its clamps, keeps its size and collapsed state across a
-reload, folds by double-click or its toggle (the sidebar's is the active Tree
-icon in the rail), and falls back to its default when storage throws, as do
-the theme, the layout and the view; R and F frame the space the panels leave,
+drags to resize within its clamps (at 1280×720 too), keeps its size across a
+reload, and falls back to its default when storage throws, as do the theme,
+the layout and the view. The sidebar folds by double-click or its toggle (the
+active Tree icon in the rail); the Log | map splitter's double-click splits
+the top in half, the top | Timeline one's folds the top to its 32 px strip,
+hiding the map and the docked inspector but keeping the selection, folded
+across a reload too. R and F frame the space the panels leave,
 and banners stay over it. The recorder shows the length kept (its tooltip
 the whole summary) and its size-limit notes, at one width whatever it says;
 the bar stays one row in a narrow window. Skipped when Playwright is missing.
@@ -27,27 +31,34 @@ SHOTS = "panels"                    # screenshot group (KLEIN_SHOTS=1)
 WIDTH, HEIGHT = 1400, 900
 BAR = 41                            # the bar in the Timeline view: its 40 px row and its top border
 TREE_BAR = 36                       # in the Tree view: its row, 4 px shorter, under the zoomed-in strip
-LOG_STRIP = 33                      # the collapsed Log: its 32 px header and its top border
+TOP_STRIP = 33                      # the folded top: its 32 px strip (the Log's header) and its border
+PICKLOCK = 11
 
 # Per panel: its view, default, sizes to drag to, the clamps (and a drag past
-# each), a smaller window and the clamp there, its handle, its fold button
-# (None: the rail's Tree icon), its collapsed size, whether a drag opens it
-# collapsed (the folded sidebar takes nothing, so has no edge to drag).
+# each), a smaller window and the clamp there, its handle, and what a
+# double-click on it leaves (the sidebar folded to nothing; the Log | map
+# splitter halved, its default; the top folded to its strip). The view right
+# of the rail is WIDTH - 40 wide and HEIGHT - BAR high: the Log takes half of
+# it and leaves the map pane 460 px (the inspector and 160 px of map), the
+# top 40 % and leaves the Timeline 160 px (view.js, SPLITS).
 PANELS = {
     "sidebar": dict(view="tree", default=320, sizes=(450, 250, 600), min=200, under=20,
                     max=WIDTH // 2, over=WIDTH - 20, small=(1000, HEIGHT), small_max=500,
-                    handle="#sidebar-handle", button=None, collapsed=0, kept=420, dragged=None),
-    "log": dict(view="timeline", default=280, sizes=(200, 450, 600), min=100, under=10,
-                max=HEIGHT - BAR - 120, over=HEIGHT - 5, small=(WIDTH, 600),
-                small_max=600 - BAR - 120, handle="#log-handle", button="#log-collapse",
-                collapsed=LOG_STRIP, kept=350, dragged=250),
+                    handle="#sidebar-handle", double=0),
+    "side": dict(view="timeline", default=680, sizes=(500, 800, 400), min=320, under=100,
+                 max=WIDTH - 40 - 460, over=WIDTH - 20, small=(1280, 720), small_max=1280 - 40 - 460,
+                 handle="#split-side", double=680),
+    "top": dict(view="timeline", default=344, sizes=(200, 500, 300), min=120, under=20,
+                max=HEIGHT - BAR - 160, over=HEIGHT - 5, small=(1280, 720), small_max=720 - BAR - 160,
+                handle="#split-top", double=TOP_STRIP),
 }
-ELEMENT = {"sidebar": "sidebar", "log": "log-panel"}
+ELEMENT = {"sidebar": ["sidebar", "width"], "side": ["log-panel", "width"], "top": ["tl-top", "height"]}
 
 # Everything the panels move, read in one task: the bar's box, the top of
 # what covers the Tree view's bottom (the zoomed-in strip over the bar), the
-# rail's and the sidebar's width (and where it ends), the Log's height, the
-# camera's visible viewport, the banner, and every card's box.
+# rail's and the sidebar's width (and where it ends), the Log's width and the
+# top's height (and whether it is folded), the camera's visible viewport, the
+# banner, and every card's box.
 _GEOMETRY = """() => {
   const d = document.getElementById('bar').getBoundingClientRect();
   const z = document.getElementById('zoomed').getBoundingClientRect();
@@ -57,11 +68,12 @@ _GEOMETRY = """() => {
     barTop: d.top, barHeight: d.height, barLeft: d.left, bottomTop: z.top,
     rail: document.getElementById('rail').getBoundingClientRect().width,
     sidebar: s.width, sidebarBottom: s.bottom,
-    log: document.getElementById('log-panel').getBoundingClientRect().height,
+    side: document.getElementById('log-panel').getBoundingClientRect().width,
+    top: document.getElementById('tl-top').getBoundingClientRect().height,
     left: sidebarWidth(), view: visibleViewport(), width: innerWidth, height: innerHeight,
     banner: b ? b.getBoundingClientRect().toJSON() : null,
     collapsed: {
-      log: document.getElementById('log-panel').classList.contains('collapsed'),
+      top: document.getElementById('tl-top').classList.contains('collapsed'),
       sidebar: document.getElementById('sidebar').classList.contains('collapsed'),
     },
     k: d3.zoomTransform(svg.node()).k,
@@ -117,20 +129,21 @@ class _PanelsCase(DashboardCase):
         return self.browser.page.evaluate(_GEOMETRY)
 
     def drag_to(self, panel, size):
-        """Drag the Log's top edge to ``size`` px above the bar, or the
-        sidebar's right edge to ``size`` px right of the rail."""
+        """Drag the top's bottom edge to ``size`` px below the window's top,
+        the Log's right edge or the sidebar's to ``size`` px right of the
+        rail."""
         g = self.geometry()
-        if panel == "log":
-            x = g["rail"] + (g["width"] - g["rail"]) / 2
-            top = g["barTop"] - g["log"]
-            self.browser.drag((x, top), (x, g["barTop"] - size))
+        if panel == "top":
+            x = g["rail"] + 100
+            self.browser.drag((x, g["top"]), (x, size))
         else:
-            edge = g["rail"] + g["sidebar"]
-            self.browser.drag((edge, g["height"] / 3), (g["rail"] + size, g["height"] / 3))
+            edge = g["rail"] + g[panel]
+            y = g["top"] / 2 if panel == "side" else g["height"] / 3
+            self.browser.drag((edge, y), (g["rail"] + size, y))
 
     def toggle(self, panel):
-        """Fold or unfold a panel by its toggle: the Log's button, the
-        sidebar's rail icon."""
+        """Fold or unfold a panel by its toggle: the sidebar's rail icon,
+        the top's splitter."""
         self.browser.toggle_panel(panel)
 
     def assert_size(self, panel, expected, msg=None):
@@ -138,8 +151,8 @@ class _PanelsCase(DashboardCase):
         with it (right of the rail), and it ends on the bar, which runs
         under it from the rail."""
         g = self.geometry()
-        if panel == "log":
-            self.assertAlmostEqual(g["log"], expected, delta=1, msg=msg)
+        if panel != "sidebar":
+            self.assertAlmostEqual(g[panel], expected, delta=1, msg=msg)
         else:
             self.assertAlmostEqual(g["sidebar"], expected, delta=1, msg=msg)
             for got in (g["left"], g["view"]["left"]):
@@ -199,7 +212,7 @@ class _PanelsCase(DashboardCase):
 
 
 class PanelsTest(_PanelsCase):
-    """The sidebar and the Log, each in a subTest of the same checks."""
+    """The sidebar and the two splitters, each in a subTest of the same checks."""
 
     def test_dragging_resizes_within_the_clamps(self):
         b = self.browser
@@ -222,8 +235,7 @@ class PanelsTest(_PanelsCase):
                 try:
                     self.browser.page.wait_for_function(
                         "(n) => Math.abs(document.getElementById(n[0]).getBoundingClientRect()"
-                        "[n[1]] - n[2]) < 1", arg=[ELEMENT[panel], "height" if panel == "log"
-                                                   else "width", p["small_max"]])
+                        "[n[1]] - n[2]) < 1", arg=[*ELEMENT[panel], p["small_max"]])
                     if panel == "sidebar":
                         g = self.geometry()
                         self.assertAlmostEqual(g["left"] - g["rail"], p["small_max"], delta=1)
@@ -237,61 +249,44 @@ class PanelsTest(_PanelsCase):
                 b.screenshot(SHOTS, f"{panel}_at_max")
 
     def test_the_size_survives_a_reload_and_collapse_toggles(self):
-        """Each panel's size and fold, the view it is in, and the settings
+        """The sidebar's size and fold, the view it is in, and the settings
         survive a reload. The Blackboard panel folds to 0 px by its rail
         icon, its edge and its header's button."""
         b = self.browser
-        for panel, p in PANELS.items():
-            with self.subTest(panel):
-                self.fresh()
-                b.view(p["view"])
-                self.drag_to(panel, p["kept"])
-                b.open(wait_nodes=13, unfold=True)          # the view is kept too
-                self.assertEqual(b.shown_view(), p["view"])
-                self.assert_size(panel, p["kept"], "after a reload")
+        panel, p = "sidebar", PANELS["sidebar"]
+        with self.subTest(panel):
+            self.fresh()
+            b.view(p["view"])
+            self.drag_to(panel, 420)
+            b.open(wait_nodes=13, unfold=True)          # the view is kept too
+            self.assertEqual(b.shown_view(), p["view"])
+            self.assert_size(panel, 420, "after a reload")
 
-                b.page.locator(p["handle"]).dblclick()
-                g = self.assert_size(panel, p["collapsed"], "collapsed")
-                self.assertTrue(g["collapsed"][panel])
-                if panel == "log":                  # its header stays, to unfold it
-                    self.assertEqual(b.page.get_attribute(p["button"], "aria-expanded"), "false")
-                    self.assertEqual(b.page.get_attribute(p["button"], "aria-label"),
-                                     "Expand Log")
-                    self.assertFalse(b.page.is_visible("#log-rows"))
-                else:                               # nothing left of it, the rail says so
-                    self.assertFalse(b.page.is_visible("#bb-panel"))
-                    self.assertEqual(b.rail_icon("tree"),
-                                     {"title": "Blackboard", "label": "Blackboard", "pressed": True})
-                b.open(wait_nodes=13, unfold=True)
-                self.assertTrue(self.geometry()["collapsed"][panel], "collapsed after a reload")
-                self.assert_size(panel, p["collapsed"])
-                self.toggle(panel)
-                self.assertFalse(self.geometry()["collapsed"][panel])
-                self.assert_size(panel, p["kept"], "expanding restores the size")
-                if p["button"]:
-                    self.assertEqual(b.page.get_attribute(p["button"], "aria-expanded"), "true")
-
-                self.toggle(panel)                  # the toggle folds it again
-                self.assert_size(panel, p["collapsed"])
-                self.toggle(panel)
-                self.assert_size(panel, p["kept"])
-                if panel == "sidebar":              # and so does its header's button
-                    b.page.click("#bb-collapse")
-                    self.assert_size(panel, 0)
-                    self.toggle(panel)
-                    self.assert_size(panel, p["kept"])
-                self.assertTrue(b.focus_released(),
-                                "a mouse click lets go of the focus, so R/F work right away")
-                b.page.locator(p["handle"]).dblclick()      # and so does its edge
-                self.assert_size(panel, p["collapsed"])
-                if not p["dragged"]:
-                    self.toggle(panel)
-                    continue
-                self.drag_to(panel, p["dragged"])           # dragging a collapsed panel
-                self.assertFalse(self.geometry()["collapsed"][panel])   # opens it at that size
-                self.assert_size(panel, p["dragged"])
-                b.open(wait_nodes=13, unfold=True)
-                self.assert_size(panel, p["dragged"], "the dragged size after a reload")
+            b.page.locator(p["handle"]).dblclick()
+            g = self.assert_size(panel, 0, "collapsed")
+            self.assertTrue(g["collapsed"][panel])
+            self.assertFalse(b.page.is_visible("#bb-panel"))       # nothing left of it, the rail says so
+            self.assertEqual(b.rail_icon("tree"),
+                             {"title": "Blackboard", "label": "Blackboard", "pressed": True})
+            b.open(wait_nodes=13, unfold=True)
+            self.assertTrue(self.geometry()["collapsed"][panel], "collapsed after a reload")
+            self.assert_size(panel, 0)
+            self.toggle(panel)
+            self.assertFalse(self.geometry()["collapsed"][panel])
+            self.assert_size(panel, 420, "expanding restores the size")
+            self.toggle(panel)                  # the toggle folds it again
+            self.assert_size(panel, 0)
+            self.toggle(panel)
+            self.assert_size(panel, 420)
+            b.page.click("#bb-collapse")        # and so does its header's button
+            self.assert_size(panel, 0)
+            self.toggle(panel)
+            self.assert_size(panel, 420)
+            self.assertTrue(b.focus_released(),
+                            "a mouse click lets go of the focus, so R/F work right away")
+            b.page.locator(p["handle"]).dblclick()      # and so does its edge
+            self.assert_size(panel, 0)
+            self.toggle(panel)
         with self.subTest("settings"):                  # the theme and the layout too
             self.fresh()
             self.addCleanup(self.fresh)
@@ -300,6 +295,52 @@ class PanelsTest(_PanelsCase):
             b.open(wait_nodes=13, unfold=True)
             self.assertEqual((b.setting("theme"), b.setting("layout"), b.page.evaluate(THEME)),
                              ("light", "horizontal", "light"))
+
+    def test_the_splitters_halve_fold_and_survive_a_reload(self):
+        """The Timeline view's splitters keep their sizes across a reload. A
+        double-click on Log | map splits the top in half; one on top |
+        Timeline folds the top to its 32 px strip, the Log's header: the map
+        and the docked inspector hidden, the selection kept; folded across a
+        reload, and opened again at its size by another double-click or a
+        drag. The inspector docks at the map pane's right edge, under the
+        search field and down to the Timeline."""
+        b = self.browser
+        b.view("timeline")
+        self.drag_to("side", 500)
+        self.drag_to("top", 400)
+        b.open(wait_nodes=13, unfold=True)
+        self.assertEqual(b.shown_view(), "timeline")
+        self.assert_size("side", 500, "after a reload")
+        self.assert_size("top", 400, "after a reload")
+        b.page.dblclick("#split-side")
+        self.assert_size("side", PANELS["side"]["double"], "halved")
+        b.select(PICKLOCK)
+        b.next_frame()
+        docked = b.page.evaluate("""() => ({ insp: document.getElementById('inspector').getBoundingClientRect().toJSON(),
+          pane: document.getElementById('tl-map-pane').getBoundingClientRect().toJSON(),
+          map: document.getElementById('tl-map').getBoundingClientRect().toJSON(),
+          find: document.getElementById('find').getBoundingClientRect().toJSON() })""")
+        self.assertAlmostEqual(docked["insp"]["right"], docked["pane"]["right"], delta=1)
+        self.assertAlmostEqual(docked["insp"]["bottom"], docked["pane"]["bottom"], delta=1, msg="down to the Timeline")
+        self.assertGreaterEqual(docked["insp"]["top"], docked["find"]["bottom"], "under the search")
+        self.assertAlmostEqual(docked["map"]["right"], docked["insp"]["left"], delta=1, msg="the map beside it")
+        b.screenshot(SHOTS, "timeline_docked")
+        self.toggle("top")
+        g = self.assert_size("top", TOP_STRIP, "folded")
+        self.assertTrue(g["collapsed"]["top"])
+        self.assertFalse(b.page.is_visible("#inspector"), "the inspector hides")
+        self.assertFalse(b.page.is_visible("#tl-map-pane"), "the map hides")
+        self.assertTrue(b.page.is_visible("#log-panel .panel-header"), "the Log's header stays")
+        self.assertEqual(b.selection(), {"kind": "node", "uid": PICKLOCK}, "the selection stays")
+        b.screenshot(SHOTS, "timeline_top_folded")
+        b.open(wait_nodes=13, unfold=True)
+        self.assert_size("top", TOP_STRIP, "folded after a reload")
+        self.toggle("top")
+        self.assert_size("top", 400, "unfolding restores the size")
+        self.toggle("top")
+        self.drag_to("top", 250)                    # dragging the folded top
+        self.assertFalse(self.geometry()["collapsed"]["top"])   # opens it at that size
+        self.assert_size("top", 250)
 
     def test_storage_that_throws_leaves_the_default_panels(self):
         """Blocked storage: the panels at their defaults, the Tree view, the
@@ -319,7 +360,7 @@ class PanelsTest(_PanelsCase):
                     self.assertEqual(b.shown_view(), p["view"])
                     self.assertEqual(b.panel_size(panel), p["default"])
                     b.page.dblclick(p["handle"])
-                    self.assertEqual(b.panel_size(panel), p["collapsed"])
+                    self.assertEqual(b.panel_size(panel), p["double"])
             with self.subTest("settings"):
                 b.set_setting("theme", "light")
                 b.set_setting("layout", "horizontal")

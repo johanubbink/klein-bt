@@ -24,7 +24,7 @@ import * as KleinCamera from "./camera.js";
 import { restartClass } from "./ui.js";
 import { measureText, paintMatches } from "./cardtext.js";
 
-// app.js: ask for a render (the Timeline lists the fold), whether the
+// app.js: ask for a render (the Timeline and the map show the fold), whether the
 // canvas is the view shown, bring the Timeline's rows for these nodes into
 // view (F), the blackboard panel's
 // marks on the cards: put them on whichever cards stand for their nodes
@@ -414,12 +414,30 @@ function setFolded(node, folded) {
     node[from] = null;
 }
 
-// Fold or unfold one node: its card's double-click, its fold toggle, and
-// its Timeline row's chevron. The Timeline lists the canvas's own fold, so it
-// follows on the next render.
+// Fold or unfold one node: its card's double-click, its fold toggle, its
+// Timeline row's chevron, +N or double-click, and its pill on the tree map.
+// The folds are one set, the hierarchy's (docs/architecture.md, "Folds"):
+// the Timeline's rows and the tree map follow on the next render.
 function toggleFold(d) {
+    if (!d || !(d.children || d._children)) return;
     setFolded(d, Boolean(d.children));
     updateTreeLayout(d);
+    hooks.requestRender();
+}
+
+// Unfold what hides these hierarchy nodes: their folded ancestors (above),
+// and the nodes in `open` themselves; laid out and rendered again if that
+// opened anything. The camera stays: the Timeline view's reveal (a
+// selection's row, F's rows) unfolds the canvas's folds without moving it.
+function unfold(above, open = []) {
+    let opened = revealAncestors(above);
+    for (const node of open) {
+        if (!node._children) continue;
+        setFolded(node, false);
+        opened = true;
+    }
+    if (!opened) return;
+    updateTreeLayout(rootNodeSnapshot);
     hooks.requestRender();
 }
 
@@ -486,10 +504,13 @@ function findNode(field, value) {
 }
 
 const nodeByUid = (uid) => findNode("uid", uid);
+const nodeById = (id) => findNode("id", id);
 
-// The ids of the folded nodes, shown or not.
+// The ids of the folded nodes, shown or not: the one fold set, which the
+// Timeline's rows and the tree map show too.
 function foldedIds() {
     const ids = [];
+    if (!rootNodeSnapshot) return ids;
     KleinRecording.eachNode(rootNodeSnapshot, (node) => {
         if (node._children) ids.push(node.data.id);
     });
@@ -550,7 +571,7 @@ function draw() {
 }
 
 // The hierarchy on the canvas, or null before the first tree: what the
-// Timeline lists, with the canvas's fold.
+// Timeline lists and the tree map draws, with its folds.
 function hierarchy() {
     return rootNodeSnapshot;
 }
@@ -817,8 +838,8 @@ function runningFrontier(statusMap = lastStatusMap) {
 // Take the camera to whatever the robot is doing right now. A finished tree has
 // no frontier, so go to where it last had one; a tree that has never run has
 // nothing truer to show than the whole tree. With the Timeline view shown,
-// the hidden canvas stays as it is (its folds and camera): only the
-// frontier's rows are revealed, in the rows' own folds.
+// the hidden canvas's camera stays as it is: the frontier's rows are
+// revealed, the folds above them opened (they are the canvas's too).
 function focusAction() {
     if (!rootNodeSnapshot) return;
     let frontier = runningFrontier();
@@ -882,6 +903,7 @@ function connect(h) {
 
 export {
     show, draw, hierarchy, paintStatus, paintSelection, paintSearch, preview, reveal, displayed,
-    nodeByUid, shownCard, toggleFold, unfoldAll, cards, runningFrontier, actions,
+    nodeByUid, nodeById, shownCard, toggleFold, unfold, unfoldAll, foldedIds, cards, runningFrontier,
+    actions,
     setOrientation, connect,
 };

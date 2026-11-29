@@ -170,9 +170,10 @@ Groot2 request on its own socket, for driving a target without klein.
   and in the tooltip, value, detail and the uids of its writers and
   readers; `None` while closed), `blackboard()` (the Blackboard panel
   from its data hooks, `BOARDS`: the header's title and count, each
-  board's count and each key's value, the keys marked, the rows fading,
-  the selected key and the empty line; `BOARDS` is also a part of other
-  one-task reads), `board_row(board, key)`, `card_box(uid)` (the card's body,
+  board's count, whether it is open and each key's value, the keys marked,
+  the rows fading, the selected key and the empty line; `BOARDS` is also a
+  part of other one-task reads), `board_row(board, key)`,
+  `board_row_in_view(board, key)`, `toggle_board(board)`, `card_box(uid)` (the card's body,
   `data-part="card"`), `camera()` (the zoom transform `{x, y, k}`),
   `on_canvas_background(at)`, `settle()` (no card, link or camera
   transition left: `SETTLED`, the one copy of that check, also for a test
@@ -190,12 +191,18 @@ Groot2 request on its own socket, for driving a target without klein.
   shows the Timeline view, the search the Tree view),
   `timeline_rows()` (the Timeline's rows as listed: a node's uid or a
   key's board and key, header, context, folded, its ringed `+N`, selected,
-  a selected key's link), `timeline_row(row)` and `click_row(row, part,
-  double)` (a row's label, chevron or `+N`), `treemap()` (the tree map's
-  dots: status, selected, link, hover, dim, name shown; its lit edges) and
+  a selected key's link), `timeline_shapes()` (each row's shapes on screen
+  from their `data-shape`, with their status, and the row's middle),
+  `timeline_row(row)` and `click_row(row, part,
+  double)` (a row's label, chevron or `+N`), `timeline_row_box(uid)`,
+  `scroll_timeline(by)`, `timeline_on_top(uid)` (the row a sticky header
+  shows under the axis), `short_timeline(px)`, `treemap()` (the tree map's
+  dots: status, selected, link, hover, dim, name shown; its lit edges; the
+  right column's box) and
   `click_map(uid)`, `rows_in_view()` (the Log's rows in view: record,
-  node, time, filled, cursor, whole; how many Timeline rows show whole) and
-  `hover_log_row(seg, seq)`,
+  node, time, filled, cursor, whole; how many Timeline rows show whole),
+  `hover_log_row(seg, seq)`, `click_log_row(seq, seg)` and
+  `click_log_row_in_view(nth)` (found and clicked in one task),
   `search(text)` (the search field filled), `find()` (the field as shown:
   query, list rows, active row, count, committed, chip, placeholder,
   focus, box) and `card_search()` (per card: matched or not, opacity,
@@ -366,7 +373,9 @@ Inverter and a run whose start is evicted;
 `ranInTree`, `ranIn` joined over a tree's segments, against the same;
 `nodeChange`, the stops of `[` and `]`, and `nodeChanges`, both at once,
 from every cursor seq of `build_named` against `Model.changes`, whose
-times are checked against `Model.intervals`),
+times are checked against `Model.intervals`, and `KleinCursor.changeSteps`,
+the paused clocks they give, for a node there and for a key on the
+`bbChange` track),
 and for `window.js`: a table of the window's moves, each step's window
 expected. `view.js`'s `frame` and `panel` get a case per situation (live,
 paused, playing on and reaching the head, a pause whose moment was evicted,
@@ -393,7 +402,8 @@ tree's side, its marks written again from their definition and its count
 from the harness `Model`; the key rows `timelineSections` lists under the
 node opening each board, folded and filtered; each key's lane
 (`KleinRecording.keyLane`) over windows of the `bbChange` recording,
-against `Model.bb_at` and `Model.bb_change`; and the root's run numbers
+against `Model.bb_at` and `Model.bb_change`; the lanes' markup
+(`lanes.js`: a node's track and a key's step line) by hand; and the root's run numbers
 (`runNumber`) at every kept record of `build_named`, counted over the
 whole history the store saw (evicted runs included). `keys.js`'s `chord` and `resolve` get a table
 written out by hand from docs/ui-rules.md, "Keyboard" (`key_vectors`):
@@ -406,7 +416,9 @@ a hand table: where a match lands (word starts, humps, a run), smart case,
 what finds nothing (no subsequence, below the cut-off, too long, empty), an
 equal text's score, `parse`, `searchAll`'s ranking (nodes by score, ties in
 tree order, then keys; two words; `is:<status>` with "was X"; a type match)
-and `nameFilter`. The filter the Log's and the Timeline's vectors use is
+and `nameFilter`, with `KleinRecording.searchNodes` (what a tree gives it)
+and the list's `marked` and `stepShown` (↑ / ↓ through the rows shown, 50
+a group). The filter the Log's and the Timeline's vectors use is
 the harness's own reading of the matcher (`model.fuzzy_score`,
 `name_filter`), which the UI tests use too. The
 selection (`selection.js`) and the inspector's ports
@@ -421,13 +433,15 @@ a Running node in a fold and a fold in a fold, "was Running" unlit),
 the canvas's text measure), `defaultFolds` (fits, the 11/14 edge,
 vertical and horizontal), `foldCount` (the 10 000 edge) and
 `columnLefts` (a pill that fits, a `+999` that widens its gap, a pill
-beside a narrower card) and the camera's `shortfall` (in view, past
-either edge, too big and centred). `format.js`'s words (`format_vectors`)
+beside a narrower card), the camera's `shortfall` (in view, past
+either edge, too big and centred), `matchesBelow` (the nodes a fold
+hides a search match under) and `foldSummary` (a fold's ring, pulse and
+tooltip). `format.js`'s words (`format_vectors`)
 are a hand table from docs/ui-rules.md §7 and §9.5: the bar's relative
 clock (the minus sign U+2212, `now`, the 1 min and 1 h edges after
 rounding), an opened file's position, durations (340 ms, 9.6 s, 2:03), the
 rail's length (`2:27`, `1.0 h`, `12 h`), the offline count and counts
-(`4800`, then `12.3k`); the wall time and the Log's time against the
+(`4800`, then `12.3k`), `escapeHtml`; the wall time and the Log's time against the
 harness `Model`'s wording. `words.js` (`words_vectors`), on `build_named`
 and a recording kept whole: the kept span, the dropped-history line, the
 eviction banner and the strips' tooltip (a tree run's tab and just off it,

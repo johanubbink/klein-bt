@@ -45,7 +45,8 @@ The code:
   key listener. `connection.js` holds the WebSocket and the two links'
   state (and the canvas's waiting line), `frames.js` the latest frames for
   when there is no recording, `banners.js` the banners. `tree.js` is the
-  tree canvas (cards, gestures, folding), `camera.js` its camera (pan and
+  tree canvas (cards, gestures, folding), `cardtext.js` its cards' text
+  measure and a search's matches on them, `camera.js` its camera (pan and
   zoom by hand, and every move the dashboard makes, in boxes tree.js hands
   it; see [The camera](#the-camera)) and `icons.js` the
   marks it draws (status and category, as SVG) and the buttons' icons;
@@ -63,12 +64,15 @@ The code:
   key table, what a press means and the `?` sheet's rows (see
   [Keys](#keys)); `search.js` what a query finds (the fuzzy matcher, the
   ranked results, the Timeline's filter; pure) and `find.js` the search
-  field that shows it (see [Search](#search)); `rail.js` is the rail: the view shown and its popovers,
+  field that shows it, its list's markup `findlist.js` (pure; see
+  [Search](#search)); `rail.js` is the rail: the view shown and its popovers,
   `keysheet.js` and `settings.js` (see [The rail](#the-rail)), and
   `recorder.js` its recorder and Save. `bar.js` is the bar (its buttons,
   stepper, mode, clock and the cursor keys' actions) and `overview.js` the
   overview strips (see [The bar and strips](#the-bar-and-strips)). The Timeline view holds
-  `timeline.js` (the Timeline) over `log.js` (the Log), and beside them
+  `timeline.js` (the Timeline: its painting and gestures, over `rows.js`,
+  its rows and their folds, and `tracks.js`, what is drawn along its axis,
+  with `lanes.js`'s pure markup) over `log.js` (the Log), and beside them
   `treemap.js` (the tree map; see [Views](#views)). They are native ES modules with no build step: `index.html`
   loads D3 as a classic script (the modules use its global `d3`) and
   `app.js` as a module, which imports the rest; each module imports what it
@@ -548,9 +552,10 @@ here as app.js imports it (`import * as KleinRecording from
   marked, fade}`, `fade` being `"restart"`, `"clear"` or `"keep"`.
   `timelineWindow(rec, seg, t0, t1, maxRecords)` is what the Timeline's
   window shows for segment `seg`'s tree (see [The Timeline view](#the-timeline-view)):
-  `{count, tooMany, per, bands, edge}`, the transitions in it, whether
+  `{count, tooMany, per, runs, bands, edge}`, the transitions in it, whether
   that is more than `maxRecords` (then no bars), the marks per uid
-  (`timelineMarks`), the bands of other trees and gaps with their labels
+  (`timelineMarks`), the root's bars among them with the segment each is
+  in (`runs`), the bands of other trees and gaps with their labels
   and tooltips, and `rec.tMin` when the recording starts inside it (else
   null). `anchorAfter(rows, topRow)` is where the Log's top row `{seg,
   seq}` is once the rows are listed again: its index, or null when it is no
@@ -607,7 +612,7 @@ board panel's input is `KleinView.panel`'s:
   `(t − KleinRecording.BB_RECENT, t]` (3 s). A key is *fresh* when it changed
   within 0.5 s (one sample) and *streaming* with 4+ changes in 3 s; streaming
   wins (`data-mark="streaming"`: a steady dim edge). A fresh key fades once
-  (`bb-fresh`, `--changed` over `--fade` in `styles.css`, 1.8 s) live or
+  (`data-fresh`, `--changed` over `--fade` in `styles.css`, 1.8 s) live or
   playing, and is marked statically (`data-mark="changed"`) when paused or
   with reduced motion.
   Switching mode only primes the rows, so a jump never animates; closed or
@@ -661,7 +666,8 @@ board panel's input is `KleinView.panel`'s:
   shown, ringed in the most urgent status it hides (Failure, Running,
   Success, Skipped; otherwise like an idle card) and pulsing while a
   Running node hides in it, live. Its tooltip says `+N hidden` and names the
-  running frontier and the failed nodes inside. A toggle click stops there,
+  running frontier and the failed nodes inside (ring, pulse and tooltip:
+  the pure `KleinView.foldSummary`). A toggle click stops there,
   so it never reaches the card and never selects. A toggle is rewritten only when what it says changed
   (`_foldKey`). A new tree's first folds are `KleinView.defaultFolds`: none
   when the whole unfolded tree fits the visible canvas at a scale that keeps
@@ -749,11 +755,10 @@ board panel's input is `KleinView.panel`'s:
   through the transport's, `KleinLog.onPick`),
   which sets the clock and asks for a render, and the window through
   `KleinWindow`'s moves, which repaint both at once (`onMove`). The rows,
-  the tree map and the Log select through app.js (`KleinTimeline.connect`'s
-  `select`, `KleinTreemap.connect`, `KleinLog.onSelect`: a Log row's node
-  in its segment's tree, deferred like a failure's until that tree is
-  drawn) and outline on hover (`KleinTreemap.hover`, `KleinTimeline.hover`);
-  the rows fold only themselves. The
+  the tree map and the Log select and hover through app.js's one set of
+  selection gestures (see [Selection](#selection); a Log row's node is
+  selected in its segment's tree, deferred like a failure's until that
+  tree is drawn); the rows fold only themselves. The
   Timeline, the tree map and the Log are painted only while the Timeline view is shown
   (`KleinRail.view()`), the Log only while its panel is open, so a change of
   view renders at once (`KleinRail.onView`, then app.js brings the
@@ -802,7 +807,14 @@ inspector, and in the Timeline view the selected row and the outlined
 ones, the tree map's ring and outlines, and the Log's filled rows (each
 `update` is given it; see [The Timeline view](#the-timeline-view)).
 
-- **Gestures** (tree.js; rules §4). A card's click selects its node
+- **Gestures** (rules §4). Every view that selects (the canvas, the tree
+  map, the Timeline, the Log, the Blackboard panel, the inspector) is
+  connected to one set from app.js (`gestures(from)`): `select(sel,
+  {click})` (a node may carry `seg`, a node of that segment's tree),
+  `restoreSelection()`, `clearSelection()`, and `hover(uid, segId)`,
+  which outlines the node on the tree map and on its Timeline row, except
+  in the view the pointer is in, and nothing for another tree's node.
+  On the canvas (tree.js) a card's click selects its node
   (`selection.click`, which remembers what it replaced). A click on the
   background clears it. A double-click on a card with children folds or
   unfolds it (`toggleFold`) and puts back the selection its first click
@@ -866,7 +878,9 @@ ones, the tree map's ring and outlines, and the Log's filled rows (each
 - **Esc** clears the selection before it goes live (the third step of its
   chain, see [Keys](#keys)); ✕ does the same.
 - **`[` and `]`** step the cursor, paused, to the selection's previous
-  or next change in the shown segment. A node's: `KleinRecording.nodeChange(seg, uid,
+  or next change in the shown segment (`KleinCursor.changeSteps(rec, sel,
+  pos)`, the paused clocks both ways, pure; the inspector's ◀ ▶ ask it
+  too). A node's: `KleinRecording.nodeChange(seg, uid,
   seq, dir)` is the cursor seq just past the record that changed its state
   (an IDLE on an idle node changes nothing), or null. A key's:
   `KleinRecording.keyChange(track, board, key, t, dir)` is the time of its
@@ -1319,9 +1333,11 @@ sits in the corner left of the axis.
   is shown while selected, over the names it would cover. A selected key's
   writers and readers are outlined (solid, dashed). A dot's click selects
   its node; a row hovered, in the Timeline or the Log, outlines its dot
-  (and a Log row's, its Timeline row too: `KleinLog.onHover`, nothing for
-  a row of another tree's segment).
-- **The Timeline** (`klein/static/timeline.js`, the top of the left side)
+  (and a Log row's, its Timeline row too: the gestures' `hover`, nothing
+  for a row of another tree's segment).
+- **The Timeline** (`klein/static/timeline.js`, the top of the left side;
+  its rows are `rows.js`'s, what is drawn along the axis `tracks.js`'s,
+  in markup from the pure `lanes.js`)
   has a row per node of the tree on the canvas (the cursor's segment's
   tree), in tree order, under a time axis that stays at the top (its zoom
   is in the corner beside it, its stepping and playing in the bar). A
@@ -1358,7 +1374,10 @@ sits in the corner left of the axis.
     change from here, nor the rows' from the canvas.
   - **Selection.** A label's click selects its node or key; a click on a
     bar (3 px either side) or on a key's lane selects it and moves the
-    cursor there; a click on an empty lane only moves the cursor. The
+    cursor there; a click on an empty lane only moves the cursor. Either
+    selecting click is one its double-click undoes (`selection.click`,
+    then `restore`). The lanes hold the pointer while it is down, so the
+    row a lane click selects is the one pressed. The
     selected row is filled; a selected key's writers' and readers' labels
     are outlined (solid, dashed).
   - **Filter.** The search field's filter keeps the rows the Log keeps (node or
@@ -1372,9 +1391,12 @@ sits in the corner left of the axis.
     red FAILURE, blue SKIPPED; Running's amber when still running or
     halted), capped by a 3 px mark in that outcome's colour, and a single
     3 px mark for an outcome reached in the tick it started. Shapes on the
-    same pixel are drawn once. The root's runs (its RUNNING spans) are
-    faint bands, every other one filled, numbered on the axis's top line
-    (`KleinRecording.runNumber`: counted from the first run the page saw in
+    same pixel are drawn once; each carries `data-shape` (`bar`, `cap`,
+    `mark`, and `kid` / `fail` for the marks below a folded row and inside
+    a header) and, coloured by a status, `data-status`. The root's runs
+    (its RUNNING spans, `timelineWindow`'s `runs`) are faint bands, every
+    other one filled, numbered on the axis's top line
+    (`KleinRecording.runNumber` in the run's segment: counted from the first run the page saw in
     the segment, eviction keeping the count; no number before the first
     run seen, nor closer than 36 px to the last). Not recorded stretches
     (gaps, `outage`/`overflow`) and stretches where the robot ran another
@@ -1541,8 +1563,11 @@ what it finds is [`klein/static/search.js`](../klein/static/search.js)
   (rules §3 rows 11 and 15): per node its status mark, category glyph,
   name with the matched characters underlined, owning subtree (muted) and
   `#uid` (faint); per key its name and board; at most 50 rows a group (the
-  count says how many match); `No matches` for none. The count reads `1/5`,
-  the active result of five. **↑ / ↓** move the active row and preview it:
+  count says how many match); `No matches` for none (the markup is the
+  pure `findlist.js`'s). The count reads `1/5`,
+  the active result of five. **↑ / ↓** move the active row through the
+  rows the list shows (`stepShown`; from one n / N reached beyond them, to
+  the next shown one) and preview it:
   its card (or the folded card that hides it) is outlined in the accent
   and brought into view if it is off-screen, a key's writers and readers
   outlined as a hovered row does; nothing is selected and nothing unfolds.
@@ -1550,17 +1575,21 @@ what it finds is [`klein/static/search.js`](../klein/static/search.js)
   one); **Shift+Enter** the previous; so does a row's click. Committing
   selects it, which for a node reveals it (its folded ancestors unfold,
   the camera moves only if it is off-screen; see [Selection](#selection))
-  even when it was selected already, closes the list and leaves the field
+  even when it was selected already, and for a key opens its board if it
+  is closed and scrolls its row into view if it is out of view
+  (`KleinBlackboard.revealKey`), closes the list and leaves the field
   (vim's `/`), so **n / N** step on and back at once and every other key
   works again; before a commit n / N are the browser's. `/` goes back to
   the field with the query selected; Esc clears the query from anywhere
   (the Esc steps above).
-  On the canvas (`KleinTree.paintSearch`, on every render and relayout) a
+  On the canvas (`KleinTree.paintSearch`, on every render and relayout,
+  painted by `cardtext.js`) a
   card that doesn't match, and the edge into it, drops to 35 %; a matching
   card underlines its matched characters (those its truncated label still
   shows) in the accent; **typing never unfolds**: a folded card hiding
   matches keeps full strength and its `+N` gets an accent underline (the
-  count stays in the list). The Blackboard panel dims the key rows that
+  count stays in the list; `KleinView.matchesBelow`, one walk of the tree
+  per paint). The Blackboard panel dims the key rows that
   don't match.
 - **Timeline view** (placeholder `Filter`): the same query filters the
   Timeline's rows and the Log's (`KleinSearch.nameFilter`, read by
@@ -1568,15 +1597,17 @@ what it finds is [`klein/static/search.js`](../klein/static/search.js)
   its name or its subtree's name matches every word. The same matcher in
   both views, so one query means one thing; a status prefix filters
   nothing here (a list that changed with the cursor would move under the
-  reader). No list; the count is the nodes kept. A Log row's subtree name
-  fills the field.
+  reader). No list; the count is the nodes kept.
 
 The query, the list, the active row and whether a search is committed are
 find.js's; app.js hands it what it searches on each render
-(`KleinFind.update`: the nodes, the keys shown, the state), paints its hits
-on the cards and the key rows, and connects its hooks: a preview, a commit
-(the selection), a new query (a render). The Timeline and the Log hear of a
-new query through `KleinFind.onChange`.
+(`KleinFind.update`: the nodes, `KleinRecording.searchNodes` of the drawn
+tree; the boards shown, from which find.js builds its key list again
+only when their keys change; the state and its word, so that an `is:`
+query is ranked once per moment shown), paints its hits on the cards and
+the key rows, and connects its hooks: a preview, a commit (the
+selection), a new query (app.js passes it to the Log, `KleinLog.setFilter`,
+and to the Timeline on the render it asks for).
 
 ## Banners
 

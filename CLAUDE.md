@@ -66,14 +66,14 @@ browser dashboard.
   `tracks.js` (bars, bands, axis), `treemap.js` (the Timeline view's tree map),
   `overview.js` (the overview strips: the bar's and the zoomed-in one). Pure,
   DOM-free and checked by gjs vectors: `recording.js` + `cursor.js` (browser
-  mirror of the recording and the shared cursor), `window.js` (the Timeline's
+  mirror of the recording and the shared cursor, with `[` / `]`'s steps), `window.js` (the Timeline's
   window), `view.js` (what a render shows, blackboard marks, the Timeline's
   window contents and key levels, the Log's anchor, card widths, first
   folds, fold rings and tooltips, the running path, matches below a fold, a node's ports with their values), `keys.js` (the key table, what a
   press means and the `?` sheet: `chord`, `resolve`, `sheet`), `format.js`
   (the words for relative times, durations, lengths and counts; `escapeHtml`), `search.js`
   (what a query finds: the fuzzy matcher, ranked results, the Timeline's
-  filter), `lanes.js` (the Timeline's lanes as markup), `words.js`
+  filter), `findlist.js` (the search list's markup and ↑ / ↓), `lanes.js` (the Timeline's lanes as markup), `words.js`
   (what is kept, the strips' tooltip, a Log row's change),
   `selection.js` (the one selection: a
   click, the double-click that undoes it). `styles.css` (the Dim and Crisp theme blocks: all

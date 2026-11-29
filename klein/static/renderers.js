@@ -4,7 +4,9 @@
 // "__type". That is faithful but unreadable: a nav_msgs::msg::Path arrives as
 // tens of kilobytes of nested objects, and a plain double arrives with its full
 // binary noise (1.2999999999999985). A renderer collapses one type into a single
-// line, plus the fields worth naming when the row is opened.
+// line (the summary the Blackboard panel's rows, the Timeline's key rows and
+// lanes and the inspector's ports show), plus the fields worth naming (the
+// detail only the inspector shows, for a selected key).
 //
 // Adding a type is one entry in REGISTRY: key on the "__type" string, return
 // { summary, detail }. `detail` is a list of [label, text] pairs — a null label
@@ -305,10 +307,10 @@ function renderValue(value) {
     return { summary: truncate(JSON.stringify(value)), detail: jsonBlock(value) };
 }
 
-// The value exactly as the robot sent it, for the row's tooltip.
+// The value exactly as the robot sent it, for a Blackboard row's tooltip.
 function exactText(value) {
     if (value === null || value === undefined) return NO_VALUE_HINT;
     return truncate(typeof value === "string" ? value : JSON.stringify(value));
 }
 
-export { renderValue, exactText, formatNumber, NO_VALUE, NO_VALUE_HINT, MAX_CHARS, REGISTRY };
+export { renderValue, exactText };

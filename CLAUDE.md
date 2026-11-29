@@ -51,7 +51,7 @@ browser dashboard.
 - `klein/static/` — dashboard, native ES modules, no build step: `index.html`
   sets the theme and loads D3, then `app.js` (the root: the hooks, `render`, the one key listener, the one
   selection, and the one "Page globals" block the tests and scripts use), which imports the rest:
-  `tree.js` (the canvas: cards, gestures, folds), `camera.js` (its pan, zoom and
+  `tree.js` (the canvas: cards, gestures, folds (the one fold set)), `camera.js` (its pan, zoom and
   camera moves, aimed at the visible part of the canvas), `cardtext.js` (its
   cards' text measure and a search's matches on them), `icons.js` (its
   status and category marks and the buttons' icons as SVG strings, Lucide
@@ -63,16 +63,16 @@ browser dashboard.
   links, the waiting line), `banners.js`, `frames.js` (the latest frames),
   `blackboard.js` (the Blackboard panel: boards, key rows, key-card links),
   `find.js` (the search field, top right: its list and keys), `renderers.js`, `ui.js`
-  (toolkit: drag, panes, writes, storage), `log.js` (the Log, in the Timeline view),
+  (toolkit: drag, panes, writes, storage), `log.js` (the Log: the Timeline's window's rows, top left of the Timeline view),
   `bar.js` (the bottom bar: the transport with its failure buttons, the live box, − 30 s +, the
   cursor keys' actions), `timeline.js` (the Timeline view's Timeline: painting
-  and gestures) over `rows.js` (its rows, their own folds, reveal) and
-  `tracks.js` (bars, bands, axis), `treemap.js` (the Timeline view's tree map),
+  and gestures) over `rows.js` (its rows and reveal; the folds are the canvas's, one set with the tree map) and
+  `tracks.js` (bars, bands, axis), `treemap.js` (the Timeline view's tree map, top right, the inspector docked beside it; folded nodes as +N pills), `splits.js` (the Timeline view's two splitters: Log | map, top | Timeline, sizes kept per browser),
   `overview.js` (the overview strips: the bar's long strip and the zoomed-in one) over `scrollbar.js` (the long strip's scrollbar) and `flag.js` (the cursor flag, painted in the zoomed-in strip's ticks and the Timeline's ruler). Pure,
   DOM-free and checked by gjs vectors: `recording.js` + `cursor.js` (browser
-  mirror of the recording and the shared cursor, with `[` / `]`'s steps), `window.js` (the Timeline's
+  mirror of the recording and the fold set's ids (`foldedIds`), and the shared cursor, with `[` / `]`'s steps), `window.js` (the Timeline's
   window and a typed length, `parseSpan`; where the bar's long strip lies: `longStrip`, with `stripWindow` its scrollbar read backwards), `view.js` (what a render shows, blackboard marks, the Timeline's
-  window contents and key levels, the Log's anchor, card widths, first
+  window contents and key levels, the Log's anchor, the Log's window rows, the splitters' sizes, card widths, first
   folds, fold rings and tooltips, the running path, matches below a fold, a node's ports with their values, where the cursor flag sits (`flagPlace`)), `facts.js` (the inspector's activity strip and facts line: `nodeActivity`, `nodeFacts`, `keyActivity`, `keyFacts`, `keyKind`), `keys.js` (the key table, what a
   press means and the `?` sheet: `chord`, `resolve`, `sheet`), `format.js`
   (the words for relative times, durations, lengths and counts; `escapeHtml`), `search.js`

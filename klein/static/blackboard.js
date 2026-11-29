@@ -109,17 +109,29 @@ function createBBGroup(info) {
     body.className = "bb-group-body";
     body.hidden = !bbGroupOpen[info.board];
 
-    toggle.addEventListener("click", () => {
-        const open = !bbGroupOpen[info.board];
-        bbGroupOpen[info.board] = open;
-        body.hidden = !open;
-        // Stop fades on closing, or they replay on opening.
-        for (const row of body.querySelectorAll(".bb-fresh")) row.classList.remove("bb-fresh");
-        toggle.setAttribute("aria-expanded", String(open));
-    });
-
+    const entry = { board: info.board, group, header: toggle, toggle, body, count, rows: {}, nodes: [group] };
+    toggle.addEventListener("click", () => setOpen(entry, !bbGroupOpen[info.board]));
     group.append(toggle, body);
-    return { board: info.board, group, header: toggle, toggle, body, count, rows: {}, nodes: [group] };
+    return entry;
+}
+
+// Open or close a board's group.
+function setOpen(entry, open) {
+    bbGroupOpen[entry.board] = open;
+    entry.body.hidden = !open;
+    // Stop fades on closing, or they replay on opening.
+    for (const row of entry.body.querySelectorAll(".bb-fresh")) row.classList.remove("bb-fresh");
+    entry.toggle.setAttribute("aria-expanded", String(open));
+}
+
+// A key committed from the search (app.js): its board opened if closed,
+// and its row scrolled into view only if it is out of view (rules §5.3, a
+// list's reveal; nothing on the canvas moves).
+function revealKey(board, key) {
+    const entry = bbGroupEls[board];
+    if (!entry) return;
+    if (!bbGroupOpen[board]) setOpen(entry, true);
+    entry.rows[key]?.row.scrollIntoView({ block: "nearest" });
 }
 
 // A key's row: a list row, not a button (a click selects the key; the
@@ -451,5 +463,5 @@ function connect(h) {
 }
 
 export { show, render, reset, linkCardRows, cardsMoved, paintSelection, keyInfo, previewKey,
-         paintSearch, connect,
+         paintSearch, revealKey, connect,
          bbGroupEls, bbGroupOpen };

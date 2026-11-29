@@ -442,7 +442,8 @@ class RenderTest(DashboardCase):
         selected or unfolded); Enter commits it: selected and revealed, and
         the focus leaves the field, so n and N step on and back at once
         (left to the browser before a commit); back in the field, Enter and
-        Shift+Enter step too. Enter on a key's result selects the key. Esc
+        Shift+Enter step too. Enter on a key's result selects the key, and
+        on a key in a closed board opens the board, its row in view. Esc
         clears the query from anywhere; in the field it closes the list,
         then clears the query and leaves the field, then clears the
         selection. Ctrl+F focuses the field too. The field never moves:
@@ -532,6 +533,25 @@ class RenderTest(DashboardCase):
         b.key("Enter")
         sel = b.selection()
         self.assertEqual((sel["kind"], sel.get("key")), ("key", "door_open"), "Enter selects a key")
+        # A key in a closed board: committed, its board opens and its row
+        # comes into view (a list's reveal, rules §5.3).
+        panel = b.blackboard()
+        board, key = next((g, k) for g, keys in panel["boards"].items() if not panel["open"][g]
+                          for k in sorted(keys))
+        b.key("/")
+        b.page.keyboard.type(key)
+        b.next_frame()
+        b.key("Enter")
+        try:
+            self.assertEqual(b.selection(), {"kind": "key", "board": board, "key": key})
+            self.assertTrue(b.blackboard()["open"][board], "its board opens")
+            self.assertTrue(b.board_row_in_view(board, key), "its row in view")
+        finally:
+            b.toggle_board(board)
+        b.key("/")
+        b.page.keyboard.type("door_open")
+        b.next_frame()
+        b.key("Enter")
 
     def _search_esc_chain(self, b):
         sel = b.selection()

@@ -168,15 +168,19 @@ KleinTree.connect({
 KleinBlackboard.connect(gestures("blackboard"));
 // The search field: a match previewed from its list is outlined (a card
 // brought into view on ↑ / ↓, nothing unfolded); a committed one is
-// selected, a node revealed; a new query filters the Log and renders (the
-// canvas's dimming, the Timeline's rows).
+// selected and revealed: a node's card, a key's row (its board opened); a
+// new query filters the Log and renders (the canvas's dimming, the
+// Timeline's rows).
 KleinFind.connect({
     preview: (item, { camera }) => {
         KleinTree.preview(item?.kind === "node" ? item.uid : null, camera);
         KleinBlackboard.previewKey(item?.kind === "key" ? item : null);
     },
-    commit: (item) => (item.kind === "node" ? selectNode(item.uid, { reveal: true })
-                                            : selectKey(item.board, item.key)),
+    commit: (item) => {
+        if (item.kind === "node") return selectNode(item.uid, { reveal: true });
+        selectKey(item.board, item.key);
+        KleinBlackboard.revealKey(item.board, item.key);
+    },
     changed: (query) => {
         KleinLog.setFilter(query, KleinFind.filtering());
         requestRender();

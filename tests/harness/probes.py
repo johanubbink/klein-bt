@@ -525,15 +525,16 @@ _READ_INSPECTOR = """
 # header's title and count; per board (data-board) its count and per key
 # (data-key) the value shown; the keys marked as just changed (data-mark
 # "changed"), the rows fading (.bb-fresh), the selected key ([board, key],
-# aria-current) and the empty line (null while hidden). Also a part of
-# other one-task reads.
+# aria-current), the boards open (aria-expanded) and the empty line (null
+# while hidden). Also a part of other one-task reads.
 BOARDS = """() => {
-  const boards = {}, counts = {}, marked = [];
+  const boards = {}, counts = {}, open = {}, marked = [];
   let selected = null;
   for (const g of document.querySelectorAll("#bb-groups [data-board]")) {
     const name = g.dataset.board;
     boards[name] = {};
     counts[name] = g.querySelector('[data-part="count"]').textContent;
+    open[name] = g.querySelector("[aria-expanded]").getAttribute("aria-expanded") === "true";
     for (const r of g.querySelectorAll("[data-key]")) {
       boards[name][r.dataset.key] = r.querySelector('[data-part="value"]').textContent;
       if (r.dataset.mark === "changed") marked.push([name, r.dataset.key]);
@@ -543,7 +544,7 @@ BOARDS = """() => {
   const empty = document.getElementById("bb-empty");
   return { title: document.querySelector("#sidebar .panel-title").textContent,
            count: document.getElementById("bb-count").textContent,
-           boards, counts, marked, selected,
+           boards, counts, open, marked, selected,
            fading: document.querySelectorAll("#bb-groups .bb-fresh").length,
            empty: empty.hidden ? null : empty.textContent };
 }"""
@@ -952,6 +953,21 @@ class BrowserProbe:
     def board_row(self, board, key):
         """A locator for the Blackboard panel's row of ``key`` on ``board``."""
         return self.page.locator(f'#bb-groups [data-board="{board}"] [data-key="{key}"]')
+
+    def board_row_in_view(self, board, key):
+        """Whether the Blackboard panel shows the row of ``key`` on
+        ``board`` whole, inside its scrolled list."""
+        return self.page.evaluate("""([board, key]) => {
+          const row = document.querySelector(`#bb-groups [data-board="${board}"] [data-key="${key}"]`);
+          const list = document.getElementById("bb-panel").getBoundingClientRect();
+          const b = row && row.getBoundingClientRect();
+          return !!row && row.offsetParent !== null && b.top >= list.top - 0.5 && b.bottom <= list.bottom + 0.5;
+        }""", [board, key])
+
+    def toggle_board(self, board):
+        """Click ``board``'s group header in the Blackboard panel (it folds)."""
+        self.page.click(f'#bb-groups [data-board="{board}"] [aria-expanded]')
+        self.next_frame()
 
     def click_key(self, board, key):
         """Click the row of ``key`` on ``board`` with the mouse, its board

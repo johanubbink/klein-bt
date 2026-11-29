@@ -82,8 +82,7 @@ browser dashboard.
   `selection.js` (the one selection: a
   click, the double-click that undoes it). `styles.css` (the Dim and Crisp theme blocks: all
   UI colours come from them), vendored D3.
-- `scripts/` — dev tools: `check.py` (lint + complexity gate), and the opt-in
-  `measure_worst_case.py`, `make_gifs.py`.
+- `scripts/` — dev tools: `check.py` (lint + complexity gate).
 - `tests/` — stdlib unittest, one directory per tier: `unit/` (in-process),
   `smoke/` (one end-to-end run), `integration/` (real robots and gateways),
   `ui/` (Playwright + Chrome); `harness/` (robot targets, probes, oracles),

@@ -60,7 +60,7 @@ The first run that needs t11 builds it (~4 s, cached in `tests/harness/.build/`)
   `tests/ui/__init__.py` (`DashboardCase`).
 - Don't loosen an oracle, widen a tolerance or add a skip to make a test pass
   without saying why in the commit. A check that is genuinely timing-bound
-  belongs in `scripts/measure_worst_case.py`, not in the suite.
+  is a measurement, not a test, and stays out of the suite.
 - The harness decides what is correct independently of klein: `tests/harness/`
   never imports klein's code to decide what is correct, and
   `btlog_ref.py` shares no code with `klein/btlog.py`.
@@ -274,7 +274,7 @@ a +N's count, ring, pulse and tooltip, checked against `fold_summary`),
 `RUNNING_PATH` the lit edges and stubs, checked against `running_path`, an
 independent reading of docs/ui-rules.md §3 ("Edge").
 
-The page code the UI tests, `BrowserProbe` and `scripts/` evaluate reaches
+The page code the UI tests and `BrowserProbe` evaluate reaches
 the dashboard through globals that `app.js` puts on `window` for them, in
 one block at its end ("Page globals"): the modules as app.js imports them
 (`KleinRecording`, `KleinCursor`, `KleinWindow`, `KleinView`, `KleinUI`,
@@ -487,98 +487,3 @@ the replay vectors out, to read a failure.
 `groot2_mock.btlog` (written by Groot2 against the mock, 616 records) and
 `t11_filelogger2.btlog` (the real t11's own FileLogger2, 90 records, two
 missions). See [`tests/fixtures/README.md`](../tests/fixtures/README.md).
-
-## Worst-case measurement — `scripts/measure_worst_case.py`
-
-Opt-in and slow (a few minutes per part), so not part of the suite; run it
-after changes to the recording's storage, streaming, the Log, the Timeline or
-Save:
-
-```bash
-python scripts/measure_worst_case.py                      # all parts, ~10 min
-python scripts/measure_worst_case.py --parts file,zip     # 10 min at 10k/s, opened
-python scripts/measure_worst_case.py --parts file,zip --minutes 32   # the 200 MiB cap
-python scripts/measure_worst_case.py --parts live --live-rates 500,9000
-```
-
-It repeats the CrossDoor transitions of `groot2_mock.btlog`, retimed to
-`--rate` per second (default 10k/s, the ceiling klein can observe: 1000 per
-drain × 10 drains/s). `file` has klein open `--minutes` of it
-(whose backfill is exactly a live recording's) in Chrome and reports the
-backfill time on load and reload, the JS heap plus ArrayBuffers after a GC
-(the recording's typed arrays live outside the V8 heap), scrub frames on the
-Timeline at its 30 s window and zoomed out, a pan, Log scrolling, and the
-overview strips repainted for a new window length, the zoomed-in one
-scrubbed and the bar's box dragged across the recording; plus,
-in-process, `KleinGateway.open_file` on it and how long building one
-dashboard's backfill blocks the gateway. `zip` times `GET /log.zip` and
-probes `GET /` every 20 ms meanwhile, whose longest wait is the event loop's
-longest block. `live` replays it through `ReplayTarget` at each rate and
-reports the main thread's busy share (CDP `TaskDuration`) in the Timeline
-view (after its 30 s window has filled; the Log under it) and in the Tree
-view. It prints what it measured, with no pass or fail:
-the rule is that nothing crashes or becomes too slow to use (the caps
-themselves stay at 200 MiB, 64 MiB of it blackboard).
-
-Typical results on a 16-core development machine with Chrome:
-
-| | 10 min at 10k/s (6M transitions, the default window at the ceiling) | 32 min at 10k/s (19.2M, the 200 MiB cap) |
-| --- | --- | --- |
-| browser memory | 72 MB (5 MB heap + 67 MB ArrayBuffers) | 224 MB (12 + 212) |
-| backfill, load / reload | 5.9 s / 3.0 s | 18.9 s / 9.6 s |
-| gateway blocked per connecting dashboard | 0.5 s | 1.7 s |
-| scrub frames (30 s window, and zoomed out) | 16.7 ms frame gaps, max 16.8; 0.7 ms of script per step | the same |
-| Log wheel scrolling | 16.7 ms frame gaps | the same |
-| Timeline pan or zoom | ~35 ms of script and layout at the 20k-record limit (a 2 s window); wider windows draw no bars (<1 ms) | the same |
-| overview strip rebuilt for a new window length (its busiest column counted over every record) | 3 ms at 30 s, 9 ms at 1 s and 200 µs | 6 ms, 26 ms |
-| overview scrub, and its box dragged across the recording | 16.7 ms frame gaps, max 16.8 | the same |
-| `GET /log.zip` | 4.5 s, event loop blocked 2.6 s | 14.3 s, blocked 8.3 s |
-
-Live, the Timeline following the head with its 30 s window full: 10% of the
-main thread at 10 transitions/s, 23% at 500/s (15k records in the window,
-under the 20k limit, rebuilds paced), 5% at 2k/s and 9k/s (past the limit:
-"Zoom in to see bars"). The Log 5–6%, the Tree view 4–6% (measured before
-the Log and the Timeline shared a view; not yet remeasured).
-
-## Demo GIFs — `scripts/make_gifs.py`
-
-The README's two GIFs are made by a script, so they can be remade after a UI
-change. Opt-in and dev-only (Playwright from the dev extras, plus `ffmpeg`),
-not part of the suite; about 3 min 30 s, most of it waiting:
-
-```bash
-python scripts/make_gifs.py                 # both, into assets/
-python scripts/make_gifs.py --only rewind   # just one (hero, rewind); --keep keeps the PNGs
-```
-
-Both film one mock on port 1777, recorded for 165 s first: longer than
-the drawer's minimap (eight of the Timeline's 20 s windows), so the minimap
-is full and scrolls at a steady pace.
-
-- `assets/klein-demo.gif` (the hero): the mock's CrossDoor tree live, with
-  the drawer on the Timeline tab, following live. It films from the start
-  of a mission until the start of the next-but-one: two whole laps, so the
-  GIF loops cleanly.
-- `assets/klein-rewind.gif`: the same live mock, rewound while it runs.
-  The pointer goes over the minimap (its scrollbar fades in, the readout
-  shows the time there) and drags the window's box back a little; then it
-  clicks a burst further back on the minimap, a second after one of
-  PickLock's failures among its retries, and drags the Timeline's playhead
-  back onto that failure. On the Log tab it is stepped with |◀ |◀ ▶|, each
-  step moving the selected row and flipping PickLock's card between RUNNING
-  and FAILURE; then a Log row is clicked, `door_open` is hovered in the
-  blackboard (its writers and reader outlined on the tree), ▶ plays, and
-  **Go live** brings it back to `● Live`.
-
-Chrome draws klein in an iframe inside a made-up browser outline (a tab, ←
-→ ↻ and an address bar reading `http://localhost:8080`), styled from
-`styles.css`'s own `:root` block. It runs at 1.5× the GIF's 900 px width and
-takes a screenshot after every step (about 20 a second), each stamped with the
-time it was taken. ffmpeg lays them out at that pace, resamples to 12 fps,
-scales to 900 px (area averaging: less shimmer than a sharper filter, so
-smaller GIFs), and quantises in two passes (palettegen, then paletteuse)
-with one palette and no dithering, so nothing flickers. Headless screenshots
-have no cursor; the rewind GIF has a pointer drawn by the outline page. The
-scenes are the same each run, apart from the wall-clock times on the axis
-and in the drawer's clock, and which failed PickLock the rewind lands on.
-

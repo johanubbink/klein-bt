@@ -6,7 +6,7 @@
 // the Timeline and the two overview strips paint it), the shared cursor,
 // the one selection (selection.js) and how it is revealed, the one key
 // listener (keys.js names a press's action), and the page globals the tests
-// and scripts use. The WebSocket, the links' state and the waiting line are
+// use. The WebSocket, the links' state and the waiting line are
 // connection.js's; the banners banners.js's; the sidebar's pane splits.js's.
 // See docs/architecture.md.
 
@@ -590,10 +590,10 @@ KleinConnection.open({
 });
 
 // ------------------------------------------------------------------ //
-// Page globals, for the tests and scripts
+// Page globals, for the tests
 // ------------------------------------------------------------------ //
 // The modules share nothing through window. The UI tests, BrowserProbe
-// (tests/harness/probes.py) and scripts/ run code in the page that reads and
+// (tests/harness/probes.py) run code in the page that reads and
 // drives the dashboard by name, so those names go on window here, and only
 // here: the modules as app.js imports them, a few of their functions, and
 // app.js's own state and functions. Variables are accessors, so a read is

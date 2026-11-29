@@ -782,8 +782,8 @@ board panel's input is `KleinView.panel`'s:
 `window.kleinDebug()` is read-only, for the test harness: the mirror's
 `describe(rec)` facts (when there is a recording) plus `displaySource`
 (`"recording"` or `"frames"`) and `displayed`, the `{uid: {status, from}}`
-last painted. It is one of the page globals app.js sets for the tests and
-`scripts/`, in one block at its end; the modules themselves share nothing
+last painted. It is one of the page globals app.js sets for the tests, in
+one block at its end; the modules themselves share nothing
 through `window` (see [testing.md](testing.md), "Probes").
 
 Because the mock answers `S` and then steps, the drain after a reply already

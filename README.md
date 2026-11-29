@@ -181,8 +181,7 @@ instead, `--tree nested` a tree with a subtree inside a subtree, and
   adding a renderer for your own message types.
 - [docs/architecture.md](https://github.com/johanubbink/klein-bt/blob/main/docs/architecture.md): how klein works inside.
 - [docs/protocol.md](https://github.com/johanubbink/klein-bt/blob/main/docs/protocol.md): the Groot2 wire protocol klein speaks.
-- [docs/testing.md](https://github.com/johanubbink/klein-bt/blob/main/docs/testing.md): the test tiers and harness, and
-  `scripts/make_gifs.py`, which remakes the GIFs above.
+- [docs/testing.md](https://github.com/johanubbink/klein-bt/blob/main/docs/testing.md): the test tiers and harness.
 
 ## License
 

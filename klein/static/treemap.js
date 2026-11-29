@@ -14,7 +14,7 @@
 // See docs/architecture.md, "The Timeline view".
 
 import * as V from "./view.js";
-import * as KleinRail from "./rail.js";
+import * as KleinViews from "./views.js";
 import { nameFilter } from "./search.js";
 import { nodeNames } from "./recording.js";
 import { statusBody, statusWord } from "./icons.js";
@@ -260,7 +260,7 @@ function paintFilter(tree, query) {
 // tree; null before one), and {status, selected (a uid or null), links (a
 // selected key's {writers, readers} uid sets, or null), query, orientation}.
 function update(root, { status, selected, links, query, orientation }) {
-    if (KleinRail.view() !== "timeline") return;
+    if (KleinViews.view() !== "timeline") return;
     if (!root) {
         geometry = null;
         el.replaceChildren();

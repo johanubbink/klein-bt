@@ -761,7 +761,7 @@ board panel's input is `KleinView.panel`'s:
   tree is drawn); the rows fold only themselves. The
   Timeline, the tree map and the Log are painted only while the Timeline view is shown
   (`KleinRail.view()`), the Log only while its panel is open, so a change of
-  view renders at once (`KleinRail.onView`, then app.js brings the
+  view renders at once (`KleinRail.onView`, views.js's, then app.js brings the
   selection into the view; the view is painted when the click returns)
   and a fold on the next frame. The zoomed-in strip is
   painted only in the Tree view.
@@ -939,12 +939,16 @@ which fall back to the default when storage is missing or throws.
 
 Two views share the window right of the rail and above the bar: the
 **Tree view** (the Blackboard panel and the canvas) and the **Timeline
-view** (the Timeline over the Log, the tree map beside them). `KleinRail.view()` says which is shown;
-`setView` changes it, writes `body[data-view]` (the stylesheet shows one
-view and hides the other) and `localStorage["klein.view"]` (the Tree view
-without storage), and tells the listeners (`onView`: the Log forgets what
-it last painted, then app.js renders at once and brings the selection into
-the new view). The view hidden is laid out
+view** (the Timeline over the Log, the tree map beside them). Which is
+shown is [`views.js`](../klein/static/views.js)'s (`view()`, also
+`KleinRail.view()`, which passes it on): `setView` changes it, writes
+`localStorage["klein.view"]` (the Tree view without storage) and tells
+the listeners (`onView`, in the order they asked: the Log forgets what it
+last painted; the rail writes `body[data-view]`, so the stylesheet shows
+one view and hides the other, and its icons; the search field closes its
+list; then app.js renders at once and brings the selection into the new
+view). The modules that paint in one view only read `views.js`, not the
+rail. The view hidden is laid out
 but `visibility: hidden`: the canvas keeps measuring a tree drawn
 meanwhile, and the Timeline and the Log keep their scroll positions.
 

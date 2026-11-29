@@ -13,14 +13,14 @@
 // and moves the cursor to it (onPick); a row hovered outlines its node
 // (app.js's selection gestures, connect). app.js calls
 // KleinLog.update on every render. It paints only while it is on screen:
-// the Timeline view shown (KleinRail.view) and the panel open.
+// the Timeline view shown (KleinViews.view) and the panel open.
 // See docs/architecture.md, "The Timeline view".
 
 import * as R from "./recording.js";
 import * as C from "./cursor.js";
 import * as V from "./view.js";
 import { droppedNote, changeWords } from "./words.js";
-import * as KleinRail from "./rail.js";
+import * as KleinViews from "./views.js";
 import * as KleinIcons from "./icons.js";
 import { pane, setText } from "./ui.js";
 import { abs, logTime, formatCount } from "./format.js";
@@ -176,7 +176,7 @@ function fillRow(el, index, row, prev, { cursor, base, shift, tree }) {
 }
 
 function logShown() {
-    return KleinRail.view() === "timeline" && !logPane.collapsed();
+    return KleinViews.view() === "timeline" && !logPane.collapsed();
 }
 
 // The cursor moved, here or in the Timeline: bring its row into view (the
@@ -393,7 +393,7 @@ function shownAgain() {
     paintKey = null;
     revealed = null;
 }
-KleinRail.onView(shownAgain);
+KleinViews.onView(shownAgain);
 
 // The panel: up is taller, from LOG_MIN to all but TIMELINE_MIN of the
 // view; folded, its header alone (and its top border).

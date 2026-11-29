@@ -23,7 +23,7 @@
 
 import * as KleinSearch from "./search.js";
 import * as KleinIcons from "./icons.js";
-import * as KleinRail from "./rail.js";
+import * as KleinViews from "./views.js";
 import { shownResults, stepShown, listHtml } from "./findlist.js";
 import { setText } from "./ui.js";
 
@@ -57,7 +57,7 @@ let resultsKey = null;
 let listKey = null;
 
 function treeView() {
-    return KleinRail.view() === "tree";
+    return KleinViews.view() === "tree";
 }
 
 // ------------------------------------------------------------------ //
@@ -294,7 +294,7 @@ function update({ nodes, boards, boardLabel, state, stateKey }) {
     paint();
 }
 
-KleinRail.onView(() => {
+KleinViews.onView(() => {
     open = false;
     refresh();
     paint();

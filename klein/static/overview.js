@@ -20,7 +20,7 @@ import * as C from "./cursor.js";
 import * as W from "./window.js";
 import * as F from "./format.js";
 import * as KleinWords from "./words.js";
-import * as KleinRail from "./rail.js";
+import * as KleinViews from "./views.js";
 import { drag, setStyle } from "./ui.js";
 
 const COLUMN = 8;                   // px: a density column, about
@@ -207,7 +207,7 @@ function create(el, { zoomed = false } = {}) {
     }
 
     function paint() {
-        if (zoomed && KleinRail.view() !== "tree") return;     // shown in the Tree view only
+        if (zoomed && KleinViews.view() !== "tree") return;     // shown in the Tree view only
         const s = shown = layout();
         el.toggleAttribute("data-empty", !s);
         if (!s) {

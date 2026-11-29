@@ -27,7 +27,7 @@ import * as F from "./format.js";
 import * as Rows from "./rows.js";
 import * as Tracks from "./tracks.js";
 import { icon } from "./icons.js";
-import * as KleinRail from "./rail.js";
+import * as KleinViews from "./views.js";
 import { drag, blurOnClick } from "./ui.js";
 
 // The panel scrolls its rows under the axis.
@@ -59,7 +59,7 @@ let ctx = { status: {}, statusKey: "", selection: null, links: null, query: "" }
 // The Timeline is shown in its view. Nothing is painted otherwise; showing
 // it renders, which paints again.
 function shown() {
-    return KleinRail.view() === "timeline";
+    return KleinViews.view() === "timeline";
 }
 
 function paintEmpty(ready) {

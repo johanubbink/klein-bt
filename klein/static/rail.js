@@ -1,10 +1,10 @@
 // rail.js — the rail down the window's left edge (docs/ui-rules.md §3, §6):
 // the two views, Tree and Timeline, at the top, and the key sheet (?,
 // keysheet.js) and the settings (settings.js) at the bottom, each a click
-// popover; the recorder above them is recorder.js's. It keeps which view
-// is shown (view, setView; body[data-view], localStorage "klein.view") and
-// tells the listeners of a change (onView: app.js renders and keeps the
-// selection in view), and the open popover (togglePopover, closePopover).
+// popover; the recorder above them is recorder.js's. It shows which view
+// is shown (views.js's view, setView and onView, passed on here; body
+// [data-view]) and switches it, and keeps the open popover (togglePopover,
+// closePopover).
 // app.js connects its hook (connect): fold the side panel (the active Tree
 // icon).
 // See docs/architecture.md, "The rail".
@@ -12,32 +12,24 @@
 import * as KleinIcons from "./icons.js";
 import * as KleinKeySheet from "./keysheet.js";
 import * as KleinSettings from "./settings.js";
-import { blurOnClick, stored, store } from "./ui.js";
+import { view, setView, onView } from "./views.js";
+import { blurOnClick } from "./ui.js";
 
 // app.js: fold the Tree view's side panel.
 let hooks = { togglePanel() {} };
-const viewListeners = [];               // onView
 
 const rail = document.getElementById("rail");
 const viewButtons = [...rail.querySelectorAll("[data-view]")];
 const popoverButtons = [...rail.querySelectorAll("[data-popover]")];
 
-const VIEWS = ["tree", "timeline"];
-const storedView = stored("klein.view");
-let shownView = VIEWS.includes(storedView) ? storedView : "tree";
-
 // ------------------------------------------------------------------ //
 // Views
 // ------------------------------------------------------------------ //
-// The view shown, "tree" or "timeline".
-function view() {
-    return shownView;
-}
-
 // Each icon's state: pressed while its view is shown. The shown Tree's icon
 // folds the Blackboard panel, and says so (rules §6.5), its name too.
 const VIEW_NAMES = { tree: ["Tree", "1"], timeline: ["Timeline", "2"] };
 function paintViews() {
+    const shownView = view();
     document.body.dataset.view = shownView;
     for (const button of viewButtons) {
         const active = button.dataset.view === shownView;
@@ -49,28 +41,13 @@ function paintViews() {
     }
 }
 
-// Show view v (a rail icon, the inspector's other-view button, 1 and 2);
-// the listeners (onView) hear of a change at once. Says whether it changed.
-function setView(v) {
-    if (v === shownView || !VIEWS.includes(v)) return false;
-    shownView = v;
-    store("klein.view", v);
-    paintViews();
-    for (const listener of viewListeners) listener(v);
-    return true;
-}
-
-// Call fn(view) on every change of view, in the order asked: the Log's
-// first (it repaints once shown again), then app.js's, which paints it.
-function onView(fn) {
-    viewListeners.push(fn);
-}
+onView(paintViews);
 
 for (const button of viewButtons) {
     button.innerHTML = KleinIcons.icon(button.dataset.view);
     button.addEventListener("click", () => {
-        if (button.dataset.view !== shownView) setView(button.dataset.view);
-        else if (shownView === "tree") hooks.togglePanel();
+        if (button.dataset.view !== view()) setView(button.dataset.view);
+        else if (view() === "tree") hooks.togglePanel();
     });
 }
 

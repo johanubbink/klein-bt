@@ -53,7 +53,8 @@ browser dashboard.
   cards' text measure and a search's matches on them), `icons.js` (its
   status and category marks and the buttons' icons as SVG strings, Lucide
   geometry, ISC header), `inspector.js` (the selected node's or key's panel),
-  `rail.js` (the rail: Tree and Timeline views), `settings.js` and
+  `rail.js` (the rail: Tree and Timeline views) over `views.js` (which view is
+  shown, for the modules that paint in one), `settings.js` and
   `keysheet.js` (the rail's theme/layout and `?` popovers), `recorder.js`
   (the rail's recorder and Save), `connection.js` (the WebSocket, the two
   links, the waiting line), `banners.js`, `frames.js` (the latest frames),

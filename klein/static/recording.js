@@ -512,8 +512,9 @@ function runNumber(seg, t) {
 // The Timeline's rows for one layout tree: one section per subtree, in tree
 // order. The root opens the main tree's section and every SubTree node a
 // section of its own; a section is its header node's row followed by the rows
-// below it, nested sections included where they occur. Each item:
-//   {id, uid, name, type, category, depth, tint, section, label, count,
+// below it, nested sections included where they occur; each row is named
+// after its node, the root's too (not the tree's ID). Each item:
+//   {id, uid, name, type, category, depth, tint, section, count,
 //    expandable, folded, hidden, inner, context, items}
 // depth is the tree depth, tint the subtree nesting (0 main tree, as the
 // canvas fills); count the nodes below it; inner the uids below it; hidden
@@ -545,7 +546,6 @@ function timelineSections(tree, folded, query = "", keys = {}) {
             id: node.id, uid: node.uid === undefined ? null : node.uid, name: node.name,
             type: node.type, category: node.category, depth,
             tint: Math.min(tint, 3), section: depth === 0 || Boolean(node.is_subtree_root),
-            label: depth === 0 ? treeName(tree) : node.name,
             count, expandable: children.length > 0, folded: isFolded,
             hidden: isFolded ? count : 0, inner, context: false, items: [],
             keep: matches(node.name, subtree) && (shown || Boolean(filter)),

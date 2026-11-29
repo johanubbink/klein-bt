@@ -946,10 +946,12 @@ class TimelineAcrossASwapTest(DashboardCase):
         # Drag into the previous tree's stretch: its rows (and cards) show.
         dbg = page.evaluate("() => kleinDebug()")
         prev, after = dbg["segments"][-2], dbg["segments"][-1]
-        roots = page.evaluate(
-            "(ids) => ids.map(id => recordingStore.recording.segment(id)"
-            ".layout.root_tree_id)", [prev["id"], after["id"]])
+        # The top row is named after the root node, not the tree's ID.
+        roots, ids = page.evaluate(
+            "(ids) => ['name', 'root_tree_id'].map(f => ids.map(id => recordingStore.recording.segment(id)"
+            ".layout[f]))", [prev["id"], after["id"]])
         self.assertNotEqual(roots[0], roots[1])
+        self.assertNotEqual(roots[0], ids[0])
         tl = page.evaluate("() => KleinTimeline.debug()")
         target = max(prev["tStart"], tl["t0"]) + 200_000
         ruler = page.locator("#tl-ruler").bounding_box()
@@ -968,7 +970,7 @@ class TimelineAcrossASwapTest(DashboardCase):
         # swapped again meanwhile).
         page.wait_for_function("document.querySelector('#tl-rows .tl-name').textContent"
                                " === recordingStore.recording.segments.at(-1)"
-                               ".layout.root_tree_id")
+                               ".layout.name")
         self.play_to_the_head()
 
     def play_to_the_head(self):

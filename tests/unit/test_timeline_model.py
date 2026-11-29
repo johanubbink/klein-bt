@@ -143,7 +143,6 @@ def sections(tree, folded, needle, keys=None):
         out = {"id": n["id"], "uid": n["uid"], "name": n["name"], "type": n["type"],
                "category": n["category"], "depth": i["depth"], "tint": i["tint"],
                "section": i["section"],
-               "label": tree["root_tree_id"] if i["depth"] == 0 else n["name"],
                "count": len(below), "expandable": bool(n["children"]), "folded": i["folded"],
                "hidden": len(below) if i["folded"] else 0,
                "inner": [b["n"]["uid"] for b in below if b["n"]["uid"] is not None],
@@ -447,15 +446,15 @@ class TimelineModelTest(unittest.TestCase):
                          {"bars": [], "marks": [{"t": 4, "status": 2}], "failures": [],
                           "changes": [4]})
         top = sections(TREE, set(), "")
-        self.assertEqual([i["label"] for i in top["items"]],
+        self.assertEqual([i["name"] for i in top["items"]],
                          ["Script", "Fallback", "Inverter", "IsDoorClosed", "DoorClosed",
                           "PassThroughDoor"])
         door = top["items"][4]
-        self.assertEqual([i["label"] for i in door["items"]], ["tryOpen", "OpenDoor", "Unlock"])
+        self.assertEqual([i["name"] for i in door["items"]], ["tryOpen", "OpenDoor", "Unlock"])
         self.assertEqual((door["tint"], door["items"][2]["tint"]), (1, 2))
         self.assertEqual(sections(TREE, {"f"}, "")["items"][4]["items"], [])
         keyed = sections(TREE, set(), "", KEYS)
-        self.assertEqual([i.get("key", i.get("label")) for i in keyed["items"][:3]],
+        self.assertEqual([i.get("key", i.get("name")) for i in keyed["items"][:3]],
                          ["door", "goal", "Script"])
         unlock = keyed["items"][6]["items"][2]
         self.assertEqual([i.get("key") for i in unlock["items"]], ["tries", None, None])

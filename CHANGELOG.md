@@ -53,6 +53,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **The Log lists the Timeline's window** and counts its rows; live, its newest row is the cursor's; ←/→ walk on past the window, which follows.
 - **Timeline rows select**: a label selects, a bar selects and seeks; soft bars capped in their outcome.
 - **A failure's pin points to its cause**: from the root down to the child that failed last, stopping where no child failed (an Inverter over a success pins the Inverter).
+- **The Timeline's top row is named after the root node** (`fetch`), not the tree's ID.
 - **Times count up from the session's start** (`2:21.5`) on the clock, strips, axis and Log, and hold still when old data is dropped; the time of day is in the tooltips.
 - **A quieter Log**: Time, status mark, Node, Change ("Idle → Running"); a row's click selects its node, its hover outlines it.
 - **The Timeline's fit button is gone** (R fits).

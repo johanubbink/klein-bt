@@ -79,7 +79,7 @@ function chevron(item, label) {
     button.dataset.part = "chevron";
     button.innerHTML = icon(item.folded ? "chevronRight" : "chevronDown");
     button.setAttribute("aria-expanded", String(!item.folded));
-    button.setAttribute("aria-label", `${item.folded ? "Unfold" : "Fold"} ${item.label}`);
+    button.setAttribute("aria-label", `${item.folded ? "Unfold" : "Fold"} ${item.name}`);
     button.title = item.folded ? "Unfold" : "Fold";
 }
 
@@ -92,7 +92,7 @@ function nodeLabel(item, row) {
     label.appendChild(document.createElement("span")).className = "tl-glyph";
     label.lastChild.innerHTML = catMark(item.category, item.type);
     label.appendChild(document.createElement("span")).className = "tl-name";
-    label.lastChild.textContent = item.label;
+    label.lastChild.textContent = item.name;
     if (item.folded) {
         row.badge = label.appendChild(document.createElement("span"));
         row.badge.className = "tl-fold";

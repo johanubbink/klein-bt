@@ -1454,12 +1454,12 @@ goes round all the panes, the docked inspector's too.
   240 px label column (indent, chevron, the card's glyph, name; a folded row
   the ringed `+N` after it) is followed by the lanes.
   - **Sections.** One per subtree: the root opens the main tree's (its header
-    reads the tree's ID) and every SubTree node its own, nested where it
-    occurs. A section's rows are tinted in its nesting depth's region fill
-    (`--subtree-fill-N`); the header of the section you are scrolled into
-    sticks under the axis (a nested one covers its parent's). Besides the
-    node's own bar, a header carries small red marks for every FAILURE
-    inside its section.
+    reads the root node's name, as on the canvas, not the tree's ID) and
+    every SubTree node its own, nested where it occurs. A section's rows
+    are tinted in its nesting depth's region fill (`--subtree-fill-N`); the
+    header of the section you are scrolled into sticks under the axis (a
+    nested one covers its parent's). Besides the node's own bar, a header
+    carries small red marks for every FAILURE inside its section.
   - **Keys.** Each blackboard key the shown segment has recorded is a row
     of its own, first under the node that opens its board (the root, a
     SubTree; `timelineSections`' `keys`), one level deeper: the key's name

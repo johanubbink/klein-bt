@@ -117,11 +117,17 @@ function cameraMs() {
     return parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--t-camera")) || 0;
 }
 
+// Where the camera is flying to, while it flies (null at rest, or once a
+// gesture or another move interrupts it): zoomStep steps from there.
+let flying = null;
+
 // Every camera move: to `transform` over --t-camera (docs/ui-rules.md §8,
 // 300 ms; 0 with reduced motion), easing out.
 function fly(transform) {
+    flying = transform;
     svg.transition().duration(cameraMs()).ease(d3.easeCubicOut)
-        .call(zoomBehavior.transform, transform);
+        .call(zoomBehavior.transform, transform)
+        .on("end.camera interrupt.camera", () => { if (flying === transform) flying = null; });
 }
 
 // Fit the whole tree's box into the viewport, with the root at the
@@ -189,9 +195,10 @@ function nudge(dx) {
 
 // One even step in (sign 1) or out (-1), as a capped Ctrl+wheel notch
 // (MAX_WHEEL_STEP), round the viewport's centre, held to the zoom's limits.
+// It steps from where a move in flight is going, so quick clicks add up.
 function zoomStep(sign) {
     const [lo, hi] = zoomBehavior.scaleExtent();
-    const t = d3.zoomTransform(svg.node());
+    const t = flying || d3.zoomTransform(svg.node());
     const k = Math.min(Math.max(t.k * 2 ** (sign * MAX_WHEEL_STEP), lo), hi);
     const view = viewport();
     const p = [view.left + view.width / 2, view.top + view.height / 2];

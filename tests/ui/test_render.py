@@ -584,8 +584,8 @@ class RenderTest(DashboardCase):
         selects. [ and ] step the cursor to the selected node's previous and
         next change (the Model's). The wheel pans (Shift: sideways) and
         Ctrl+wheel zooms round the pointer; the canvas's − and + zoom one
-        such notch round the visible canvas's centre, stopping (disabled) at
-        the zoom's limits, ⤢ fits as R does, and the group stays clear of
+        such notch round the visible canvas's centre (quick clicks add up),
+        stopping (disabled) at the zoom's limits, ⤢ fits as R does, and the group stays clear of
         the inspector, the zoomed strip and the bar. A click on the background clears
         the selection, and Esc clears it before it goes live; an open
         popover (? opens the key sheet) Esc closes first, and a press outside
@@ -742,6 +742,12 @@ class RenderTest(DashboardCase):
             for i in (0, 1):
                 self.assertAlmostEqual(b.page.evaluate(centre)[i], point[i], delta=0.5,
                                        msg=f"{name}: round the centre")
+        before = b.camera()["k"]
+        b.click_zoom("in")
+        b.click_zoom("in")                              # mid-flight: adds up
+        self._settled(b)
+        self.assertAlmostEqual(math.log(b.camera()["k"] / before), 2 * notch, delta=1e-6,
+                               msg="two quick clicks: two notches")
         # Less than a notch from each limit, a step stops at it and its
         # button is disabled; the other one is not.
         lo, hi = b.page.evaluate("() => zoomBehavior.scaleExtent()")

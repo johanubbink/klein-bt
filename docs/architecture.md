@@ -1741,7 +1741,8 @@ and a mouse notch or a flick is never a jump (`wheelDelta`).
 The canvas's `− ⤢ +` (its bottom-right corner, above the zoomed-in strip,
 left of the inspector while it is open; the Tree view's only): − and +
 are `zoomStep`, one such even step round the viewport's centre, flown like
-every move and held to the zoom's limits, where its button is disabled;
+every move and held to the zoom's limits, where its button is disabled; a
+click while a move flies steps from where it is going, so quick clicks add up;
 ⤢ is R's fit (the `fit` hook app.js hands it).
 
 Every camera move flies over `--t-camera` (300 ms), easing out; with

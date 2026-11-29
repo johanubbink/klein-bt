@@ -506,17 +506,6 @@ function findNode(field, value) {
 const nodeByUid = (uid) => findNode("uid", uid);
 const nodeById = (id) => findNode("id", id);
 
-// The ids of the folded nodes, shown or not: the one fold set, which the
-// Timeline's rows and the tree map show too.
-function foldedIds() {
-    const ids = [];
-    if (!rootNodeSnapshot) return ids;
-    KleinRecording.eachNode(rootNodeSnapshot, (node) => {
-        if (node._children) ids.push(node.data.id);
-    });
-    return ids;
-}
-
 // Cubic Bézier connector drawn card-edge to card-edge: parent bottom-center
 // to child top-center when vertical, parent right to child left when
 // horizontal. Coords are layout coords (x = sibling axis, y = depth axis).
@@ -672,7 +661,8 @@ function paintCards(statusMap) {
 // the stubs into a +N hiding one, drawn lit (styles.css .run). Repainted only
 // when it changed, or after a relayout redrew the edges (litKey).
 function paintRunningPath(statusMap) {
-    const lit = KleinView.runningPath(rootNodeSnapshot.data, statusMap, foldedIds());
+    const folded = KleinRecording.foldedIds(rootNodeSnapshot);
+    const lit = KleinView.runningPath(rootNodeSnapshot.data, statusMap, folded);
     const key = lit.edges.join() + "|" + lit.stubs.join();
     if (key === litKey) return;
     litKey = key;
@@ -903,7 +893,6 @@ function connect(h) {
 
 export {
     show, draw, hierarchy, paintStatus, paintSelection, paintSearch, preview, reveal, displayed,
-    nodeByUid, nodeById, shownCard, toggleFold, unfold, unfoldAll, foldedIds, cards, runningFrontier,
-    actions,
+    nodeByUid, nodeById, shownCard, toggleFold, unfold, unfoldAll, cards, runningFrontier, actions,
     setOrientation, connect,
 };

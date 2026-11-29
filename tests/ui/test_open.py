@@ -211,6 +211,14 @@ class OpenFileTest(DashboardCase):
         self.assertTrue(shown)
         for row in shown:
             self.assertEqual(row["time"], fmt_log(self.records[row["seq"]][0] - self.first), row)
+        # A window the reader moves (no frame arrives from a file) lists
+        # its rows at once, its count the rows inside it.
+        t0, t1 = self.first + 2_000_000, self.first + 3_000_000
+        self.page.evaluate("([t1, span]) => KleinWindow.set(t1, span)", [t1, t1 - t0])
+        self.addCleanup(self.page.evaluate, "() => KleinWindow.fit()")
+        self.frame()
+        inside = sum(t0 <= t <= t1 for t, _uid, _st in self.records)
+        self.assertEqual(self.page.text_content("#log-count"), str(inside))
 
     # -- a stepped cursor ------------------------------------------------ #
     def test_a_stepped_cursor_shows_python_state_at_every_position(self):

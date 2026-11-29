@@ -466,6 +466,14 @@ function eachNode(root, fn) {
     })(root);
 }
 
+// The ids of a d3 hierarchy's folded nodes (null: none): the one fold set
+// the canvas, the Timeline's rows and the tree map share (tree.js).
+function foldedIds(root) {
+    const ids = [];
+    if (root) eachNode(root, (node) => { if (node._children) ids.push(node.data.id); });
+    return ids;
+}
+
 // What the Timeline draws for one node's intervals:
 //   bars     [{t0, t1, end}]  one per RUNNING interval; end is the outcome
 //                             (2 SUCCESS, 3 FAILURE, 4 SKIPPED) that ended it,
@@ -1080,7 +1088,7 @@ function createTrack() {
 export {
     decodeState, stateAtSeq, seqAtTime, stateAt, timeAtSeq, recordsRange, intervals,
     bbAt, bbChange, keyChange, BB_RECENT, describe, logRows, intervalsAll, timelineMarks,
-    timelineSections, historyDropped, gapsIn, treeName, eachNode, sameTree, treeRuns,
+    timelineSections, historyDropped, gapsIn, treeName, eachNode, foldedIds, sameTree, treeRuns,
     nodeChange, nodeChanges, countIn, busiestColumn, createStore, createTrack, ranIn,
     ranInTree, failures, nodeNames, searchNodes, runNumber, keyLane,
     RUNNING, SUCCESS, FAILURE, IDLE_TRANSITION, isOutcome,

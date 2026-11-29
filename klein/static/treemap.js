@@ -297,13 +297,6 @@ function paintFilter(tree, query) {
     }
 }
 
-// The folded nodes' ids in the canvas's hierarchy: the one fold set.
-function foldsOf(root) {
-    const ids = [];
-    R.eachNode(root, (node) => { if (node._children) ids.push(node.data.id); });
-    return ids;
-}
-
 // What the map shows, from app.js's render(): the canvas's hierarchy (its
 // tree and its folds; null before one), and {status, selected (a uid or
 // null), links (a selected key's {writers, readers} uid sets, or null),
@@ -321,7 +314,7 @@ function update(root, context) {
     }
     const width = el.clientWidth, maxHeight = el.clientHeight;
     if (!width || !maxHeight) return;
-    const folded = foldsOf(root);
+    const folded = R.foldedIds(root);
     const key = `${root.data.id}|${folded}|${orientation}|${width}|${maxHeight}`;
     if (!geometry || geometry.key !== key) {
         geometry = build(root.data, new Set(folded), orientation, width, maxHeight);

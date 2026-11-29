@@ -295,7 +295,10 @@ function listAll() {
 function refreshRows() {
     listAll();
     const w = pos ? W.get() : null;
-    const shown = w ? V.windowRows(all, w.t0, w.t1) : V.windowRows(R.logRows(null), 0, 0);
+    // Live and following, the window ends at the head: the newest row, even
+    // one that came in after the window last synced (a paint between renders).
+    const t1 = w && pos.live && w.follow ? Infinity : w?.t1;
+    const shown = w ? V.windowRows(all, w.t0, t1) : V.windowRows(R.logRows(null), 0, 0);
     const dropped = droppedNote(rec);
     const key = `${allKey}|${dropped}|${shown.first}:${shown.count}`;
     if (key === rowsKey) return;
@@ -409,6 +412,9 @@ function shownAgain() {
     revealed = null;
 }
 KleinViews.onView(shownAgain);
+// The reader moved the window (a pan, a zoom, R): its rows at once, with
+// no frame to wait for (an opened file, a paused robot gone quiet).
+W.onMove(() => update(rec, pos));
 // Resized (a splitter, the window) or unfolded: the rows in view again.
 let wasShown = false;
 new ResizeObserver(() => {

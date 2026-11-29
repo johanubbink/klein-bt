@@ -48,9 +48,7 @@ function node(id) {
 
 // The folded nodes' ids: the canvas's folds, the one set.
 function folds() {
-    const ids = [];
-    if (root) R.eachNode(root, (n) => { if (n._children) ids.push(n.data.id); });
-    return ids;
+    return R.foldedIds(root);
 }
 
 // The keys a segment has recorded, by board: {board: [key, …]}.

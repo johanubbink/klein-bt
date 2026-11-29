@@ -238,6 +238,8 @@ Per publisher:
 4. **Overflow**: a drain of exactly 1000 records means the publisher dropped
    some. klein keeps the drain and re-arms (`r start`, `S` baseline), so the
    next segment starts from a fresh snapshot rather than a patched one.
+   If the baseline `S` after an `r start` is refused, klein arms again
+   after the next good `S`.
 5. **No recording support** (`r` answers with an error): klein sends no `t`
    to that publisher. It tries again on the next handshake.
 6. **A swap between two requests**: every reply carries the tree UUID, and

@@ -218,6 +218,11 @@ and why it loses nothing, is in [protocol.md](protocol.md#how-klein-records).
 - **No recording support** (`r` errors, BT.CPP < 4.3.3): the open segment
   ends, no new one begins and no `t` is sent to that publisher; the next
   handshake tries again.
+- **A refused baseline** (`r start` answered, the `S` after it an error
+  frame): `r start` cleared the robot's buffer, so the open segment ends when
+  klein last heard from the robot (`end_at_head`), and the next good status
+  poll arms again, adding an `outage` gap from that end. The recorder's
+  `state` stays `"on"` meanwhile: it is recording again a poll later.
 
 Beside the `layout`, `status`, `blackboard`, `blackboard_changes`, `robot`
 and `notice` frames, a

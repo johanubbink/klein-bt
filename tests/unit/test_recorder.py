@@ -168,24 +168,47 @@ class RecorderTest(unittest.IsolatedAsyncioTestCase):
         await off.arm(self.tree)
         self.assertEqual((off.state, self.seq()), ("off", "rSt" "r" "rS"))
 
-    async def test_an_arm_that_fails_leaves_the_recorder_unarmed(self):
-        cases = [("baseline refused", "refusals", 2, None),
-                 ("r timed out", "timeouts", 1, RobotTimeout),
-                 ("baseline timed out", "timeouts", 2, RobotTimeout)]
-        for label, fault, request, raises in cases:
+    async def test_an_arm_that_times_out_leaves_the_recorder_unarmed(self):
+        # The handshake that armed retries itself, arm included.
+        for label, request in (("r timed out", 1), ("baseline timed out", 2)):
             with self.subTest(label):
                 self.fresh()
-                getattr(self.robot, fault).add(request)
-                if raises is None:
+                self.robot.timeouts.add(request)
+                with self.assertRaises(RobotTimeout):
                     await self.arm()
-                else:
-                    with self.assertRaises(raises):
-                        await self.arm()
                 self.assertFalse(self.recorder.armed)
                 self.assertEqual(self.recorder.state, "on")
                 self.assertEqual(self.rec.segments, [])
                 await self.drain([(5, 1, 1)])
                 self.assertNotIn("t", self.seq())
+
+    async def test_a_refused_baseline_is_retried_at_the_next_good_poll(self):
+        # `r start` went through, so the robot's buffer was cleared: the open
+        # segment ends when klein last heard from the robot, and the retry
+        # adds the gap from there.
+        for label, open_first in (("first arm", False), ("a segment open", True)):
+            with self.subTest(label):
+                self.fresh()
+                if open_first:
+                    await self.arm()
+                    self.now += 0.25
+                    await self.drain([(5, 1, 1)])
+                heard = self.rec.head
+                self.robot.refusals.add(len(self.robot.sent) + 2)    # the baseline's S
+                await self.arm()
+                self.assertFalse(self.recorder.armed)
+                self.assertEqual(self.recorder.state, "on")
+                self.assertEqual([s.t_end for s in self.rec.segments],
+                                 [heard] if open_first else [])
+                await self.drain([])                                # the retry
+                self.assertTrue(self.recorder.armed)
+                self.assertTrue(self.seq().endswith("rS" "rS"))
+                retry = self.rec.segments[-1]
+                self.assertEqual(retry.t_begin, self.robot.starts[-1])
+                self.assertEqual(self.rec.gaps,
+                                 [(heard, retry.t_begin, "outage")] if open_first else [])
+                await self.drain([(5, 1, 1)])
+                self.assertEqual(retry.head_seq, 1)
 
     async def test_a_reply_from_another_publisher_is_never_recorded(self):
         # The robot restarted between two requests: the reply carries the new

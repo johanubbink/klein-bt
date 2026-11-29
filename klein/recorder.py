@@ -10,7 +10,8 @@ docs/architecture.md, "Recording", and for the wire side docs/protocol.md,
 * ``arm``: ``r start``, a STATUS baseline, then a new segment, after an
   ``outage`` gap if the robot went away. A publisher that refuses ``r``
   (BehaviorTree.CPP < 4.3.3) can't record: the open segment ends and none
-  begins until the next handshake tries again.
+  begins until the next handshake tries again. A refused baseline ends the
+  open segment too, and the next good status poll arms again.
 * ``drain``: one ``t`` into the open segment; a drain of the publisher's cap
   adds an ``overflow`` gap and re-arms. Then eviction, and the head moves.
 * ``note_timeout`` and ``robot_lost``: the evidence of an outage. The open
@@ -57,6 +58,9 @@ class Recorder:
         self._timed_out = False
         self._tree = None                   # the layout the armed segment records
         self._uuid = None                   # the publisher it came from: no other's replies
+        # The last arm's `r start` went through but its baseline was refused:
+        # the next good status poll arms again.
+        self._rearm = False
         # The last `r start`: its reply (the armed segment's t_begin, robot µs)
         # and klein's clock at the midpoint of its round trip, taken to be
         # when the robot read its clock.
@@ -93,7 +97,8 @@ class Recorder:
             return
         self.armed = False
         self._cannot_record = False         # a new handshake may be a new publisher
-        self._uuid = uuid
+        self._rearm = False
+        self._tree, self._uuid = tree, uuid
         sent = self._clock()
         try:
             reply = await self._link.request(REQ_TOGGLE_RECORDING, RECORDING_START.encode())
@@ -107,7 +112,8 @@ class Recorder:
         try:
             baseline = await self._baseline(tree)
         except RobotRefused:
-            return                          # no baseline: unarmed until the next handshake
+            self._baseline_refused()
+            return
         if baseline is None:
             return
         self._begin(tree, start_us, (sent + received) / 2, baseline)
@@ -121,6 +127,14 @@ class Recorder:
             self.recording.end_segment(self._robot_us(received))
         print("[klein] robot cannot record transitions (needs BehaviorTree.CPP "
               ">= 4.3.3); not recording.", file=sys.stderr)
+
+    def _baseline_refused(self):
+        """``r start`` cleared the robot's buffer, but no baseline came: what
+        ran since the last drain is lost. The open segment ends when klein
+        last heard from the robot, and the next good status poll arms again,
+        after the gap from that end."""
+        self._rearm = True
+        self.recording.end_at_head()
 
     def _swapped(self, reply):
         """True when ``reply`` is another publisher's than the one armed for."""
@@ -148,16 +162,20 @@ class Recorder:
         self._timed_out = False
         if rec.ended_at is not None:        # ended when the robot went away
             rec.add_gap(rec.ended_at, start_us, "outage")
-        self._tree, self._start_us, self._mid = tree, start_us, mid
+        self._start_us, self._mid = start_us, mid
         rec.begin_segment(tree, start_us, baseline)
         self.armed = True
 
     async def drain(self):
         """After every good status poll: any timeout before it was a blip.
-        While armed, one ``t`` drain into the open segment. A drain of exactly
+        After an arm whose baseline was refused, the arm again. While
+        armed, one ``t`` drain into the open segment. A drain of exactly
         the publisher's cap means the oldest were dropped: an overflow gap,
         and a re-arm, so the next segment starts from a fresh baseline."""
         self._timed_out = False
+        if self._rearm:
+            await self.arm(self._tree, self._uuid)
+            return
         if not self.armed:
             return
         try:

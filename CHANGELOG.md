@@ -48,6 +48,7 @@ A redesign of the dashboard.
 - A robot restarting between two requests no longer records the new tree's transitions or blackboard into the old one.
 - A refused baseline request no longer leaves recording stuck: klein arms again on the next poll.
 - A subtree named after its own tree ID links its ports to its blackboard.
+- A blackboard value that never changes shows on its lane when the window starts before the first sample.
 
 ## [0.8.2] - 2026-11-07
 

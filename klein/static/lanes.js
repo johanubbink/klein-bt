@@ -89,7 +89,7 @@ function keyDot(p, x0, y, x1, levels) {
 // per 4 px).
 function keyTrack(track, board, key, t0, t1, width, headT) {
     const lane = R.keyLane(track, board, key, t0, t1);
-    const points = [{ t: t0, value: lane.start }, ...lane.changes];
+    const points = [{ t: lane.from, value: lane.start }, ...lane.changes];
     const levels = V.keyLevels(points.map((p) => p.value));
     const y = (i) => (levels ? 16 - levels[i] * 10 : 11);
     const k = width / (t1 - t0);
@@ -132,7 +132,7 @@ function nodeStrip(marks, t0, k, t) {
 // emphasised. Anything else: a base line and a tick per change, the last
 // one at or before t emphasised.
 function keyStrip(lane, t0, t1, width, end, t) {
-    const points = [{ t: t0, value: lane.start }, ...lane.changes];
+    const points = [{ t: lane.from, value: lane.start }, ...lane.changes];
     const kind = KleinFacts.keyKind(points.map((p) => p.value));
     const k = width / (t1 - t0);
     const x = (time) => Math.max(0, (time - t0) * k);

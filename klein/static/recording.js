@@ -663,18 +663,23 @@ function keyChange(track, board, key, t, dir) {
 }
 
 // One key's lane in the Timeline over the window (t0, t1] of a
-// BlackboardTrack: {start, changes}. start is its value at t0 (null: unset,
-// or before the track's start); changes [{t, value}] each change inside the
+// BlackboardTrack: {start, from, changes}. start is its value from `from`:
+// t0, or the track's start when the window opens before it (its first
+// value is drawn from there, not counted as a change); null is unset, or
+// before the track's start. changes [{t, value}] each change inside the
 // window as bbChange counts changes (the track's start is none), a removal
 // as value null.
 function keyLane(track, board, key, t0, t1) {
     const entry = track.keys.get(board + "\0" + key);
-    const out = { start: null, changes: [] };
-    if (!entry || track.tStart === null) return out;
+    const tStart = track.tStart;
+    const from = tStart !== null && t0 < tStart && tStart <= t1 ? tStart : t0;
+    const out = { start: null, from, changes: [] };
+    if (!entry || tStart === null) return out;
     const { ts, values } = entry;
     const value = (i) => (values[i] === REMOVED ? null : values[i]);
     const i0 = bisectRight(ts.length, t0, (j) => ts[j]);
-    if (i0 > 0 && t0 >= track.tStart) out.start = value(i0 - 1);
+    const iFrom = bisectRight(ts.length, from, (j) => ts[j]);
+    if (iFrom > 0 && from >= tStart) out.start = value(iFrom - 1);
     const i1 = bisectRight(ts.length, t1, (j) => ts[j]);
     for (let i = i0; i < i1; i++) {
         if (ts[i] > track.tStart) out.changes.push({ t: ts[i], value: value(i) });

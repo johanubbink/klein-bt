@@ -1489,7 +1489,9 @@ goes round all the panes, the docked inspector's too.
     SubTree; `timelineSections`' `keys`), one level deeper: the key's name
     and its value at the cursor (as the Blackboard panel words it). Its lane
     is a step line (`KleinRecording.keyLane`: the value at the window's
-    start and each change inside it): numbers at their level between the
+    start, or from the blackboard's first sample when the window opens
+    before it, which is drawn but not counted as a change, and each change
+    inside it): numbers at their level between the
     window's least and most (`KleinView.keyLevels`), anything else flat,
     with a short value beside each change's dot where there is room; unset
     stretches are blank, a removal a hollow dot; more than one change per

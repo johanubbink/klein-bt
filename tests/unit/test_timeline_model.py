@@ -157,12 +157,16 @@ def sections(tree, folded, needle, keys=None):
 
 def key_lane(model, seg, board, key, t0, t1):
     """``keyLane``, from ``Model.bb_at`` and ``Model.bb_change``: the key's
-    value at t0, and each change in (t0, t1] (a time ``bb_change`` calls its
-    last change) with its value then; unset is None."""
+    value from t0, or from the blackboard's start when the window opens
+    before it (the first sample's value is drawn, not counted as a change),
+    and each change in (t0, t1] (a time ``bb_change`` calls its last change)
+    with its value then; unset is None."""
     value = lambda t: ((model.bb_at(seg, t) or {}).get(board) or {}).get(key)    # noqa: E731
     e = next(b for b in model.state["blackboard"] if b["seg"] == seg)
     times = sorted({ts for ts, b, k, _text in e["changes"] if (b, k) == (board, key) and t0 < ts <= t1})
-    return {"start": value(t0),
+    start = e["t_start"]
+    begin = start if start is not None and t0 < start <= t1 else t0
+    return {"start": value(begin), "from": begin,
             "changes": [{"t": ts, "value": value(ts)} for ts in times
                         if model.bb_change(seg, board, key, ts)[0] == ts]}
 
@@ -407,6 +411,10 @@ def lane_shape_vectors():
     cases += [{"name": f"keyTrack {key} {width} px", "call": "KleinLanes.keyTrack",
                "args": [{"$ref": "track"}, "B", key, 1500, 4000, width, 3500], "expect": want}
               for key, width, want in lanes]
+    # A window opening before the first sample: the value is drawn from it.
+    cases.append({"name": "keyTrack from the first sample", "call": "KleinLanes.keyTrack",
+                  "args": [{"$ref": "track"}, "B", "s", 0, 2500, 25, 2500],
+                  "expect": svg.format(25, "M10.0 11H25.0", "")})
     return {"modules": {"KleinRecording": str(STATIC / "recording.js"),
                         "KleinLanes": str(STATIC / "lanes.js")}, "cases": cases + strip_shape_cases()}
 
@@ -435,18 +443,18 @@ def strip_shape_cases():
     label = '<text class="ln-seg-t{}" data-shape="label" x="{}" y="16">{}</text>'
     tick = '<line class="ln-tick{}" data-shape="tick" x1="{x}" x2="{x}" y1="6" y2="18"/>'
     strips = [
-        ("a number", {"start": 1, "changes": [{"t": 2000, "value": 3}, {"t": 3000, "value": None}]}, 40, 2500,
+        ("a number", {"start": 1, "from": 1500, "changes": [{"t": 2000, "value": 3}, {"t": 3000, "value": None}]}, 40, 2500,
          {"kind": "number", "html": svg.format(40, '<path class="ln-area" data-shape="area" '
                                                    'd="M0.0 24V20.0H8.0V24ZM8.0 24V4.0H24.0V24Z"/>'
                                                    '<path class="ln-spark" data-shape="spark" '
                                                    'd="M0.0 20.0H8.0M8.0 20.0V4.0M8.0 4.0H24.0"/>')}),
-        ("a string", {"start": "go", "changes": [{"t": 3000, "value": "a<b"}, {"t": 3400, "value": "go"}]}, 400,
+        ("a string", {"start": "go", "from": 1500, "changes": [{"t": 3000, "value": "a<b"}, {"t": 3400, "value": "go"}]}, 400,
          3200, {"kind": "enum", "html": svg.format(400, seg.format(0, "", "go", "0.5", "239.0")
                                                    + label.format("", "4.0", "go")
                                                    + seg.format(1, " on", "a&lt;b", "240.5", "63.0")
                                                    + label.format(" on", "244.0", "a&lt;b")
                                                    + seg.format(0, "", "go", "304.5", "15.0"))}),
-        ("an object", {"start": {"x": 1}, "changes": [{"t": 2000, "value": {"x": 2}}, {"t": 3000, "value": {"x": 3}}]},
+        ("an object", {"start": {"x": 1}, "from": 1500, "changes": [{"t": 2000, "value": {"x": 2}}, {"t": 3000, "value": {"x": 3}}]},
          40, 2500, {"kind": "object", "html": svg.format(40, '<line class="ln-base" x1="0" x2="32.0" y1="12" y2="12"/>'
                                                          + tick.format(" on", x="8.0") + tick.format("", x="24.0"))}),
     ]

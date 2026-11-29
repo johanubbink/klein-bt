@@ -40,6 +40,9 @@ let barsKey = null;
 let nextBarsAt = 0;                 // following live: no rebuild before this (performance.now)
 let barsTimer = null;
 let barsT1 = null;                  // the window's right edge the bars were last drawn for
+// The window the bars, bands and axis were last drawn for, {t0, span}: what
+// the pointer is over, while a rebuild waits and the window moves on.
+let painted = null;
 let shownPer = new Map();           // the bars last drawn, per uid (onBar)
 let edgeMark = null;                // the start edge's mark on the ruler (paintEdge)
 
@@ -53,8 +56,9 @@ function trackLeft() {
     return rulerTrack.getBoundingClientRect().left;
 }
 
+// The time under clientX on the axis as last drawn (else the window's).
 function timeAt(clientX) {
-    const w = W.get();
+    const w = painted || W.get();
     return w.t0 + (clientX - trackLeft()) * w.span / trackWidth();
 }
 
@@ -201,6 +205,7 @@ function paint(rec, pos, rows, rowsKey, again) {
     const started = performance.now();
     barsKey = key;
     barsT1 = w.t1;
+    painted = { t0: w.t0, span: w.span };
     const k = width / w.span;
     const view = V.timelineWindow(rec, rec.segment(pos.seg), w.t0, w.t1, MAX_WINDOW_RECORDS);
     paintTracks(rec, pos, rows, view, w, width);
@@ -227,7 +232,7 @@ function redraw() {
 function onBar(item, clientX) {
     const own = item.uid !== null && shownPer.get(item.uid);
     if (!own) return false;
-    const t = timeAt(clientX), slack = HIT * W.get().span / trackWidth();
+    const t = timeAt(clientX), slack = HIT * (painted || W.get()).span / trackWidth();
     return own.bars.some((b) => t >= b.t0 - slack && t <= b.t1 + slack)
         || own.marks.some((m) => Math.abs(m.t - t) <= slack);
 }

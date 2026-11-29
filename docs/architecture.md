@@ -1554,7 +1554,9 @@ goes round all the panes, the docked inspector's too.
     following live, a rebuild also waits at least 8× the last one's script
     and layout time, so a busy window steps rather than taking the main
     thread; a timer makes the last rebuild when nothing else asks. Paused,
-    panned or zoomed, every change rebuilds at once.
+    panned or zoomed, every change rebuilds at once. The pointer is read
+    against the window last drawn (`tracks.js` `timeAt`), so a click
+    while a rebuild waits lands on the bar and the moment under it.
   - **The axis** counts from the session's start (docs/ui-rules.md §7.6),
     as the zoomed-in strip's (`0:05`, `1:30`, `0:12.5`; none before the
     start), a 1-2-5 step at least 100 px apart. The

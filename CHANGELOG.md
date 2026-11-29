@@ -49,6 +49,7 @@ A redesign of the dashboard.
 - A refused baseline request no longer leaves recording stuck: klein arms again on the next poll.
 - A subtree named after its own tree ID links its ports to its blackboard.
 - A blackboard value that never changes shows on its lane when the window starts before the first sample.
+- A click on the live Timeline lands on the moment under the pointer while its bars wait to redraw.
 
 ## [0.8.2] - 2026-11-07
 

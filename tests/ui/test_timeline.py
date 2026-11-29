@@ -767,6 +767,28 @@ class TimelineTest(DashboardCase):
         finally:
             self.set_span(30_000_000)
 
+    def test_a_click_while_the_bars_wait_lands_where_they_were_drawn(self):
+        # Following a busy tree, the bars and the axis rebuild only so often
+        # (tracks.js rebuildNow) while the window moves on with the head: a
+        # click is read against the axis as painted. The wait is made long
+        # by putting performance.now 1000 s back after a paint.
+        self.page.evaluate("() => { const real = performance.now.bind(performance);"
+                           " window.realNow = real; performance.now = () => real() - 1e9; }")
+        self.addCleanup(self.page.evaluate, "() => { performance.now = window.realNow; }")
+        drift = ("() => { const tl = KleinTimeline.debug();"
+                 " return tl.t1 - tl.barsT1 > 20 * tl.span / tl.width; }")
+        self.page.wait_for_function(drift)
+        tl = self.page.evaluate("() => KleinTimeline.debug()")
+        lanes = self.page.locator("#tl-lanes").bounding_box()
+        below = self.page.locator("#tl-panel .tl-head").bounding_box()
+        top = max(lanes["y"], below["y"] + below["height"])
+        x = tl["left"] + tl["width"] / 2
+        self.page.mouse.click(x, top + min(60, lanes["height"] / 2))
+        self.frame()
+        t = self.page.evaluate("() => KleinTimeline.debug().pos.t")
+        painted = {**tl, "t0": tl["barsT1"] - tl["span"]}
+        self.assertAlmostEqual(self.x_of(t, painted), x, delta=1)
+
     def test_a_typed_window_length_applies_on_enter_and_esc_cancels_it(self):
         """The bar's window length can be typed, in either view: Enter
         applies it (held to the ladder's 200 µs … 1 h), text naming no length

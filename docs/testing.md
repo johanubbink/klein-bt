@@ -466,11 +466,11 @@ either edge, too big and centred), `matchesBelow` (the nodes a fold
 hides a search match under), `foldSummary` (a fold's ring, pulse and
 tooltip) and `flagPlace` (the cursor flag at either end, against
 `flag_place` in `tests/harness/model.py`). `format.js`'s words (`format_vectors`)
-are a hand table from docs/ui-rules.md §7 and §9.5: the bar's relative
-clock (the minus sign U+2212, `now`, the 1 min and 1 h edges after
-rounding), an opened file's position, durations (340 ms, 9.6 s, 2:03), the
-rail's length (`2:27`, `1.0 h`, `12 h`), the offline count and counts
-(`4800`, then `12.3k`), `escapeHtml`; the wall time and the Log's time against the
+are a hand table from docs/ui-rules.md §7 and §9.5: the elapsed clock
+(to a tenth, never below `0:00.0`, `1:02:21` from 1 h), the strips' and
+the ruler's ticks, the Log's time, durations (340 ms, 9.6 s, 2:03), a
+length in full (`2:27`, `1:00:00`), the offline count (`12 s`, `1:00`) and
+counts (`4800`, then `12.3k`), `escapeHtml`; the wall time and the Log's time against the
 harness `Model`'s wording. `words.js` (`words_vectors`), on `build_named`
 and a recording kept whole: the kept span, the dropped-history line, the
 eviction banner and the strips' tooltip (a tree run's tab and just off it,

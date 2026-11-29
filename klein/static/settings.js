@@ -25,7 +25,7 @@ let layout = choice("klein.layout", LAYOUTS);
 
 // Theme and Layout, each a segmented control (rules §3, row 5: only here):
 // an ARIA radio group whose arrows move the choice, and whose buttons keep
-// the arrows and Space (app.js focusKind), so no key is trapped elsewhere.
+// the arrows and Space (ui.js focusKind), so no key is trapped elsewhere.
 function build() {
     const box = el("div", "settings");
     box.append(el("span", "settings-label", "Theme"), segmented("theme", THEMES, theme, setTheme),

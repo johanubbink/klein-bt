@@ -58,8 +58,9 @@ function blurOnClick(el) {
 
 // A panel dragged to size on one edge and folded by its button, a
 // double-click on that edge or toggle(), remembered in localStorage: the
-// sidebar and the Timeline view's two splitters (splits.js). Its shown size goes in a custom property on <html>, so
-// whatever sits beside it follows in CSS alone.
+// sidebar and the Timeline view's two splitters (splits.js). Its shown
+// size goes in a custom property on <html>, so whatever sits beside it
+// follows in CSS alone.
 //   el, handle, button  the panel, its edge, its fold button (or none)
 //   key, sizeName       the storage key, holding {[sizeName]: px, collapsed}
 //   cssVar              the custom property

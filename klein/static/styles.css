@@ -36,7 +36,7 @@
 
     /* The rail down the left edge (rail.js). */
     --rail: 40px;
-    /* Set by app.js: the sidebar's shown width (0 when folded), which the
+    /* Set by splits.js: the sidebar's shown width (0 when folded), which the
        banner stack and the past's edge sit right of (--side). */
     --sidebar-width: 320px;
     /* The bar: 8 px, its 24 px row, its long strip's 8 px scrollbar. */

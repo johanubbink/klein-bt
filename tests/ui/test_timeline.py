@@ -16,6 +16,9 @@ reference:
   lit, and shares the selection with the rows, the Log and the inspector
   both ways; a selected key's writers and readers are outlined on both,
   and a Log row hovered outlines its node on both, a dot hovered its row;
+* the Log lists the window's rows and counts them, live marks the newest
+  row as the cursor's, and ←/→ walk the whole list, the window following
+  across its edge;
 * at 1280×720 at least 12 rows and 6 Log rows show;
 * a Log row click selects its node and moves the playhead, and dragging the
   playhead scrolls the Log to its row;
@@ -441,6 +444,61 @@ class TimelineTest(DashboardCase):
         self.assertEqual({r["uid"]: r["link"] for r in self.rows() if r["link"]}, want)
         self.assertEqual([r["key"] for r in self.rows() if r["selected"]], [key])
         b.screenshot(SHOTS, "key_selected")
+
+    def test_the_log_lists_the_window(self):
+        """The Log lists the rows in the Timeline's window, its header
+        counting them; live it marks the newest row as the cursor's; ←/→
+        walk the whole list, and a step past the window's edge brings the
+        window along, the cursor two thirds in, its row listed and marked."""
+        b = self.browser
+        self.page.evaluate("() => document.activeElement && document.activeElement.blur()")
+        read = """() => {
+          const d = KleinLog.debugRows(), w = d.window;
+          const cursor = document.querySelector('#log-rows .log-row[data-cursor]:not([hidden])');
+          return { keys: d.keys.slice(w.first, w.first + w.count), first: w.first, newest: d.keys.at(-1),
+                   count: document.getElementById('log-count').textContent,
+                   cursor: cursor && [Number(cursor.dataset.seg), Number(cursor.dataset.seq)],
+                   tl: KleinTimeline.debug(), clock };
+        }"""
+        b.go_live()
+        self.set_span(2_000_000)
+        self.addCleanup(self.set_span, 30_000_000)
+        self.frame()
+        live = self.page.evaluate(read)
+        self.assertEqual(live["clock"]["mode"], "live")
+        self.assertEqual(live["cursor"], live["newest"], "live: the newest row is the cursor's")
+        self.assertEqual(live["keys"][-1], live["newest"])
+        # Paused (← from live: the newest row), the window holds still: it
+        # lists exactly the Model's rows inside it.
+        self.page.keyboard.press("ArrowLeft")
+        self.frame()
+        paused = self.page.evaluate(read)
+        tl = paused["tl"]
+        model = Model(self.gw.require_debug_state(), self.page.evaluate(LAYOUTS))
+        rows = [(list(k), t) for k, _c, t, _u in model.rows()]
+        inside = [k for k, t in rows if tl["t0"] <= t <= tl["t1"]]
+        self.assertTrue(inside)
+        self.assertEqual(paused["keys"], inside)
+        self.assertEqual(paused["count"], str(len(inside)), "the count is the window's")
+        self.assertGreater(paused["first"], 0, "older rows lie before the window")
+        # On the window's first row, ← steps to the row before it, outside
+        # the window: the window follows, the cursor two thirds in.
+        seg, seq = paused["keys"][0]
+        self.page.evaluate("([seg, seq]) => KleinBar.goTo(seg, seq)", [seg, seq])
+        self.frame()
+        self.page.keyboard.press("ArrowLeft")
+        self.frame()
+        stepped = self.page.evaluate(read)
+        key, t = rows[[k for k, _t in rows].index([seg, seq]) - 1]
+        self.assertEqual(stepped["cursor"], key, "its row listed and marked")
+        self.assertIn(key, stepped["keys"])
+        w = stepped["tl"]
+        self.assertLess(w["t0"], t)
+        self.assertAlmostEqual(w["t1"] - t, w["span"] / 3, delta=1)
+        # → walks back to the row it came from, whichever the window.
+        self.page.keyboard.press("ArrowRight")
+        self.frame()
+        self.assertEqual(self.page.evaluate(read)["cursor"], [seg, seq])
 
     def test_a_small_window_shows_twelve_rows_and_six_log_rows(self):
         """At 1280×720 the rows and the Log share the height so that at

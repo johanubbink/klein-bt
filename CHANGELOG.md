@@ -50,6 +50,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   counts below 10 000 are written in full.
 - **The Timeline view's layout**: the Log and the tree map on top (the inspector docked beside the map), the Timeline full width below; two splitters, remembered (a double-click halves, or folds the top).
 - **One set of folds** for the canvas, the Timeline's rows and the tree map; a folded row shows its ringed `+N`, the map its pill.
+- **The Log lists the Timeline's window** and counts its rows; live, its newest row is the cursor's; ←/→ walk on past the window, which follows.
 - **Timeline rows select**: a label selects, a bar selects and seeks; soft bars capped in their outcome.
 - **Times count up from the session's start** (`2:21.5`) on the clock, strips, axis and Log, and hold still when old data is dropped; the time of day is in the tooltips.
 - **A quieter Log**: Time, status mark, Node, Change ("Idle → Running"); a row's click selects its node, its hover outlines it.

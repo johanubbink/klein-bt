@@ -160,6 +160,7 @@ class EvictionTest(DashboardCase):
     def setUp(self):
         self.browser.view("timeline")
         self.browser.go_live()
+        self.set_span(30_000_000)       # the default window: longer than anything kept here
         self.frame()
 
     def feed(self, synth):
@@ -638,6 +639,7 @@ class EvictionTest(DashboardCase):
         self.page.evaluate("(tree) => { window.__synthTree = tree; }", self.tree)
         self.page.evaluate(_SYNTH_JS, [n, uids])
         self.page.wait_for_function("document.querySelectorAll('#log-rows .log-row:not([hidden])').length > 0")
+        self.page.evaluate("() => KleinWindow.fit()")       # the Log lists the window: make it everything
         self.frame()
         spacer = self.page.evaluate("document.getElementById('log-rows').offsetHeight")
         self.assertLessEqual(spacer, 10_000_000, "the spacer stays under browser limits")

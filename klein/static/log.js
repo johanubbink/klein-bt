@@ -1,32 +1,37 @@
 // log.js — the Log, the Timeline view's top left pane (its size is
-// splits.js's): a virtual list of the recording's transitions under the
-// search field's filter (app.js passes it: setFilter). A row is a table row (docs/ui-rules.md §3 row 12): its
-// time from the session's start ("2:20.603"), its new status's mark,
-// its node, the change ("Idle → Running") and, on a segment's first row
-// after another, why the recording starts again there. It follows the
-// newest row while live, keeps the row at its top across a new listing,
-// and keeps the shared cursor's row (a 2 px accent bar) in view; the
-// selected node's rows are filled. The transport steps through its rows
-// from either view (step, setFollow); a row's click selects its node
-// and moves the cursor to it (the pick hook); a row hovered outlines its
-// node (app.js's selection gestures, connect). app.js calls
-// KleinLog.update on every render. It paints only while it is on screen:
-// the Timeline view shown (KleinViews.view) and the top not folded.
+// splits.js's): a virtual list of the recording's transitions in the
+// Timeline's window (KleinWindow) under the search field's filter (app.js
+// passes it: setFilter), its header counting them. A row is a table row
+// (docs/ui-rules.md §3 row 12): its time from the session's start
+// ("2:20.603"), its new status's mark, its node, the change ("Idle →
+// Running") and, on a segment's first row after another, why the
+// recording starts again there. It follows the newest row while live,
+// keeps the row at its top across a new listing, and keeps the shared
+// cursor's row (a 2 px accent bar; live, the newest row) in view; the
+// selected node's rows are filled. The transport steps through the whole
+// filtered list from either view, the window following (step, setFollow);
+// a row's click selects its node and moves the cursor to it (the pick
+// hook); a row hovered outlines its node (app.js's selection gestures,
+// connect). app.js calls KleinLog.update on every render. It paints only
+// while it is on screen: the Timeline view shown (KleinViews.view) and the
+// top not folded.
 // See docs/architecture.md, "The Timeline view".
 
 import * as R from "./recording.js";
 import * as V from "./view.js";
+import * as W from "./window.js";
 import { droppedNote, changeWords } from "./words.js";
 import * as KleinViews from "./views.js";
 import * as KleinIcons from "./icons.js";
 import { setText } from "./ui.js";
 import { abs, logElapsed, formatCount } from "./format.js";
 
-// One row per retained transition, oldest first. Only the rows in view (plus
+// One row per retained transition in the window, oldest first. Only the rows in view (plus
 // a few either side) exist: #log-rows is as tall as all of them and a small
 // pool of fixed-height rows is placed by index, so 100k rows scroll like 100.
-// Once eviction dropped history, a first line (#log-dropped) says so and the
-// rows sit one line lower. Past MAX_SPACER px (a few million rows: 10 min at
+// Once eviction dropped history, a first line (#log-dropped) says so while
+// the window reaches back to the oldest kept row, and the rows sit one line
+// lower. Past MAX_SPACER px (a few million rows: 10 min at
 // the ~10k transitions/s ceiling is 6M) the spacer stops growing and the
 // scroll range maps linearly onto the rows instead; below it the mapping is
 // exact (scale 1).
@@ -55,8 +60,10 @@ let hooks = { select() {}, hover() {}, pick() {} };
 let query = "";                     // the search field's filter (setFilter)
 let filtering = false;              // whether it keeps any row out
 let selectedUid = null;             // the node selected (update), its rows filled
-let rows = R.logRows(null);         // KleinRecording.logRows
-let rowsRec = null;
+let all = R.logRows(null);          // KleinRecording.logRows: the whole filtered list
+let allRec = null;
+let allKey = null;
+let rows = V.windowRows(all, 0, 0); // the rows listed: all's, in the window
 let rowsKey = null;
 let follow = true;                  // scrolled to the newest row: stay there while live
 let wasLive = true;
@@ -100,8 +107,16 @@ function cursorRecord() {
     return recordOf(pos);
 }
 
+// The row marked as the cursor's: its record's, or live the newest row
+// (rules §5, "Live").
+function markedRecord() {
+    if (!pos?.live) return cursorRecord();
+    const row = all.at(all.count - 1);
+    return row && { seg: row.seg, seq: row.seq };
+}
+
 function isRow(index, record) {
-    const row = rows.at(index);
+    const row = all.at(index);
     return Boolean(row && record && row.seg === record.seg && row.seq === record.seq);
 }
 
@@ -223,7 +238,7 @@ function paint() {
     const first = Math.max(0, topIndex - OVERSCAN);
     const last = Math.min(rows.count,
                           Math.ceil((top + logBody.clientHeight) / ROW_HEIGHT) - lead + OVERSCAN);
-    const cursor = cursorRecord();
+    const cursor = markedRecord();
     const base = rec && rows.count ? rec.tOrigin : 0;
     const tree = pos ? rec.segment(pos.seg)?.layoutId : null;
     const key = [first, last, shift, rowsKey, cursor && `${cursor.seg}:${cursor.seq}`, base,
@@ -261,21 +276,34 @@ function paintEmpty() {
     logEmpty.hidden = rows.count > 0;
 }
 
-// New records, eviction, a reconnect or the filter: list the rows again.
-// The store changes between frames, so painting checks this too. Scrolled
-// away from the newest row, the row at the top stays there, or the list
-// shows its top when that row went (KleinView.anchorAfter).
-function refreshRows() {
-    const dropped = droppedNote(rec);
-    const key = query + "|" + dropped + "|"
+// The whole filtered list, listed again after new records, eviction, a
+// reconnect or a new filter.
+function listAll() {
+    const key = query + "|"
         + (rec ? rec.segments.map((s) => `${s.id}:${s.startSeq}:${s.headSeq}`).join(",") : "");
-    if (rec === rowsRec && key === rowsKey) return;
+    if (rec === allRec && key === allKey) return;
+    allRec = rec;
+    allKey = key;
+    all = R.logRows(rec, query);
+}
+
+// The rows in the window (KleinView.windowRows), listed again when the
+// list or the rows the window holds changed. The store and the window
+// change between frames, so painting checks this too. Scrolled away from
+// the newest row, the row at the top stays there, or the list shows its
+// top when that row went (KleinView.anchorAfter).
+function refreshRows() {
+    listAll();
+    const w = pos ? W.get() : null;
+    const shown = w ? V.windowRows(all, w.t0, w.t1) : V.windowRows(R.logRows(null), 0, 0);
+    const dropped = droppedNote(rec);
+    const key = `${allKey}|${dropped}|${shown.first}:${shown.count}`;
+    if (key === rowsKey) return;
     const anchor = topAnchor();
     topRow = null;
-    rowsRec = rec;
     rowsKey = key;
-    rows = R.logRows(rec, query);
-    lead = dropped && rows.count ? 1 : 0;
+    rows = shown;
+    lead = dropped && rows.count && rows.first === 0 ? 1 : 0;
     logDropped.hidden = !lead;
     if (lead) setText(logDropped, dropped);
     logRowsEl.style.height = `${Math.min(virtualHeight(), MAX_SPACER)}px`;
@@ -303,26 +331,27 @@ function update(recording, position, selected = selectedUid) {
     paint();
 }
 
-// The row one up (-1) or down (+1) the Log as filtered from a cursor at
-// `position`, whichever view is shown: the transport's |◀ ▶| and ↑/↓. From
-// live, up takes the newest row. In the Timeline view it is scrolled into view.
-// Returns it ({seg, seq, …}); null at either end, where the cursor stays put;
-// false when the step does nothing here.
+// The row one up (-1) or down (+1) the whole Log as filtered (not only
+// the window's) from a cursor at `position`, whichever view is shown: the
+// transport's |◀ ▶| and ←/→, ↑/↓. From live, up takes the newest row. The
+// window then follows the cursor (KleinWindow's two-thirds rule), and the
+// next paint scrolls its row into view. Returns it ({seg, seq, …}); null
+// at either end, where the cursor stays put; false when the step does
+// nothing here.
 function step(position, dir) {
-    refreshRows();
-    if (!rows.count) return false;
+    listAll();
+    if (!all.count) return false;
     let index;
     if (position.live) {
         if (dir > 0) return false;
-        index = rows.count - 1;
+        index = all.count - 1;
     } else {
         const record = recordOf(position);
-        const at = rows.indexOf(record.seg, record.seq);
+        const at = all.indexOf(record.seg, record.seq);
         index = dir < 0 ? at - 1 : isRow(at, record) ? at + 1 : at;
-        if (index < 0 || index >= rows.count) return null;
+        if (index < 0 || index >= all.count) return null;
     }
-    if (logShown()) reveal(index);
-    return rows.at(index);
+    return all.at(index);
 }
 
 // Follow the newest row while live (true), or stay where the reader is: the
@@ -347,7 +376,8 @@ function setFilter(text, filters) {
     } else {
         const record = cursorRecord();
         const at = rows.indexOf(record.seg, record.seq);
-        if (isRow(at, record)) reveal(at);
+        const row = rows.at(at);
+        if (row && row.seg === record.seg && row.seq === record.seq) reveal(at);
     }
     paint();
 }
@@ -379,7 +409,6 @@ function shownAgain() {
     revealed = null;
 }
 KleinViews.onView(shownAgain);
-
 // Resized (a splitter, the window) or unfolded: the rows in view again.
 let wasShown = false;
 new ResizeObserver(() => {
@@ -389,15 +418,17 @@ new ResizeObserver(() => {
     update(rec, pos);
 }).observe(logBody);
 
-// For the tests: the rows as listed ([seg, seq] each) and the filter.
+// For the tests: the whole filtered list ([seg, seq] each) and its count,
+// the filter, and the rows listed, the window's ({first: their index in
+// the whole list, count}).
 function debugRows() {
     refreshRows();
     const keys = [];
-    for (let i = 0; i < rows.count; i++) {
-        const row = rows.at(i);
+    for (let i = 0; i < all.count; i++) {
+        const row = all.at(i);
         keys.push([row.seg, row.seq]);
     }
-    return { count: rows.count, keys, filter: query };
+    return { count: all.count, keys, filter: query, window: { first: rows.first, count: rows.count } };
 }
 
 // app.js gives its hooks (above).

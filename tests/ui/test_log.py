@@ -83,9 +83,10 @@ _ALL_ROW_TEXT = """async () => {
   return out;
 }"""
 
-# The cursor as the page shows it, read in one task: the selected row, the
-# time shown (SHOWN_TIME) and its tooltip, the Live / Go live button, the cards and the
-# blackboard panel (BOARDS: each row's text by board/key).
+# The cursor as the page shows it, read in one task: the cursor's row (live,
+# the newest), the newest row listed, the time shown (SHOWN_TIME) and its
+# tooltip, the Live / Go live button, the cards and the blackboard panel
+# (BOARDS: each row's text by board/key).
 _VIEW = """() => {
   const sel = document.querySelector('#log-rows .log-row[data-cursor]:not([hidden])');
   const { boards, marked, fading } = (""" + BOARDS + """)();
@@ -97,6 +98,7 @@ _VIEW = """() => {
     timeTip: """ + SHOWN_TIME_TIP + """,
     state: [""" + MODE + """, """ + GO_SHOWN + """],
     edge: getComputedStyle(document.getElementById('past-edge')).display !== 'none',
+    newest: KleinLog.debugRows().keys.at(-1) ?? null,
     fading, marked,
     atEnd: body.scrollTop + body.clientHeight >= body.scrollHeight - 1,
     cards: """ + CARD_LABELS + """,
@@ -155,13 +157,13 @@ class LogView:
     def click(self, key):
         """Scroll row ``key`` (seg, seq) to the middle of the view and click it.
 
-        The rows are a pooled list, so nothing may scroll between Playwright
-        finding the row and clicking it. The index is looked up in the same
+        The rows are a pooled list of the window's rows, so nothing may
+        scroll between Playwright finding the row and clicking it. The index is looked up in the same
         task that scrolls (eviction shifts rows), and the view stays a row
         short of the bottom, where the Log would follow the newest row."""
         self.frame()
         self.page.evaluate("""([seg, seq, row]) => {
-          const keys = KleinLog.debugRows().keys;
+          const d = KleinLog.debugRows(), keys = d.keys.slice(d.window.first, d.window.first + d.window.count);
           const i = keys.findIndex(([a, b]) => a === seg && b === seq);
           const body = document.getElementById('log-body');
           const short = body.scrollHeight - body.clientHeight - row;
@@ -761,7 +763,7 @@ class BackToLiveTest(LogView, DashboardCase):
             live = self.browser.bar()["live"]
             self.assertEqual((live["state"], live["word"]), ("live", "Live"), how)
             self.assertEqual((v["time"], self.browser.flag()), ("", None), f"{how}: live shows no time")
-            self.assertIsNone(v["selected"], how)
+            self.assertEqual(v["selected"], v["newest"], f"{how}: live, the newest row is the cursor's")
             self.assertFalse(self.browser.key_acted("Escape"), f"{how}: live, Esc has nothing to do")
         # From live, ❚❚ and Space pause at the moment shown, read and pressed
         # in one task: the cards, the blackboard (its newest sample too) and

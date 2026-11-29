@@ -1014,7 +1014,7 @@ right, the search field over its top right corner and the inspector,
 when open, docked at its right edge under the search; under them the
 Timeline (`#tl-panel`, see [The Timeline view](#the-timeline-view)) across
 the whole width. Each scrolls on its own. Only the Log has a header (`Log`
-and its row count); the corner left of the ruler
+and the count of the rows in the window); the corner left of the ruler
 stays empty, and the view has no Blackboard panel (its keys are Timeline
 rows). Two splitters (splits.js, each through the same `pane(...)` as the
 sidebar): the Log's right edge (`#split-side`, `--split-side`: at least
@@ -1343,8 +1343,10 @@ and the Log). The window's zoom is the bar's `− 30 s +` (see
 [The bar and strips](#the-bar-and-strips)). In the past one accent frame
 goes round all the panes, the docked inspector's too.
 
-- **The Log** (top left) lists one table row per
-  retained transition, oldest first (docs/ui-rules.md §3 row 12): Time, the
+- **The Log** (top left) lists one table row per retained transition in
+  the Timeline's window (`KleinView.windowRows`: the filtered list's rows
+  whose time lies in it), oldest first; its header counts them
+  (docs/ui-rules.md §3 row 12): Time, the
   new status's mark, node, change. Time is elapsed since the session's
   start to the ms (`2:20.603`, `KleinFormat.logElapsed`), so a row's time
   never changes; the absolute time is its tooltip. The change reads `Idle → Running`
@@ -1364,17 +1366,19 @@ goes round all the panes, the docked inspector's too.
   Below that the mapping is exact. The rows are listed again from the mirror
   (`KleinRecording.logRows`) whenever records arrive, eviction drops some,
   or the filter changes, so an evicted row is never shown. While live and
-  scrolled to the newest row, the log follows it; scrolling up stops that
+  scrolled to the newest row, the log follows it, its newest row marked
+  as the cursor's; scrolling up stops that
   until you scroll back down or go back to live. Scrolled up, the row at the
   top stays at the top when rows are listed again; if eviction dropped that
-  row too (and so every row above it), the list shows its top
+  row, or the window moved past it, the list shows its top
   (`KleinView.anchorAfter`). With no row: `No matches` (filtered) or
   `Nothing recorded`.
 - **Dropped history.** Once eviction has dropped transitions
   (`historyDropped`), the Log's first line, hatched like the Timeline's
   not-recorded bands, reads "Transitions older than the kept 10 min were
   dropped", with the span actually kept (as the recorder's size-limit notes word it), and the
-  rows sit one line lower. While nothing was dropped the Log has no such
+  rows sit one line lower, while the window reaches back to the oldest
+  kept row. While nothing was dropped the Log has no such
   line. The Timeline marks where the recording starts whenever that is in
   its window (panned back to the oldest record, or a window longer than the
   recording): a dashed edge over the rows at `rec.tMin`, nothing drawn
@@ -1405,7 +1409,10 @@ goes round all the panes, the docked inspector's too.
   cursor's, and a banner says so for 6 s: "Older than the kept 10 min: moved to the oldest
   kept transition". **↑/↓** (as ←/→ and the bar's step buttons) step to the
   previous/next row as listed: with no filter that is consecutive seqs, across
-  segment boundaries; with one, the previous/next matching transition. From
+  segment boundaries; with one, the previous/next matching transition. They
+  walk the whole filtered list, not only the window's rows: a step past
+  the window's edge brings the window along, the cursor two thirds in
+  (`KleinWindow`'s rule), and the Log lists and marks its row. From
   live, ↑ takes the newest row; at either end the cursor stays (and the key
   is still taken, so holding it doesn't scroll the page: docs/ui-rules.md
   §6). **Esc** (once nothing is selected), **End** or **Go live** goes back

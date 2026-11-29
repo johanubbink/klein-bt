@@ -74,12 +74,12 @@
          Log | map, and top | Timeline. -->
     <main id="timeline-view" aria-label="Timeline">
         <div id="tl-top">
-            <!-- Only the rows in view exist (log.js); #log-rows is as tall
-                 as all of them, so the scrollbar is the whole log. -->
+            <!-- Only the rows in the window exist (log.js); #log-rows is as
+                 tall as all of them, so the scrollbar is the window's. -->
             <section id="log-panel" aria-label="Log">
                 <header class="panel-header">
                     <span class="panel-title" data-part="title">Log</span>
-                    <span id="log-count" class="badge"></span>
+                    <span id="log-count" class="badge" title="Rows in the window"></span>
                 </header>
                 <div id="log-body">
                     <div class="log-head" aria-hidden="true">

@@ -829,7 +829,8 @@ def search_vectors():
     keeps the nodes with that status at the cursor (a "was X" too) and no
     key, a type matches when the name doesn't; ``nameFilter`` keeps a node
     whose name or subtree name matches, and filters nothing without a term;
-    ``KleinRecording.searchNodes`` lists what a tree gives it."""
+    ``KleinRecording.searchNodes`` lists what a tree gives it; findlist.js's
+    ``stepShown`` moves ↑ / ↓ only through the rows the list shows."""
     cases = _fuzzy_cases()
     cases.append({"name": "parse: one prefix, any case, and the terms", "call": "KleinSearch.parse",
                   "args": [" is:Fail  open grip "],
@@ -873,8 +874,33 @@ def search_vectors():
                              row(2, "Grab", "SubTree", "SubTree", "Grab"),
                              row(3, "Close", "CloseGripper", "Action", "Grab"),
                              row(5, "Go", "MoveTo", "Action", "Fetch")]})
+    cases += [{"name": f"marked {text!r} at {pos}", "call": "KleinFindList.marked", "args": [text, pos],
+               "expect": want} for text, pos, want in [
+                   ("OpenDoor", [4, 5, 6, 7], "Open<mark>Door</mark>"),
+                   ("a<b", [0, 2], "<mark>a</mark>&lt;<mark>b</mark>"), ("grip", [], "grip")]]
+    # ↑ / ↓ in the list: only through the rows it shows, 50 a group.
+    few, many = _results(3, 2), _results(60, 55)        # shown: 0-49, then 60-109
+    for what, results, active, step, opening, want in [
+            ("down from the last wraps", few, 4, 1, False, 0), ("up from the first wraps", few, 0, -1, False, 4),
+            ("opening keeps the active row", few, 2, 1, True, 2),
+            ("down past the nodes shown, to the keys", many, 49, 1, False, 60),
+            ("up from the first key shown", many, 60, -1, False, 49),
+            ("down from the last shown wraps", many, 109, 1, False, 0),
+            ("up from the first wraps to the last shown", many, 0, -1, False, 109),
+            ("opening on a row not shown takes the next shown", many, 55, -1, True, 60),
+            ("down from a row not shown", many, 55, 1, False, 60),
+            ("up from a row not shown", many, 55, -1, False, 49),
+            ("nothing to step to", _results(0, 0), 0, 1, False, 0)]:
+        cases.append({"name": f"stepShown: {what}", "call": "KleinFindList.stepShown",
+                      "args": [results, active, step, opening], "expect": want})
     return {"modules": {"KleinSearch": str(STATIC / "search.js"),
-                        "KleinRecording": str(STATIC / "recording.js")}, "cases": cases}
+                        "KleinRecording": str(STATIC / "recording.js"),
+                        "KleinFindList": str(STATIC / "findlist.js")}, "cases": cases}
+
+
+def _results(nodes, keys):
+    """searchAll's {nodes, keys} with this many of each (only the counts count)."""
+    return {"nodes": [{"uid": i} for i in range(nodes)], "keys": [{"key": f"k{i}"} for i in range(keys)]}
 
 
 # The dashboard's words for times, lengths and counts (format.js), by hand

@@ -24,7 +24,7 @@
 import * as KleinSearch from "./search.js";
 import * as KleinIcons from "./icons.js";
 import * as KleinRail from "./rail.js";
-import { shownResults, listHtml } from "./findlist.js";
+import { shownResults, stepShown, listHtml } from "./findlist.js";
 import { setText } from "./ui.js";
 
 // app.js: preview a result (or null: none), commit one (select it), and
@@ -216,13 +216,13 @@ function commitStep(dir) {
     return commitAt(committed || dir < 0 ? active + dir : active);
 }
 
-// ↑ / ↓ in the field (Tree view): the list opens, its active row moves and
-// is previewed.
+// ↑ / ↓ in the field (Tree view): the list opens, its active row moves
+// through the rows it shows (findlist.js's stepShown) and is previewed.
 function previewStep(dir) {
     if (!treeView() || !items.length) return false;
-    const wasOpen = open;
+    const opening = !open;
     open = true;
-    setActive(wasOpen ? active + dir : active);
+    setActive(stepShown(results, active, dir, opening));
     return true;
 }
 

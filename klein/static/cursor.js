@@ -105,4 +105,22 @@ function pauseAt(recording, t) {
     return pause(seg.id, R.seqAtTime(seg, t), t);
 }
 
-export { live, pause, play, cursorPos, shownTime, headTime, pauseAt, evicted };
+// [ and ]: the paused clocks at a selection's previous and next change
+// from pos in its segment, each null with no change that way; both null
+// without a selection or a position. A node's change is a record
+// (KleinRecording.nodeChanges), a key's a blackboard sample
+// (KleinRecording.keyChange, from the time shown).
+function changeSteps(recording, sel, pos) {
+    if (!sel || !pos) return [null, null];
+    const seg = recording.segment(pos.seg);
+    if (sel.kind === "node") {
+        return R.nodeChanges(seg, sel.uid, pos.seq).map((seq) => (seq === null ? null : pause(pos.seg, seq)));
+    }
+    const t = shownTime(pos, recording);
+    return [-1, 1].map((dir) => {
+        const at = R.keyChange(seg.bb, sel.board, sel.key, t, dir);
+        return at === null ? null : pauseAt(recording, at);
+    });
+}
+
+export { live, pause, play, cursorPos, shownTime, headTime, pauseAt, evicted, changeSteps };

@@ -27,10 +27,10 @@ function width() {
     return parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--inspector-width"));
 }
 
-// app.js: select a node (a path, writer or reader button), close (clear
-// the selection), step to the selection's previous (-1) or next (+1)
+// app.js: select a node (a path, writer or reader button), clear the
+// selection (✕), step to the selection's previous (-1) or next (+1)
 // change, open a view and say which view is shown.
-let hooks = { select() {}, close() {}, step() {}, openView() {}, view: () => "tree" };
+let hooks = { select() {}, clearSelection() {}, step() {}, openView() {}, view: () => "tree" };
 
 const panel = document.getElementById("inspector");
 const parts = {
@@ -55,14 +55,14 @@ const stepButtons = [document.getElementById("insp-prev"), document.getElementBy
 document.getElementById("insp-close").innerHTML = KleinIcons.icon("x");
 document.getElementById("insp-prev").innerHTML = KleinIcons.icon("chevronLeft");
 document.getElementById("insp-next").innerHTML = KleinIcons.icon("chevronRight");
-document.getElementById("insp-close").addEventListener("click", () => hooks.close());
+document.getElementById("insp-close").addEventListener("click", () => hooks.clearSelection());
 openButton.addEventListener("click", () => hooks.openView(openButton.dataset.view));
 document.getElementById("insp-prev").addEventListener("click", () => hooks.step(-1));
 document.getElementById("insp-next").addEventListener("click", () => hooks.step(1));
 for (const nodes of [parts.path, parts.links]) {
     nodes.addEventListener("click", (event) => {
         const button = event.target.closest("button[data-uid]");
-        if (button) hooks.select(Number(button.dataset.uid));
+        if (button) hooks.select({ kind: "node", uid: Number(button.dataset.uid) });
     });
 }
 blurOnClick(panel);

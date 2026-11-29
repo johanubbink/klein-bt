@@ -143,21 +143,13 @@ for (const strip of Object.values(strips)) {
     strip.connect({ seek, failure: (f) => KleinBar.goToFailure(f) });
 }
 KleinBar.connect({ seek, selectFailing: (f) => selectIn(f.segId, f.uid) });
-// The Timeline's rows and the tree map select (a label, a bar, a dot); a
-// Log row's click selects its node. A Log row hovered outlines its node on
-// the map and on its row; a Timeline row hovered, on the map.
-KleinTimeline.connect({
-    seek, select: (sel, opts) => select(sel, opts),
-    restoreSelection: () => selected(selection.restore()), hover: KleinTreemap.hover,
-});
-KleinTreemap.connect({ select: (uid) => selectNode(uid) });
-KleinLog.onSelect((segId, uid) => selectIn(segId, uid));
-KleinLog.onHover((segId, uid) => {
-    const seg = segId === null ? null : shownRecording()?.segment(segId);
-    const shown = seg && seg.layout.id === drawnTree?.id ? uid : null;    // another tree's: none
-    KleinTreemap.hover(shown);
-    KleinTimeline.hover(shown);
-});
+// Every view that selects gets the selection's gestures (gestures): the
+// Timeline (a label, a bar), the tree map (a dot), the Log (a row), the
+// canvas (a card), the Blackboard panel (a key row) and the inspector (a
+// writer, a reader, its path).
+KleinTimeline.connect({ seek, ...gestures("timeline") });
+KleinTreemap.connect(gestures("treemap"));
+KleinLog.connect(gestures("log"));
 // The canvas asks for a render after a fold, whether it is the view shown
 // (F moves its camera only then), scrolls the Timeline on F, tells
 // the blackboard panel when its cards move or are hovered (the panel's
@@ -171,15 +163,13 @@ KleinTree.connect({
     requestRender: () => requestRender(), canvasShown: () => KleinRail.view() === "tree",
     revealRows: KleinTimeline.revealRows,
     cardsMoved: KleinBlackboard.cardsMoved, cardHovered: KleinBlackboard.linkCardRows,
-    ran: () => ranInWindow(),
-    cardClicked: (uid) => selectNode(uid, { click: true }),
-    restoreSelection: () => selected(selection.restore()),
-    backgroundClicked: () => clearSelection(),
+    ran: () => ranInWindow(), ...gestures("tree"),
 });
-KleinBlackboard.connect({ selectKey: (board, key) => selectKey(board, key) });
+KleinBlackboard.connect(gestures("blackboard"));
 // The search field: a match previewed from its list is outlined (a card
 // brought into view on ↑ / ↓, nothing unfolded); a committed one is
-// selected, a node revealed; a new query renders (the canvas's dimming).
+// selected, a node revealed; a new query filters the Log and renders (the
+// canvas's dimming, the Timeline's rows).
 KleinFind.connect({
     preview: (item, { camera }) => {
         KleinTree.preview(item?.kind === "node" ? item.uid : null, camera);
@@ -187,11 +177,13 @@ KleinFind.connect({
     },
     commit: (item) => (item.kind === "node" ? selectNode(item.uid, { reveal: true })
                                             : selectKey(item.board, item.key)),
-    changed: () => requestRender(),
+    changed: (query) => {
+        KleinLog.setFilter(query, KleinFind.filtering());
+        requestRender();
+    },
 });
 KleinInspector.connect({
-    select: (uid) => selectNode(uid),
-    close: () => clearSelection(), step: (dir) => stepChange(dir),
+    ...gestures("inspector"), step: (dir) => stepChange(dir),
     openView: KleinRail.setView, view: KleinRail.view,
 });
 
@@ -252,10 +244,34 @@ function selectKey(board, key, { click = false } = {}) {
     return changed;
 }
 
-// A selection from the Timeline view: a node or a key.
+// A selection from a view: a node (with `seg`, a node of that segment's
+// tree: selectIn) or a key.
 function select(sel, opts) {
-    if (sel.kind === "node") selectNode(sel.uid, opts);
-    else selectKey(sel.board, sel.key, opts);
+    if (sel.kind === "key") selectKey(sel.board, sel.key, opts);
+    else if (sel.seg !== undefined) selectIn(sel.seg, sel.uid);
+    else selectNode(sel.uid, opts);
+}
+
+// The selection's gestures, one set for every view that selects (`from`
+// names it): select a node or a key (select; `click`: a click, which its
+// double-click undoes), put back what that click replaced, clear the
+// selection, and a node hovered (its uid, with the segment whose tree it
+// belongs to if not the drawn one's; null for none): outlined on the tree
+// map and on its Timeline row, where the pointer isn't (rules §4,
+// "Hover"). Another tree's node outlines nothing.
+function gestures(from) {
+    return {
+        select: (sel, opts) => select(sel, opts),
+        restoreSelection: () => selected(selection.restore()),
+        clearSelection: () => clearSelection(),
+        hover: (uid, segId) => {
+            const seg = segId === undefined ? null : shownRecording()?.segment(segId);
+            const ours = segId === undefined || Boolean(seg && seg.layout.id === drawnTree?.id);
+            const shown = ours ? uid ?? null : null;
+            if (from !== "treemap") KleinTreemap.hover(shown);
+            if (from !== "timeline") KleinTimeline.hover(shown);
+        },
+    };
 }
 
 // A selected key's writers and readers, as uid sets; null for a node or
@@ -287,30 +303,10 @@ function stepChange(dir) {
     const rec = shownRecording();
     const pos = rec && displaySource === "recording"
         && KleinCursor.cursorPos(clock, performance.now(), rec);
-    const target = changeSteps(selection.get(), pos)[dir < 0 ? 0 : 1];
+    const target = KleinCursor.changeSteps(rec, selection.get(), pos)[dir < 0 ? 0 : 1];
     if (!target) return false;
     seek(target);
     return true;
-}
-
-// The paused clocks at the selection's previous and next change from pos
-// in its segment, each null with no change that way; both null without a
-// selection or a position. A node's change is a record
-// (KleinRecording.nodeChanges), a key's a blackboard sample
-// (KleinRecording.keyChange, from the time shown).
-function changeSteps(sel, pos) {
-    if (!sel || !pos) return [null, null];
-    const rec = shownRecording();
-    const seg = rec.segment(pos.seg);
-    if (sel.kind === "node") {
-        return KleinRecording.nodeChanges(seg, sel.uid, pos.seq)
-            .map((seq) => (seq === null ? null : KleinCursor.pause(pos.seg, seq)));
-    }
-    const t = KleinCursor.shownTime(pos, rec);
-    return [-1, 1].map((dir) => {
-        const at = KleinRecording.keyChange(seg.bb, sel.board, sel.key, t, dir);
-        return at === null ? null : KleinCursor.pauseAt(rec, at);
-    });
 }
 
 // ------------------------------------------------------------------ //
@@ -416,19 +412,8 @@ function requestRender({ boards = false } = {}) {
 }
 
 // What the search field searches of the drawn tree: its nodes in tree
-// order, each {uid, name, type, category, subtree} (find.js).
+// order (KleinRecording.searchNodes).
 let searchNodes = [];
-
-function listNodes(root) {
-    const names = KleinRecording.nodeNames(root.data);
-    const nodes = [];
-    KleinRecording.eachNode(root, ({ data }) => {
-        if (data.uid == null) return;
-        nodes.push({ uid: data.uid, name: data.name, type: data.type, category: data.category,
-                     subtree: names.get(data.uid).subtree });
-    });
-    return nodes;
-}
 
 // A new tree: rebuild the hierarchy, then the board list and the key links
 // on it, then the cards and the camera. The selection goes: its node
@@ -438,7 +423,7 @@ function showTree(treeData) {
     drawnTreeJson = JSON.stringify(treeData);
     selection.clear();
     const root = KleinTree.show(treeData);
-    searchNodes = listNodes(root);
+    searchNodes = KleinRecording.searchNodes(treeData);
     KleinBlackboard.show(root);
     KleinTree.draw();
     boardsDirty = true;
@@ -536,14 +521,15 @@ function paintSelection(view) {
 }
 
 // The search at a frame: what it searches (the drawn tree's nodes, the
-// keys shown, the state), then its matches on the cards and the key rows.
+// boards shown, the state at the cursor's record), then its matches on the
+// cards and the key rows.
 function paintSearch(view) {
-    const keys = [];
-    for (const [board, entries] of Object.entries(KleinView.boardsAt(view, frames) || {})) {
-        const { label } = KleinBlackboard.keyInfo(board, "");
-        for (const key of Object.keys(entries).sort()) keys.push({ board, key, label });
-    }
-    KleinFind.update({ nodes: searchNodes, keys, state: view.status });
+    KleinFind.update({
+        nodes: searchNodes, boards: KleinView.boardsAt(view, frames),
+        boardLabel: (board) => KleinBlackboard.keyInfo(board, "").label,
+        state: view.status,
+        stateKey: view.source === "recording" ? `${view.pos.seg}:${view.pos.seq}` : view.status,
+    });
     KleinTree.paintSearch(KleinFind.hits());
     KleinBlackboard.paintSearch(KleinFind.keyHits());
 }
@@ -554,7 +540,8 @@ function inspected(sel, view) {
     if (!node && sel?.kind !== "key") return null;
     const pos = view.source === "recording" ? view.pos : null;
     const subject = { boards: KleinView.boardsAt(view, frames),
-                      steps: changeSteps(sel, pos).map((target) => target !== null) };
+                      steps: KleinCursor.changeSteps(shownRecording(), sel, pos)
+                          .map((target) => target !== null) };
     if (node) return { ...subject, kind: "node", node, entry: view.status[sel.uid] };
     return { ...subject, kind: "key", board: sel.board, key: sel.key,
              ...KleinBlackboard.keyInfo(sel.board, sel.key) };

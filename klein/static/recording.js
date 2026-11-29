@@ -684,6 +684,22 @@ function nodeNames(layout) {
     return names;
 }
 
+// What the search field searches of a layout tree: its nodes with a uid,
+// in tree order, each {uid, name, type, category, subtree} (its subtree
+// as nodeNames names it).
+function searchNodes(layout) {
+    const names = nodeNames(layout);
+    const out = [];
+    (function walk(node) {
+        if (node.uid != null) {
+            out.push({ uid: node.uid, name: node.name, type: node.type, category: node.category,
+                       subtree: names.get(node.uid).subtree });
+        }
+        for (const child of node.children || []) walk(child);
+    })(layout);
+    return out;
+}
+
 function namesOf(seg, uid) {
     return nodeNames(seg.layout).get(uid) || { name: `uid ${uid}`, subtree: "" };
 }
@@ -829,23 +845,6 @@ function treeRuns(rec) {
         else runs.push([s.id]);
     });
     return runs;
-}
-
-// The uids that ran (held any status but IDLE) in the kept recording of the
-// tree with this layout id, over every kept segment of it, whatever the
-// cursor shows: the canvas's V. Each segment's state at its head says so on
-// its own, so neither its keyframes nor its records need a scan: the
-// publisher's rule never takes a node that ran back to plain IDLE (it is
-// "IDLE after X", 10 + X), and 10 + IDLE is a node idled while idle.
-function visitedUids(rec, layoutId) {
-    const out = new Set();
-    for (const seg of rec ? rec.segments : []) {
-        if (seg.layoutId !== layoutId) continue;
-        seg.state.forEach((value, uid) => {
-            if (value !== IDLE && value !== IDLE_TRANSITION + IDLE) out.add(uid);
-        });
-    }
-    return out;
 }
 
 // The uids that ran in seg over [t0, t1]: not IDLE at some point, in its
@@ -1077,6 +1076,6 @@ export {
     decodeState, stateAtSeq, seqAtTime, stateAt, timeAtSeq, recordsRange, intervals,
     bbAt, bbChange, keyChange, BB_RECENT, describe, logRows, intervalsAll, timelineMarks,
     timelineSections, historyDropped, gapsIn, treeName, eachNode, sameTree, treeRuns,
-    visitedUids, nodeChange, nodeChanges, countIn, busiestColumn, createStore, createTrack, ranIn,
-    ranInTree, failures, nodeNames, runNumber, keyLane,
+    nodeChange, nodeChanges, countIn, busiestColumn, createStore, createTrack, ranIn,
+    ranInTree, failures, nodeNames, searchNodes, runNumber, keyLane,
 };

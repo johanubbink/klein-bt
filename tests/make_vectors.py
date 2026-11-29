@@ -534,6 +534,15 @@ def _bb_change_cases(name, evict_before=None):
                               "call": "KleinRecording.keyChange",
                               "args": [{"$ref": f"{name}_track"}, board, key, t, direction],
                               "expect": model.key_change(seg, board, key, t, direction)})
+            # [ and ] on the selected key, paused at t: the cursor paused at
+            # each change (the track holds no transition: seq 0).
+            steps = [model.key_change(seg, board, key, t, d) for d in (-1, 1)]
+            cases.append({"name": f"{name}: changeSteps {board}/{key} at {(t - T0) / SEC:+}",
+                          "call": "KleinCursor.changeSteps",
+                          "args": [{"$ref": f"{name}_rec"}, {"kind": "key", "board": board, "key": key},
+                                   {"seg": seg, "seq": 0, "t": t, "live": False}],
+                          "expect": [None if at is None else {"mode": "paused", "seg": seg, "seq": 0, "t": at}
+                                     for at in steps]})
     return cases + _row_mark_sweep(name, model, seg, times)
 
 
@@ -819,7 +828,8 @@ def search_vectors():
     ranks nodes by score (ties in tree order) then keys, ``is:<status>``
     keeps the nodes with that status at the cursor (a "was X" too) and no
     key, a type matches when the name doesn't; ``nameFilter`` keeps a node
-    whose name or subtree name matches, and filters nothing without a term."""
+    whose name or subtree name matches, and filters nothing without a term;
+    ``KleinRecording.searchNodes`` lists what a tree gives it."""
     cases = _fuzzy_cases()
     cases.append({"name": "parse: one prefix, any case, and the terms", "call": "KleinSearch.parse",
                   "args": [" is:Fail  open grip "],
@@ -846,7 +856,25 @@ def search_vectors():
                    "args": [name, subtree], "expect": want}]
     cases += [{"name": f"nameFilter {q!r} filters nothing", "call": "KleinSearch.nameFilter",
                "args": [q], "expect": None} for q in ("", "is:failure")]
-    return {"modules": {"KleinSearch": str(STATIC / "search.js")}, "cases": cases}
+    # What it searches of a tree: its nodes with a uid, in tree order, each
+    # with the subtree it is in (a SubTree node opens its own).
+    leaf = lambda uid, name, kind: {"id": f"n{uid}", "uid": uid, "name": name,        # noqa: E731
+                                    "type": kind, "category": "Action", "children": []}
+    grab = {**leaf(2, "Grab", "SubTree"), "category": "SubTree", "is_subtree_root": True,
+            "children": [leaf(3, "Close", "CloseGripper")]}
+    tree = {"id": "n1", "uid": 1, "name": "Main", "root_tree_id": "Fetch", "type": "Sequence",
+            "category": "Control", "children": [grab, {**leaf(4, "x", "Nameless"), "uid": None},
+                                                leaf(5, "Go", "MoveTo")]}
+    row = lambda uid, name, kind, cat, sub: {"uid": uid, "name": name, "type": kind,  # noqa: E731
+                                             "category": cat, "subtree": sub}
+    cases.append({"name": "searchNodes: tree order, uids only, each in its subtree",
+                  "call": "KleinRecording.searchNodes", "args": [tree],
+                  "expect": [row(1, "Main", "Sequence", "Control", "Fetch"),
+                             row(2, "Grab", "SubTree", "SubTree", "Grab"),
+                             row(3, "Close", "CloseGripper", "Action", "Grab"),
+                             row(5, "Go", "MoveTo", "Action", "Fetch")]})
+    return {"modules": {"KleinSearch": str(STATIC / "search.js"),
+                        "KleinRecording": str(STATIC / "recording.js")}, "cases": cases}
 
 
 # The dashboard's words for times, lengths and counts (format.js), by hand
@@ -1079,6 +1107,7 @@ def bb_change_vectors():
     cases = (_bb_change_cases("bb") + _bb_change_cases("bb_evicted", evict_before=5.2)
              + bb_frame_vectors() + _row_mark_cases() + _marks_age_out_cases())
     return {"modules": {"KleinRecording": str(STATIC / "recording.js"),
+                        "KleinCursor": str(STATIC / "cursor.js"),
                         "KleinView": str(STATIC / "view.js")}, "cases": cases}
 
 
@@ -1106,28 +1135,6 @@ def _tree_run_cases(name, rec):
              "args": [{"$ref": f"{name}_rec"}], "expect": Model(dump(rec)).runs()}]
 
 
-def _visited_cases(name, rec):
-    """``visitedUids`` per tree in the recording (and one it never ran): the
-    uids its kept segments ever hold in a status other than IDLE, from the
-    state at each one's first kept seq and every kept record. A "was X" is
-    a node that ran; a plain IDLE, or an IDLE record, is not."""
-    def visited(generation):
-        out = set()
-        for s in rec.segments:
-            if s.layout.generation != generation:
-                continue
-            out.update(uid for uid, v in enumerate(s.state_at_seq(s.start_seq))
-                       if v not in (0, 10))
-            out.update(uid for _q, _t, uid, status in s.iter_records(s.start_seq, s.head_seq)
-                       if status != 0)
-        return sorted(out)
-
-    generations = sorted({s.layout.generation for s in rec.segments})
-    return [{"name": f"{name}: visitedUids of tree {g}", "call": "KleinRecording.visitedUids",
-             "args": [{"$ref": f"{name}_rec"}, g], "expect": visited(g)}
-            for g in [*generations, max(generations) + 1]]
-
-
 def _visited_recording():
     """``(recording, frames)``: a tree run twice around a swap, kept whole
     (``_visited_scenario``)."""
@@ -1147,18 +1154,14 @@ def _visited_recording():
 
 
 def _visited_scenario():
-    """``visitedUids`` where it tells nodes apart: a tree run twice around
-    a swap. In its first segment uid 2 starts "was SUCCESS" (it ran), uid 3
-    starts at the 10 + IDLE a publisher writes for an IDLE on an idle node
-    (it never ran), uid 1 runs and idles, uid 4 is SKIPPED, uid 5 only gets
-    an IDLE; the other tree runs uid 6; and the tree's second segment runs
-    uid 6, which its first never did."""
+    """Failures and ``ranIn`` where they tell nodes apart: a tree run twice
+    around a swap. In its first segment uid 2 starts "was SUCCESS" (it
+    ran), uid 3 starts at the 10 + IDLE a publisher writes for an IDLE on
+    an idle node (it never ran), uid 1 runs and idles, uid 4 is SKIPPED,
+    uid 5 only gets an IDLE; the other tree runs uid 6; and the tree's
+    second segment runs uid 6, which its first never did."""
     rec, frames = _visited_recording()
     cases = store_cases("visited", frames)
-    want = {1: [1, 2, 4, 6], 2: [6], 3: []}
-    cases += [{"name": f"visited: visitedUids of tree {g}", "call": "KleinRecording.visitedUids",
-               "args": [{"$ref": "visited_rec"}, g], "expect": uids}
-              for g, uids in want.items()]
     cases += [{"name": f"visited_s{s.id}: get", "call": "$visited_rec.segment", "args": [s.id],
                "save": f"visited_s{s.id}"} for s in rec.segments]
     # A leaf failing (uid 6 in the last segment) while the root doesn't is
@@ -1170,7 +1173,8 @@ def _visited_scenario():
 
 
 def _node_change_cases():
-    """``nodeChange(seg, uid, seq, dir)`` (and ``nodeChanges``, both ways) on ``build_named`` (eviction, a
+    """``nodeChange(seg, uid, seq, dir)`` (and ``nodeChanges``, both ways, and
+    ``KleinCursor.changeSteps``, the clocks they give [ and ]) on ``build_named`` (eviction, a
     restart, a swap, duplicate timestamps), from every cursor seq of every
     segment, for every uid, both ways: the cursor seq just past the next
     (dir 1) or previous (dir -1) record that changed uid's state, or null.
@@ -1200,6 +1204,18 @@ def _node_change_cases():
                 cases += [{"name": f"{ref}: nodeChanges uid {uid} from {seq} ({ask})",
                            "call": "KleinRecording.nodeChanges", "args": [{"$ref": ref}, uid, seq],
                            "expect": [prev, nxt]} for ask in ("asked", "again")]
+                # [ and ] on the selected node: the cursor paused just past each.
+                cases.append({"name": f"{ref}: changeSteps node {uid} from {seq}",
+                              "call": "KleinCursor.changeSteps",
+                              "args": [{"$ref": "named_rec"}, {"kind": "node", "uid": uid},
+                                       {"seg": s.id, "seq": seq, "t": 0, "live": False}],
+                              "expect": [None if q is None else {"mode": "paused", "seg": s.id, "seq": q}
+                                         for q in (prev, nxt)]})
+    some = {"seg": rec.segments[0].id, "seq": rec.segments[0].start_seq, "t": 0, "live": False}
+    cases += [{"name": f"changeSteps with {what}", "call": "KleinCursor.changeSteps",
+               "args": [{"$ref": "named_rec"}, sel, pos], "expect": [None, None]}
+              for what, sel, pos in (("no selection", None, some),
+                                     ("no position", {"kind": "node", "uid": 1}, None))]
     return cases
 
 
@@ -1958,7 +1974,6 @@ def vectors():
         cases = (_store_cases("live", live, rec) + _store_cases("late", late, rec)
                  + _cursor_cases("live", rec) + _cursor_cases("late", rec)
                  + _tree_run_cases("live", rec) + _tree_run_cases("late", rec)
-                 + _visited_cases("live", rec) + _visited_cases("late", rec)
                  + _visited_scenario() + _node_change_cases()
                  + _failure_and_ran_cases("named", build_named()[0]) + _failure_scenario()
                  + _count_cases("live", rec) + _count_cases("late", rec)

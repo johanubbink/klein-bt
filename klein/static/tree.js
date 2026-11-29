@@ -30,11 +30,11 @@ import { measureText, paintMatches } from "./cardtext.js";
 // marks on the cards: put them on whichever cards stand for their nodes
 // after a relayout, and a card hovered or left; the uids that ran in the
 // zoomed-in strip's window, or null without a recording (V); and the
-// selection's gestures: a card clicked
-// (by uid), the double-click that click started (put back what it
-// replaced), the background clicked.
+// selection's gestures, app.js's one set (select a card's node with its
+// click, put back what that click replaced on its double-click, clear it
+// on a click on the background).
 let hooks = { requestRender() {}, canvasShown: () => true, revealRows() {}, cardsMoved() {},
-              cardHovered() {}, ran: () => null, cardClicked() {}, restoreSelection() {}, backgroundClicked() {} };
+              cardHovered() {}, ran: () => null, select() {}, restoreSelection() {}, clearSelection() {} };
 
 // The tree on the canvas: d3's hierarchy of its layout, folds and all (a
 // folded node keeps its children in _children). Null before the first tree.
@@ -133,13 +133,13 @@ function cardClick(event, d) {
     event.stopPropagation();
     if (event.detail > 1) return;
     clickedCard = d;
-    if (d.data.uid != null) hooks.cardClicked(d.data.uid);
+    if (d.data.uid != null) hooks.select({ kind: "node", uid: d.data.uid }, { click: true });
 }
 
 svg.on("click.select", (event) => {
     if (event.detail > 1) return;
     clickedCard = null;
-    hooks.backgroundClicked();
+    hooks.clearSelection();
 });
 
 svg.on("dblclick.fold", () => {

@@ -1,5 +1,6 @@
 // log.js — the Log, under the Timeline in the Timeline view: a virtual list
-// of the recording's transitions under the search field's filter (find.js),
+// of the recording's transitions under the search field's filter (app.js
+// passes it: setFilter),
 // in a panel whose top edge drags to size and folds it to its header (its
 // pane, "klein.log"). A row is a table row (docs/ui-rules.md §3 row 12): its
 // time in seconds from now (a file: from its start), its new status's mark,
@@ -9,8 +10,8 @@
 // and keeps the shared cursor's row (a 2 px accent bar) in view; the
 // selected node's rows are filled. The transport steps through its rows
 // from either view (step, setFollow); a row's click selects its node
-// (onSelect) and moves the cursor to it (onPick); a row hovered outlines
-// its node (onHover). app.js calls
+// and moves the cursor to it (onPick); a row hovered outlines its node
+// (app.js's selection gestures, connect). app.js calls
 // KleinLog.update on every render. It paints only while it is on screen:
 // the Timeline view shown (KleinRail.view) and the panel open.
 // See docs/architecture.md, "The Timeline view".
@@ -21,7 +22,6 @@ import * as V from "./view.js";
 import { droppedNote, changeWords } from "./words.js";
 import * as KleinRail from "./rail.js";
 import * as KleinIcons from "./icons.js";
-import * as KleinFind from "./find.js";
 import { pane, setText } from "./ui.js";
 import { abs, logTime, formatCount } from "./format.js";
 
@@ -59,8 +59,11 @@ const logDropped = document.getElementById("log-dropped");
 let rec = null;                     // the recording and position last shown
 let pos = null;
 let pick = () => {};                // bar.js: pause just after a row (onPick)
-let select = () => {};              // app.js: select a row's node (onSelect)
-let hover = () => {};               // app.js: outline a row's node (onHover)
+// app.js: select a row's node ({kind: "node", uid, seg}: in its segment's
+// tree), and a row hovered (its uid and segment; null, null: none).
+let hooks = { select() {}, hover() {} };
+let query = "";                     // the search field's filter (setFilter)
+let filtering = false;              // whether it keeps any row out
 let selectedUid = null;             // the node selected (update), its rows filled
 let rows = R.logRows(null);         // KleinRecording.logRows
 let rowsRec = null;
@@ -269,7 +272,7 @@ function topAnchor() {
 
 // What the Log says when it lists no row.
 function paintEmpty() {
-    setText(logEmpty, KleinFind.filtering() ? "No matches" : "Nothing recorded");
+    setText(logEmpty, filtering ? "No matches" : "Nothing recorded");
     logEmpty.hidden = rows.count > 0;
 }
 
@@ -279,14 +282,14 @@ function paintEmpty() {
 // shows its top when that row went (KleinView.anchorAfter).
 function refreshRows() {
     const dropped = droppedNote(rec);
-    const key = KleinFind.query() + "|" + dropped + "|"
+    const key = query + "|" + dropped + "|"
         + (rec ? rec.segments.map((s) => `${s.id}:${s.startSeq}:${s.headSeq}`).join(",") : "");
     if (rec === rowsRec && key === rowsKey) return;
     const anchor = topAnchor();
     topRow = null;
     rowsRec = rec;
     rowsKey = key;
-    rows = R.logRows(rec, KleinFind.query());
+    rows = R.logRows(rec, query);
     lead = dropped && rows.count ? 1 : 0;
     logDropped.hidden = !lead;
     if (lead) setText(logDropped, dropped);
@@ -343,9 +346,12 @@ function setFollow(on) {
     follow = on;
 }
 
-// A new query in the search field: keep the cursor's row in view, or the
-// newest row while live.
-function filterChanged() {
+// A new query in the search field (app.js): its text, and whether it keeps
+// any row out (a status prefix alone keeps all). Keeps the cursor's row in
+// view, or the newest row while live.
+function setFilter(text, filters) {
+    query = text;
+    filtering = filters;
     update(rec, pos);
     if (!logShown()) return;            // listed again once shown
     refreshRows();
@@ -365,22 +371,21 @@ function filterChanged() {
 logRowsEl.addEventListener("click", (event) => {
     const el = event.target.closest(".log-row");
     if (!el) return;
-    select(Number(el.dataset.seg), Number(el.dataset.uid));
+    hooks.select({ kind: "node", uid: Number(el.dataset.uid), seg: Number(el.dataset.seg) });
     pick(Number(el.dataset.seg), Number(el.dataset.seq));
 });
 // A row hovered outlines its node (rules §4, "Hover"), until the pointer
 // leaves the rows.
 logRowsEl.addEventListener("mouseover", (event) => {
     const el = event.target.closest(".log-row");
-    if (el) hover(Number(el.dataset.seg), Number(el.dataset.uid));
+    if (el) hooks.hover(Number(el.dataset.uid), Number(el.dataset.seg));
 });
-logRowsEl.addEventListener("mouseleave", () => hover(null, null));
+logRowsEl.addEventListener("mouseleave", () => hooks.hover(null));
 logBody.addEventListener("scroll", () => {
     if (!logShown()) return;
     follow = logBody.scrollTop + logBody.clientHeight >= logBody.scrollHeight - ROW_HEIGHT / 2;
     paint();
 });
-KleinFind.onChange(filterChanged);
 
 // Shown again (its view, or the panel unfolded): the rows were not kept
 // current while hidden, and the cursor may have moved meanwhile.
@@ -415,7 +420,7 @@ function debugRows() {
         const row = rows.at(i);
         keys.push([row.seg, row.seq]);
     }
-    return { count: rows.count, keys, filter: KleinFind.query() };
+    return { count: rows.count, keys, filter: query };
 }
 
 // bar.js gives the move a row's click makes: fn(segId, seq) pauses the
@@ -424,16 +429,9 @@ function onPick(fn) {
     pick = fn;
 }
 
-// app.js gives the selection a row's click makes: fn(segId, uid) selects
-// its node in its segment's tree.
-function onSelect(fn) {
-    select = fn;
+// app.js gives its hooks (above).
+function connect(h) {
+    hooks = { ...hooks, ...h };
 }
 
-// app.js gives the outline a row's hover makes: fn(segId, uid) outlines
-// its node, fn(null, null) none.
-function onHover(fn) {
-    hover = fn;
-}
-
-export { update, step, setFollow, onPick, onSelect, onHover, debugRows };
+export { update, step, setFollow, setFilter, onPick, connect, debugRows };

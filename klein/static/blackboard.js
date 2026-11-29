@@ -21,8 +21,8 @@ import * as KleinTree from "./tree.js";
 import { catMark, icon } from "./icons.js";
 import { restartClass, syncKeyed, reducedMotion } from "./ui.js";
 
-// app.js: a key row was clicked.
-let hooks = { selectKey() {} };
+// app.js: select a key row's key (the selection's gestures, app.js's one set).
+let hooks = { select() {} };
 
 // ------------------------------------------------------------------ //
 // Boards — one group per subtree, in tree order, values live at 2 Hz
@@ -143,7 +143,7 @@ function createBBRow(group, key) {
 
     // tChange: the change last painted (undefined until the first paint).
     const entry = { row, value: valueEl, text: null, tChange: undefined, nodes: [row] };
-    row.addEventListener("click", () => hooks.selectKey(group.board, key));
+    row.addEventListener("click", () => hooks.select({ kind: "key", board: group.board, key }));
     row.addEventListener("mouseenter", () => linkKey(group.board, key, true));
     row.addEventListener("mouseleave", () => linkKey(group.board, key, false));
     // The fade ran out: the change is no longer news.

@@ -32,6 +32,7 @@ const SVG = "http://www.w3.org/2000/svg";
 const el = document.getElementById("tl-map");
 const ruler = document.createElement("canvas").getContext("2d");
 
+// app.js: select a dot's node (the selection's gestures, app.js's one set).
 let hooks = { select() {} };
 let geometry = null;                // the tree laid out: {key, nodes, byUid, height}
 let painted = {};                   // uid -> the status key last painted
@@ -291,7 +292,7 @@ function hover(uid) {
 
 el.addEventListener("click", (event) => {
     const node = event.target.closest(".tm-node");
-    if (node && node.dataset.uid !== undefined) hooks.select(Number(node.dataset.uid));
+    if (node && node.dataset.uid !== undefined) hooks.select({ kind: "node", uid: Number(node.dataset.uid) });
 });
 
 // For the tests: every dot as drawn ({uid, x, y, status, from, selected,

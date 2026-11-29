@@ -17,23 +17,19 @@
 //     count is the nodes it keeps (filtering() says whether it keeps any
 //     out). No list.
 // Esc closes the list, then clears the query and leaves the field (app.js's
-// Esc steps: closeList, clear). app.js's keys reach it through actions;
-// the Timeline and the Log hear of a new query (onChange).
+// Esc steps: closeList, clear). app.js's keys reach it through actions,
+// and it passes a new query on to the Timeline and the Log (changed).
 // See docs/architecture.md, "Search".
 
 import * as KleinSearch from "./search.js";
 import * as KleinIcons from "./icons.js";
 import * as KleinRail from "./rail.js";
+import { shownResults, listHtml } from "./findlist.js";
 import { setText } from "./ui.js";
-import { escapeHtml } from "./format.js";
-
-// The most rows the list shows per group; the count says how many match.
-const LIST_MAX = 50;
 
 // app.js: preview a result (or null: none), commit one (select it), and
-// the query changed (a render: the canvas's dimming).
+// the query changed (its text: the Log's filter, and a render).
 let hooks = { preview() {}, commit() {}, changed() {} };
-const listeners = [];               // onChange
 
 const field = document.getElementById("find");
 const input = document.getElementById("find-input");
@@ -48,9 +44,10 @@ let query = "";
 let open = false;                   // the list is shown
 let active = 0;                     // the list's active row
 let committed = false;              // Enter (or a row's click) chose a match: n / N step on
-// What the Tree view searches (update): {nodes, keys, state}, and its
-// results for the query, as one list of items (nodes, then keys).
-let subjects = { nodes: [], keys: [], state: {} };
+// What the Tree view searches (update): {nodes, keys, state, stateKey}, and
+// its results for the query, as one list of items (nodes, then keys).
+let subjects = { nodes: [], keys: [], state: {}, stateKey: null };
+let keysSig = null;                 // the boards' keys the key list was built for
 let results = KleinSearch.searchAll([], [], "");
 let items = [];
 let hitMap = null;
@@ -70,11 +67,11 @@ function treeView() {
 // status prefix) the state changed.
 function refresh() {
     const { status } = KleinSearch.parse(query);
-    const keys = subjects.keys.map((k) => `${k.board}\0${k.key}`).join("\n");
+    const { nodes, keys, state } = subjects;
     const last = resultsKey;
-    if (last && last.query === query && last.nodes === subjects.nodes && last.keys === keys
-        && (!status || last.state === subjects.state)) return;
-    resultsKey = { query, nodes: subjects.nodes, keys, state: subjects.state };
+    if (last && last.query === query && last.nodes === nodes && last.keys === keys
+        && (!status || last.state === state)) return;
+    resultsKey = { query, nodes, keys, state };
     results = KleinSearch.searchAll(subjects.nodes, subjects.keys, query, subjects.state);
     items = [...results.nodes.map((r) => ({ kind: "node", ...r })),
              ...results.keys.map((r) => ({ kind: "key", ...r }))];
@@ -139,63 +136,17 @@ function countText(tree) {
     return items.length ? `${active + 1}/${items.length}` : "0";
 }
 
-// The list: "Nodes", then "Keys", each row a result; "No matches" for none.
-// Rebuilt when a row, the active one or a shown node's status changed.
+// The list (findlist.js), rebuilt when a row, the active one or a shown
+// node's status changed.
 function paintList() {
-    const shownNodes = results.nodes.slice(0, LIST_MAX);
-    const shownKeys = results.keys.slice(0, LIST_MAX);
+    const shown = shownResults(results);
     const statusOf = (uid) => subjects.state[uid] || { status: "IDLE", from: null };
     const key = [query, active, items.length,
-                 shownNodes.map((r) => `${r.uid}:${statusOf(r.uid).status}:${statusOf(r.uid).from}`),
-                 shownKeys.map((r) => `${r.board}\0${r.key}`)].join("|");
+                 shown.nodes.map((r) => `${r.uid}:${statusOf(r.uid).status}:${statusOf(r.uid).from}`),
+                 shown.keys.map((r) => `${r.board}\0${r.key}`)].join("|");
     if (key === listKey) return;
     listKey = key;
-    const byUid = new Map(subjects.nodes.map((n) => [n.uid, n]));
-    let html = items.length ? "" : '<div class="find-empty">No matches</div>';
-    if (shownNodes.length) {
-        html += '<div class="find-group">Nodes</div>'
-            + shownNodes.map((r, i) => nodeRow(r, byUid.get(r.uid), statusOf(r.uid), i)).join("");
-    }
-    if (shownKeys.length) {
-        html += '<div class="find-group">Keys</div>'
-            + shownKeys.map((r, i) => keyRow(r, results.nodes.length + i)).join("");
-    }
-    list.innerHTML = html;
-}
-
-// A name with its matched characters marked.
-function marked(text, pos) {
-    const hit = new Set(pos);
-    let html = "";
-    for (let i = 0; i < text.length; i++) {
-        const c = escapeHtml(text[i]);
-        html += hit.has(i) ? `<mark>${c}</mark>` : c;
-    }
-    return html.replace(/<\/mark><mark>/g, "");
-}
-
-function rowStart(i, data) {
-    return `<div class="find-row" role="option" id="find-row-${i}" data-i="${i}" ${data}`
-        + ` aria-selected="${i === active}">`;
-}
-
-// A node's row: its status mark, category glyph, name, owning subtree, uid.
-function nodeRow(r, node, entry, i) {
-    return rowStart(i, `data-uid="${r.uid}"`)
-        + KleinIcons.statusMark(entry.status, entry.from)
-        + KleinIcons.catMark(node.category, node.type)
-        + `<span class="find-name">${marked(node.name, r.pos)}</span>`
-        + `<span class="find-owner">${escapeHtml(node.subtree)}</span>`
-        + `<span class="find-uid">#${r.uid}</span></div>`;
-}
-
-// A key's row: the key, its board as the Blackboard panel names it.
-function keyRow(r, i) {
-    const label = subjects.keys.find((k) => k.board === r.board && k.key === r.key)?.label || r.board;
-    return rowStart(i, `data-board="${escapeHtml(r.board)}" data-key="${escapeHtml(r.key)}"`)
-        + '<span class="find-blank"></span>'
-        + `<span class="find-name find-key">${marked(r.key, r.pos)}</span>`
-        + `<span class="find-owner">${escapeHtml(label)}</span></div>`;
+    list.innerHTML = listHtml(results, subjects, active);
 }
 
 // ------------------------------------------------------------------ //
@@ -220,8 +171,7 @@ function changed() {
     refresh();
     paint();
     hooks.preview(open ? items[0] || null : null, { camera: false });
-    for (const fn of listeners) fn(query);
-    hooks.changed();
+    hooks.changed(query);
 }
 
 input.addEventListener("input", () => {
@@ -310,17 +260,35 @@ function clear() {
     return true;
 }
 
-// Fill the field from elsewhere (the Log's subtree cell), as if typed.
+// Fill the field, as if typed.
 function setQuery(text) {
     input.value = query = text;
     changed();
 }
 
+// The keys of the boards shown, [{board, key, label}] board by board, each
+// board's keys sorted: the same array until the boards' keys or the tree
+// change.
+function keysOf(boards, boardLabel, nodes) {
+    const sig = Object.entries(boards || {}).map(([b, e]) => `${b}\0${Object.keys(e).join("\0")}`).join("\n");
+    if (sig === keysSig && nodes === subjects.nodes) return subjects.keys;
+    keysSig = sig;
+    const keys = [];
+    for (const [board, entries] of Object.entries(boards || {})) {
+        const label = boardLabel(board);
+        for (const key of Object.keys(entries).sort()) keys.push({ board, key, label });
+    }
+    return keys;
+}
+
 // app.js on every render: what the Tree view searches, {nodes: [{uid, name,
-// type, category, subtree}] in tree order, keys: [{board, key, label}],
-// state: {uid: {status, from}}}.
-function update(next) {
-    subjects = next;
+// type, category, subtree}] in tree order (KleinRecording.searchNodes),
+// boards: the boards shown ({board: {key: value}}, or null), boardLabel:
+// board -> its name as the Blackboard panel shows it, state: {uid:
+// {status, from}}, stateKey: the state in a word (the same word, the same
+// state)}.
+function update({ nodes, boards, boardLabel, state, stateKey }) {
+    subjects = { nodes, keys: keysOf(boards, boardLabel, nodes), state, stateKey };
     refresh();
     paint();
 }
@@ -338,11 +306,6 @@ const actions = {
     nextMatch: () => matchStep(1), previousMatch: () => matchStep(-1),
 };
 
-// The Timeline and the Log: fn(query) after every change of the query.
-function onChange(fn) {
-    listeners.push(fn);
-}
-
 // For the tests: the query, the list as shown (each row's uid or board and
 // key, the active one), the count, and whether a search is committed.
 function debug() {
@@ -358,5 +321,4 @@ function connect(h) {
     hooks = { ...hooks, ...h };
 }
 
-export { update, hits, keyHits, current as query, filtering, setQuery, closeList, clear, actions, onChange, debug,
-         connect };
+export { update, hits, keyHits, current as query, filtering, closeList, clear, actions, debug, connect };

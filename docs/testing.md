@@ -225,6 +225,9 @@ Groot2 request on its own socket, for driving a target without klein.
   offline)), `wait_live_title_change(title)` (until the live box's tooltip
   moves on), `scrollbar(shown)` (the long strip's scrollbar: shown, its
   track and thumb; `shown=True` waits for it to fade in),
+  `zoom_buttons()` and `click_zoom(name)` (the Tree canvas's − ⤢ +: each
+  button's tooltip and disabled state, the group's box and the boxes it
+  stays clear of),
   `type_span(text, key)` (the window's length typed into the bar, then Enter
   or Esc), `recorder()` (the rail's recorder: state, mark, whether it is the
   recorder's red, tooltip, Save, rows and boxes), `banners()` (key, text, whether it fades),

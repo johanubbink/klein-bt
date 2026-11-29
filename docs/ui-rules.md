@@ -100,7 +100,7 @@ Hover never changes size, weight, border width or content.
 | 1 | **Icon button** | 24×24, 16 px icon, r4, no border | Tooltip gives name and key: "Previous transition ←" | Frequent action with a well-known icon (transport, Save, fit, close, panel toggle). Otherwise a text button. |
 | 2 | **Text button** | 24 high, padding 0 8, fs-2/500, no border | Same states | Rare or unclear action. 1–3 words. |
 | 3 | **Primary button** | as text button, `--accent` fill, `--panel-bg` text | One on screen at a time | Only the live box's **Go live** in the past and **Go to end** in a file (§7.10). |
-| 4 | **Boxed group** | buttons edge to edge in one box: 1 px `--border-color`, r4; 4 px between groups | — | Small control groups in the bar only: transport, failure stepper, `− 30 s +`, the live box. No other boxed cards. |
+| 4 | **Boxed group** | buttons edge to edge in one box: 1 px `--border-color`, r4; 4 px between groups | — | Small control groups in the bar: transport, failure stepper, `− 30 s +`, the live box; and one outside it, the Tree canvas's `− ⤢ +` in its bottom-right corner, above the zoomed-in strip and clear of the inspector. No other boxed cards. |
 | 5 | **Segmented control** | 24 high, 2 px inset, r4, `--bg-color` track; chosen segment `--panel-bg` + 1 px border | Arrows move within it (ARIA radio group) | 2–3 exclusive options. **Only inside the settings popover**, so arrow keys never get trapped elsewhere. |
 | 6 | **Text field** | 24 high, padding 0 8, r4, `--bg-color`, 1 px `--border-color`; leading search icon | Hover: border `--text-faint`. Focus: border + 1 px accent ring. Filled: ✕ clear icon. Match count ("1/5") inside on the right, fs-1 faint. Key chip (`/`) only while empty and unfocused. | Search and Filter. One-word placeholder. |
 | 7 | **Badge** | 16 high, padding 0 6, r999, `--hover` fill, fs-1 muted | Never coloured | Counts only ("3", "+6"). |
@@ -139,7 +139,7 @@ Rules:
 4. A 3 px threshold separates click from drag on every surface.
 5. Folds belong to their view: the canvas has its own, the Timeline's rows theirs (a new tree's rows start from the canvas's first folds). No view changes another view's folds; selecting reveals in the view shown, and the other view reveals the selection when it is opened (§5.2).
 6. No gesture is the only route: every hover and double-click action is also on a key, in the inspector, or both.
-7. **Dropped:** the Timeline header's zoom. The one visible zoom control is the bar's `− 30 s +` (§7.8). Ctrl+wheel and R remain; no fit button (R fits).
+7. **Dropped:** the Timeline header's zoom. The one visible time zoom is the bar's `− 30 s +` (§7.8). Ctrl+wheel and R remain; no fit button on a time axis (R fits). The Tree canvas has `− ⤢ +` (§3 row 4): one Ctrl+wheel notch round the canvas's centre, and R's fit.
 
 ## 5. Selection, focus and cross-linking
 

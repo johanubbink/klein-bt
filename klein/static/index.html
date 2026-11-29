@@ -237,6 +237,17 @@
     <!-- While the cursor is in the past (body[data-mode=past]): an accent
          edge round the view shown, right of the side panel (--side). -->
     <div id="past-edge" aria-hidden="true"></div>
+    <!-- The canvas's zoom (camera.js; docs/ui-rules.md §3 row 4), the Tree
+         view's only: one boxed group in its bottom-right corner, above the
+         zoomed-in strip and left of the inspector while it is open. -->
+    <div id="zoom-buttons" class="boxed" role="group" aria-label="Zoom" data-part="zoom">
+        <button class="icon-button" type="button" data-part="zoom-out"
+                aria-label="Zoom out" title="Zoom out · Ctrl+wheel"></button>
+        <button class="icon-button" type="button" data-part="zoom-fit"
+                aria-label="Fit" title="Fit · R"></button>
+        <button class="icon-button" type="button" data-part="zoom-in"
+                aria-label="Zoom in" title="Zoom in · Ctrl+wheel"></button>
+    </div>
 
     <!-- The dashboard is ES modules, with no build step: app.js imports the
          rest. They use the global d3 the classic script above defines. -->

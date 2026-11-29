@@ -695,6 +695,20 @@ SCROLLBAR = """() => {
            track: box('[data-part="scrollbar"]'), thumb: box('[data-part="thumb"]'),
            ov: strips.bar.debug() }; }"""
 
+# The canvas's zoom buttons as drawn (``BrowserProbe.zoom_buttons``): the
+# group's box (null when hidden), each button's tooltip and disabled state,
+# and the boxes of what it must stay clear of (null while not shown).
+ZOOM_BUTTONS = """() => {
+  const shown = (e) => e && !e.closest('[hidden]') && getComputedStyle(e).visibility !== 'hidden';
+  const box = (e) => shown(e) ? e.getBoundingClientRect().toJSON() : null;
+  const group = document.querySelector('[data-part="zoom"]');
+  const button = (name) => { const b = group.querySelector(`[data-part="zoom-${name}"]`);
+                             return { title: b.title, disabled: b.disabled }; };
+  const id = (i) => document.getElementById(i);
+  return { box: box(group), out: button('out'), fit: button('fit'), in: button('in'),
+           clear: { inspector: box(id('inspector')), zoomed: box(id('zoomed')), bar: box(id('bar')) } };
+}"""
+
 # The bar as shown: its mode (data-mode), the live box (its data-state:
 # "live", "go-live", "offline", "end", "go-end"; its word and tooltip), the
 # time shown and its tooltip (the cursor flag's), whether the live box is a button (Go live, Go
@@ -1377,6 +1391,16 @@ class BrowserProbe:
         if shown:
             self.page.wait_for_function(f"({SCROLLBAR})().shown", timeout=3000)
         return self.page.evaluate(SCROLLBAR)
+
+    def zoom_buttons(self):
+        """The Tree canvas's − ⤢ + as drawn (``ZOOM_BUTTONS``): ``box``,
+        ``out``, ``fit`` and ``in`` (``{"title", "disabled"}``), and the
+        boxes it stays ``clear`` of (``inspector``, ``zoomed``, ``bar``)."""
+        return self.page.evaluate(ZOOM_BUTTONS)
+
+    def click_zoom(self, name):
+        """Click the canvas's zoom button ``name`` ("out", "fit", "in")."""
+        self.page.click(f'[data-part="zoom-{name}"]')
 
     def wait_live_title_change(self, title):
         """Until the live box's tooltip is no longer ``title`` (offline it

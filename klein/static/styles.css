@@ -648,6 +648,19 @@ body[data-mode="past"] #past-edge { display: block; }
     pointer-events: none;
 }
 body[data-view="timeline"] #canvas-waiting { visibility: hidden; }
+
+/* The canvas's zoom, − ⤢ + (camera.js; rules §3 row 4: the one boxed group
+   outside the bar): its bottom-right corner, 8 px above the zoomed-in strip
+   and from the right edge, or from the inspector while it is open. */
+#zoom-buttons {
+    position: absolute;
+    right: var(--sp-2);
+    bottom: calc(var(--bottom) + var(--sp-2));
+    z-index: 10;
+    background: var(--panel-bg);
+}
+body:has(#inspector:not([hidden])) #zoom-buttons { right: calc(var(--inspector-width) + var(--sp-2)); }
+body[data-view="timeline"] #zoom-buttons { visibility: hidden; }
 /* The canvas is the Tree view's: laid out but hidden in the Timeline view, so
    a tree drawn meanwhile still measures its names. */
 body[data-view="timeline"] #canvas { visibility: hidden; }

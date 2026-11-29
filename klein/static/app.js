@@ -155,9 +155,10 @@ KleinLog.connect(gestures("log"));
 // the blackboard panel when its cards move or are hovered (the panel's
 // outlines are on them), asks what the drawn tree has run in the recording
 // (V), and hands over the selection's gestures. The camera keeps right of
-// the sidebar and left of the inspector.
+// the sidebar and left of the inspector; its ⤢ button is R's fit.
 KleinCamera.connect({
     sidebarWidth, rightInset: () => (selection.get() ? KleinInspector.width() : 0),
+    fit: KleinTree.actions.fit,
 });
 KleinTree.connect({
     requestRender: () => requestRender(), canvasShown: () => KleinRail.view() === "tree",

@@ -1734,8 +1734,15 @@ By hand (`docs/ui-rules.md` §4): a drag pans (past 3 px; shorter is a
 click), the wheel pans (Shift: sideways), and Ctrl/Cmd+wheel or a
 trackpad's pinch (a Ctrl+wheel) zooms round the pointer; d3's zoom takes
 only those (`zoomFilter`), so a double-click doesn't zoom (it folds), and
-a pinch's small steps zoom ten times as far as their delta says, a mouse
-notch with Ctrl not (`wheelDelta`).
+every step zooms in proportion to its delta, one rate for every device,
+at most one even step (`MAX_WHEEL_STEP`, ×1.23), so a pinch zooms smoothly
+and a mouse notch or a flick is never a jump (`wheelDelta`).
+
+The canvas's `− ⤢ +` (its bottom-right corner, above the zoomed-in strip,
+left of the inspector while it is open; the Tree view's only): − and +
+are `zoomStep`, one such even step round the viewport's centre, flown like
+every move and held to the zoom's limits, where its button is disabled;
+⤢ is R's fit (the `fit` hook app.js hands it).
 
 Every camera move flies over `--t-camera` (300 ms), easing out; with
 `prefers-reduced-motion: reduce` the token is 0 and it moves at once.

@@ -583,7 +583,10 @@ class RenderTest(DashboardCase):
         click replaced; on a leaf it is a click. The fold toggle never
         selects. [ and ] step the cursor to the selected node's previous and
         next change (the Model's). The wheel pans (Shift: sideways) and
-        Ctrl+wheel zooms round the pointer. A click on the background clears
+        Ctrl+wheel zooms round the pointer; the canvas's − and + zoom one
+        such notch round the visible canvas's centre, stopping (disabled) at
+        the zoom's limits, ⤢ fits as R does, and the group stays clear of
+        the inspector, the zoomed strip and the bar. A click on the background clears
         the selection, and Esc clears it before it goes live; an open
         popover (? opens the key sheet) Esc closes first, and a press outside
         it or its rail button closes it too."""
@@ -598,6 +601,7 @@ class RenderTest(DashboardCase):
                 self._click_and_double_click(b)
                 self._step_through_changes(b, gw)
                 self._wheel_pans_and_zooms(b)
+                self._zoom_buttons(b)
                 self._background_and_esc_clear(b)
             finally:
                 b.clear_selection()
@@ -714,6 +718,63 @@ class RenderTest(DashboardCase):
         self.assertAlmostEqual(factors[-41] / factors[-39], 41 / 39, delta=0.05,
                                msg="Ctrl+wheel zooms smoothly")
         self.assertLessEqual(factors[-400], factors[-41] * 2, "a flick zooms one even step")
+
+    def _zoom_buttons(self, b):
+        zoom = b.zoom_buttons()
+        self.assertEqual([zoom[n]["title"] for n in ("out", "fit", "in")],
+                         ["Zoom out · Ctrl+wheel", "Fit · R", "Zoom in · Ctrl+wheel"])
+        self._assert_zoom_clear(zoom, "inspector", "with the inspector open")
+        b.screenshot(SHOTS, "zoom-buttons")
+        b.key("r")
+        self._settled(b)
+        fitted = b.camera()
+        at = self._empty_spot(b)
+        b.wheel(at, dy=-400, modifier="Control")        # one capped notch
+        notch = math.log(b.camera()["k"] / fitted["k"])
+        centre = "() => { const v = visibleViewport(), t = d3.zoomTransform(svg.node());" \
+                 " return t.invert([v.left + v.width / 2, v.top + v.height / 2]); }"
+        for name, sign in (("in", 1), ("out", -1)):
+            before, point = b.camera()["k"], b.page.evaluate(centre)
+            b.click_zoom(name)
+            self._settled(b)
+            self.assertAlmostEqual(math.log(b.camera()["k"] / before), sign * notch, delta=1e-6,
+                                   msg=f"{name}: one notch")
+            for i in (0, 1):
+                self.assertAlmostEqual(b.page.evaluate(centre)[i], point[i], delta=0.5,
+                                       msg=f"{name}: round the centre")
+        # Less than a notch from each limit, a step stops at it and its
+        # button is disabled; the other one is not.
+        lo, hi = b.page.evaluate("() => zoomBehavior.scaleExtent()")
+        for name, other, limit, near in (("in", "out", hi, hi / 1.1), ("out", "in", lo, lo * 1.1)):
+            b.page.evaluate("(k) => zoomBehavior.scaleTo(svg, k)", near)
+            self.assertFalse(b.zoom_buttons()[name]["disabled"], f"{name}: short of the limit")
+            b.click_zoom(name)
+            self._settled(b)
+            self.assertAlmostEqual(b.camera()["k"], limit, delta=1e-9, msg=f"{name}: the limit")
+            zoom = b.zoom_buttons()
+            self.assertEqual((zoom[name]["disabled"], zoom[other]["disabled"]), (True, False), name)
+        b.click_zoom("fit")
+        self._settled(b)
+        for c in "xyk":
+            self.assertAlmostEqual(b.camera()[c], fitted[c], delta=1e-6, msg="⤢ fits as R does")
+        b.clear_selection()
+        b.next_frame()
+        self._assert_zoom_clear(b.zoom_buttons(), None, "with the inspector closed")
+
+    def _assert_zoom_clear(self, zoom, expected, what):
+        """The zoom group is drawn inside the window and overlaps none of
+        the inspector (when open), the zoomed strip and the bar."""
+        self.assertIsNotNone(zoom["box"], what)
+        if expected:
+            self.assertIsNotNone(zoom["clear"][expected], what)
+        g = zoom["box"]
+        self.assertLess(g["right"], self.browser.page.evaluate("innerWidth"), what)
+        for name, other in zoom["clear"].items():
+            if other is None:
+                continue
+            apart = (g["right"] <= other["left"] or other["right"] <= g["left"]
+                     or g["bottom"] <= other["top"] or other["bottom"] <= g["top"])
+            self.assertTrue(apart, f"{what}: over the {name}")
 
     def _background_and_esc_clear(self, b):
         b.click_card(11)

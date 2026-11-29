@@ -3,17 +3,19 @@
 // zooms round the pointer, a double-click doesn't zoom), and every move the
 // dashboard makes (fit, frame, centre, bring into view, nudge), each aimed
 // at the part of the window the canvas can be seen in (viewport) and flown
-// over --t-camera. It knows boxes, not cards: tree.js hands it the
+// over --t-camera, and the canvas's − ⤢ + buttons (zoomStep, R's fit). It knows boxes, not cards: tree.js hands it the
 // screen-oriented box of the cards to show, {minX, maxX, minY, maxY} in
 // layout units (x across, y down), and draws into `stage`, the group the
 // camera moves. app.js connects the panels' edges (connect).
 // See docs/architecture.md, "The camera".
 
 import * as KleinView from "./view.js";
+import { icon } from "./icons.js";
+import { blurOnClick } from "./ui.js";
 
 // app.js: the rail's and sidebar's width and the inspector's (the
-// viewport's left and right edges).
-let hooks = { sidebarWidth: () => 0, rightInset: () => 0 };
+// viewport's left and right edges), and R's fit (the ⤢ button).
+let hooks = { sidebarWidth: () => 0, rightInset: () => 0, fit: () => {} };
 
 // The canvas, and the group in it that the camera moves.
 const svg = d3.select("#canvas");
@@ -54,6 +56,7 @@ const zoomBehavior = d3.zoom()
     .wheelDelta(wheelDelta)
     .on("zoom", (event) => {
         stage.attr("transform", event.transform);
+        paintButtons(event.transform.k);
     });
 svg.call(zoomBehavior).on("dblclick.zoom", null);
 
@@ -184,9 +187,43 @@ function nudge(dx) {
     fly(d3.zoomIdentity.translate(current.x + dx, current.y).scale(current.k));
 }
 
+// One even step in (sign 1) or out (-1), as a capped Ctrl+wheel notch
+// (MAX_WHEEL_STEP), round the viewport's centre, held to the zoom's limits.
+function zoomStep(sign) {
+    const [lo, hi] = zoomBehavior.scaleExtent();
+    const t = d3.zoomTransform(svg.node());
+    const k = Math.min(Math.max(t.k * 2 ** (sign * MAX_WHEEL_STEP), lo), hi);
+    const view = viewport();
+    const p = [view.left + view.width / 2, view.top + view.height / 2];
+    const [x, y] = t.invert(p);
+    fly(d3.zoomIdentity.translate(p[0] - x * k, p[1] - y * k).scale(k));
+}
+
+// ------------------------------------------------------------------ //
+// The buttons: − ⤢ + in the canvas's corner
+// ------------------------------------------------------------------ //
+// − and + step (zoomStep), each disabled at its limit; ⤢ fits as R does.
+const zoomGroup = document.getElementById("zoom-buttons");
+const buttons = Object.fromEntries(["out", "fit", "in"].map(
+    (name) => [name, zoomGroup.querySelector(`[data-part="zoom-${name}"]`)]));
+buttons.out.innerHTML = icon("minus");
+buttons.fit.innerHTML = icon("fit");
+buttons.in.innerHTML = icon("plus");
+buttons.out.addEventListener("click", () => zoomStep(-1));
+buttons.in.addEventListener("click", () => zoomStep(1));
+buttons.fit.addEventListener("click", () => hooks.fit());
+blurOnClick(zoomGroup);
+
+// The zoom `k` against the limits (a hair inside them counts as there).
+function paintButtons(k) {
+    const [lo, hi] = zoomBehavior.scaleExtent();
+    buttons.out.disabled = k <= lo * (1 + 1e-9);
+    buttons.in.disabled = k >= hi * (1 - 1e-9);
+}
+
 // app.js gives its hooks (above).
 function connect(h) {
     hooks = { ...hooks, ...h };
 }
 
-export { svg, stage, zoomBehavior, viewport, fitScale, fit, frame, bringIntoView, nudge, connect };
+export { svg, stage, zoomBehavior, viewport, fitScale, fit, frame, bringIntoView, nudge, zoomStep, connect };

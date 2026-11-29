@@ -735,22 +735,29 @@ ZOOM_BUTTONS = """() => {
 # "live", "go-live", "offline", "end", "go-end"; its word and tooltip), the
 # time shown and its tooltip (the cursor flag's), whether the live box is a button (Go live, Go
 # to end), the window's length in − 30 s + ("" without a recording), the
-# failure stepper (shown, and its count), and the boxes of the bar and its
-# parts in order.
+# failure buttons in the transport (each one's disabled state, tooltip and
+# whether its icon is failure-red), and the boxes of the bar and its parts
+# in order.
 _READ_BAR = f"""() => {{
   const id = (i) => document.getElementById(i);
   const box = (e) => e.getBoundingClientRect().toJSON();
-  const steps = id('tr-steps'), live = id('tr-live'), span = id('tr-span');
+  const live = id('tr-live'), span = id('tr-span');
+  const red = document.createElement('span');
+  red.style.color = 'var(--color-FAILURE)';
+  id('bar').append(red);
+  const failure = getComputedStyle(red).color;
+  red.remove();
+  const fail = (i) => {{ const b = id(i);
+    return {{ disabled: b.disabled, title: b.title, red: getComputedStyle(b).color === failure }}; }};
   return {{
     mode: live.dataset.mode,
     live: {{ state: live.dataset.state, word: id('tr-live-word').textContent, title: live.title }},
     time: {SHOWN_TIME}, timeTip: {SHOWN_TIME_TIP}, goLive: {GO_SHOWN},
     span: span.hasAttribute('data-empty') ? '' : id('tr-span-value').value,
-    stepper: {{ shown: !steps.hasAttribute('data-empty'), count: id('tr-fail-count').textContent }},
+    failures: {{ prev: fail('tr-fail-prev'), next: fail('tr-fail-next') }},
     pastEdge: getComputedStyle(id('past-edge')).display !== 'none',
     box: box(id('bar')),
-    parts: Object.fromEntries([['transport', 'transport'], ['stepper', 'tr-steps'],
-                               ['live', 'tr-live'], ['span', 'tr-span'],
+    parts: Object.fromEntries([['transport', 'transport'], ['live', 'tr-live'], ['span', 'tr-span'],
                                ['overview', 'overview']].map(([name, i]) => [name, box(id(i))])),
   }};
 }}"""
@@ -790,6 +797,12 @@ NEXT_FRAME = "() => new Promise(r => requestAnimationFrame(() => requestAnimatio
 BACK_TO_LIVE = "#tr-live"
 # The bar's − and + (a shorter, a longer window).
 SHORTER, LONGER = "#tr-shorter", "#tr-longer"
+# The transport's previous and next failure buttons, and how they read
+# (``BrowserProbe.bar``'s ``failures``) without a failure: both disabled,
+# their tooltips name and key only.
+PREV_FAILURE, NEXT_FAILURE = "#tr-fail-prev", "#tr-fail-next"
+NO_FAILURES = {"prev": {"disabled": True, "title": "Previous failure Shift+←", "red": False},
+               "next": {"disabled": True, "title": "Next failure Shift+→", "red": False}}
 
 # Recording frames handed straight to the page's store, then one render.
 _FEED = """(frames) => { for (const f of frames) {
@@ -1406,10 +1419,13 @@ class BrowserProbe:
         """The bar as shown (``_READ_BAR``): ``mode``, ``live`` (the live
         box: ``{"state", "word", "title"}``), ``time``, ``timeTip`` (the time
         the cursor flag shows, ``SHOWN_TIME``), ``goLive`` (the live box is a button),
-        ``span`` (the window's length), ``stepper`` (``{"shown", "count"}``:
-        "n/N" on failure n, else N), ``pastEdge`` (the past's frame round
-        the view), and the boxes of the bar (``box``) and of its ``parts``
-        (transport, stepper, live, span, overview)."""
+        ``span`` (the window's length), ``failures`` (the transport's
+        failure buttons, ``{"prev", "next"}``, each ``{"disabled", "title",
+        "red"}``: the tooltip names the failure it goes to, "Previous
+        failure, 2 of 3 Shift+←"; ``NO_FAILURES`` without one),
+        ``pastEdge`` (the past's frame round the view), and the boxes of the
+        bar (``box``) and of its ``parts`` (transport, live, span,
+        overview)."""
         return self.page.evaluate(_READ_BAR)
 
     def flag(self):

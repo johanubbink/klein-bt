@@ -21,7 +21,7 @@ eviction drops its oldest chunk:
   recording and after eviction, its box the zoomed-in strip's range (the
   Timeline's window), and a drag of the box pans the window;
 * Shift+arrows step through the root's failures (the synthetic tree fails
-  often), the stepper says which, a pin's click on either strip goes there
+  often), the failure buttons say which, a pin's click on either strip goes there
   and its tooltip names them, a step out of a short window brings the
   cursor two thirds along it, and one into an earlier tree run selects the
   node once that tree is drawn.
@@ -35,7 +35,7 @@ import unittest
 from klein.recording import Recording
 from klein.streaming import Streamer, backfill_frames
 from tests.harness.model import Model, fmt_elapsed, fmt_log, fmt_range, fmt_span, names, transitions
-from tests.harness.probes import LONGER, SHORTER
+from tests.harness.probes import LONGER, NEXT_FAILURE, PREV_FAILURE, SHORTER
 from tests.helpers import layout
 from tests.ui import LAYOUTS, DashboardCase, mid, overview_x
 
@@ -383,15 +383,16 @@ class EvictionTest(DashboardCase):
 
     def test_shift_arrows_step_failures_and_a_pin_click_selects_it(self):
         """The synthetic tree's root fails often: a pin per failure
-        (Model.failures) on both strips, the stepper counting them. From
-        live, Shift+← pauses on the last failure, its node selected and its
-        pin emphasised on both strips, the stepper saying "N/N"; Shift+← and
-        Shift+→ step on, and → (a transition) leaves the failure: the count
-        alone again. A pin's click goes to its failure, on either strip
+        (Model.failures) on both strips; the transport's failure buttons,
+        failure-red, name in their tooltips the failure each goes to ("n of
+        N"), and one with none that way is off. From live, Shift+← pauses on
+        the last failure, its node selected and its pin emphasised on both
+        strips; Shift+← and Shift+→ step on, → (a transition) leaves the
+        failure, and the buttons step as the keys do. A pin's click goes to its failure, on either strip
         (on the bar's, inside its box), and the zoomed-in strip's tooltip
         names the failures in the stretch under the pointer. Shift+→ at the
         last failure does nothing. A step out of a short window brings the
-        cursor two thirds along it. The stepper never moves the bar. A step
+        cursor two thirds along it. Nothing moves the bar. A step
         back into an earlier tree run draws its tree, then selects the
         failing node."""
         page, b = self.page, self.browser
@@ -407,18 +408,30 @@ class EvictionTest(DashboardCase):
         fails = model.failures()
         self.assertGreater(len(fails), 10)
         v, _x = self.assert_overview(model, synth.rec.debug_dump()["gaps"], "failures")
-        self.assertEqual(mode_left(), before, "the stepper's slot is kept")
-        self.assertEqual(b.bar()["stepper"], {"shown": True, "count": str(len(fails))})
+        self.assertEqual(mode_left(), before, "the failure buttons take no room of their own")
+        n = len(fails)
+
+        def assert_buttons(prev, nxt, what):
+            """The failure buttons go to failures prev and nxt (counted from
+            1), or are off with None."""
+            def read(word, key, k):
+                if k is None:
+                    return {"disabled": True, "title": f"{word} failure {key}", "red": False}
+                return {"disabled": False, "title": f"{word} failure, {k} of {len(fails)} {key}", "red": True}
+            self.assertEqual(b.bar()["failures"], {"prev": read("Previous", "Shift+←", prev),
+                                                   "next": read("Next", "Shift+→", nxt)}, what)
+
+        assert_buttons(n, None, "live")
         self.assertEqual((v["bar"]["current"], v["zoomed"]["current"]), ([], []))
 
         def assert_on(i, what):
-            """Paused on failure i: its node selected, the stepper and both
-            strips' current pins say so."""
+            """Paused on failure i: its node selected, both strips' current
+            pins say so, and the buttons go to its neighbours."""
             seg, seq, t, uid = fails[i]
             self.frame()
             self.assertEqual(page.evaluate("clock"), {"mode": "paused", "seg": seg, "seq": seq}, what)
             self.assertEqual(b.selection(), {"kind": "node", "uid": uid}, what)
-            self.assertEqual(b.bar()["stepper"]["count"], f"{i + 1}/{len(fails)}", what)
+            assert_buttons(i if i > 0 else None, i + 2 if i + 1 < len(fails) else None, what)
             v = b.overview()
             for where in ("bar", "zoomed"):
                 [(left, right)] = v[where]["current"]
@@ -435,8 +448,12 @@ class EvictionTest(DashboardCase):
         assert_on(len(fails) - 1, "Shift+→")
         self.assertTrue(b.key_acted("ArrowLeft"))
         self.frame()
-        self.assertEqual(b.bar()["stepper"]["count"], str(len(fails)), "off the failure")
+        assert_buttons(n - 1, n, "off the failure")
         self.assertEqual(b.overview()["bar"]["current"], [])
+        page.click(NEXT_FAILURE)
+        assert_on(n - 1, "the next failure's button")
+        page.click(PREV_FAILURE)
+        assert_on(n - 2, "the previous failure's button")
         # A pin's click, on the bar's strip (inside its box: a click on the box).
         v = b.overview()
         i = len(fails) // 2
@@ -478,7 +495,7 @@ class EvictionTest(DashboardCase):
         self.assertTrue(b.key_acted("ArrowLeft", shift=True))
         assert_on(i - 1, "stepped out of the window")
         self.assertEqual(page.evaluate("KleinWindow.get()")["t1"], round(fails[i - 1][2] + 200_000 / 3))
-        self.assertEqual(mode_left(), before, "the stepper never moves the bar")
+        self.assertEqual(mode_left(), before, "nothing moves the bar")
         # A new tree run (the tree loaded again: new node ids): from live,
         # Shift+← steps back across it to the earlier run's last failure,
         # whose tree is drawn first, then its node selected.

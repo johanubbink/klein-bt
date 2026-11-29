@@ -642,8 +642,7 @@ class RecorderTest(_PanelsCase):
 
     def fits(self):
         """Per view, live and paused: the page's scroll width, the window's,
-        the boxes of the bar's parts in order (transport, the stepper's slot,
-        the live box, the window's length, the overview) and the
+        the boxes of the bar's parts in order (the transport, the live box, the window's length, the overview) and the
         bar's box."""
         b, out = self.browser, []
         for view in ("timeline", "tree"):
@@ -656,8 +655,7 @@ class RecorderTest(_PanelsCase):
                 bar = b.bar()
                 widths = b.page.evaluate("() => [document.scrollingElement.scrollWidth, innerWidth]")
                 out.append([view, past, *widths,
-                            [bar["parts"][name] for name in ("transport", "stepper", "live", "span",
-                                                             "overview")], bar["box"]])
+                            [bar["parts"][name] for name in ("transport", "live", "span", "overview")], bar["box"]])
         return out
 
     def test_one_width_whatever_it_says_and_the_bar_stays_one_row(self):
@@ -696,7 +694,7 @@ class RecorderTest(_PanelsCase):
             self.assertEqual(got["boxes"], rest["boxes"], f"hovering {part} moved the recorder")
         # The live box and the window's length keep their place and width,
         # live or not.
-        slots = {tuple((i["left"], i["width"]) for i in items[2:4]) for *_, items, _ in fits}
+        slots = {tuple((i["left"], i["width"]) for i in items[1:3]) for *_, items, _ in fits}
         self.assertEqual(len(slots), 1, slots)
         self.assertEqual(slots.pop()[0][1], 94, "the live box's width")
         for view, past, page_width, window, items, bar in fits:

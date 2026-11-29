@@ -94,7 +94,7 @@ function barMode(rec, pos, online) {
 //   noBoards      an opened file without a .bb.jsonl sidecar: there is no
 //                 blackboard at any moment (body.no-blackboard)
 //   fails, failAt the failures shown (KleinRecording.failures; none from
-//                 the frames), for the stepper and the strips' pins, and
+//                 the frames), for the failure buttons and the strips' pins, and
 //                 the index of the one the cursor is on (failureAt)
 function frame({ rec, clock, nowMs, frames, support, online }) {
     const shown = cursor(rec, clock, nowMs);
@@ -489,7 +489,7 @@ function matchesBelow(tree, uids) {
 }
 
 // ------------------------------------------------------------------ //
-// Failures: the stepper's n of N, and where Shift+arrows go
+// Failures: the one the cursor is on, and where Shift+arrows go
 // ------------------------------------------------------------------ //
 // A failure (KleinRecording.failures) against the cursor's position, in
 // (segment, seq) order: negative before it, 0 on it.
@@ -497,8 +497,8 @@ function againstCursor(f, pos) {
     return f.segId - pos.seg || f.seq - pos.seq;
 }
 
-// The index in fails of the failure the cursor is on, or -1: the stepper
-// says "n/N" only there, so it clears once the cursor moves off it.
+// The index in fails of the failure the cursor is on, or -1: the strips
+// emphasise its pin only there, so it clears once the cursor moves off it.
 function failureAt(fails, pos) {
     if (!pos || pos.live) return -1;
     return fails.findIndex((f) => againstCursor(f, pos) === 0);

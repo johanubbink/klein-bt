@@ -896,7 +896,7 @@ function ranInTree(rec, treeId, t0, t1) {
 // "Failures".
 //
 // Read as records arrive, per segment, so a call reads only what came since
-// the last one (the overview and the stepper ask on every render).
+// the last one (the overview and the failure buttons ask on every render).
 const FAILURES = new WeakMap();     // rec -> {scans: Map(segId -> scan), key, list}
 const LEAVES = new WeakMap();       // layout tree -> Set of the uids without children
 

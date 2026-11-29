@@ -53,8 +53,8 @@ import unittest
 from klein.recording import Recording
 from klein.streaming import backfill_frames
 from tests.harness.model import (STATUS, Model, card_label, fmt_abs, fmt_elapsed, fmt_range, names, transitions)
-from tests.harness.probes import (BACK_TO_LIVE, BOARDS, GO_SHOWN, MODE, NEXT_FRAME, SETTLED, SHORTER,
-                                   SHOWN_TIME, SHOWN_TIME_TIP)
+from tests.harness.probes import (BACK_TO_LIVE, BOARDS, GO_SHOWN, MODE, NEXT_FRAME, NO_FAILURES, SETTLED,
+                                   SHORTER, SHOWN_TIME, SHOWN_TIME_TIP)
 from tests.helpers import layout
 from tests.ui import CARD_LABELS, DashboardCase, mid, overview_span, overview_t, overview_x
 
@@ -328,7 +328,7 @@ class LogTest(LogView, DashboardCase):
         spans what is kept (eviction moved its oldest moment) on to now, the
         zoomed-in strip is the window and the bar's box its range; both show
         the Model's outage gaps, tree-run tabs numbered without "#" and
-        failures (the mock's root never fails: no pins, and no stepper),
+        failures (the mock's root never fails: no pins, both failure buttons off),
         with the time since the robot was last seen hatched. The tooltip
         shows after 500 ms and states the stretch under the pointer and its
         transitions, then the recording's length. A click on either strip pauses there (the Model's state
@@ -354,7 +354,7 @@ class LogTest(LogView, DashboardCase):
         self.assertGreater(self.state["segments"][0]["id"], 0, "eviction dropped the oldest")
         self.assertTrue(v["bar"]["gaps"] and v["bar"]["runs"], v)
         self.assertEqual(self.model.failures(), [])
-        self.assertFalse(self.browser.bar()["stepper"]["shown"])
+        self.assertEqual(self.browser.bar()["failures"], NO_FAILURES)
         [(left, right)] = v["bar"]["offline"]
         self.assertAlmostEqual(left, x(head), delta=1)
         self.assertAlmostEqual(right, bar["left"] + bar["width"], delta=1)

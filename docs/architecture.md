@@ -67,8 +67,8 @@ The code:
   field that shows it, its list's markup `findlist.js` (pure; see
   [Search](#search)); `rail.js` is the rail: the view shown and its popovers,
   `keysheet.js` and `settings.js` (see [The rail](#the-rail)), and
-  `recorder.js` its recorder and Save. `bar.js` is the bar (its buttons,
-  stepper, live box, − 30 s + and the cursor keys' actions) and `overview.js` the
+  `recorder.js` its recorder and Save. `bar.js` is the bar (its transport with the failure buttons,
+  live box, − 30 s + and the cursor keys' actions) and `overview.js` the
   overview strips (the zoomed-in one's cursor flag too) (see [The bar and strips](#the-bar-and-strips)). The Timeline view holds
   `timeline.js` (the Timeline: its painting and gestures, over `rows.js`,
   its rows and their folds, and `tracks.js`, what is drawn along its axis,
@@ -751,13 +751,15 @@ board panel's input is `KleinView.panel`'s:
   readers, from `KleinBlackboard.keyInfo`; `query`: the search field's). `fails` and `at` are the frame's `fails` and `failAt`:
   `KleinRecording.failures(rec)` while the recording is the source (else
   none) and the one the cursor is on (`KleinView.failureAt`), worked out
-  once per render for the stepper and both strips. `offline` is the time
+  once per render for the failure buttons and both strips. `offline` is the time
   since the robot was last seen (`KleinConnection.offlineFor()`, µs) while
   the mode is Offline, else 0: the live box's tooltip counts it and both strips
   run on by it, so offline app.js renders once a second (one timer). They move
   the cursor through one `seek(clock)` (`KleinBar.connect`,
   `KleinTimeline.connect`, each strip's `connect`; the Log's row clicks go
-  through the transport's, `KleinLog.onPick`),
+  through the transport's, `KleinLog.onPick(KleinBar.goTo)`; the bar steps
+  the Log's rows through its `stepRow` and `follow` hooks, `KleinLog.step`
+  and `KleinLog.setFollow`, so it imports no other feature module),
   which sets the clock and asks for a render, and the window through
   `KleinWindow`'s moves, which repaint both at once (`onMove`). The rows,
   the tree map and the Log select and hover through app.js's one set of
@@ -1133,12 +1135,13 @@ strip), and the camera's viewport ends at the zoomed-in strip's top. Left to rig
 nothing moves between modes. There is no clock: the cursor flag says the
 time shown (below).
 
-Every part sits 4 px from the next (rules §7.8); the transport, the
-stepper and `− 30 s +` are boxed groups (rules §3, row 4).
+Every part sits 4 px from the next (rules §7.8); the transport and
+`− 30 s +` are boxed groups (rules §3, row 4).
 
-- **The transport**, a boxed group of icon buttons: oldest (Home; an
-  opened file's start), previous transition (←), play or pause (Space) and
-  next transition (→), each tooltip its name and key ("Previous
+- **The transport**, a boxed group of icon buttons, `|◁ ‹✕ ‹ ▷ › ✕›`:
+  oldest (Home; an opened file's start), previous failure (Shift+←),
+  previous transition (←), play or pause (Space), next transition (→) and
+  next failure (Shift+→), each tooltip its name and key ("Previous
   transition ←"). The steps go to the previous/next row of the Log as
   filtered, in either view (the same rule as ↑/↓, see
   [The Timeline view](#the-timeline-view)): with no filter that is
@@ -1149,22 +1152,22 @@ stepper and `− 30 s +` are boxed groups (rules §3, row 4).
   time stay put: `pause(seg, headSeq, t)` with `t =
   KleinCursor.shownTime(pos, rec)` as last painted (live shows the newest
   blackboard sample, so `bbAt(seg, t)` keeps it). Play plays on from there.
-  At an opened file's end play is off. Without a recording all four are
+  At an opened file's end play is off. Without a recording all six are
   off.
-- **The failure stepper**, a 128 px boxed slot (`9999/9999` fits): the
-  pin-shaped previous and next icons (Shift+← / Shift+→) round the failure
-  mark and the count, `n/N` while the cursor is on failure n, else `N`.
-  With no failures the slot stays, empty, so the bar never moves. A step
-  (`KleinView.failureStep`, in (segment, seq) order; live, every failure
-  lies before the cursor) pauses just after the root's failing record and
-  selects the failure's node (`KleinBar.goToFailure`); if that
-  failure is in another tree run, the node is selected once the next
-  render has drawn its tree (a deferred selection, see
-  [Selection](#selection)). The count's `n` is derived from the position
-  each render (`KleinView.failureAt`), so it clears as soon as the cursor
-  leaves the failure. An arrow with nothing that way is disabled. An
-  opened file counts only its own failures, from 1. Failures are
-  defined under [Failures](#failures).
+- **The failure buttons**, in the transport: pin-shaped previous and
+  next icons, failure-red while they have a failure to go to. They are
+  always there, off with no failure that way (none at all, the first or
+  the last, live for next), so nothing reserves room and nothing shifts;
+  the freed width is the long strip's. There is no count in the bar: each
+  button's tooltip counts the failure it goes to ("Previous failure, 2 of
+  3 Shift+←"; off, its name and key only). A step (`KleinView.failureStep`,
+  in (segment, seq) order; live, every failure lies before the cursor)
+  pauses just after the root's failing record and selects the failure's
+  node (`KleinBar.goToFailure`); if that failure is in another tree run,
+  the node is selected once the next render has drawn its tree (a
+  deferred selection, see [Selection](#selection)). An opened file counts
+  only its own failures, from 1. Failures are defined under
+  [Failures](#failures).
 - **The live box**, 94 px wide (rules §7.10): one control in one place, the
   mode and the way out of it. `KleinView.frame`'s `mode` picks it:
 
@@ -1181,8 +1184,7 @@ stepper and `− 30 s +` are boxed groups (rules §3, row 4).
   action. Offline at the head the play button stays pause: the cursor still
   follows the head, and pausing there works. Data hooks:
   `#tr-live[data-mode]` (the mode), `#tr-live[data-state]`,
-  `body[data-mode]`, and the stepper's `#tr-steps[data-empty]` with no
-  failures.
+  and `body[data-mode]`.
 - **The cursor flag** (rules §7.3), in the past and a file: the moment
   shown as the time elapsed since the session's start (`rec.tOrigin`, see
   [Recording model](#recording-model); `format.js`'s `elapsed`: one
@@ -1554,7 +1556,7 @@ acted. The cursor's handlers are `KleinBar.actions`, the canvas's
 | Key | Does | Button |
 |---|---|---|
 | ← / → (and ↑ / ↓) | previous / next transition as filtered | the bar's steps |
-| Shift+← / Shift+→ | previous / next failure (see [Failures](#failures)); out of the window in the past or a file, the window brings the cursor two thirds along | the stepper's pins |
+| Shift+← / Shift+→ | previous / next failure (see [Failures](#failures)); out of the window in the past or a file, the window brings the cursor two thirds along | the transport's failure buttons |
 | Space | play / pause (live: pause there; an opened file's end: nothing) | play / pause |
 | Home | pause at the oldest kept moment: `rec.tMin`, the records of that µs applied (an opened file: its first moment) | oldest |
 | End | go live (an opened file: its end) | Go live |

@@ -142,7 +142,11 @@ const strips = {
 for (const strip of Object.values(strips)) {
     strip.connect({ seek, failure: (f) => KleinBar.goToFailure(f) });
 }
-KleinBar.connect({ seek, selectFailing: (f) => selectIn(f.segId, f.uid) });
+KleinBar.connect({
+    seek, selectFailing: (f) => selectIn(f.segId, f.uid),
+    stepRow: KleinLog.step, follow: KleinLog.setFollow,
+});
+KleinLog.onPick(KleinBar.goTo);
 // Every view that selects gets the selection's gestures (gestures): the
 // Timeline (a label, a bar), the tree map (a dot), the Log (a row), the
 // canvas (a card), the Blackboard panel (a key row) and the inspector (a

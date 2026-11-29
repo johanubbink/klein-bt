@@ -34,7 +34,7 @@ from pathlib import Path
 from klein.recording import decode_state
 from tests.harness import btlog_ref
 from tests.harness.model import BB_SAMPLE, Model, fmt_elapsed, fmt_log, fmt_range, transitions
-from tests.harness.probes import BACK_TO_LIVE, BOARDS, GatewayProbe
+from tests.harness.probes import BACK_TO_LIVE, BOARDS, NO_FAILURES, GatewayProbe
 from tests.helpers import T11_BOARDS, T11_SIDECAR, opened, sidecar_at, t11_sidecar
 from tests.ui import LAYOUTS, DashboardCase, mid, overview_span, overview_t
 
@@ -154,7 +154,7 @@ class OpenFileTest(DashboardCase):
         whatever the window (it is never longer than 8 windows), nothing
         marked on it
         (one tree run, no gaps; the file's root never fails: no pins, and
-        the stepper counts no failure); at the file's end, its box (the
+        both failure buttons are off); at the file's end, its box (the
         window) and the zoomed-in strip end there with the cursor's line.
         The zoomed-in strip's ticks count from the file's start, and the
         tooltip states the stretch from the file's start too, then the
@@ -172,7 +172,7 @@ class OpenFileTest(DashboardCase):
         self.assertEqual((bar["t0"], bar["t1"], bar["fits"]), (self.first, end, True), "the whole file")
         self.assertEqual((v["bar"]["gaps"], v["bar"]["runs"], v["bar"]["pins"]), ([], [], []))
         self.assertEqual(model.failures(), [])
-        self.assertFalse(self.browser.bar()["stepper"]["shown"])
+        self.assertEqual(self.browser.bar()["failures"], NO_FAILURES)
         self.assertAlmostEqual(mid(v["zoomed"]["cursor"]), zoomed["left"] + zoomed["width"], delta=1)
         ticks = v["zoomed"]["ticks"]
         self.assertTrue(ticks and ticks[0] in ("0:00", "0:01", "0:02", "0:05"), ticks)

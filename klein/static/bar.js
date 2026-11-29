@@ -1,8 +1,8 @@
 // bar.js — the bar (docs/ui-rules.md §7.8), one row: the transport
-// (oldest, previous, play/pause, next), the failure stepper (the pin-shaped
-// arrows, the failure mark and the count: "n/N" while the cursor is on
-// failure n, else N; its slot kept, empty, with no failures), the live box
-// and − 30 s +; the overview strip after them is overview.js's. No clock:
+// (oldest, previous failure, previous, play/pause, next, next failure; a
+// failure button off with no failure that way, its tooltip naming the one
+// it goes to: "Previous failure, 2 of 3 Shift+←"), the live box and
+// − 30 s +; the overview strip after them is overview.js's. No clock:
 // the cursor flag says the time (overview.js, timeline.js).
 // The live box (§7.10) is one control in one place, the mode and the way
 // out of it: `● Live`, Go live in the past, `● End` at a file's end and Go
@@ -12,10 +12,10 @@
 // also has the cursor keys' actions, each doing what its
 // button does (app.js's key listener runs them), and makes the shared
 // cursor's moves from the bar: a step to the Log's previous or next row as
-// filtered, from either view (KleinLog.step), the previous or next failure
-// (Shift+arrows, a pin's click: goToFailure), play and pause, Home, back to
-// live, and a Log row's click (KleinLog.onPick).
-// app.js calls KleinBar.update on every render and connects its seek
+// filtered, from either view (the stepRow hook: KleinLog.step), the
+// previous or next failure (Shift+arrows, a pin's click: goToFailure), play
+// and pause, Home, back to live, and a Log row's click (goTo).
+// app.js calls KleinBar.update on every render and connects its hooks
 // (KleinBar.connect).
 // See docs/architecture.md, "The bar and strips".
 
@@ -24,11 +24,13 @@ import * as F from "./format.js";
 import * as W from "./window.js";
 import * as KleinView from "./view.js";
 import * as KleinIcons from "./icons.js";
-import * as KleinLog from "./log.js";
 import { blurOnClick, setText, setAttr } from "./ui.js";
 
-// app.js: move the shared cursor, and select a failure's node.
-let hooks = { seek() {}, selectFailing() {} };
+// app.js: move the shared cursor, select a failure's node, the Log's row
+// one up or down from a position (KleinLog.step: the row, null at either
+// end, false with no Log), and whether the Log follows live
+// (KleinLog.setFollow).
+let hooks = { seek() {}, selectFailing() {}, stepRow: () => false, follow() {} };
 let rec = null;                     // the recording last shown
 let pos = null;                     // the position last shown, or moved to here since
 let shown = { mode: "offline", detail: "", offline: 0, fails: [], at: -1 };   // update()'s context
@@ -59,19 +61,19 @@ function setClock(clock) {
 
 // Pause just after the record (segId, seq): a step, or a Log row's click.
 function goTo(segId, seq) {
-    KleinLog.setFollow(false);
+    hooks.follow(false);
     setClock(C.pause(segId, seq + 1));
 }
 
 function goLive() {
-    KleinLog.setFollow(true);
+    hooks.follow(true);
     setClock(C.live());
 }
 
 // A failure (KleinRecording.failures): paused just after its root's
 // record, its node selected. Shift+arrows and a pin's click.
 function goToFailure(f) {
-    KleinLog.setFollow(false);
+    hooks.follow(false);
     setClock(C.pause(f.segId, f.seq));
     hooks.selectFailing(f);
 }
@@ -86,16 +88,16 @@ function stepFailure(dir) {
 
 // Home: paused at the oldest kept moment.
 function goOldest() {
-    KleinLog.setFollow(false);
+    hooks.follow(false);
     setClock(C.pauseAt(rec, rec.tMin));
 }
 
-// One row up (-1) or down (+1) the Log as filtered (KleinLog.step), whichever
+// One row up (-1) or down (+1) the Log as filtered (the stepRow hook), whichever
 // view is shown: the step buttons and ←/→. At either end the cursor stays
 // put. False when the key does nothing here.
 function stepRow(dir) {
     if (!pos) return false;
-    const row = KleinLog.step(pos, dir);
+    const row = hooks.stepRow(pos, dir);
     if (row) goTo(row.seg, row.seq);
     return row !== false;
 }
@@ -115,10 +117,8 @@ const spanGroup = document.getElementById("tr-span");
 const shorterButton = document.getElementById("tr-shorter");
 const longerButton = document.getElementById("tr-longer");
 const spanInput = document.getElementById("tr-span-value");
-const steps = document.getElementById("tr-steps");
 const failPrev = document.getElementById("tr-fail-prev");
 const failNext = document.getElementById("tr-fail-next");
-const failCount = document.getElementById("tr-fail-count");
 let painted = { pos: null, t: null };   // the position the bar last painted, and its time shown
 
 oldestButton.innerHTML = KleinIcons.icon("skipBack");
@@ -128,7 +128,6 @@ shorterButton.innerHTML = KleinIcons.icon("minus");
 longerButton.innerHTML = KleinIcons.icon("plus");
 failPrev.innerHTML = KleinIcons.icon("pinPrev");
 failNext.innerHTML = KleinIcons.icon("pinNext");
-document.getElementById("tr-fail-mark").innerHTML = KleinIcons.statusMark("FAILURE");
 
 // The live box's states: its mark (a mode mark before the word) or icon
 // (after it, on the two that act) and its word.
@@ -156,20 +155,22 @@ function paintBar() {
     playButton.disabled = !pos || atFileEnd();
     setAttr(oldestButton, "title", file ? "Start Home" : "Oldest Home");
     paintPlay(playing);
-    paintSteps();
+    paintFailure(failPrev, -1);
+    paintFailure(failNext, 1);
     paintLive();
     paintSpan();
     painted = { pos, t: pos ? C.shownTime(pos, rec) : null };
 }
 
-// The failure stepper: hidden (its slot kept) with no failures; each arrow
-// disabled with nothing that way.
-function paintSteps() {
-    const { fails, at } = shown;
-    steps.toggleAttribute("data-empty", !pos || fails.length === 0);
-    setText(failCount, at >= 0 ? `${at + 1}/${fails.length}` : String(fails.length));
-    failPrev.disabled = !KleinView.failureStep(fails, pos, -1);
-    failNext.disabled = !KleinView.failureStep(fails, pos, 1);
+// A failure button: off with no failure that way (dir -1 previous, 1
+// next), else its tooltip counts the one it goes to.
+const FAILURE_TITLE = { [-1]: ["Previous failure", "Shift+←"], 1: ["Next failure", "Shift+→"] };
+function paintFailure(button, dir) {
+    const { fails } = shown;
+    const f = KleinView.failureStep(fails, pos, dir);
+    const [name, key] = FAILURE_TITLE[dir];
+    button.disabled = !f;
+    setAttr(button, "title", f ? `${name}, ${fails.indexOf(f) + 1} of ${fails.length} ${key}` : `${name} ${key}`);
 }
 
 let playIcon = null;
@@ -278,7 +279,6 @@ spanInput.addEventListener("keydown", (event) => {
 spanInput.addEventListener("blur", paintSpan);
 failPrev.addEventListener("click", () => stepFailure(-1));
 failNext.addEventListener("click", () => stepFailure(1));
-KleinLog.onPick(goTo);
 // A mouse click on any of the bar's buttons lets go of the focus, so the
 // keys work at once.
 blurOnClick(bar);
@@ -312,4 +312,4 @@ function connect(h) {
     hooks = { ...hooks, ...h };
 }
 
-export { update, goLive, goToFailure, actions, connect };
+export { update, goTo, goLive, goToFailure, actions, connect };

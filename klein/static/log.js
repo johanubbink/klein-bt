@@ -57,7 +57,7 @@ const logDropped = document.getElementById("log-dropped");
 
 let rec = null;                     // the recording and position last shown
 let pos = null;
-let pick = () => {};                // bar.js: pause just after a row (onPick)
+let pick = () => {};                // app.js (KleinBar.goTo): pause just after a row (onPick)
 // app.js: select a row's node ({kind: "node", uid, seg}: in its segment's
 // tree), and a row hovered (its uid and segment; null, null: none).
 let hooks = { select() {}, hover() {} };
@@ -416,8 +416,8 @@ function debugRows() {
     return { count: rows.count, keys, filter: query };
 }
 
-// bar.js gives the move a row's click makes: fn(segId, seq) pauses the
-// shared cursor just after that record.
+// app.js gives the move a row's click makes (KleinBar.goTo): fn(segId,
+// seq) pauses the shared cursor just after that record.
 function onPick(fn) {
     pick = fn;
 }

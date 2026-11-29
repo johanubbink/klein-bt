@@ -1866,8 +1866,8 @@ def _fold_summary_cases():
 
 
 def _failure_step_cases():
-    """``failureAt(fails, pos)``, the failure the cursor is on (the stepper's
-    n of N), and ``failureStep(fails, pos, dir)``, the one Shift+← (-1) or
+    """``failureAt(fails, pos)``, the failure the cursor is on (the strips'
+    current pin), and ``failureStep(fails, pos, dir)``, the one Shift+← (-1) or
     Shift+→ (1) goes to: in (segment, seq) order; live, every failure lies
     before the cursor."""
     fails = [{"segId": 0, "seq": 5, "t": 50, "uid": 3}, {"segId": 0, "seq": 9, "t": 90, "uid": 4},

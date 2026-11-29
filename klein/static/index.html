@@ -130,27 +130,23 @@
     <div id="zoomed" aria-label="Window"></div>
 
     <!-- The bar (bar.js; docs/ui-rules.md §7.8), one row right of the
-         rail in both views: the transport, the failure stepper (the
-         pin-shaped arrows, the failure mark and "n/N"; the slot kept with no
-         failures), the live box (the mode, and the way back to live or a
-         file's end), − 30 s + (the window's length, typed or stepped) and
-         the long strip (overview.js) to the right edge, its scrollbar
-         under it. -->
+         rail in both views: the transport (oldest, previous failure,
+         previous transition, play, next transition, next failure; the
+         failure buttons off with no failure that way), the live box (the
+         mode, and the way back to live or a file's end), − 30 s + (the
+         window's length, typed or stepped) and the long strip
+         (overview.js) to the right edge, its scrollbar under it. -->
     <footer id="bar" aria-label="Transport">
         <div id="transport" class="boxed" role="group" aria-label="Playback">
             <button id="tr-oldest" class="icon-button" type="button" aria-label="Oldest"></button>
+            <button id="tr-fail-prev" class="icon-button" type="button" data-failure
+                    aria-label="Previous failure" title="Previous failure Shift+←"></button>
             <button id="tr-prev" class="icon-button" type="button"
                     aria-label="Previous transition" title="Previous transition ←"></button>
             <button id="tr-play" class="icon-button" type="button" aria-label="Play"></button>
             <button id="tr-next" class="icon-button" type="button"
                     aria-label="Next transition" title="Next transition →"></button>
-        </div>
-        <div id="tr-steps" class="boxed" role="group" aria-label="Failures">
-            <button id="tr-fail-prev" class="icon-button" type="button"
-                    aria-label="Previous failure" title="Previous failure Shift+←"></button>
-            <span id="tr-fail-mark"></span>
-            <span id="tr-fail-count"></span>
-            <button id="tr-fail-next" class="icon-button" type="button"
+            <button id="tr-fail-next" class="icon-button" type="button" data-failure
                     aria-label="Next failure" title="Next failure Shift+→"></button>
         </div>
         <button id="tr-live" type="button" data-mode="offline"

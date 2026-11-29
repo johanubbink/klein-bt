@@ -25,7 +25,7 @@ from pathlib import Path
 from klein.routes import STATIC_DIR
 from tests.harness.oracles import state_in_frames, state_matches
 from tests.harness.model import BB_STREAMING, Model
-from tests.harness.probes import BOARDS, MODE, SHOTS as SHOTS_ON, GatewayProbe
+from tests.harness.probes import BOARDS, MODE, NO_FAILURES, SHOTS as SHOTS_ON, GatewayProbe
 from tests.harness.targets import PYTHON, MockTarget, _ready_robot, launch
 from klein import mock_robot
 from tests.harness.model import fuzzy_score
@@ -286,7 +286,7 @@ class RenderTest(DashboardCase):
                     # failures to step through.
                     b.page.click("#overview")
                     self.assertEqual(b.strips_bare(), [[True, 0], [True, 0], None, None])
-                    self.assertFalse(b.bar()["stepper"]["shown"])
+                    self.assertEqual(b.bar()["failures"], NO_FAILURES)
                     # ...and the transport has nothing to step through:
                     # Live, no time (nothing recorded), no Go live and no zoom.
                     bar = b.bar()

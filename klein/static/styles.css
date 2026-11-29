@@ -1118,7 +1118,7 @@ body { --insp-top: 40px; }
 }
 
 /* ------------------------------------------------------------------ */
-/* The bar — transport, stepper, live box, clock, − 30 s +, overview    */
+/* The bar — transport, live box, − 30 s +, overview                    */
 /* ------------------------------------------------------------------ */
 /* One row along the bottom, right of the rail, in both views (the
    Blackboard panel ends above it), packed (rules §7.8): 4 px between the
@@ -1162,19 +1162,10 @@ body:not([data-view="timeline"]) #bar {
     overflow: hidden;
 }
 .boxed .icon-button { width: 22px; height: 22px; border-radius: 0; }
-/* The failure stepper (rules §7.8): the pin-shaped arrows round the
-   failure mark and "n/N"; with no failures its slot stays, empty. Wide
-   enough for "9999/9999". */
-#tr-steps { width: 128px; gap: 2px; }
-#tr-steps[data-empty] { visibility: hidden; }
-#tr-fail-mark { display: inline-flex; }
-#tr-fail-mark .mk { width: 14px; height: 14px; }
-#tr-fail-count {
-    flex: 1;
-    text-align: center;
-    color: var(--text-muted);
-    font-variant-numeric: tabular-nums;
-}
+/* The transport's failure buttons (rules §7.8): failure-red while they
+   have a failure to go to, hovered too; the red comes and goes at once. */
+#transport [data-failure] { transition: background-color var(--t-fast); }
+#transport [data-failure]:not(:disabled) { color: var(--color-FAILURE); }
 /* The live box (rules §7.10): one 94 px box in every mode, a word and a
    mark. Live and End success-tinted and inert; Go live and Go to end the
    primary button (rules §3, row 3), their icon after the word; Offline

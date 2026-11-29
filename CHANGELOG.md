@@ -20,7 +20,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   branch where nothing ran.
 - **Overview strips**: activity, failure pins and run numbers in the bar,
   and a zoomed-in strip across the Tree view.
-- **Shift+← / Shift+→ step through failures**; a pin's click goes to one.
+- **Shift+← / Shift+→ step through failures**, as do the transport's red failure buttons (the count in their tooltips); a pin's click goes to one.
 - **`klein-bt-mock --tree nested`**: a third mock tree, with a subtree
   inside a subtree and branches that never run.
 - **`klein-bt-mock` runs a robot barista by default**: 76 nodes, orders that fail now and then; `--tree crossdoor` for t11's tree.

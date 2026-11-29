@@ -222,8 +222,8 @@ Groot2 request on its own socket, for driving a target without klein.
   `set_setting(setting, value)`, `set_layout(value)` and `tree_layout()`
   (a choice in the settings, as shown and as a person makes it), `bar()`
   (the mode, the live box's state, word and tooltip, the time shown and its
-  tooltip, whether the live box acts, the window's length, the failure
-  stepper, the past's edge and the boxes of the bar's parts;
+  tooltip, whether the live box acts, the window's length, the transport's
+  failure buttons (off or on, tooltip, red), the past's edge and the boxes of the bar's parts;
   tests read the time shown only there, through `SHOWN_TIME` /
   `SHOWN_TIME_TIP` or `flag()` (the shown view's cursor flag, its
   `[data-time]` hook: text, tooltip, side, view and boxes; `None` live and

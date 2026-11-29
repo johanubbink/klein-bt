@@ -42,6 +42,9 @@ ALONE = {
     "tests.integration.test_gateway_recording.MockRecordingTest",
     # No main-thread task over 100 ms: under -j 4 a 9 ms task took 116.
     "tests.ui.test_log.HundredThousandRowsTraceTest",
+    # A throttled bar rebuild must reach the head within 20 s: under -j 4 it
+    # timed out in about 1 full run in 3, and passed alone every time.
+    "tests.ui.test_eviction.EvictionTest",
 }
 
 

@@ -45,6 +45,9 @@ browser dashboard.
   incremental binary record frames).
 - `klein/mock_robot.py` — fake publisher (`klein-bt-mock`) for robot-free runs:
   `ScriptedPublisher` / `ReplayPublisher` and a socket-free `handle()`.
+- `klein/mock_barista.py` — the mock's default tree, a robot barista (76 nodes,
+  Rinse used twice), and the small tick interpreter that writes its script
+  from a table of orders; no wire code.
 - `klein/static/` — dashboard, native ES modules, no build step: `index.html`
   sets the theme and loads D3, then `app.js` (the root: the hooks, `render`, the one key listener, the one
   selection, and the one "Page globals" block the tests and scripts use), which imports the rest:

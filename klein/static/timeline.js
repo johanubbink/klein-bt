@@ -175,22 +175,17 @@ ruler.addEventListener("pointerdown", (event) => {
     scrub(ruler, event);
 });
 
-// A click on a lane without a drag: on a bar (or a key's lane) select its
-// row's node (key) and move the cursor there; elsewhere only the cursor.
-function laneClick(event) {
-    if (event.clientX < Tracks.trackLeft()) return;
-    const row = Rows.rowOf(event.target);
-    if (row && (row.item.key !== undefined || Tracks.onBar(row.item, event.clientX))) {
-        const sel = Rows.selectionOf(row.item);
-        if (sel) hooks.select(sel);
-    }
-    seekTime(Tracks.timeAt(event.clientX));
-}
+// The press on the lanes that a click ends: the row pressed (the release's
+// target is the lanes, which hold the pointer) and whether it panned; and
+// whether the last click selected (its double-click undoes that).
+let press = null;
+let pressSelected = false;
 
 // The lanes: grab the playhead to scrub; elsewhere, drag to pan the time
-// axis, and a click without a drag selects or seeks (laneClick). The label
+// axis, and a release without a drag moves the cursor there. The label
 // column selects and folds (below).
 lanes.addEventListener("pointerdown", (event) => {
+    press = null;
     if (event.button !== 0 || !pos || event.target.closest(".tl-label")) return;
     if (event.target === playhead) {
         scrub(lanes, event);
@@ -198,14 +193,35 @@ lanes.addEventListener("pointerdown", (event) => {
     }
     const startX = event.clientX;
     const startT1 = W.get().t1;
-    let panned = false;
+    const pressed = press = { row: Rows.rowOf(event.target), panned: false };
     drag(lanes, event, (e) => {
-        if (!panned && Math.abs(e.clientX - startX) < 3) return;
-        panned = true;
+        if (!pressed.panned && Math.abs(e.clientX - startX) < 3) return;
+        pressed.panned = true;
         W.set(startT1 - (e.clientX - startX) * W.get().span / Tracks.trackWidth());
     }, (e) => {
-        if (!panned && e.type === "pointerup") laneClick(e);
+        if (!pressed.panned && e.type === "pointerup" && e.clientX >= Tracks.trackLeft()) {
+            seekTime(Tracks.timeAt(e.clientX));
+        }
     });
+});
+
+// A click on a lane without a drag: on a bar (or a key's lane) it selects
+// its row's node (key), as a click its double-click undoes; a double-click's
+// second click puts back the selection its first one replaced (rules §4).
+lanes.addEventListener("click", (event) => {
+    const pressed = press;
+    press = null;
+    if (!pressed || pressed.panned || event.clientX < Tracks.trackLeft()) return;
+    const { row } = pressed;
+    const on = row && (row.item.key !== undefined || Tracks.onBar(row.item, event.clientX));
+    const sel = on ? Rows.selectionOf(row.item) : null;
+    if (event.detail < 2) {
+        pressSelected = Boolean(sel);
+        if (sel) hooks.select(sel, { click: true });
+    } else if (pressSelected) {
+        pressSelected = false;
+        hooks.restoreSelection();
+    }
 });
 
 // A label's click selects its node or key; its chevron (or +N) folds the

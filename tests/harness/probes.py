@@ -583,11 +583,26 @@ _TIMELINE_ROWS = """() => [...document.querySelectorAll('#tl-rows .tl-row')].map
   const fold = r.querySelector('[data-part=fold]');
   return { id: r.dataset.id, uid: r.dataset.uid === undefined ? null : Number(r.dataset.uid),
            board: r.dataset.board ?? null, key: r.dataset.key ?? null,
-           header: r.classList.contains('tl-header'), context: r.hasAttribute('data-context'),
+           header: r.hasAttribute('data-header'), context: r.hasAttribute('data-context'),
            folded: r.hasAttribute('data-folded'), expandable: !!r.querySelector('[data-part=chevron]'),
            fold: fold ? fold.textContent : null, worst: fold ? fold.dataset.worst : null,
            selected: r.hasAttribute('data-selected'), link: r.dataset.link ?? null,
            hover: r.hasAttribute('data-hover') };
+})"""
+
+# Every Timeline row's shapes on screen, from their data hooks: its uid, id,
+# whether it heads a section, its tint, its row's middle (y), and per kind
+# (bars, caps, marks: data-shape) [left, right, status], the changes below
+# a folded row (kids) and a header's failures inside it (fails) [left, right].
+_TIMELINE_SHAPES = """() => [...document.querySelectorAll('#tl-rows [data-id]')].map(r => {
+  const shapes = (kind) => [...r.querySelectorAll(`[data-shape="${kind}"]`)].map(e => {
+    const b = e.getBoundingClientRect();
+    return [b.left, b.right, e.dataset.status === undefined ? null : Number(e.dataset.status)]; });
+  const box = r.getBoundingClientRect();
+  return { uid: r.dataset.uid === undefined ? null : Number(r.dataset.uid), name: r.dataset.id,
+           header: r.hasAttribute('data-header'), tint: r.dataset.tint, y: box.top + box.height / 2,
+           bars: shapes('bar'), caps: shapes('cap'), marks: shapes('mark'), kids: shapes('kid'),
+           fails: shapes('fail') };
 })"""
 
 # The Log's rows in view, top to bottom, from their data hooks: record (seg,
@@ -947,6 +962,10 @@ class BrowserProbe:
     def timeline_rows(self):
         """The Timeline's rows as listed, in order (``_TIMELINE_ROWS``)."""
         return self.page.evaluate(_TIMELINE_ROWS)
+
+    def timeline_shapes(self):
+        """Every Timeline row's shapes on screen (``_TIMELINE_SHAPES``)."""
+        return self.page.evaluate(_TIMELINE_SHAPES)
 
     def timeline_row(self, row):
         """A locator for the Timeline's row of a node (``row`` its uid) or a

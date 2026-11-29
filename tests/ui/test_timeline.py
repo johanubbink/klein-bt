@@ -85,18 +85,6 @@ _READ = """() => ({
 # to count as gone: either way at the head, with no Go live.
 AT_HEAD = (["live", False], ["offline", False])
 
-# Every row's shapes on screen ([left, right, class] by kind) and its tint.
-_ROW_SHAPES = """() => [...document.querySelectorAll('#tl-rows .tl-row')].map(r => {
-  const shapes = (sel) => [...r.querySelectorAll(sel)].map(e => {
-    const b = e.getBoundingClientRect(); return [b.left, b.right, e.className]; });
-  return { uid: r.dataset.uid === undefined ? null : Number(r.dataset.uid), name: r.dataset.id,
-           header: r.classList.contains('tl-header'),
-           tint: getComputedStyle(r).getPropertyValue('--tint').trim(),
-           bars: shapes('.tl-bar'), caps: shapes('.tl-cap'), marks: shapes('.tl-mark'),
-           subs: shapes('.tl-sub') };
-})"""
-
-
 def shot(browser, name):
     """A screenshot with the whole tree in view (R) and every card settled."""
     browser.page.evaluate("() => document.activeElement && document.activeElement.blur()")
@@ -325,6 +313,21 @@ class TimelineTest(DashboardCase):
             self.assertNotIn(6, self.row_uids())
             self.assertEqual(b.selection(), {"kind": "node", "uid": PICKLOCK})
             self.assertIn(6, self.card_uids())
+            # A bar's click selects its node; a bar's double-click (away
+            # from the playhead the click left) puts back the selection its
+            # first click replaced, as a label's does.
+            bars = [(r["uid"], (bar[0] + bar[1]) / 2, r["y"]) for r in b.timeline_shapes()
+                    if r["uid"] not in (None, PICKLOCK) for bar in r["bars"] if bar[1] - bar[0] >= 8]
+            uid, x, y = bars[0]
+            b.select(PICKLOCK)
+            self.page.mouse.click(x, y)
+            self.frame()
+            self.assertEqual(b.selection(), {"kind": "node", "uid": uid}, "a bar's click selects")
+            _uid, x2, y2 = next(bar for bar in bars if abs(bar[1] - x) > 20)
+            b.select(PICKLOCK)
+            self.page.mouse.dblclick(x2, y2)
+            self.frame()
+            self.assertEqual(b.selection(), {"kind": "node", "uid": PICKLOCK}, "its double-click restores")
             # Selecting a node a row fold hides unfolds its row ancestors,
             # once; the canvas's folds stay as they were.
             b.click_row(DOOR_CLOSED, "chevron")
@@ -929,9 +932,9 @@ class TimelineReplayTest(DashboardCase):
         # And four FAILURE marks on the door's section header, which its
         # test needs (a late arm can miss the first mission's first ones).
         page.wait_for_function("kleinDebug().head - kleinDebug().segments[0].tBegin > 3600000"
-                               " && document.querySelector('#tl-rows .tl-mark')"
+                               " && document.querySelector('#tl-rows [data-shape=mark]')"
                                " && document.querySelectorAll("
-                               "'#tl-rows .tl-header[data-uid=\"7\"] .tl-sub.s-3').length >= 4",
+                               "'#tl-rows [data-header][data-uid=\"7\"] [data-shape=fail]').length >= 4",
                                timeout=15000, polling=100)
         # That mark settled: the head well past it.
         page.wait_for_function("(h) => kleinDebug().head >= h",
@@ -946,7 +949,7 @@ class TimelineReplayTest(DashboardCase):
         page.evaluate("() => KleinWindow.fit()")
         cls.frame()
         cls.tl = page.evaluate("() => KleinTimeline.debug()")
-        cls.rows = page.evaluate(_ROW_SHAPES)
+        cls.rows = cls.browser.timeline_shapes()
         cls.dump = cls.gw.require_debug_state()
         cls.model = Model(cls.dump)
 
@@ -977,13 +980,13 @@ class TimelineReplayTest(DashboardCase):
             for t, status in caps:
                 if edge < self.x(t) < settled:
                     counts["cap"] += 1
-                    self.assertTrue(any(abs(r - self.x(t)) <= 1 and f"s-{status}" in c
-                                        for _l, r, c in row["caps"]), f"{row['name']}: cap at {t}")
+                    self.assertTrue(any(abs(r - self.x(t)) <= 1 and s == status
+                                        for _l, r, s in row["caps"]), f"{row['name']}: cap at {t}")
             want = [(self.x(t), s) for t, s in marks if self.x(t) < settled]
-            got = [((l + r) / 2, c) for l, r, c in row["marks"] if (l + r) / 2 < settled]
+            got = [((l + r) / 2, s) for l, r, s in row["marks"] if (l + r) / 2 < settled]
             counts["mark"] += len(want)
             for x, status in want:
-                self.assertTrue(any(abs(gx - x) <= 1 and f"s-{status}" in c for gx, c in got),
+                self.assertTrue(any(abs(gx - x) <= 1 and s == status for gx, s in got),
                                 f"{row['name']}: single mark at x={x:.1f}, got {got}")
             for gx, _c in got:              # and no mark intervals() doesn't have
                 self.assertTrue(any(abs(gx - x) <= 1 for x, _s in want), f"{row['name']}: extra mark")
@@ -1000,8 +1003,7 @@ class TimelineReplayTest(DashboardCase):
         # A sub mark is drawn from 1 px left of its time, 3 px wide: its
         # time is at left + 1 (its centre, half a px later, can fall on the
         # other side of `settled` than the time).
-        got = sorted({round(l + 1) for l, _r, c in door["subs"]
-                      if "s-3" in c and l + 1 < settled})
+        got = sorted({round(l + 1) for l, _r, _s in door["fails"] if l + 1 < settled})
         self.assertGreaterEqual(len(want), 4)
         self.assertEqual(len(got), len(want), (got, want))
         for g, w in zip(got, want):
@@ -1018,8 +1020,8 @@ class TimelineReplayTest(DashboardCase):
         self.page.click(chevron)
         try:
             self.page.wait_for_selector('#tl-rows .tl-row[data-uid="6"]', state="detached")
-            got = sorted(round(l + 1) for l, _r, c in next(        # its time, as above
-                row for row in self.page.evaluate(_ROW_SHAPES) if row["uid"] == 5)["subs"] if "kid" in c)
+            got = sorted(round(l + 1) for l, _r, _s in next(        # its time, as above
+                row for row in self.browser.timeline_shapes() if row["uid"] == 5)["kids"])
         finally:
             self.page.click(chevron)
         settled = self.x(self.dump["head"] - MARK_SETTLED_US)

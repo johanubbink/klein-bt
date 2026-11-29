@@ -266,6 +266,7 @@ class EvictionTest(DashboardCase):
                           "t": seg.t_start})
         self.assertEqual(seg.t_start, synth.rec.t_min)
         shown = fmt_elapsed(seg.t_start - T0)
+        self.frame()                # the clock moves at once, the bar at the next render
         self.assertEqual(self.browser.bar()["time"], shown, "from the session's start, not the oldest kept")
         self.page.keyboard.press("End")
         self.assertEqual(self.page.evaluate("clock"), {"mode": "live"})

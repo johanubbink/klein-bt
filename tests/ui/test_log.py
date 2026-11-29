@@ -777,14 +777,15 @@ class BackToLiveTest(LogView, DashboardCase):
                     ".contains('viewing-past') && shownRecording().segments.at(-1).bb.tStart !== null")
                 self.view()                     # painted live (Esc's repaint too)
                 # Pressed on a frame whose clock shows a blackboard sample newer
-                # than the head (its tooltip, the moment painted, isn't the
-                # head's), so pausing at the head's own time would jump.
+                # than the head, so pausing at the head's own time would jump.
+                # Compared in µs (the tooltip's tenths often agree) with no
+                # render queued, so the bar painted what the mirror holds.
                 live = self.page.evaluate(f"""async () => {{
                   for (let i = 0; i < 900; i++) {{
                     await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
                     const at = KleinTimeline.debug().pos;
-                    if (!at || !at.live || {SHOWN_TIME_TIP}
-                        === KleinFormat.abs(at.t) || !({SETTLED}))
+                    if (!at || !at.live || renderQueued || KleinCursor.shownTime(at, shownRecording())
+                        <= at.t || !({SETTLED}))
                         continue;           // (and no swap's cards still leaving)
                     const v = ({_VIEW})(); {action};
                     return {{ ...v, at, playWidth: document.getElementById('tr-play').offsetWidth }};

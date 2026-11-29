@@ -20,8 +20,6 @@ gateway hold exactly the same records:
   and the static change mark on exactly the keys the Model calls fresh; the
   time shown, elapsed since the session's start (its tooltip the moment),
   and Go live in the mode's place, and the canvas's accent edge;
-* the selected node's rows filled in its own tree only, either side of a
-  tree swap;
 * the filter across both trees (every cell), and its empty state;
 * playing from a row before a blackboard change fades the key in as the
   change passes, and nothing at the start; a jump to
@@ -41,6 +39,9 @@ Live and the time since the start; and from live, pause and Space pause at the m
 stay there as the head moves on.
 ``AfterATreeSwapTest``: a row older than its segment's first blackboard
 sample shows no values, and the swap's notice centres over the canvas.
+``TreeSwapSelectionTest``: on a fixed recording of two trees sharing a uid,
+the selected node's rows are filled in its own tree only, either side of the
+swap.
 ``HundredThousandRowsTraceTest``: 100k rows scroll without freezing the page.
 
 Skipped when Playwright is missing.
@@ -52,6 +53,8 @@ import signal
 import time
 import unittest
 
+from klein import mock_robot
+from klein.layout import parse_layout
 from klein.recording import Recording
 from klein.streaming import backfill_frames
 from tests.harness.model import (STATUS, Model, card_label, fmt_abs, fmt_elapsed, fmt_range, names, transitions)
@@ -455,36 +458,6 @@ class LogTest(LogView, DashboardCase):
             self.click(b[0])
             self.assertEqual(self.assert_at(b)["fading"], 0)
         self.browser.screenshot(SHOTS, "paused")
-
-    def test_the_selected_nodes_rows_are_filled_in_its_own_tree_only(self):
-        """A row click selects its node: its rows of that tree are filled,
-        another tree's rows with the same uid (another node) are not, on
-        either side of a tree swap."""
-        rows = self.model.rows()
-        tree = {s["id"]: s["layout_id"] for s in self.state["segments"]}
-        near = 8                            # rows either side, all in view
-        pick = None
-        for i in range(near, len(rows) - near):
-            a, b = rows[i][0][0], rows[i + 1][0][0]
-            if tree[a] == tree[b]:
-                continue
-            before = {r[3]: r for r in rows[i - near + 1:i + 1] if tree[r[0][0]] == tree[a]}
-            after = {r[3]: r for r in rows[i + 1:i + 1 + near] if tree[r[0][0]] == tree[b]}
-            shared = sorted(set(before) & set(after))
-            if shared:
-                pick = before[shared[0]], after[shared[0]]
-                break
-        self.assertIsNotNone(pick, "no uid on both sides of a tree swap")
-        for row in reversed(pick):          # the new tree's row, then the old one's
-            self.click(row[0])
-            self.frame()
-            shown = [(r["seg"], r["seq"], r["uid"], r["selected"])
-                     for r in self.browser.rows_in_view()["log"]]
-            uid, mine = row[3], tree[row[0][0]]
-            want = [(seg, seq, u == uid and tree[seg] == mine) for seg, seq, u, _f in shown]
-            self.assertEqual([(seg, seq, f) for seg, seq, _u, f in shown], want, row[0])
-            self.assertTrue(any(u == uid and tree[seg] != mine for seg, _q, u, _f in shown),
-                            "the other tree's rows with that uid are in view")
 
     def test_the_filter_across_trees(self):
         subs = sorted({sub for table in self.model.names.values() for _n, sub in table.values()})
@@ -955,6 +928,67 @@ _PLAYHEAD = """() => {
   return [!p.hidden && x >= tl.left - 1 && x <= tl.left + tl.width + 1,
           !line.hidden && k >= strip.left - 1 && k <= strip.right + 1];
 }"""
+
+
+class TreeSwapSelectionTest(LogView, DashboardCase):
+    """A fixed recording of two trees, CrossDoor then Patrol, whose rows on
+    either side of the swap share uid 1 (each tree's own root)."""
+
+    GATEWAY = {"extra_args": ("--record-buffer", "0")}     # the rows come from the test
+    VIEWPORT = (WIDTH, HEIGHT)
+    OPEN = 5
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        rec = Recording(keep_us=10 ** 15)
+        t = 1_759_300_000_000_000
+        for generation, xml in enumerate((mock_robot.CROSSDOOR_XML, mock_robot.PATROL_XML), 1):
+            tree = parse_layout(xml, generation)
+            rec.begin_segment(tree, t, bytes(tree.size))
+            records = []
+            for i in range(40):             # uids in turn: CrossDoor's 40th row is uid 1
+                t += 1000
+                records.append((t, tree.uids[i % len(tree.uids)], 1 + i % 3))
+            rec.append(records)
+        rec.advance_head(t)
+        cls.browser.wait_connected()
+        cls.browser.feed(backfill_frames("robot", "synthetic", rec))
+        cls.state = rec.debug_dump()
+        cls.model = Model(cls.state, {str(seg.id): seg.layout.tree for seg in rec.segments})
+
+    def setUp(self):
+        self.open_log()
+
+    def test_the_selected_nodes_rows_are_filled_in_its_own_tree_only(self):
+        """A row click selects its node: its rows of that tree are filled,
+        another tree's rows with the same uid (another node) are not, on
+        either side of the tree swap."""
+        rows = self.model.rows()
+        tree = {s["id"]: s["layout_id"] for s in self.state["segments"]}
+        near = 8                            # rows either side, all in view
+        pick = None
+        for i in range(near, len(rows) - near):
+            a, b = rows[i][0][0], rows[i + 1][0][0]
+            if tree[a] == tree[b]:
+                continue
+            before = {r[3]: r for r in rows[i - near + 1:i + 1] if tree[r[0][0]] == tree[a]}
+            after = {r[3]: r for r in rows[i + 1:i + 1 + near] if tree[r[0][0]] == tree[b]}
+            shared = sorted(set(before) & set(after))
+            if shared:
+                pick = before[shared[0]], after[shared[0]]
+                break
+        self.assertIsNotNone(pick, "no uid on both sides of a tree swap")
+        for row in reversed(pick):          # the new tree's row, then the old one's
+            self.click(row[0])
+            self.frame()
+            shown = [(r["seg"], r["seq"], r["uid"], r["selected"])
+                     for r in self.browser.rows_in_view()["log"]]
+            uid, mine = row[3], tree[row[0][0]]
+            want = [(seg, seq, u == uid and tree[seg] == mine) for seg, seq, u, _f in shown]
+            self.assertEqual([(seg, seq, f) for seg, seq, _u, f in shown], want, row[0])
+            self.assertTrue(any(u == uid and tree[seg] != mine for seg, _q, u, _f in shown),
+                            "the other tree's rows with that uid are in view")
 
 
 class HundredThousandRowsTraceTest(DashboardCase):

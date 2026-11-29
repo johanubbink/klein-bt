@@ -108,6 +108,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   every copy showed the last one's, on the canvas, the Timeline, the Log and
   in a log opened with `--open-log`.
 - **A recording cut by an outage ends at the last blackboard sample** if one came after the last status poll.
+- **An opened file shorter than 30 s opens with the window fitted to it**, and ends at its last blackboard sample if that comes after the last record.
 
 ## [0.8.2] - 2026-11-07
 

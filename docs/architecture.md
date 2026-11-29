@@ -1542,7 +1542,8 @@ goes round all the panes, the docked inspector's too.
   - **The axis** counts from the session's start (docs/ui-rules.md §7.6),
     as the zoomed-in strip's (`0:05`, `1:30`, `0:12.5`; none before the
     start), a 1-2-5 step at least 100 px apart. The
-    window is 30 s by default; the bar's − and + step it along 200 µs, 500 µs, 1 ms …
+    window is 30 s by default (an opened file shorter than that opens
+    fitted to its length, once); the bar's − and + step it along 200 µs, 500 µs, 1 ms …
     10 s (1-2-5), 20 s, 30 s, 1, 2, 5, 10, 20, 30 min and 1 h, keeping the
     head at the right edge while following live, else the playhead in place
     when it is in view, else the middle; **Ctrl+wheel** zooms around the

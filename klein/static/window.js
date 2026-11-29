@@ -79,6 +79,7 @@ function create() {
     let lastPos = null;             // the cursor's position at the last sync
     let held = false;               // a scrub: the window holds still
     let pauseEnd = null;            // paused: the window's right end at the pause
+    let fitted = null;              // the opened file fitFile last fitted
     const listeners = [];           // onMove's
 
     // The window's right end live (KleinCursor.headTime).
@@ -109,6 +110,7 @@ function create() {
     // pin is not on the edge; playing, centred, so as much lies ahead as
     // behind. A scrub holds the window still.
     function rules() {
+        fitFile();
         if (pos.live && lastPos && !lastPos.live) follow = true;
         if (t1 === null || (pos.live && follow)) t1 = head();
         notePause();
@@ -118,6 +120,16 @@ function create() {
             t1 = Math.round(pos.t + span / (pos.mode === "playing" ? 2 : 3));
         }
         if (!held) clamp();
+    }
+
+    // An opened file shorter than the window opens fitted to it, once (it
+    // is all there once its backfill is done), so a length the reader sets
+    // later stays.
+    function fitFile() {
+        if (rec.source !== "file" || !rec.backfillDone || fitted === rec) return;
+        fitted = rec;
+        const length = head() - rec.tMin;
+        if (length > 0 && length < span) span = onLadder(length);
     }
 
     // Paused, remember the window's right end at the pause; live, forget it.

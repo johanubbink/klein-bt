@@ -460,6 +460,33 @@ def _window_cases(name, rec):
     return cases
 
 
+def _file_window_cases():
+    """An opened file's window: one shorter than the default 30 s window
+    opens fitted to it (the whole file shown, not a window of mostly empty
+    time before it), once, so a length the reader sets afterwards stays; a
+    longer one opens at 30 s."""
+    cases = []
+    for name, length in (("short_file", 2_000_000), ("long_file", 40_000_000)):
+        rec, frames = Recording(), []
+        lay = _layout(1, [1, 2])
+        rec.begin_segment(lay, T0, bytearray(lay.size))
+        rec.append([(T0 + 10, 1, 1), (T0 + length, 1, 2)])
+        rec.advance_head(T0 + length)
+        rec.end_segment(T0 + length)
+        Streamer(rec, lambda clients, f, out=frames: out.append(f), source="file",
+                 name=f"{name}.btlog").subscribe(name)
+        cases += store_cases(name, frames)
+        ref, end, w = {"$ref": f"{name}_rec"}, _head_pos(rec), f"{name}_window"
+        opened = _window(T0 + length, min(length, 30_000_000), True)
+        cases.append({"name": f"{w}: a fresh one", "call": "KleinWindow.create", "save": w})
+        cases += _window_call(w, f"{w}: opened", "sync", [ref, end], opened)
+        cases += _window_call(w, f"{w}: 1 ms set", "set", [T0 + length, 1000],
+                              _window(T0 + length, 1000, True))
+        cases += _window_call(w, f"{w}: synced again, the set length stays", "sync", [ref, end],
+                              _window(T0 + length, 1000, True))
+    return cases
+
+
 # A typed window length (docs/ui-rules.md §7.8): the µs it names, held to the
 # ladder's 200 µs … 1 h, or null for anything that names none.
 SPAN_TYPED = [
@@ -2229,7 +2256,8 @@ def vectors():
                  + _failure_and_ran_cases("named", build_named()[0]) + _failure_scenario()
                  + _barista_failure_cases()
                  + _count_cases("live", rec) + _count_cases("late", rec)
-                 + _window_cases("live", rec) + _growing_cases() + _span_cases() + _strip_cases())
+                 + _window_cases("live", rec) + _growing_cases() + _file_window_cases()
+                 + _span_cases() + _strip_cases())
     return {"modules": {"KleinRecording": str(STATIC / "recording.js"),
                         "KleinCursor": str(STATIC / "cursor.js"),
                         "KleinWindow": str(STATIC / "window.js")},

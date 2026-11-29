@@ -326,13 +326,18 @@ class OpenFileTest(DashboardCase):
                                  "the map beside it")
             self.assertEqual(self.page.evaluate(width), start)
             self.assertEqual(self.page.evaluate(ticks), before)
-            # The 9 s file in the 30 s window: it ends at the file's end, its start marked.
+            # The 9 s file opens with the window fitted to it, the whole file.
+            fitted = self.page.evaluate("() => KleinWindow.get()")
+            head = self.page.evaluate("() => KleinCursor.headTime(shownRecording())")
+            self.assertEqual((fitted["t0"], fitted["t1"]), (self.first, head), "fitted to the file")
+            self.addCleanup(self.set_span, fitted["span"])
+            # In a 30 s window: it ends at the file's end, its start marked.
+            self.set_span(30_000_000)
             self.assertEqual(self.assert_timeline_starts("Recording starts", "an opened file")["tMin"],
                              self.first)
             # A window the reader moves (no frame comes from a file): the
             # strip and its facts follow at once.
             self.set_span(200_000)
-            self.addCleanup(self.set_span, 30_000_000)
             self.frame()
             w = self.page.evaluate("() => KleinWindow.get()")
             strip = self.browser.inspector()["strip"]

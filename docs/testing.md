@@ -399,7 +399,8 @@ times are checked against `Model.intervals`, and `KleinCursor.changeSteps`,
 the paused clocks they give, for a node there and for a key on the
 `bbChange` track),
 and for `window.js`: a table of the window's moves, each step's window
-expected, and the long strip's place (`longStrip`, `stripWindow`) against
+expected (an opened file shorter than the window fitted to it once, a
+length set afterwards kept), and the long strip's place (`longStrip`, `stripWindow`) against
 `long_strip` / `strip_window` in `tests/harness/model.py`. `view.js`'s `frame` and `panel` get a case per situation (live,
 paused, playing on and reaching the head, a pause whose moment was evicted,
 the robot gone and back unable to record, a tree swap, no recording, an

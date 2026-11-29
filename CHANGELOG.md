@@ -42,7 +42,8 @@ A redesign of the dashboard.
 
 ### Fixes
 - A subtree used twice shows each copy's own nodes and statuses.
-- Reconnecting to the same tree keeps the folds and camera.
+- Reconnecting to the same tree keeps the folds and camera; another tree no longer keeps the old names.
+- Folding a tree of hundreds of cards jumps instead of animating.
 - A recording cut by an outage, or an opened file, ends at its last blackboard sample.
 
 ## [0.8.2] - 2026-11-07

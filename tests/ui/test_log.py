@@ -478,10 +478,8 @@ class LogTest(LogView, DashboardCase):
         for row in reversed(pick):          # the new tree's row, then the old one's
             self.click(row[0])
             self.frame()
-            shown = self.page.evaluate(
-                "() => [...document.querySelectorAll('#log-rows .log-row:not([hidden])')]"
-                ".map(r => [Number(r.dataset.seg), Number(r.dataset.seq), Number(r.dataset.uid),"
-                " r.hasAttribute('data-selected')])")
+            shown = [(r["seg"], r["seq"], r["uid"], r["selected"])
+                     for r in self.browser.rows_in_view()["log"]]
             uid, mine = row[3], tree[row[0][0]]
             want = [(seg, seq, u == uid and tree[seg] == mine) for seg, seq, u, _f in shown]
             self.assertEqual([(seg, seq, f) for seg, seq, _u, f in shown], want, row[0])

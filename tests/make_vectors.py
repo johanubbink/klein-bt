@@ -480,10 +480,11 @@ def _file_window_cases():
         opened = _window(T0 + length, min(length, 30_000_000), True)
         cases.append({"name": f"{w}: a fresh one", "call": "KleinWindow.create", "save": w})
         cases += _window_call(w, f"{w}: opened", "sync", [ref, end], opened)
-        cases += _window_call(w, f"{w}: 1 ms set", "set", [T0 + length, 1000],
-                              _window(T0 + length, 1000, True))
+        # A length longer than the file: fitting again would undo it.
+        cases += _window_call(w, f"{w}: 1 min set", "set", [T0 + length, 60_000_000],
+                              _window(T0 + length, 60_000_000, True))
         cases += _window_call(w, f"{w}: synced again, the set length stays", "sync", [ref, end],
-                              _window(T0 + length, 1000, True))
+                              _window(T0 + length, 60_000_000, True))
     return cases
 
 

@@ -722,7 +722,7 @@ class RenderTest(DashboardCase):
     def _zoom_buttons(self, b):
         zoom = b.zoom_buttons()
         self.assertEqual([zoom[n]["title"] for n in ("out", "fit", "in")],
-                         ["Zoom out · Ctrl+wheel", "Fit · R", "Zoom in · Ctrl+wheel"])
+                         ["Zoom out Ctrl+wheel", "Fit R", "Zoom in Ctrl+wheel"])
         self._assert_zoom_clear(zoom, "inspector", "with the inspector open")
         b.screenshot(SHOTS, "zoom-buttons")
         b.key("r")

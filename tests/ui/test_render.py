@@ -1587,6 +1587,36 @@ class RenderTest(DashboardCase):
             self.assertNotEqual(b.page.evaluate(_TRANSFORM), moved,
                                 "another tree kept the old tree's camera")
 
+    def test_a_restarted_gateway_replaces_the_recording_and_its_cursor(self):
+        # A new gateway process is a new session: its recording replaces the
+        # mirror and a paused cursor goes live, since its segment and seq
+        # numbers start over and would name other events; one that doesn't
+        # record (--record-buffer 0) leaves no recording to show.
+        pause = "() => { const r = shownRecording(); seek(KleinCursor.pauseAt(r, r.tMin)); }"
+        with MockTarget() as robot, GatewayProbe(robot.port) as gw:
+            b = self._open(gw, "recording")
+            for args in ([], ["--record-buffer", "0"]):
+                with self.subTest(args=args):
+                    statuses = b.page.evaluate("() => __kleinProbe.types.status || 0")
+                    gw.stop()
+                    b.page.wait_for_function(f"{MODE} === 'offline'")
+                    b.page.evaluate(pause)
+                    b.next_frame()
+                    self.assertEqual(b.page.evaluate("clock.mode"), "paused")
+                    origin = b.page.evaluate("() => shownRecording().tOrigin")
+                    gw.args += args
+                    gw.restart()
+                    b.wait_for_status_frames(statuses + 1)
+                    if not args:
+                        b.page.wait_for_function(f"shownRecording()?.backfillDone"
+                                                 f" && shownRecording().tOrigin !== {origin}")
+                    b.next_frame()
+                    if args:
+                        self.assertTrue(b.page.evaluate("shownRecording() === null"))
+                        self.assertEqual(b.page.evaluate("kleinDebug().displaySource"), "frames")
+                    else:
+                        self.assertEqual(b.page.evaluate("clock.mode"), "live")
+
     def test_a_tab_reloads_when_klein_comes_back_with_a_changed_dashboard(self):
         # Old JS must not talk to a new gateway: klein restarted with changed
         # static files (an editable install) names another build at /ping,

@@ -50,6 +50,7 @@ A redesign of the dashboard.
 - A subtree named after its own tree ID links its ports to its blackboard.
 - A blackboard value that never changes shows on its lane when the window starts before the first sample.
 - A click on the live Timeline lands on the moment under the pointer while its bars wait to redraw.
+- A dashboard left open across a gateway restart drops the old recording, and a paused cursor goes live.
 
 ## [0.8.2] - 2026-11-07
 

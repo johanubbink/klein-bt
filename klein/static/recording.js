@@ -220,6 +220,9 @@ class Recording {
         this.source = msg.source;           // "robot", or "file" (an opened .btlog)
         this.name = msg.name;
         this.keepUs = msg.keep_us;
+        // The gateway's streamer: a restarted gateway is another session,
+        // numbering its segments and seqs afresh.
+        this.session = msg.session ?? null;
         // The session's start, which elapsed times count from: eviction never
         // moves it. Null in a backfill before the first segment, which sets it.
         this.tOrigin = msg.t_origin ?? null;
@@ -246,6 +249,12 @@ class Recording {
 class Store {
     constructor() {
         this.recording = null;              // the one recording klein streams, once it said so
+    }
+
+    // A (re)connect: the old copy goes. A gateway that records sends its
+    // backfill next; one that doesn't (--record-buffer 0) sends none.
+    reset() {
+        this.recording = null;
     }
 
     // One WebSocket message: a parsed text frame or a binary ArrayBuffer.

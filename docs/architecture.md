@@ -520,6 +520,14 @@ from the frames the gateway streams. Everything that shows a past moment
 locally from that mirror; **scrubbing never asks the backend anything.** The
 mirror holds everything the gateway keeps.
 
+A WebSocket (re)connect drops the mirror (`Store.reset`): a gateway that
+records rebuilds it from its backfill, and one that doesn't
+(`--record-buffer 0`) leaves the latest frames as the source. Each `rec`
+frame names the gateway's session (one per `Streamer`). The cursor belongs
+to its session: a reconnect to the same one keeps the moment shown, while
+another session (a restarted gateway, whose segment and seq numbers start
+over) sends the cursor live, and an opened file opens at its start again.
+
 The mirror is two ES modules with no DOM and no d3, the Timeline's window a
 third and what a render shows a fourth, so the tests import them under
 `gjs` and run them against vectors `tests/make_vectors.py` builds from the
@@ -741,7 +749,7 @@ board panel's input is `KleinView.panel`'s:
   (`cardHovered`) through the hooks app.js connects.
 - **An opened file** is the same recording source, with
   three differences: it opens paused at its first moment, ▶ ready (once
-  per page, after the first backfill: a reconnect keeps the moment shown);
+  per session, after its first backfill: a reconnect keeps the moment shown);
   "live" is the file's end (Esc and End return to it), and the bar's mode is File wherever the cursor is, with no Go live and no
   accent edge; without a sidecar the board panel says **No blackboard in
   this file.** at every moment (`body.no-blackboard`); and the rail's

@@ -378,8 +378,10 @@ after that is the dashboard subscribed to **incremental** frames, each sent
 as the recording changes. Backfill and subscription happen in one
 synchronous step (no `await`; the frames are written with
 `websockets.broadcast`), so no incremental frame can come before or inside
-the backfill. A reconnect gets a fresh backfill, and its `rec` tells the
-browser to drop its old copy.
+the backfill. A reconnect gets a fresh backfill; the browser drops its old
+copy on every reconnect, so a gateway started with `--record-buffer 0` leaves
+none behind. The `rec` frame's `session` tells a reconnect to the same
+gateway from a restarted one, whose segment ids and seqs start over.
 
 While arming, the `robot` frame (which carries `recording`) is published
 after the new segment begins, or for a robot that can't record, after the
@@ -390,7 +392,7 @@ records into, and one told `"unsupported"` has the end of the last one.
 
 | type | when | fields |
 | --- | --- | --- |
-| `rec` | first frame of a backfill | `source` (`"robot"`, or `"file"` for an opened file), `name` (the robot endpoint, or the file's name), `keep_us`, `t_origin` (the session's start, `Recording.t_origin`: the first segment's `t_begin`, which eviction never moves; `null` before anything was recorded, when the browser takes the first `segment`'s `t_begin`) |
+| `rec` | first frame of a backfill | `source` (`"robot"`, or `"file"` for an opened file), `name` (the robot endpoint, or the file's name), `keep_us`, `t_origin` (the session's start, `Recording.t_origin`: the first segment's `t_begin`, which eviction never moves; `null` before anything was recorded, when the browser takes the first `segment`'s `t_begin`), `session` (a random id per gateway streamer: another one means a restarted gateway, and a paused cursor goes live) |
 | `segment` | a segment begins (arm, swap, resume, re-arm) | `seg`, `layout_id`, `t_begin`, `max_uid`, `uids`, `start_seq`, `state` (the state at `start_seq` as STATUS bytes, `max_uid + 1` of them: the baseline for a new segment), and `layout`, the same tree the `layout` frame carries, **left out when the previous segment has the same layout** (the browser then shares that one's) |
 | `segment_end` | the segment ends | `seg`, `t_end` |
 | `gap` | an outage or overflow | `t_from`, `t_to`, `kind` (`"outage"`/`"overflow"`) |

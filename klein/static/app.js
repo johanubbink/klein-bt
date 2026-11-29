@@ -546,7 +546,7 @@ function changesBoards(type) {
 }
 
 // An opened file opens at its start, paused, ▶ ready (docs/ui-rules.md
-// §7.10). Once per page: a reconnect keeps the moment shown.
+// §7.10). Once per session (joinSession): a reconnect keeps the moment shown.
 let fileOpened = false;
 function openFileAtStart() {
     const rec = shownRecording();
@@ -556,9 +556,24 @@ function openFileAtStart() {
     seek(KleinCursor.pauseAt(rec, rec.tMin));
 }
 
+// The gateway session the cursor belongs to (a `rec` frame's): a
+// restarted gateway's starts over, so a paused cursor would name another
+// event there. It goes live, and an opened file opens at its start again.
+let session = null;
+function joinSession(id) {
+    if (id === session) return;
+    if (session !== null) {
+        KleinLog.setFollow(true);
+        clock = KleinCursor.live();
+        fileOpened = false;
+    }
+    session = id;
+}
+
 // One JSON frame from klein (docs/protocol.md lists them).
 function onGatewayMessage(message) {
     if (recordingStore.ingest(message)) {
+        if (message.type === "rec") joinSession(message.session);
         if (message.type === "backfill_done") openFileAtStart();
         requestRender({ boards: changesBoards(message.type) });
         return;
@@ -578,10 +593,14 @@ function onGatewayMessage(message) {
 }
 
 // The WebSocket to klein (connection.js): binary frames are the
-// recording's records; a reconnect re-sends everything, and the first tree
-// it names redraws the canvas only if it is another tree (sameTree).
+// recording's records; a reconnect drops the old copy and re-sends
+// everything, and the first tree it names redraws the canvas only if it is
+// another tree (sameTree).
 KleinConnection.open({
-    opened: () => KleinFrames.clear(),
+    opened: () => {
+        KleinFrames.clear();
+        recordingStore.reset();
+    },
     records: (buffer) => {
         recordingStore.ingest(buffer);
         requestRender();

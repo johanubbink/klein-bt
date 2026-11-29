@@ -294,6 +294,14 @@ class MirrorTest(MirrorChecks, unittest.TestCase):
             self.assertGreater(len(segment.chunks), 1)
             for client in ("live", "mid", "late"):
                 self.assertMirrors(Mirror(frames[client]), rec)
+        with self.subTest("one session per streamer"):
+            # Every backfill of one streamer names its session; another
+            # streamer (a restarted gateway) names another.
+            sessions = [json.loads(frames[client][0])["session"] for client in ("live", "late")]
+            other = Streamer(Recording(), send)
+            other.subscribe("restarted")
+            self.assertEqual(len(set(sessions)), 1)
+            self.assertNotEqual(json.loads(frames["restarted"][0])["session"], sessions[0])
 
 
 class BackfillOrderTest(MirrorChecks, unittest.IsolatedAsyncioTestCase):

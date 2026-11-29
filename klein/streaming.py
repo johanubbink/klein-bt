@@ -14,6 +14,7 @@ recording's listener, which turns each change into frames and hands them to a
 """
 
 import json
+import secrets
 import struct
 
 from .groot2_protocol import encode_transition
@@ -65,11 +66,13 @@ def _text(frame_type, **fields):
     return json.dumps({"type": frame_type, **fields})
 
 
-def rec_frame(source, name, recording):
+def rec_frame(source, name, recording, session=None):
     """``t_origin`` is the session's start (null before the first segment:
-    the dashboard then takes the first segment's ``t_begin``)."""
+    the dashboard then takes the first segment's ``t_begin``). ``session``
+    names the streamer: another one (a restarted gateway) numbers its
+    segments and seqs afresh."""
     return _text("rec", source=source, name=name, keep_us=recording.keep_us,
-                 t_origin=recording.t_origin)
+                 t_origin=recording.t_origin, session=session)
 
 
 def segment_frame(segment, previous):
@@ -134,9 +137,9 @@ def blackboard_frames(segment):
             for t in times]
 
 
-def backfill_frames(source, name, recording):
+def backfill_frames(source, name, recording, session=None):
     """Everything a newly connected dashboard needs, in stream order."""
-    frames = [rec_frame(source, name, recording)]
+    frames = [rec_frame(source, name, recording, session)]
     frames += [gap_frame(gap) for gap in recording.gaps]
     previous = None
     for segment in recording.segments:
@@ -164,13 +167,14 @@ class Streamer:
         self.recording = recording
         self.send = send
         self.source, self.name = source, name
+        self.session = secrets.token_hex(8)     # this streamer's, in every `rec` frame
         self.clients = set()
         recording.listener = self._on_change
 
     def subscribe(self, client):
         """Send ``client`` the backfill, then add it to the live stream. No
         await in between, so nothing can be sent to it out of order."""
-        for frame in backfill_frames(self.source, self.name, self.recording):
+        for frame in backfill_frames(self.source, self.name, self.recording, self.session):
             self.send({client}, frame)
         self.clients.add(client)
 

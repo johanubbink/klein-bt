@@ -58,21 +58,22 @@ you trust, or use an SSH tunnel instead
 
 ## Using the dashboard
 
-- Node colours show status: green is SUCCESS, pulsing amber is RUNNING, red is
-  FAILURE, grey is IDLE.
+- Each card's outline and mark show its status: green Success, amber
+  Running (the mark spins while live), red Failure, grey Idle.
 - Scroll to pan (Shift+scroll sideways), Ctrl+scroll or pinch to zoom, and
   drag to pan. Double-click a node, or click the `−` under it, to fold or
   unfold its children; a folded node shows `+N` for what it hides. A tree
   that fits opens unfolded, a bigger one with its subtrees folded. The
   edges to the running nodes light up.
 - Click a node to select it: the inspector on the right shows its path,
-  type, uid and ports, with the blackboard value each `{key}` holds at the
-  moment shown. Click a blackboard key to select it instead: the inspector
+  its activity over the window (a click on it goes to that moment) and its
+  ports, with the blackboard value each `{key}` holds at the moment shown. Click a blackboard key to select it instead: the inspector
   shows its value, its board and the nodes that write and read it. `[` and
   `]` step to the selection's previous and next change. Click the
-  background, or press Esc, to clear the selection.
+  background, or press Esc, to clear the selection. Press `/` to search
+  for a node or key by name.
 - Press `R` to see the whole tree again, or `F` to jump to whatever is running.
-  `V` folds the tree down to the part that has run.
+  `V` folds the tree down to the part that ran in the zoomed-in strip's window.
 - The rail on the left switches between the **Tree** and the **Timeline**
   (or press `1` and `2`); the selection and the moment you look at stay.
   Its `?` lists every key, and its settings choose the theme (Auto, Light,
@@ -102,30 +103,26 @@ some of the transitions.
 
 The bar along the bottom shows the recording, in both views:
 
-- The buttons on the left go to the oldest moment kept, step to the previous
-  or next transition, and play at 1×. While live, the play button reads
-  pause: press it to freeze the tree, the blackboard and the clock right
-  where they are.
+- The buttons on the left go to the oldest moment kept, step to the
+  previous or next failure (red) or transition, and play at 1×. While live,
+  the play button reads pause: press it to freeze the tree and the
+  blackboard right where they are.
 - Beside them, **● Live** says you are live. In the past **Go live** takes
-  its place and takes you back; the view gets a thin blue frame. The robot
-  gone reads **Offline**, an opened file **File**.
-- The clock says when you are, counting up from when klein started
-  recording (`2:21.5`; from an hour `1:02:21`), which stays put when old
-  data is dropped; offline, how long since the robot was last seen. Hover
-  it for the time of day. Changes are marked in the past too: stepping or clicking
-  shows which values just changed.
-- The strip to the right is a minimap of the recording, eight of the
-  Timeline's windows long (live, now is its right edge): its columns show
-  how busy the robot was, hatched stretches are outages, and a pink dashed
-  line marks where the robot started another tree. Click or drag it to go
-  to that moment; hover it for the time. In the Timeline view a box on it
-  is the Timeline's window: drag it (or turn the wheel) to pan. While the
-  pointer is over it, a thin scrollbar for the whole recording shows
-  underneath.
-- The keys work wherever the focus is (except in the filter): ←/→ step,
-  Space plays or pauses, Home goes to the oldest moment kept, End or Esc
-  goes live, and R fits the tree or, in the Timeline view, zooms the
-  Timeline to fit everything kept.
+  its place and takes you back; the view gets a thin blue frame and a flag
+  on the cursor gives its time, counting up from when klein started
+  recording (`2:21.5`; hover it for the time of day). The robot gone reads
+  **Offline**; an opened file shows **Go to end**, or **● End** at its end.
+- `− 30 s +` sets the window: how much the zoomed-in strip, the Timeline,
+  the Log and the inspector show (type a length, or step it).
+- The strip to the right shows the whole recording (scrolling once it is
+  longer than eight windows): its waveform shows how busy the robot was,
+  red pins are failures, hatched stretches are outages, and its box is the
+  window. Click or drag it to go to that moment; hover it for the time.
+- The keys work wherever the focus is (except in a text field): ←/→ step,
+  Shift+←/→ step through failures, Space plays or pauses, Home goes to the
+  oldest moment kept, End goes live, Esc steps back one thing at a time,
+  and R fits the tree or, in the Timeline view, the Timeline. `?` lists
+  them all.
 
 The recorder sits in the rail, above `?`: a dot and how much is kept
 (`2:27`, `1.0 h`; hover it for the rest), and **Save**, which downloads one
@@ -134,18 +131,20 @@ in a `.bb.jsonl` beside it.
 
 The **Timeline** view (`2`) shows the recording in full:
 
-- **Timeline**: each node's running time as bars, so every retry shows. Drag
-  the playhead to go back in time; the bar's `− 30 s +` changes the window (or type one).
-  The inspector's Timeline button opens it on the selected node.
-- **Log**, under it: every transition. Click a row to select its node and
-  see the tree and blackboard at that moment. Drag its top edge to share the room.
-- The **tree map**, top right under the **Filter**: every node's status at
-  that moment; click a dot to select it. The Filter narrows the rows, the
-  Log and stepping to the nodes and subtrees you name.
+- **Timeline**, along the bottom: each node's running time as bars, so
+  every retry shows, and each blackboard key's value under its board's
+  node. Drag the playhead to go back in time. The inspector's button opens
+  it on the selected node.
+- **Log**, top left: every transition in the window. Click a row to select
+  its node and see the tree and blackboard at that moment.
+- The **tree map**, top right: every node's status at that moment; click a
+  dot to select it. The search field above it filters the rows and the Log
+  to the nodes and subtrees you name.
+- Drag the splitters to share the room; klein remembers them.
 
 `klein-bt --open-log FILE.btlog` shows a saved recording without a robot, in the
-same Log and Timeline. It opens paused at its start, ready to play; the
-clock reads the position in the file, and End takes you to its end. Unzip a saved `.zip` first; the `.bb.jsonl` beside the
+same Log and Timeline. It opens paused at its start, ready to play, and End
+takes you to its end. Unzip a saved `.zip` first; the `.bb.jsonl` beside the
 file brings its blackboard along.
 
 ## Set up your robot

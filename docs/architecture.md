@@ -534,7 +534,7 @@ here as app.js imports it (`import * as KleinRecording from
   reaches the head, where the mode is `"live"`. `shownTime(pos, recording)`
   is the time a position shows: its own, or live the head's or the newest
   blackboard sample's, whichever is newer. `headTime(recording)` is that time
-  at the head; the Timeline's window, the overview and the clock all end
+  at the head; the Timeline's window and the overview strips all end
   there. `pauseAt(recording, t)` is a paused clock at robot time `t`, clamped
   to `[tMin, headTime]` and to its segment's `tStart`; the Timeline's axis,
   the overview and Home use it. `evicted` says whether eviction dropped the

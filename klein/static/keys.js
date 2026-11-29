@@ -121,4 +121,4 @@ function sheet() {
     return groups;
 }
 
-export { KEYS, chord, resolve, keyName, sheet };
+export { chord, resolve, keyName, sheet };

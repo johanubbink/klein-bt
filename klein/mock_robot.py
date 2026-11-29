@@ -202,9 +202,9 @@ def _build_crossdoor_timeline():
 
     for attempt in range(1, 6):        # RetryUntilSuccessful drives PickLock, 5 attempts
         bb["pick_attempts"] = attempt
-        frame(4, [1, 4, 7, 8, 10, 11]) # PickLock working (pulsing amber)
+        frame(4, [1, 4, 7, 8, 10, 11]) # PickLock working (Running)
         if attempt < 5:
-            frame(1, [1, 4, 7, 8, 10], failed=[11])   # this attempt failed (red flash)
+            frame(1, [1, 4, 7, 8, 10], failed=[11])   # this attempt failed
     done[11] = SUCCESS                  # PickLock cracked it on the fifth try
     done[10] = SUCCESS                  # RetryUntilSuccessful -> SUCCESS
     done[8] = SUCCESS                   # Fallback "tryOpen" -> SUCCESS (door_open:=true)

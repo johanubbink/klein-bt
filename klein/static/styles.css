@@ -17,7 +17,7 @@
     --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", "DejaVu Sans Mono", monospace;
     --fs-1: 11px;                   /* meta: uid, ticks, counts, tooltips */
     --fs-2: 12px;                   /* default: controls, rows, values */
-    --fs-3: 14px;                   /* emphasis: node names, the clock */
+    --fs-3: 14px;                   /* emphasis: node names */
     --sp-1: 4px;
     --sp-2: 8px;
     --sp-3: 12px;

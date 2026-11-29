@@ -35,6 +35,16 @@ from klein.groot2_protocol import (
 )
 
 
+
+def barista_nodes():
+    """The barista's unrolled nodes by uid (``klein.layout``'s dicts)."""
+    found, nodes = {}, [layout.parse_layout(mock_robot.BARISTA.xml, 1).tree]
+    while nodes:
+        node = nodes.pop()
+        nodes.extend(node["children"])
+        found[node["uid"]] = node
+    return found
+
 class StatusBufferTest(unittest.TestCase):
     def parse(self, tick):
         return parse_status(mock_robot.build_status_buffer(tick, mock_robot.CROSSDOOR))
@@ -527,12 +537,16 @@ class EveryTreeTest(unittest.TestCase):
     def test_the_barista_runs_legal_status_sequences(self):
         # Over two laps of its script, from an all-IDLE tree: every
         # transition names a node of the tree, and each node goes IDLE ->
-        # RUNNING -> SUCCESS or FAILURE, then IDLE again or (a retry, or
-        # the next order) RUNNING. Nothing is halted, nothing finishes
-        # without having run.
+        # RUNNING -> SUCCESS or FAILURE, then IDLE again (reset by its
+        # parent: "was …") or (a retry) RUNNING. An Action always runs
+        # first; a Condition, or a control node whose children all answered
+        # in one tick, goes IDLE -> SUCCESS or FAILURE in that tick (a
+        # frame is one tick). Nothing is halted.
         tree = mock_robot.BARISTA
+        actions = {uid for uid, node in barista_nodes().items() if node["category"] == "Action"}
         legal = {IDLE: {RUNNING}, RUNNING: {SUCCESS, FAILURE},
                  SUCCESS: {IDLE, RUNNING}, FAILURE: {IDLE, RUNNING}}
+        instant = {**legal, IDLE: {RUNNING, SUCCESS, FAILURE}}
         truth = []
         recorder = mock_robot.TransitionRecorder(clock=FakeClock(), truth=truth.extend)
         before = {}
@@ -543,9 +557,41 @@ class EveryTreeTest(unittest.TestCase):
         state = dict.fromkeys(tree.uids, IDLE)
         for _t, uid, status in truth:
             self.assertIn(uid, state)
-            self.assertIn(status, legal[state[uid]], f"uid {uid}: {state[uid]} -> {status}")
+            table = legal if uid in actions else instant
+            self.assertIn(status, table[state[uid]], f"uid {uid}: {state[uid]} -> {status}")
             state[uid] = status
         self.assertEqual({uid for _t, uid, _s in truth}, set(tree.uids), "every node runs")
+
+    def test_the_barista_resets_finished_children_and_answers_conditions_at_once(self):
+        # As BT.CPP does: a node that finishes resets its children
+        # (ControlNode::resetChildren, SubTreeNode and RetryNode's
+        # resetChild), so from the tick after it finished every child is
+        # IDLE, and STATUS reports it as "was" its result (10 + X); the
+        # finished node keeps its own colour until its parent finishes. A
+        # Condition answers in the tick it is ticked: never RUNNING.
+        tree = mock_robot.BARISTA
+        nodes = barista_nodes()
+        children = {uid: [c["uid"] for c in node["children"]] for uid, node in nodes.items()}
+        conditions = {uid for uid, node in nodes.items() if node["category"] == "Condition"}
+        self.assertTrue(conditions)
+        was, kept, before = set(), set(), {}
+        for tick in range(2 * tree.cycle_ticks):
+            status = mock_robot._frame_at(tick, tree)[0]
+            shown = parse_status(mock_robot.build_status_buffer(tick, tree))
+            for uid in conditions:
+                self.assertNotEqual(status.get(uid), RUNNING, f"Condition {uid} at tick {tick}")
+            for uid, s in status.items():
+                if s not in (SUCCESS, FAILURE) or before.get(uid) != s:
+                    continue
+                kept.add(uid)
+                for child in children[uid]:
+                    self.assertNotIn(child, status, f"uid {child} under finished {uid}, tick {tick}")
+                    if shown[child]["from"]:
+                        was.add(shown[child]["from"])
+            before = status
+        self.assertEqual(was, {"SUCCESS", "FAILURE"}, "reset children read was Success / was Failure")
+        self.assertTrue(kept & {u for u, c in children.items() if c and u != 1},
+                        "a finished control node keeps its colour while its parent runs")
 
     def test_the_barista_fails_now_and_then_and_skips_milk_for_black_coffee(self):
         # Its orders, one root run each: some succeed; one fails at the root

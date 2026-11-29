@@ -225,19 +225,19 @@ BARISTA_BLACKBOARD_NAMES = [
     "Brew::31/Rinse::33", "Brew::31", "Milk::44", "Serve::54",
     "Clean::64/Rinse::67", "Clean::64"]
 
-# Ticks (one per STATUS poll, ~100 ms) each leaf runs before it answers; a
+# Ticks (one per STATUS poll, ~100 ms) each Action runs before it answers; a
 # seeded jitter adds up to a third more, so no two orders take the same time.
+# Conditions answer at once.
 BARISTA_TICKS = {
-    "EStopReleased": 1, "DoorClosed": 1, "ArmCalibrated": 1, "SuppliesOk": 2,
     "NotifyStaff": 4, "WaitForRestock": 30, "RecountStock": 6,
-    "WaitForOrder": 20, "ParseOrder": 3, "PaymentOk": 6, "PrintTicket": 4,
+    "WaitForOrder": 20, "ParseOrder": 3, "PrintTicket": 4,
     "MoveToCupStack": 8, "GraspCup": 6, "OpenGripper": 3, "ReapproachCup": 6,
-    "PlaceUnderSpout": 8, "CupDetected": 2,
+    "PlaceUnderSpout": 8,
     "OpenValve": 2, "FlushWater": 8, "CloseValve": 2,
     "GrindBeans": 12, "DoseGrounds": 4, "TampGrounds": 4, "LockPortafilter": 4,
-    "ExtractShot": 28, "ShotTimeOk": 2, "IsBlackCoffee": 1,
+    "ExtractShot": 28,
     "FetchMilkJug": 6, "PourMilkIntoJug": 6, "InsertSteamWand": 3,
-    "SteamMilk": 20, "MilkTempOk": 2, "PurgeSteamWand": 3,
+    "SteamMilk": 20, "PurgeSteamWand": 3,
     "PourMilk": 8, "DrawLatteArt": 8, "MoveCupToCounter": 10,
     "CallCustomer": 4, "WaitForPickup": 20,
     "KnockOutPuck": 4, "WipeSteamWand": 4, "EmptyDripTray": 4,
@@ -313,13 +313,19 @@ class _BaristaRun:
     """A small tick interpreter over the barista's XML, the way BT.CPP ticks a
     tree: a Sequence stops at a failing child, a Fallback at a succeeding
     one, RetryUntilSuccessful re-ticks a failed child (reset to IDLE first)
-    until its attempts run out, a SubTree passes its child's status on. A
-    leaf runs for its ticks, then answers. Finished nodes keep their colour
-    until the order is done, as in the other mock trees."""
+    until its attempts run out, a SubTree passes its child's status on. An
+    Action runs for its ticks, then answers; a Condition (the
+    ``<TreeNodesModel>`` says which) answers in the tick it is ticked, never
+    RUNNING. A node that finishes resets its children to IDLE, as BT.CPP's
+    ``resetChildren()`` / ``resetChild()`` do, so they show "was …" while the
+    finished node keeps its colour until its own parent finishes. The reset
+    shows a tick later: a frame is one tick, and the publisher's STATUS only
+    sees the end of a tick, where a result and its reset would both be gone."""
 
     def __init__(self, xml, seed):
         root = ET.fromstring(xml)
         blocks = {b.get("_fullpath"): b for b in root.findall("BehaviorTree")}
+        self.conditions = {e.get("ID") for e in root.iter("Condition")}
         self.nodes = {}
         self._add(blocks[root.get("main_tree_to_execute")][0], blocks)
         self.rng = random.Random(seed)
@@ -337,13 +343,24 @@ class _BaristaRun:
             yield from self.below(child)
 
     def order(self, order, bb):
-        """Run one order from the root, yielding ``{uid: status}`` per tick."""
-        self.current, self.bb, self.status, self.mem = order, bb, {}, {}
+        """Run one order from the root, yielding ``{uid: status}`` per tick;
+        once it is done, ``status`` holds the root's result, its children
+        reset."""
+        self.current, self.bb, self.status, self.mem, self.finished = order, bb, {}, {}, []
         while True:
+            self.reset_finished()
             result = self.tick(1)
             yield self.status
             if result != RUNNING:
+                self.reset_finished()
                 return
+
+    def reset_finished(self):
+        """The children of every node that finished last tick go IDLE."""
+        for uid in self.finished:
+            for child in self.nodes[uid][2]:
+                self.status.pop(child, None)
+        self.finished = []
 
     def tick(self, uid):
         tag, attempts, children = self.nodes[uid]
@@ -358,6 +375,8 @@ class _BaristaRun:
         self.status[uid] = result
         if result != RUNNING:
             self.mem.pop(uid, None)
+            if children:
+                self.finished.append(uid)
         return result
 
     def _control(self, uid, tag, children):
@@ -385,6 +404,8 @@ class _BaristaRun:
         return result
 
     def _leaf(self, uid, tag):
+        if tag in self.conditions:
+            return SUCCESS if self._succeeds(uid, tag) else FAILURE
         if uid not in self.mem:
             base = BARISTA_TICKS[tag]
             self.mem[uid] = {"left": base + self.rng.randint(0, max(1, base // 3))}

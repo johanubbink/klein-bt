@@ -23,7 +23,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Shift+← / Shift+→ step through failures**, as do the transport's red failure buttons (the count in their tooltips); a pin's click goes to one.
 - **`klein-bt-mock --tree nested`**: a third mock tree, with a subtree
   inside a subtree and branches that never run.
-- **`klein-bt-mock` runs a robot barista by default**: 76 nodes, orders that fail now and then; `--tree crossdoor` for t11's tree.
+- **`klein-bt-mock` runs a robot barista by default**: 76 nodes, orders that fail now and then, finished parts reset as BT.CPP resets them; `--tree crossdoor` for t11's tree.
 - **Tree map** beside the Timeline: each node's status at the cursor; a click selects.
 - **Blackboard keys in the Timeline**: a row per key under its board's node, its value as a step line.
 - **Zoom buttons on the canvas**: `− ⤢ +` in its corner zoom a step or fit (R).

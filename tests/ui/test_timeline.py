@@ -1105,6 +1105,12 @@ class TimelineReplayTest(DashboardCase):
         cls.dump = cls.gw.require_debug_state()
         cls.model = Model(cls.dump)
 
+    def settled_head(self):
+        """The newest moment the shapes were drawn from: the browser's head
+        when the window was fitted (its t1), not the gateway's, which the
+        dump read later may have moved on from on a loaded machine."""
+        return min(self.dump["head"], self.tl["t1"])
+
     def x(self, t):
         tl = self.tl
         return tl["left"] + (t - tl["t0"]) * tl["width"] / tl["span"]
@@ -1116,7 +1122,7 @@ class TimelineReplayTest(DashboardCase):
                                     self.tl["t1"])
 
     def test_every_rows_bars_caps_and_single_marks_match_intervals(self):
-        settled = self.x(self.dump["head"] - MARK_SETTLED_US)
+        settled = self.x(self.settled_head() - MARK_SETTLED_US)
         edge = self.x(max(self.tl["t0"], self.dump["segments"][0]["t_begin"]))
         left = edge + 1                 # a bar starting there may be cut by the window
         counts = {"bar": 0, "cap": 0, "mark": 0}
@@ -1149,7 +1155,7 @@ class TimelineReplayTest(DashboardCase):
         door = next(r for r in self.rows if r["header"] and r["uid"] == 7)
         inside = [r["uid"] for r in self.rows[self.rows.index(door) + 1:]
                   if r["uid"] is not None][:6]               # tryOpen .. SmashDoor
-        settled = self.x(self.dump["head"] - MARK_SETTLED_US)
+        settled = self.x(self.settled_head() - MARK_SETTLED_US)
         want = sorted({round(self.x(t)) for uid in inside
                        for t in expected_shapes(self.intervals(uid))[3] if self.x(t) < settled})
         # A sub mark is drawn from 1 px left of its time, 3 px wide: its
@@ -1176,7 +1182,7 @@ class TimelineReplayTest(DashboardCase):
                 row for row in self.browser.timeline_shapes() if row["uid"] == 5)["kids"])
         finally:
             self.page.click(chevron)
-        settled = self.x(self.dump["head"] - MARK_SETTLED_US)
+        settled = self.x(self.settled_head() - MARK_SETTLED_US)
         want = sorted({round(self.x(a)) for a, _b, _v in self.intervals(6)[1:]})
         got = [g for g in got if g < settled]
         want = [w for w in want if w < settled]

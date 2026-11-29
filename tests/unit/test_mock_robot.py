@@ -549,22 +549,26 @@ class EveryTreeTest(unittest.TestCase):
 
     def test_the_barista_fails_now_and_then_and_skips_milk_for_black_coffee(self):
         # Its orders, one root run each: some succeed; one fails at the root
-        # when the cup regrasp's retries run out; the Milk subtree's steaming
-        # runs for a milk drink only, IsBlackCoffee answering for a black one.
-        runs, run = [], None
+        # when the cup regrasp's second attempt fails too; the Milk subtree's
+        # steaming runs for a milk drink only, IsBlackCoffee answering for a
+        # black one.
+        runs, run, retried = [], None, set()
         for _dur, status, _bb in mock_robot.BARISTA.timeline:
             if status.get(1) == RUNNING and run is None:
                 run = {}
                 runs.append(run)
             if run is not None:
+                if run.get(24) == FAILURE and status.get(24) == RUNNING:
+                    retried.add(len(runs) - 1)          # GraspCup's next attempt
                 run.update(status)
             if 1 not in status:
                 run = None
         outcomes = [run[1] for run in runs]
         self.assertIn(SUCCESS, outcomes)
         self.assertIn(FAILURE, outcomes)
-        self.assertTrue(any(run[1] == FAILURE and run.get(22) == FAILURE for run in runs),
-                        "a root failure when pickCupRetry runs out")
+        self.assertTrue(any(run[1] == FAILURE and run.get(22) == FAILURE and i in retried
+                            for i, run in enumerate(runs)),
+                        "a root failure when pickCupRetry's second attempt fails too")
         reached_milk = [run for run in runs if 46 in run]
         self.assertTrue(any(47 in run for run in reached_milk), "a milk drink steams milk")
         black = [run for run in reached_milk if 47 not in run]

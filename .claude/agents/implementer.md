@@ -46,15 +46,22 @@ modules.
 
 ## Verify
 
-- `python tests/run.py --tier ci`, plus the test classes you touched, plus
-  `tests/ui` when the dashboard changed and `tests/integration` when the
-  gateway, recorder or recording changed.
+- `python tests/run.py --tier ci -j 4`, plus the test classes you touched
+  (`python tests/run.py -j 4 tests.ui.test_x.SomeTest …`), plus the
+  integration classes when the gateway, recorder or recording changed.
+  **Don't run the full suite**: the reviewer runs it once, as the gate. Never
+  more than `-j 4`, and never two Chrome-heavy runs at once: the machine
+  can't take it. Keep the full log (redirect to a file, don't pipe through
+  `tail`) so a failing test can be named.
 - `python scripts/check.py --diff main`: ruff must be clean. If the complexity
   ratchet flags a function you made worse, split it if that's quick; if not,
   leave it and report it (the reviewer handles refactors).
 - No repeated timing comparisons and no flake loops. If a test looks flaky,
   rerun that class once and report what you saw.
-- Don't commit unless told to.
+- Don't commit unless told to. When you do: titled by behaviour, small, docs
+  in the same commit, one short CHANGELOG `[Unreleased]` line (no essays),
+  and **no AI attribution** of any kind (no `Co-Authored-By`, no "Generated
+  with"). Don't push, and don't open PRs.
 
 ## Report
 

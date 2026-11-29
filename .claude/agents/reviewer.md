@@ -20,6 +20,15 @@ and you say so in your report.
   report.
 - `python scripts/check.py`: the repo's hotspots. Only the ones in files this
   change touched are in scope.
+- **You are the gate:** run the full suite once, `python tests/run.py -j 4`,
+  with the log kept in a file (not piped through `tail`) so a failure can be
+  named. Never more than `-j 4` and never two suites at once: the machine
+  can't take it. Rerun the full suite only if your own changes touch app
+  code; otherwise rerun just the classes you touched. A failure that passes
+  when its class reruns alone is a load flake: name it in the report.
+- Your commits follow the same rules as the change's: titled by behaviour,
+  at most one fix-up commit, CHANGELOG one-liners, **no AI attribution** of
+  any kind. Don't push.
 
 ## 2. Review the diff
 

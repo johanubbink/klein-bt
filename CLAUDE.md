@@ -63,17 +63,17 @@ browser dashboard.
   links, the waiting line), `banners.js`, `frames.js` (the latest frames),
   `blackboard.js` (the Blackboard panel: boards, key rows, key-card links),
   `find.js` (the search field, top right: its list and keys), `renderers.js`, `ui.js`
-  (toolkit: drag, panes, writes, storage, the cursor flag in a row of ticks), `log.js` (the Log, in the Timeline view),
-  `bar.js` (the bottom bar: buttons, failure stepper, live box, clock, − 30 s +, the
+  (toolkit: drag, panes, writes, storage), `log.js` (the Log, in the Timeline view),
+  `bar.js` (the bottom bar: the transport with its failure buttons, the live box, − 30 s +, the
   cursor keys' actions), `timeline.js` (the Timeline view's Timeline: painting
   and gestures) over `rows.js` (its rows, their own folds, reveal) and
   `tracks.js` (bars, bands, axis), `treemap.js` (the Timeline view's tree map),
-  `overview.js` (the overview strips: the bar's long strip with its scrollbar, and the zoomed-in one with the cursor flag). Pure,
+  `overview.js` (the overview strips: the bar's long strip and the zoomed-in one) over `scrollbar.js` (the long strip's scrollbar) and `flag.js` (the cursor flag, painted in the zoomed-in strip's ticks and the Timeline's ruler). Pure,
   DOM-free and checked by gjs vectors: `recording.js` + `cursor.js` (browser
   mirror of the recording and the shared cursor, with `[` / `]`'s steps), `window.js` (the Timeline's
   window and a typed length, `parseSpan`; where the bar's long strip lies: `longStrip`, with `stripWindow` its scrollbar read backwards), `view.js` (what a render shows, blackboard marks, the Timeline's
   window contents and key levels, the Log's anchor, card widths, first
-  folds, fold rings and tooltips, the running path, matches below a fold, a node's ports with their values, a node's or a key's activity and facts over the window, where the cursor flag sits (`flagPlace`)), `keys.js` (the key table, what a
+  folds, fold rings and tooltips, the running path, matches below a fold, a node's ports with their values, where the cursor flag sits (`flagPlace`)), `facts.js` (the inspector's activity strip and facts line: `nodeActivity`, `nodeFacts`, `keyActivity`, `keyFacts`, `keyKind`), `keys.js` (the key table, what a
   press means and the `?` sheet: `chord`, `resolve`, `sheet`), `format.js`
   (the words for relative times, durations, lengths and counts; `escapeHtml`), `search.js`
   (what a query finds: the fuzzy matcher, ranked results, the Timeline's
@@ -115,3 +115,5 @@ browser dashboard.
 - When the protocol or gateway design changes, update `docs/` in the same
   change; `groot2_protocol.py` and the docs must not drift apart.
 - User-visible changes get a line under `## [Unreleased]` in `CHANGELOG.md`.
+- Dashboard feature modules don't import each other; `app.js` connects them
+  through hooks.

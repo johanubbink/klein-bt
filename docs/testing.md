@@ -119,7 +119,7 @@ Ground truth is always what the robot did, from the robot's side, as
 
 | Target | What runs | Ground truth |
 | --- | --- | --- |
-| `MockTarget(tree, switch_every)` | `klein.mock_robot`; `restart()` gives a new publisher on the same port | the mock's `--truth-log` (every transition, recording or not, plus a `# publisher` line per start/swap/restart) |
+| `MockTarget(tree, switch_every)` | `klein.mock_robot`, on CrossDoor unless `tree` names another (`None`: the mock's own default, the barista); `restart()` gives a new publisher on the same port | the mock's `--truth-log` (every transition, recording or not, plus a `# publisher` line per start/swap/restart) |
 | `ReplayTarget(path)` | the mock in `--replay FILE.btlog` mode: the file's tree and transitions, re-emitted in real time, looping | the same truth log |
 | `T11Target()` | BehaviorTree.CPP's real `t11_groot_howto`, port-argument copy built by `build_t11.sh` into `tests/harness/.build/` (cached), in a temp cwd | its own FileLogger2 `t11_groot_howto.btlog`, whole records only |
 

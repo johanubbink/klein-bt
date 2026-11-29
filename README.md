@@ -170,9 +170,10 @@ klein-bt-mock --port 1777        # in one terminal
 klein-bt --robot-port 1777       # in another
 ```
 
-Add `--switch-every 200` to the mock to make it swap between two trees every
-20 seconds or so, or `--tree nested` for a tree with a subtree inside a
-subtree.
+The mock runs a robot barista: 76 nodes, seven subtrees, orders that fail now
+and then. `--tree crossdoor` publishes BehaviorTree.CPP's t11 CrossDoor tree
+instead, `--tree nested` a tree with a subtree inside a subtree, and
+`--switch-every 200` swaps between two trees every 20 seconds or so.
 
 ## Docs
 

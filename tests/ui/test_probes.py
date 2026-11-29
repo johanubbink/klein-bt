@@ -57,6 +57,15 @@ class BrowserProbeTest(DashboardCase):
                     self.assertFalse(failed)
                     self.assertIn("uid 13", failed.detail)
 
+    def test_the_mock_with_no_tree_shows_the_barista(self):
+        with MockTarget(tree=None) as robot, GatewayProbe(robot.port) as gw:
+            b = self.browser
+            b.base_url = gw.url
+            b.open(wait_nodes=1)
+            b.wait_connected()
+            nodes = {n["uid"]: n["name"] for n in b.snapshot()["nodes"]}
+        self.assertEqual(nodes[1], "barista")
+
     def test_t11_shows_thirteen_cards_online(self):
         with T11Target() as robot, GatewayProbe(robot.port) as gw:
             snap = self._open(gw).snapshot()

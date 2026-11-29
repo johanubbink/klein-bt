@@ -139,6 +139,23 @@ def _is_pointer(text):
     return t == "=" or (len(t) >= 3 and t[0] == "{" and t[-1] == "}")
 
 
+# Where the inspector's column ends in the Tree view: where the Blackboard
+# panel ends, above the zoomed-in strip and the bar (both at --bottom).
+_BAR_TOP = "() => document.getElementById('sidebar').getBoundingClientRect().bottom"
+
+
+def _ports(node, summaries):
+    """The inspector's ports for ``node``: each as written, a pointer's
+    with the value its binding's entry holds in ``summaries`` (as the
+    panel prints it)."""
+    want = []
+    for port, text in node.get("ports", {}).items():
+        bound = next((x for x in node["bindings"] if x["port"] == port), None)
+        value = summaries.get(bound["board"], {}).get(bound["key"]) if bound and _is_pointer(text) else None
+        want.append([port, value, text if value is None else f"{value} {text}"])
+    return want
+
+
 def _find_with_path(layout, uid, path=()):
     """The layout node of ``uid`` and its ancestors, root first."""
     if layout["uid"] == uid:
@@ -627,9 +644,10 @@ class RenderTest(DashboardCase):
         node, path = _find_with_path(layout, uid)
         got = b.inspector()
         self.assertIsNotNone(got, what)
-        meta = f"#{uid}" if node["type"] == node["name"] else f"{node['type']} · #{uid}"
-        self.assertEqual((got["uid"], got["name"], got["meta"], got["path"]),
-                         (uid, node["name"], meta, [[a["uid"], a["name"]] for a in path]), what)
+        kind = None if node["type"] == node["name"] else node["type"]
+        self.assertEqual((got["uid"], got["name"], got["sub"], got["type"], got["path"]),
+                         (uid, node["name"], [f"#{uid}", ""], kind, [[a["uid"], a["name"]] for a in path]),
+                         what)
         self.assertEqual(got["status"], next(n["label"] for n in nodes if n["uid"] == uid), what)
         return nodes
 
@@ -1212,13 +1230,8 @@ class RenderTest(DashboardCase):
                 with self.subTest(ports=node["name"]):
                     b.click_card(node["uid"])
                     self._settled(b)
-                    want = []
-                    for port, text in node["ports"].items():
-                        bound = next((x for x in node["bindings"] if x["port"] == port), None)
-                        value = (summaries.get(bound["board"], {}).get(bound["key"])
-                                 if bound and _is_pointer(text) else None)
-                        resolved += value is not None
-                        want.append([port, value, text if value is None else f"{value} {text}"])
+                    want = _ports(node, summaries)
+                    resolved += sum(value is not None for _port, value, _text in want)
                     self.assertEqual(b.inspector()["ports"], want)
             self.assertGreaterEqual(resolved, 3, "pos, door_open and goal have values")
             self._keys_in_the_inspector(b, gw, layout, seg, t)
@@ -1251,7 +1264,7 @@ class RenderTest(DashboardCase):
                                  "a click never expands the row")
                 self.assertEqual(b.blackboard()["selected"], [board, key])
                 got, want = b.inspector(), roles.get((board, key), {})
-                self.assertEqual((got["kind"], got["name"], got["board"], got["value"]),
+                self.assertEqual((got["kind"], got["name"], got["sub"], got["value"]),
                                  ("key", key, [label, board], summaries[board][key]))
                 self.assertEqual(bool(got["detail"]), fields, got["detail"])
                 self.assertEqual((sorted(got["writers"]), sorted(got["readers"])),
@@ -1283,6 +1296,127 @@ class RenderTest(DashboardCase):
         b.next_frame()
         self.assertEqual((b.selection(), b.inspector(), b.blackboard()["selected"]),
                          (None, None, None), "Esc clears a key")
+
+    # -- the inspector's activity ---------------------------------------- #
+    def test_the_inspector_shows_activity_and_facts_at_the_cursor(self):
+        """Paused, a node's strip is its Timeline row over the window with a
+        pin per failure and the cursor line, the facts under it the Model's
+        (``node_facts``): running, at a failure (a press on its pin goes
+        exactly there, the pin current, the ports what the node saw then)
+        and idle; a press elsewhere puts the cursor there; ‹ › step to its
+        changes. A key's strip is a sparkline (a number), labelled segments
+        (a string) or change ticks (an object), its facts the Model's
+        (``key_facts``) and its writers' and readers' marks what their cards
+        say. The panel stays a full-height column, and shows all it holds."""
+        with self.shared() as gw:
+            b = self._open(gw, "recording")
+            # A whole lap: the Sequence (1) has finished and gone idle.
+            b.page.wait_for_function("kleinDebug().stateAtHead['1']?.from", timeout=30000)
+            b.page.mouse.move(5, 5)
+            b.key(" ")
+            b.page.wait_for_function("clock.mode === 'paused'")
+            try:
+                model = Model(gw.require_debug_state())
+                layout = b.page.evaluate("() => rootNodeSnapshot.data")
+                self._node_activity(b, model, layout)
+                self._key_activity(b, model)
+            finally:
+                b.clear_selection()
+                b.go_live()
+
+    _CURSOR = ("() => { const p = KleinCursor.cursorPos(clock, performance.now(), shownRecording());"
+               " const w = KleinWindow.get(); return [p.seg, p.seq, p.t, w.t0, w.t1]; }")
+
+    def _seek(self, b, t):
+        b.page.evaluate("(t) => seek(KleinCursor.pauseAt(shownRecording(), t))", t)
+        b.next_frame()
+
+    def assert_node_activity(self, b, model, uid, what):
+        """The selected node's strip and facts at the cursor, as the Model
+        says; returns (seg, seq, t, the inspector)."""
+        seg, seq, t, t0, t1 = b.page.evaluate(self._CURSOR)
+        got = b.inspector()
+        want = model.node_facts(seg, uid, seq, t, t0, t1)
+        counts = [want["ok"], want["bad"]] if want["ok"] or want["bad"] else None
+        self.assertEqual(got["facts"], {"lead": want["lead"], "counts": counts}, what)
+        strip = got["strip"]
+        fails = [iv[0] for iv in model.intervals(seg, uid, t0, t1)[1:] if iv[2] == 3]
+        self.assertEqual((strip["kind"], strip["t0"], strip["t1"]), ("node", t0, t1), what)
+        self.assertEqual(sum(1 for shape, _s in strip["shapes"] if shape == "pin"), len(fails), what)
+        self.assertEqual(strip["current"], t in fails, what)
+        self.assertAlmostEqual(strip["cursor"], (t - t0) * strip["box"]["width"] / (t1 - t0), delta=0.6)
+        self.assertTrue(got["fits"], f"{what}: all of it shown")
+        self.assertEqual(got["box"]["bottom"], b.page.evaluate(_BAR_TOP), f"{what}: down to the bar")
+        return seg, seq, t, got
+
+    def _node_activity(self, b, model, layout):
+        seg, _seq, t, t0, _t1 = b.page.evaluate(self._CURSOR)
+        t0 = max(t0, model.segments[seg][0]["t_begin"])     # the window's recorded part
+        ivs = model.intervals(seg, 11, t0, t)
+        script = model.intervals(seg, 2, t0, t)
+        run = max((iv for iv in ivs if iv[2] == 1), key=lambda iv: iv[1] - iv[0])
+        b.select(11)
+        with self.subTest("running"):
+            self._seek(b, (run[0] + run[1]) // 2)
+            got = self.assert_node_activity(b, model, 11, "running")[3]
+            self.assertTrue(got["facts"]["lead"].startswith("Running "), got["facts"])
+            self.assertEqual(got["sub"], ["#11", ""])
+        with self.subTest("a press on a pin: at the failure"):
+            fail = next(iv[0] for iv in reversed(ivs) if iv[2] == 3)
+            b.click_inspector_strip(fail)
+            seg, _seq, t, got = self.assert_node_activity(b, model, 11, "failed")
+            self.assertEqual(t, fail, "exactly on the failure")
+            self.assertTrue(got["facts"]["lead"].startswith("Failure after "), got["facts"])
+            node = _find_with_path(layout, 11)[0]
+            summaries = b.value_summaries(model.bb_at(seg, t) or {})
+            self.assertEqual(got["ports"], _ports(node, summaries), "what it saw then")
+            b.screenshot(SHOTS, "inspector_failed")
+        with self.subTest("‹ › step its changes"):
+            seg, seq, _t, got = self.assert_node_activity(b, model, 11, "at the failure")
+            changes = model.changes(seg, 11)
+            self.assertEqual(got["steps"], [any(c < seq for c in changes), any(c > seq for c in changes)])
+            b.click_inspector_step(-1)
+            self.assertEqual(b.page.evaluate(self._CURSOR)[1], max(c for c in changes if c < seq))
+            self.assert_node_activity(b, model, 11, "a change back")
+            b.click_inspector_step(1)
+            self.assertEqual(b.page.evaluate(self._CURSOR)[1], seq)
+        with self.subTest("a press away from the pins puts the cursor there"):
+            calm = max(ivs, key=lambda iv: iv[1] - iv[0])       # no failure inside it
+            mid = (calm[0] + calm[1]) // 2
+            b.click_inspector_strip(mid)
+            _seg, _seq, t, w0, w1 = b.page.evaluate(self._CURSOR)
+            width = b.inspector()["strip"]["box"]["width"]
+            self.assertLessEqual(abs(t - mid), (w1 - w0) / width, "within a pixel's time")
+        with self.subTest("idle"):
+            idle = next(iv for iv in reversed(script) if iv[2] >= 10 and iv[1] > iv[0])
+            b.select(2)
+            self._seek(b, (idle[0] + idle[1]) // 2)
+            got = self.assert_node_activity(b, model, 2, "idle")[3]
+            self.assertTrue(got["facts"]["lead"].startswith("Last run "), got["facts"])
+
+    def _key_activity(self, b, model):
+        for key, kind, shape in (("distance_to_goal", "number", "spark"), ("mission_phase", "enum", "seg"),
+                                 ("robot_position", "object", "tick")):
+            with self.subTest(key=key):
+                b.click_key("MainTree", key)
+                seg, _seq, t, t0, t1 = b.page.evaluate(self._CURSOR)
+                got = b.inspector()
+                want = model.key_facts(seg, "MainTree", key, t, t0, t1)
+                self.assertEqual(got["facts"], {"lead": want["lead"], "counts": want["count"]})
+                self.assertEqual(got["sub"], ["MainTree", "MainTree"])
+                self.assertEqual(got["strip"]["kind"], kind)
+                shapes = [value for s, value in got["strip"]["shapes"] if s == shape]
+                self.assertTrue(shapes, got["strip"]["shapes"])
+                if kind == "enum":
+                    self.assertIn(got["value"], shapes, "the cursor's value is a segment")
+                b.screenshot(SHOTS, f"inspector_{kind}")
+                if kind == "object":
+                    self.assertEqual(f"{len(shapes)} change{'s' * (len(shapes) != 1)}", want["count"],
+                                     "a tick per change")
+                labels = {n["uid"]: n["label"] for n in b.nodes()}
+                self.assertEqual(got["marks"], [labels[u] for u in got["writers"] + got["readers"]])
+                self.assertTrue(got["fits"], "all of it shown")
+                self.assertEqual(got["box"]["bottom"], b.page.evaluate(_BAR_TOP), "down to the bar")
 
     # -- pulse, outage --------------------------------------------------- #
     def assert_running_path(self, what):

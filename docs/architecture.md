@@ -850,41 +850,70 @@ ones, the tree map's ring and outlines, and the Log's filled rows (each
   inspector covers stay covered, as for a node; R fits the tree beside it.
 - **The inspector** ([`klein/static/inspector.js`](../klein/static/inspector.js);
   rules §3) is open only while something is selected: `--inspector-width`
-  (300 px) wide on the right, from 40 px below the top to the bar. The
-  camera keeps it clear (`rightInset`, read from the same token, so `visibleViewport()` ends at its left edge: R, F and
-  revealing all frame the space beside it). In the Timeline view it opens
-  in the right column under the tree map (`top: 40px + --map-height`),
-  over nothing: the right column is there whether or not it is open. Its header is the node's status cap (its words in the
-  tooltip, sentence case) and name, the other view's rail icon ("Open in
+  (300 px) wide on the right, from 40 px below the top (`--insp-top`) down to
+  the bar: a full-height column whatever it shows (so it never jumps in
+  height between selections).
+  The camera keeps it clear (`rightInset`, read from the same token, so
+  `visibleViewport()` ends at its left edge: R, F and revealing all frame
+  the space beside it). In the Timeline view it opens in the right column
+  under the tree map (`--insp-top: 40px + --map-height`), over nothing: the
+  right column is there whether or not it is open. Its header is the
+  node's status mark (its words in the tooltip, sentence case), its name
+  and, faint after it, `#uid`; the other view's rail icon ("Open in
   Timeline 2" in the Tree view, "Open in Tree 1" in the Timeline view; see
-  [Views](#views)) and ✕;
-  then the path, each ancestor a button that selects it; the type, only
-  when it differs from the name, and `#uid`; the ports, each as written
-  and, for a `{key}` pointer (or `{=}`), the value its entry holds at the
-  moment shown (`KleinView.portValues(node, KleinView.boardsAt(view,
-  frames))`: the entry is the node's binding for that port, so a key
-  remapped into a subtree reads the board it lives on; a literal or a
-  script shows as written); and ◀ Change ▶, each disabled when the node has
-  no change that way (`KleinRecording.nodeChanges(seg, uid, seq)`, both
-  ways of the same `nodeChange` as `[` and `]`, kept per segment for the
-  position it was asked at, since it is asked on every render). For a key
-  its header is the key's name (mono, no cap); then its value at the
-  moment shown (`KleinView.boardsAt`) as `renderers.js` prints it, with the
-  renderer's detail (the fields of a struct, or pretty JSON); its board as
-  the Blackboard panel names it (the last path segment without `::uid`),
-  the full path in the tooltip; its writers and readers
-  (`KleinBlackboard.keyInfo`, from the bindings), each a button with the
-  node's glyph and name that selects the node; and ◀ Change ▶
-  (`KleinRecording.keyChange`, as `[` and `]`). It is rewritten only when
-  what it says changed. Data hooks: `#inspector[data-kind]` (`node`,
-  `key`), `#inspector[data-uid]` (a node), `#insp-open[data-view]`, each
-  path, writer and reader button's `data-uid`, each port's `data-port`
-  and, with a value, `data-value`.
+  [Views](#views)) and ✕. Then the path, each ancestor a button that
+  selects it, and the type, only when it differs from the name. Then, with
+  a recording shown, the **activity strip**: 24 px over the shared window
+  (`KleinWindow`), the node's Timeline row (`lanes.js` `nodeStrip`: the same
+  bars, caps and marks as `nodeTrack`, from `KleinRecording.timelineMarks`
+  over the window in the cursor's segment) with a red pin at each of its
+  failures (the cursor's current) and the cursor line; a press on it pauses
+  the cursor there (`KleinCursor.pauseAt`), or exactly on a failure when a
+  pin is within 4 px. ‹ › at its two ends step the node's changes
+  (`KleinRecording.nodeChanges(seg, uid, seq)`, both ways of the same
+  `nodeChange` as `[` and `]`, kept per segment for the position it was
+  asked at, since it is asked on every render), each disabled with none
+  that way. Under it one line of facts (`KleinView.nodeActivity` →
+  `nodeFacts`, from the node's last three changes up to the cursor):
+  "Running 2.3 s", "Failure after 400 ms" (or the word alone without a run
+  before it), idle "Last run 1.1 s · at 2:20.0" ("Last run at 2:20.0" with
+  its length unknown, "Was Success" with no run kept, "Not run"), then the
+  Successes and Failures it entered in the window up to the cursor as
+  `4 ✓ 1 ✕` with the status marks. Past `MAX_WINDOW_RECORDS` records in the
+  window the strip draws no marks and the counts go, as the Timeline's bars
+  do. Last the ports, each as written and, for a `{key}` pointer (or
+  `{=}`), the value its entry holds at the moment shown
+  (`KleinView.portValues(node, KleinView.boardsAt(view, frames))`: the entry
+  is the node's binding for that port, so a key remapped into a subtree
+  reads the board it lives on; a literal or a script shows as written), so
+  stepping to a failure shows what the node saw then. For a key its header
+  is the key's name (mono, no mark) with its board faint in the uid's place
+  as the Blackboard panel names it (the last path segment without
+  `::uid`), the full path in the tooltip; then its value at the moment shown
+  (`KleinView.boardsAt`) as `renderers.js` prints it, with the renderer's
+  detail (the fields of a struct, or pretty JSON); its strip
+  (`KleinView.keyActivity`, `lanes.js` `keyStrip` over its `keyLane`, kind
+  `KleinView.keyKind`): a number a step sparkline, an enum or a string
+  shaded segments labelled where the label fits, anything else a tick per
+  change, with ‹ › (`KleinRecording.keyChange`, as `[` and `]`); the facts
+  "Changed at 2:20.0 · 23 changes" (its last change at or before the
+  cursor, its changes in the window; `keyFacts`); and its writers and
+  readers (`KleinBlackboard.keyInfo`, from the bindings), each a button
+  with the node's status mark at the moment shown, its glyph and name, that
+  selects the node. The strip and facts are repainted apart from the rest,
+  which is rewritten only when what it says changed. Data hooks:
+  `#inspector[data-kind]` (`node`, `key`), `#inspector[data-uid]` (a node),
+  `#insp-open[data-view]`, `#insp-strip[data-kind]` (`node`, `number`,
+  `enum`, `object`) with `data-t0` / `data-t1` (the window), each strip
+  shape's `data-shape` (and `data-status`, `data-value`, a current pin's
+  `data-current`), `#insp-counts[data-ok][data-bad]`, each path, writer
+  and reader button's `data-uid`, each port's `data-port` and, with a
+  value, `data-value`.
 - **Esc** clears the selection before it goes live (the third step of its
   chain, see [Keys](#keys)); ✕ does the same.
 - **`[` and `]`** step the cursor, paused, to the selection's previous
   or next change in the shown segment (`KleinCursor.changeSteps(rec, sel,
-  pos)`, the paused clocks both ways, pure; the inspector's ◀ ▶ ask it
+  pos)`, the paused clocks both ways, pure; the inspector's ‹ › ask it
   too). A node's: `KleinRecording.nodeChange(seg, uid,
   seq, dir)` is the cursor seq just past the record that changed its state
   (an IDLE on an idle node changes nothing), or null. A key's:
@@ -895,7 +924,7 @@ ones, the tree map's ring and outlines, and the Log's filled rows (each
   (`KleinCursor.pauseAt`). They do nothing
   without a selection or a recording shown, or with no change that
   way, and stop at the segment's ends (a restart's segment boundary
-  included). The inspector's ◀ ▶ are the same.
+  included). The inspector's ‹ › are the same.
 - **Time and trees.** Scrubbing, playing and going live keep the
   selection. A new tree drops it (`showTree`); a same-tree restart or a
   reconnect to the same tree doesn't redraw, so it keeps it. A failure's
@@ -1529,7 +1558,7 @@ acted. The cursor's handlers are `KleinBar.actions`, the canvas's
 | Home | pause at the oldest kept moment: `rec.tMin`, the records of that µs applied (an opened file: its first moment) | oldest |
 | End | go live (an opened file: its end) | Go live |
 | Esc | step back one thing (below) | — |
-| `[` / `]` | the selected node's or key's previous / next change (see [Selection](#selection)) | ◀ / ▶ in the inspector |
+| `[` / `]` | the selected node's or key's previous / next change (see [Selection](#selection)) | ‹ / › at the ends of the inspector's strip |
 | F | follow the action (see [The camera](#the-camera)); in the Timeline view, the running rows unfolded and scrolled into view | — |
 | R | show everything in the view shown: fit the tree, or zoom the Timeline's window to everything kept | — |
 | `/`, Ctrl/Cmd+F | focus the search field, its text selected (Ctrl+F again in it is the browser's) | the field |

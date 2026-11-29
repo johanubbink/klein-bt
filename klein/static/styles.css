@@ -929,11 +929,13 @@ body.viewing-past .fold-toggle.running .fold-pill { animation: none; }
 /* ------------------------------------------------------------------ */
 /* Inspector — the selected node (inspector.js; rules §3, rows 1, 13)   */
 /* ------------------------------------------------------------------ */
-/* --inspector-width wide (which the camera keeps clear), from the top strip
-   down to the bar; sections divided by --rule, no boxes. */
+/* --inspector-width wide (which the camera keeps clear), a full-height
+   column from the top strip (--insp-top) down to the bar, whatever it shows;
+   sections divided by --rule, no boxes. */
+body { --insp-top: 40px; }
 #inspector {
     position: absolute;
-    top: 40px;
+    top: var(--insp-top);
     right: 0;
     bottom: var(--bottom);
     width: var(--inspector-width);
@@ -962,7 +964,21 @@ body.viewing-past .fold-toggle.running .fold-pill { animation: none; }
     font-weight: 600;
 }
 #insp-cap { display: flex; flex: none; }
-#insp-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#insp-cap:empty { display: none; }
+#insp-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* After the name, faint: a node's #uid (never cut), a key's board (cut). */
+#insp-sub {
+    flex: 0 1 auto;
+    min-width: 24px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--fs-1);
+    font-weight: 400;
+    color: var(--text-faint);
+}
+#insp-sub.insp-mono { flex: none; font-family: var(--font-mono); }
+.insp-space { flex: 1; }
 #inspector section {
     display: flex;
     flex-direction: column;
@@ -983,7 +999,40 @@ body.viewing-past .fold-toggle.running .fold-pill { animation: none; }
 #insp-path button:hover { color: var(--text-main); text-decoration: underline; }
 #insp-path button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: var(--r-1); }
 .insp-slash { color: var(--text-faint); }
-#insp-meta { color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-1); }
+#insp-type { color: var(--text-faint); font-family: var(--font-mono); font-size: var(--fs-1); }
+/* The activity strip (lanes.js's markup) over the shared window, ‹ › at
+   its ends, the cursor in the accent; the facts under it. */
+.insp-strip-row { display: flex; align-items: center; gap: var(--sp-1); margin: 0 calc(-1 * var(--sp-1)); }
+#insp-strip {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    height: var(--ctl);
+    overflow: hidden;
+    border-radius: var(--r-1);
+    background: var(--bg-color);
+    cursor: crosshair;
+}
+#insp-strip i { position: absolute; top: 6px; height: 12px; }
+#insp-strip .ov-pin { bottom: 0; height: auto; }
+#insp-strip .insp-cursor { top: 0; bottom: 0; height: auto; }
+.ln-strip { position: absolute; left: 0; top: 0; }
+.ln-area { fill: var(--density); }
+.ln-spark { fill: none; stroke: var(--density-line); stroke-width: 1.5px; }
+/* An enum or a string: one neutral shade per value. */
+.ln-seg.v0 { fill: color-mix(in srgb, var(--text-faint) 14%, transparent); }
+.ln-seg.v1 { fill: color-mix(in srgb, var(--text-faint) 26%, transparent); }
+.ln-seg.v2 { fill: color-mix(in srgb, var(--text-faint) 38%, transparent); }
+.ln-seg.v3 { fill: color-mix(in srgb, var(--text-faint) 50%, transparent); }
+.ln-seg-t { font: 400 var(--fs-1) var(--font-mono); fill: var(--text-muted); }
+.ln-seg-t.on { fill: var(--text-main); }
+.ln-base { stroke: var(--rule); stroke-width: 1px; }
+.ln-tick { stroke: var(--text-faint); stroke-width: 1.5px; }
+.ln-tick.on { stroke: var(--changed); stroke-width: 2px; }
+#insp-facts { display: flex; align-items: center; gap: var(--sp-2); min-height: 16px; color: var(--text-muted); }
+#insp-lead { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#insp-counts { display: inline-flex; align-items: center; gap: 3px; flex: none; font-variant-numeric: tabular-nums; }
+.insp-count-gap { width: var(--sp-1); }
 #insp-port-list {
     display: grid;
     grid-template-columns: auto 1fr;
@@ -1010,7 +1059,6 @@ body.viewing-past .fold-toggle.running .fold-pill { animation: none; }
 #insp-detail dt { color: var(--text-faint); }
 #insp-detail dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 #insp-detail .insp-block { grid-column: 1 / -1; white-space: pre-wrap; color: var(--text-muted); }
-#insp-board { color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .insp-label { font-size: var(--fs-1); color: var(--text-muted); }
 #insp-writers, #insp-readers { display: flex; flex-direction: column; align-items: flex-start; }
 #insp-writers + .insp-label { margin-top: var(--sp-1); }
@@ -1037,8 +1085,6 @@ body.viewing-past .fold-toggle.running .fold-pill { animation: none; }
 #insp-links button:focus { outline: none; }
 #insp-links button:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
 .insp-none { color: var(--text-faint); }
-#inspector #insp-change { flex-direction: row; align-items: center; }
-#insp-change span { min-width: 52px; text-align: center; color: var(--text-muted); }
 
 /* An icon button (rules §3, row 1): 24 × 24, a 16 px icon, no border. */
 .icon-button {
@@ -1248,7 +1294,7 @@ body:not([data-view="timeline"]) #bar {
 }
 /* A failure: a red pin with a head; the one the cursor is on is heavier,
    with a ring. */
-.ov-marks .ov-pin { top: 4px; width: 1.5px; margin-left: -0.75px; background: var(--color-FAILURE); }
+:is(.ov-marks, #insp-strip) .ov-pin { top: 4px; width: 1.5px; margin-left: -0.75px; background: var(--color-FAILURE); }
 .ov-pin::before, .ov-pin.current::after {
     content: "";
     position: absolute;
@@ -1258,7 +1304,7 @@ body:not([data-view="timeline"]) #bar {
     transform: translate(-50%, -50%);
 }
 .ov-pin::before { width: 5px; height: 5px; background: var(--color-FAILURE); }
-.ov-marks .ov-pin.current { width: 2.5px; margin-left: -1.25px; }
+:is(.ov-marks, #insp-strip) .ov-pin.current { width: 2.5px; margin-left: -1.25px; }
 .ov-pin.current::before { width: 7px; height: 7px; }
 .ov-pin.current::after {
     width: 12px;
@@ -1278,7 +1324,7 @@ body:not([data-view="timeline"]) #bar {
     cursor: grab;
 }
 .ov.panning, .ov.panning .ov-box { cursor: grabbing; }
-.ov-cursor {
+.ov-cursor, .insp-cursor {
     position: absolute;
     top: 0;
     bottom: 0;
@@ -1415,7 +1461,8 @@ body[data-view="timeline"] #timeline-view { visibility: visible; }
     border-left: 1px solid var(--rule);
 }
 body[data-view="timeline"] #tl-side { visibility: visible; }
-body[data-view="timeline"] #inspector { top: calc(40px + var(--map-height, 0px)); box-shadow: none; }
+body[data-view="timeline"] { --insp-top: calc(40px + var(--map-height, 0px)); }
+body[data-view="timeline"] #inspector { box-shadow: none; }
 body[data-view="timeline"] #past-edge { right: var(--inspector-width); }
 #tl-panel, #log-body {
     position: relative;         /* the offsetParent log.js measures rows from */
@@ -1886,10 +1933,10 @@ button.tl-chevron:focus-visible { outline: 2px solid var(--accent); }
     overflow: hidden;
 }
 .tl-track i { position: absolute; top: 5px; height: 12px; }
-.tl-track .s-1 { --c: var(--color-RUNNING); }
-.tl-track .s-2 { --c: var(--color-SUCCESS); }
-.tl-track .s-3 { --c: var(--color-FAILURE); }
-.tl-track .s-4 { --c: var(--color-SKIPPED); }
+:is(.tl-track, #insp-strip) .s-1 { --c: var(--color-RUNNING); }
+:is(.tl-track, #insp-strip) .s-2 { --c: var(--color-SUCCESS); }
+:is(.tl-track, #insp-strip) .s-3 { --c: var(--color-FAILURE); }
+:is(.tl-track, #insp-strip) .s-4 { --c: var(--color-SKIPPED); }
 .tl-bar { border-radius: 2px; background: color-mix(in srgb, var(--c) 28%, transparent); }
 .tl-cap, .tl-mark { width: 3px; background: var(--c); }
 .tl-cap { border-radius: 0 2px 2px 0; }

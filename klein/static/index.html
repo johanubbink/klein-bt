@@ -173,14 +173,18 @@
     <div id="banner-stack" role="status" aria-live="polite"></div>
 
     <!-- The inspector (inspector.js): the selected node or key, on the
-         right below the top strip and above the bar; open only while
-         something is selected (data-kind). Its first button opens the
-         other view. A node's sections, then a key's (hidden for the
-         other), then ◀ Change ▶. -->
+         right below the top strip, down to the bar; open only
+         while something is selected (data-kind). Its header: the status
+         mark, the name, the uid (a key: its board), the other view's
+         button and ✕. Then a node's path or a key's value, the activity
+         strip with ‹ › at its ends and the facts under it, a node's ports
+         or a key's writers and readers (the other kind's hidden). -->
     <aside id="inspector" aria-label="Inspector" hidden>
         <header class="panel-header">
             <span id="insp-cap"></span>
             <span id="insp-name"></span>
+            <span id="insp-sub"></span>
+            <span class="insp-space"></span>
             <button id="insp-open" class="icon-button" type="button"
                     aria-label="Open in Timeline" title="Open in Timeline 2"></button>
             <button id="insp-close" class="icon-button" type="button"
@@ -188,28 +192,30 @@
         </header>
         <section id="insp-where">
             <nav id="insp-path" aria-label="Path"></nav>
-            <div id="insp-meta"></div>
-        </section>
-        <section id="insp-ports">
-            <dl id="insp-port-list"></dl>
+            <span id="insp-type"></span>
         </section>
         <section id="insp-key">
             <div id="insp-value"></div>
             <dl id="insp-detail"></dl>
-            <div id="insp-board"></div>
+        </section>
+        <section id="insp-activity">
+            <div class="insp-strip-row">
+                <button id="insp-prev" class="icon-button" type="button"
+                        aria-label="Previous change" title="Previous change ["></button>
+                <div id="insp-strip"></div>
+                <button id="insp-next" class="icon-button" type="button"
+                        aria-label="Next change" title="Next change ]"></button>
+            </div>
+            <div id="insp-facts"><span id="insp-lead"></span><span id="insp-counts"></span></div>
+        </section>
+        <section id="insp-ports">
+            <dl id="insp-port-list"></dl>
         </section>
         <section id="insp-links">
             <span class="insp-label">Writers</span>
             <div id="insp-writers"></div>
             <span class="insp-label">Readers</span>
             <div id="insp-readers"></div>
-        </section>
-        <section id="insp-change">
-            <button id="insp-prev" class="icon-button" type="button"
-                    aria-label="Previous change" title="Previous change ["></button>
-            <span>Change</span>
-            <button id="insp-next" class="icon-button" type="button"
-                    aria-label="Next change" title="Next change ]"></button>
         </section>
     </aside>
 

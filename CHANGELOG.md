@@ -14,6 +14,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   selection. Selecting a node folded away unfolds the way to it, and the
   camera moves only if the node is out of view, never under the inspector.
 - **Blackboard keys select**: the inspector shows a key's value, board, writers and readers.
+- **Inspector activity strip**: the selection's runs, failure pins or values over the window, a click to seek, ‹ › to step, one line of facts.
 - **Search**: `/` finds nodes and keys by fuzzy match; the Timeline view filters with the same field (smart case). A key found opens its board.
 - **V shows what ran** in the zoomed-in strip's window, folding every
   branch where nothing ran.

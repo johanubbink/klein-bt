@@ -165,11 +165,14 @@ Groot2 request on its own socket, for driving a target without klein.
   latest 50, for checks that allow a poll of lag), `selection()` (the one
   selection, the page global), `select(uid)` and `clear_selection()`,
   `inspector()` (the inspector as shown, from
-  its data hooks: what it shows (`kind`), the name, ◀ ▶ enabled, the
-  other-view button's view and tooltip, and box; for a node the uid, cap's
-  words, path, type-and-uid line and ports; for a key its board as shown
-  and in the tooltip, value, detail and the uids of its writers and
-  readers; `None` while closed), `blackboard()` (the Blackboard panel
+  its data hooks: what it shows (`kind`), the name and what follows it
+  (`#uid`, or a key's board and its tooltip), ‹ › enabled, the
+  other-view button's view and tooltip, its box and whether it shows all
+  it holds; with a recording shown its strip (kind, window, box, shapes,
+  a current pin, the cursor's x) and facts (the lead, a node's ✓ ✕ counts
+  or a key's count of changes); for a node the uid, cap's words, path,
+  type and ports; for a key its value, detail, the uids of its writers
+  and readers and their marks' words; `None` while closed), `blackboard()` (the Blackboard panel
   from its data hooks, `BOARDS`: the header's title and count, each
   board's count, whether it is open and each key's value, the keys marked,
   the rows fading, the selected key and the empty line; `BOARDS` is also a
@@ -183,7 +186,9 @@ Groot2 request on its own socket, for driving a target without klein.
   mouse on a card's middle), `click_key(board, key)` (a key row, then
   the frame that paints it), `click_inspector_path(uid)`,
   `click_inspector_link(uid)` (a key's writer or reader),
-  `click_inspector_open()`, `wheel(at, dx, dy, modifier)`, `drag`, `key`,
+  `click_inspector_open()`, `click_inspector_strip(t)` (a press where
+  time t is on the strip), `click_inspector_step(direction)` (‹ or ›),
+  `wheel(at, dx, dy, modifier)`, `drag`, `key`,
   `key_acted(key)` (whether
   the dashboard acted on a press: `preventDefault`ed it),
   `focus_control(name)`, `click_control(name)` and `focus_released()` (the
@@ -439,7 +444,12 @@ selection (`selection.js`) and the inspector's ports
 click, its double-click putting back what it replaced, other selecting
 forgetting it, a selection deferred to the next tree taken once; a
 literal, a pointer resolved, missing, remapped to
-another board, `{=}`, a script. The canvas's rules (`canvas_vectors`) are hand
+another board, `{=}`, a script; and the facts line (`KleinView.nodeFacts`,
+`keyFacts`, `keyKind`) for each lead, the ✓ ✕ counts and each strip kind,
+plus `nodeActivity` on a recording against the Model's `node_facts`
+(`tests/harness/model.py`, which the UI tests use too, with `key_facts`).
+The inspector's strips (`lanes.js` `nodeStrip`, `keyStrip`) are hand
+shapes beside the lanes' (`test_timeline_model`). The canvas's rules (`canvas_vectors`) are hand
 tables too: `KleinView.runningPath` (nothing running, one leaf, two branches,
 a Running node in a fold and a fold in a fold, "was Running" unlit),
 `cardGeometry` (measured by `tests/js/measure.js`, a monospace stand-in for

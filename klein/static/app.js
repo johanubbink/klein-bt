@@ -189,6 +189,7 @@ KleinFind.connect({
 });
 KleinInspector.connect({
     ...gestures("inspector"), step: (dir) => stepChange(dir),
+    seekTo: (t) => shownRecording() && seek(KleinCursor.pauseAt(shownRecording(), t)),
     openView: KleinRail.setView, view: KleinRail.view,
 });
 
@@ -543,17 +544,25 @@ function paintSearch(view) {
     KleinBlackboard.paintSearch(KleinFind.keyHits());
 }
 
-// What the inspector shows of the selection at a frame, or null.
+// What the inspector shows of the selection at a frame, or null; with a
+// recording shown, its activity over the window (KleinView's nodeActivity,
+// keyActivity).
 function inspected(sel, view) {
     const node = sel?.kind === "node" && KleinTree.nodeByUid(sel.uid);
     if (!node && sel?.kind !== "key") return null;
+    const rec = shownRecording();
     const pos = view.source === "recording" ? view.pos : null;
+    const { t0, t1 } = pos ? KleinWindow.get() : {};
+    const span = pos && { t0, t1, t: pos.t };
     const subject = { boards: KleinView.boardsAt(view, frames),
-                      steps: KleinCursor.changeSteps(shownRecording(), sel, pos)
-                          .map((target) => target !== null) };
-    if (node) return { ...subject, kind: "node", node, entry: view.status[sel.uid] };
-    return { ...subject, kind: "key", board: sel.board, key: sel.key,
-             ...KleinBlackboard.keyInfo(sel.board, sel.key) };
+                      steps: KleinCursor.changeSteps(rec, sel, pos).map((target) => target !== null) };
+    if (node) {
+        return { ...subject, kind: "node", node, entry: view.status[sel.uid],
+                 activity: span && { ...span, ...KleinView.nodeActivity(rec, pos, sel.uid, t0, t1) } };
+    }
+    return { ...subject, kind: "key", board: sel.board, key: sel.key, status: view.status,
+             ...KleinBlackboard.keyInfo(sel.board, sel.key),
+             activity: span && { ...span, ...KleinView.keyActivity(rec, pos, sel.board, sel.key, t0, t1) } };
 }
 
 // The board panel, for a new input, or for its marks to age out.

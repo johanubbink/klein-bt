@@ -483,39 +483,61 @@ _READ_CARD_SEARCH = """
 """
 
 # The inspector as shown, or null while it is closed: what it shows
-# (data-kind "node" or "key"), its name (a node's, or a key's), ◀ and ▶
-# enabled, the other view's button ([view, tooltip]) and its box. A node:
-# its uid (data-uid), the words its status cap says, its path ([uid, name]
-# per ancestor button), the line under it (type and uid) and each port
-# ([name, the value shown for it or null, the row's text]). A key: its
-# board ([as shown, the full path in its tooltip]), its value as shown, the
-# value's detail ([label or null, text] per entry) and the uids of its
-# writers and readers, each a button.
+# (data-kind "node" or "key"), its name (a node's, or a key's) and what
+# follows it ([text, tooltip]: a node's "#uid", a key's board and its full
+# path), ‹ and › enabled, the other view's button ([view, tooltip]), its
+# box and whether it shows all it holds (no scrolling inside); with a
+# recording shown, its strip (else null): its kind (data-kind "node",
+# "number", "enum", "object"), the window it spans (data-t0, data-t1), its
+# box, each shape ([data-shape, its data-status or data-value or null]),
+# whether a pin is current and the cursor's x (null when off it); and the
+# facts under it: the lead, and a node's [✓, ✕] counts (null when none
+# shown) or a key's count of changes. A node: its uid (data-uid), the words
+# its status cap says, its path ([uid, name] per ancestor button), its type
+# (null when it is its name) and each port ([name, the value shown for it or
+# null, the row's text]). A key: its value as shown, the value's detail
+# ([label or null, text] per entry) and the uids of its writers and
+# readers, each a button, with the status each one's mark says.
 _READ_INSPECTOR = """
 () => {
   const p = document.getElementById("inspector");
   if (p.hidden) return null;
   const id = (i) => document.getElementById(i);
   const uids = (i) => [...id(i).querySelectorAll("button[data-uid]")].map((b) => Number(b.dataset.uid));
+  const strip = id("insp-strip"), counts = id("insp-counts"), on = !id("insp-activity").hidden;
+  const cursor = strip.querySelector("[data-shape=cursor]");
   const shown = {
     kind: p.dataset.kind, name: id("insp-name").textContent,
+    sub: [id("insp-sub").textContent, id("insp-sub").title],
     steps: [!id("insp-prev").disabled, !id("insp-next").disabled],
     open: [id("insp-open").dataset.view, id("insp-open").title],
-    box: p.getBoundingClientRect().toJSON(),
+    box: p.getBoundingClientRect().toJSON(), fits: p.scrollHeight <= p.clientHeight,
+    strip: on ? { kind: strip.dataset.kind, t0: Number(strip.dataset.t0), t1: Number(strip.dataset.t1),
+                  box: strip.getBoundingClientRect().toJSON(),
+                  shapes: [...strip.querySelectorAll("[data-shape]:not([data-shape=cursor])")]
+                    .map((e) => [e.dataset.shape, e.dataset.status ?? e.dataset.value ?? null]),
+                  current: Boolean(strip.querySelector("[data-current]")),
+                  cursor: cursor ? parseFloat(cursor.style.left) : null } : null,
+    facts: on ? { lead: id("insp-lead").textContent,
+                  counts: p.dataset.kind === "key" ? counts.textContent
+                    : "ok" in counts.dataset ? [Number(counts.dataset.ok), Number(counts.dataset.bad)] : null }
+              : null,
   };
   if (p.dataset.kind === "key") {
-    return { ...shown, board: [id("insp-board").textContent, id("insp-board").title],
-      value: id("insp-value").textContent,
+    const marks = (i) => [...id(i).querySelectorAll("button[data-uid] [aria-label]")]
+      .map((m) => m.getAttribute("aria-label"));
+    return { ...shown, value: id("insp-value").textContent,
       detail: [...id("insp-detail").querySelectorAll("dd")].map((d) =>
         [d.previousElementSibling?.tagName === "DT" ? d.previousElementSibling.textContent : null,
          d.textContent]),
-      writers: uids("insp-writers"), readers: uids("insp-readers") };
+      writers: uids("insp-writers"), readers: uids("insp-readers"),
+      marks: [...marks("insp-writers"), ...marks("insp-readers")] };
   }
   return { ...shown, uid: Number(p.dataset.uid),
     status: p.querySelector("#insp-cap [aria-label]").getAttribute("aria-label"),
     path: [...p.querySelectorAll("#insp-path button[data-uid]")]
       .map((b) => [Number(b.dataset.uid), b.textContent]),
-    meta: id("insp-meta").textContent,
+    type: id("insp-type").hidden ? null : id("insp-type").textContent,
     ports: [...p.querySelectorAll("#insp-port-list [data-port]")]
       .map((d) => [d.dataset.port, d.dataset.value ?? null, d.textContent]) };
 }
@@ -1211,6 +1233,22 @@ class BrowserProbe:
         the view it opens and its tooltip), and wait for the frame that
         paints that view."""
         self.page.click("#insp-open")
+        self.next_frame()
+
+    def click_inspector_strip(self, t):
+        """Press the inspector's strip where time ``t`` (µs) is on it, by the
+        window it spans (``inspector()["strip"]``), and wait for the frame
+        that paints the cursor there."""
+        strip = self.inspector()["strip"]
+        box = strip["box"]
+        x = box["x"] + (t - strip["t0"]) * box["width"] / (strip["t1"] - strip["t0"])
+        self.page.mouse.click(x, box["y"] + box["height"] / 2)
+        self.next_frame()
+
+    def click_inspector_step(self, direction):
+        """Click the inspector's ‹ (``direction`` < 0) or ›, and wait for the
+        frame that paints the cursor where it went."""
+        self.page.click("#insp-prev" if direction < 0 else "#insp-next")
         self.next_frame()
 
     def wheel(self, at, dx=0, dy=0, modifier=None):

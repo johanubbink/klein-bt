@@ -6,109 +6,44 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-### Added
-- **Click a node to select it, and the inspector shows it**: its path (each
-  step selectable), type, uid and ports, with the blackboard value each
-  `{key}` holds at the moment shown. `[` and `]` step to the selected node's
-  previous and next change; Esc or a click on the background clears the
-  selection. Selecting a node folded away unfolds the way to it, and the
-  camera moves only if the node is out of view, never under the inspector.
-- **Blackboard keys select**: the inspector shows a key's value, board, writers and readers.
-- **Inspector activity strip**: the selection's runs, failure pins or values over the window, a click to seek, ‹ › to step, one line of facts.
-- **Search**: `/` finds nodes and keys by fuzzy match; the Timeline view filters with the same field (smart case). A key found opens its board.
-- **V shows what ran** in the zoomed-in strip's window, folding every
-  branch where nothing ran.
-- **Overview strips**: activity, failure pins and run numbers in the bar,
-  and a zoomed-in strip across the Tree view.
-- **Shift+← / Shift+→ step through failures**, as do the transport's red failure buttons (the count in their tooltips); a pin's click goes to one.
-- **`klein-bt-mock --tree nested`**: a third mock tree, with a subtree
-  inside a subtree and branches that never run.
-- **`klein-bt-mock` runs a robot barista by default**: 76 nodes, orders that fail now and then, finished parts reset as BT.CPP resets them; `--tree crossdoor` for t11's tree.
-- **Tree map** beside the Timeline: each node's status at the cursor; a click selects.
-- **Blackboard keys in the Timeline**: a row per key under its board's node, its value as a step line.
-- **Zoom buttons on the canvas**: `− ⤢ +` in its corner zoom a step or fit (R).
-- **Run numbers** on the Timeline's axis, the runs as faint bands; a restart or resume of the same tree goes on counting.
-- **Development**: the dashboard's UI rules in `docs/ui-rules.md`, and
-  `scripts/check.py` fails on a colour literal outside the theme blocks.
+A redesign of the dashboard.
 
-### Changed
-- **Tree and Timeline are two views on a rail; settings and a key sheet
-  replace the legend and the hint line.** The rail on the left switches
-  views (or `1` and `2`), keeping the selection and the moment shown; the
-  inspector opens the other view on its node. Clicking the Tree icon again folds the
-  Blackboard panel away. `?` lists every key; the settings choose the theme
-  (Auto, Light, Dark) and the layout, and klein remembers both and the view.
-- **One bottom bar, and the recorder moves to the rail.** The bar is one
-  row: the transport, the mode (`● Live`, **Go live** in its place in the
-  past, `Offline`, `File`) and a clock (an opened file's position,
-  `0:12.4 / 0:47.3`; offline the seconds since the robot was last seen), with the time of day in its tooltip, then the
-  minimap. An opened file opens at its start, paused, ready to play. The
-  rail shows what is kept (`2:27`) and Save. The past is drawn
-  in blue, not amber. A lost connection is the Offline mode, not a banner;
-  until a tree arrives the canvas says what it waits for. Banners are one
-  line with a ✕. The inspector's ◀ ▶ are off with no change to step to, and
-  counts below 10 000 are written in full.
-- **The Timeline view's layout**: the Log and the tree map on top (the inspector docked beside the map), the Timeline full width below; two splitters, remembered (a double-click halves, or folds the top).
-- **One set of folds** for the canvas, the Timeline's rows and the tree map; a folded row shows its ringed `+N`, the map its pill.
-- **The Log lists the Timeline's window** and counts its rows; live, its newest row is the cursor's; ←/→ walk on past the window, which follows.
-- **Timeline rows select**: a label selects, a bar selects and seeks; soft bars capped in their outcome.
-- **A failure's pin points to its cause**: from the root down to the child that failed last, stopping where no child failed (an Inverter over a success pins the Inverter).
-- **The Timeline's top row is named after the root node** (`fetch`), not the tree's ID.
-- **A double-click on a Timeline bar folds its row**, as on its label.
-- **Times count up from the session's start** (`2:21.5`) on the clock, strips, axis and Log, and hold still when old data is dropped; the time of day is in the tooltips.
-- **A quieter Log**: Time, status mark, Node, Change ("Idle → Running"); a row's click selects its node, its hover outlines it.
-- **The Timeline's fit button is gone** (R fits).
-- **The bar's live box and `− 30 s +`**: `● Live`, Go live, `● End` / Go to end, Offline in one box; the window's length is typed or stepped in the bar; the recorder's dot is red while recording.
-- **A cursor flag replaces the clock**: in the past and a file the cursor's time hangs from it; the long strip shows the whole recording up to 8 windows, then scrolls, with a scrollbar on hover.
-- **"Save failed" stays until dismissed**; news that asks for nothing still fades.
-- **Popovers fade in and stay beside their button when the window resizes.**
-- **The rail's Tree icon is named "Blackboard" while it folds the panel**, for screen readers too.
-- **Keys work wherever the focus is**, the sidebar and the bar included
-  (a text field keeps them). **Esc steps back one thing at a time**, and
-  goes live once there is nothing else to close. **`\` is now R**: R fits
-  the tree, or in the Timeline view zooms the Timeline to fit.
-- **A lighter, softer dark theme (Dim) and a light theme (Crisp)**, following
-  the system setting. A value that just changed is now marked in blue.
-- **`--open` is now `--open-log`**, to say what it opens. `--open` still
-  works.
-- **Compact nodes**: each card is as wide as its name, with a status mark
-  (filled once finished, a spinning arc while running live) and its type
-  as a small glyph; the type, ports and uid moved to the inspector, and a
-  name cut short shows in full in its tooltip. A fold toggle sits on the
-  branch it folds (`−` on hover or while selected, `+N` when folded,
-  ringed in the most urgent state inside; `+12.3k` from 10 000 hidden,
-  and in the horizontal layout a long `+N` never runs into the next
-  column), and the edges to the running nodes light up.
-- **A click on a node selects it instead of folding it**: double-click it,
-  or use its fold toggle, to fold. **The wheel pans the tree** (Shift:
-  sideways); Ctrl+wheel or a pinch zooms. A double-click no longer zooms,
-  and the camera moves in 300 ms.
-- **A tree that fits opens unfolded**; one too big to read opens with its
-  subtrees folded, nested ones too (in the horizontal layout only the
-  innermost): double-click a SubTree card to open it, and the subtrees
-  inside it are still folded.
-- **R fits any tree, however big**: the zoom-out limit follows the tree.
-- **Folding on a tree of hundreds of cards no longer animates**: the cards
-  jump to their places.
+### Look and layout
+- Tree and Timeline are two views on a rail (`1`, `2`), with settings (theme, layout) and a `?` key sheet in place of the legend and hint line.
+- New Dim (dark) and Crisp (light) themes, following the system setting.
+- Compact cards: as wide as their name, a status mark and a type glyph; fold toggles on the branch, `+N` ringed in the worst state inside.
+- A click selects, a double-click folds; the wheel pans, Ctrl+wheel or a pinch zooms; zoom buttons in the canvas's corner.
+- Big trees open with their subtrees folded; R fits any tree.
 
-### Removed
-- **A board's locate button** and a key row's expand-in-place.
-- **The Log's Δ and Subtree columns**, and filtering by a click on a subtree name; a row's tooltip names its subtree.
-- **Alt+click on a fold to fold the others**, on the canvas and on a
-  Timeline chevron: a click folds or unfolds just that node, Alt or not.
-- **The writer dot**: a card no longer gets a dot when a key it writes
-  changes; the blackboard row's own mark, and the hover outline on its
-  writers, show it.
+### Time and the bar
+- One bottom bar: transport with failure stepping (Shift+←/→), the live box (Live, Go live, Offline, End), the window's length, and a strip of the whole recording with failure pins.
+- Times count up from the session's start; the time of day is in the tooltips. A cursor flag shows the time in the past.
+- A zoomed-in strip across the Tree view; V folds the tree to what ran in its window.
+- The recorder and Save move to the rail.
 
-### Fixed
-- **Reconnecting to klein running the same tree keeps your folds and
-  camera**; klein restarted with another tree no longer leaves the old
-  tree's names on its cards.
-- **A subtree used twice shows each copy's own nodes and statuses**: before,
-  every copy showed the last one's, on the canvas, the Timeline, the Log and
-  in a log opened with `--open-log`.
-- **A recording cut by an outage ends at the last blackboard sample** if one came after the last status poll.
-- **An opened file shorter than 30 s opens with the window fitted to it**, and ends at its last blackboard sample if that comes after the last record.
+### Timeline view
+- The Log and a tree map on top, the Timeline full width below, with remembered splitters.
+- Blackboard keys as rows under their board's node; run numbers on the axis.
+- One set of folds for the canvas, the Timeline's rows and the tree map.
+- The Log lists the window, quieter: time, status, node, change.
+
+### Inspector
+- The selected node or key: path, an activity strip over the window, a line of facts, ports with their values at the cursor; a key's value, writers and readers.
+- `[` and `]` step to the selection's changes.
+
+### Search and keys
+- `/` finds nodes and keys by fuzzy match; in the Timeline view it filters.
+- Keys work wherever the focus is; Esc steps back one thing at a time.
+- `--open` is now `--open-log` (`--open` still works).
+
+### Mock and recording
+- `klein-bt-mock` runs a 76-node robot barista by default; `--tree crossdoor` and `--tree nested` too.
+- Run numbers go on counting across a restart or resume of the same tree.
+
+### Fixes
+- A subtree used twice shows each copy's own nodes and statuses.
+- Reconnecting to the same tree keeps the folds and camera.
+- A recording cut by an outage, or an opened file, ends at its last blackboard sample.
 
 ## [0.8.2] - 2026-11-07
 

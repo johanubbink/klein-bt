@@ -201,7 +201,8 @@ class Segment {
         this.bb = new BlackboardTrack();
         this.bbDropped = false;             // eviction has cut its blackboard history
         // The root's runs (runNumber): when each kept one started (its
-        // record entering RUNNING), and how many eviction dropped before.
+        // record entering RUNNING), and how many came before them (dropped
+        // by eviction, or in the tree run's earlier segments).
         this.rootUid = layout ? layout.uid ?? null : null;
         this.rootLast = null;               // the root's last status received
         this.runStarts = [];
@@ -316,7 +317,13 @@ const INGEST = {
     segment(rec, msg) {
         const previous = rec.segments[rec.segments.length - 1];
         const layout = "layout" in msg ? msg.layout : previous.layout;
-        rec.segments.push(new Segment(msg, layout));
+        const seg = new Segment(msg, layout);
+        // A same-tree restart or resume goes on counting its tree run's runs.
+        if (previous && sameTree(previous, seg)) {
+            seg.runsDropped = previous.runsDropped + previous.runStarts.length;
+        }
+        if (seg.rootUid !== null) seg.rootLast = seg.state[seg.rootUid];
+        rec.segments.push(seg);
         if (rec.tOrigin === null) rec.tOrigin = msg.t_begin;
     },
     segment_end(rec, msg) {
@@ -502,7 +509,8 @@ function timelineMarks(ivs) {
 }
 
 // The number of the root's run going on at time t in seg (the runs that
-// started at or before t), counted from the first one this page received:
+// started at or before t), counted over its tree run (treeRuns: a restart or
+// a resume goes on counting) from the first one this page received:
 // eviction drops kept runs but not their count. 0 before the first. The
 // Timeline labels its run bands with it.
 function runNumber(seg, t) {

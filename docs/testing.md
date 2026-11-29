@@ -428,7 +428,8 @@ node opening each board, folded and filtered; each key's lane
 against `Model.bb_at` and `Model.bb_change`; the lanes' markup
 (`lanes.js`: a node's track and a key's step line) by hand; and the root's run numbers
 (`runNumber`) at every kept record of `build_named`, counted over the
-whole history the store saw (evicted runs included). `keys.js`'s `chord` and `resolve` get a table
+whole history the store saw of the segment's tree run (the same-tree restart
+before it and evicted runs included). `keys.js`'s `chord` and `resolve` get a table
 written out by hand from docs/ui-rules.md, "Keyboard" (`key_vectors`):
 each bound key, AltGr and Shift on a symbol, Ctrl/Cmd and Alt left to the
 browser, Shift on a letter or arrow its own press, `[` and `]` (also on

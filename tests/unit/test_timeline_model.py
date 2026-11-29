@@ -13,8 +13,9 @@
   owning section);
 * ``keyLane`` gives a key's value at a window's start and its changes in
   it, against ``Model.bb_at`` and ``Model.bb_change``, whole and evicted;
-* ``runNumber`` counts the root's runs over everything the store saw,
-  evicted runs included, at every kept record;
+* ``runNumber`` counts the root's runs over everything the store saw of the
+  segment's tree run, earlier segments and evicted runs included, at every
+  kept record;
 * ``timelineWindow`` (``static/view.js``) gives a window's transition count,
   its marks per uid over every segment of the drawn tree (joined across a
   restart), the bands of other trees (another tree, or a new run of the
@@ -183,12 +184,24 @@ def lane_cases(name, evict_before=None):
 
 def build_with_history():
     """``build_named``, and every record it appended per segment id, the
-    evicted ones included."""
-    history = {}
+    evicted ones included, each segment's preceded by those of the earlier
+    segments of its tree run (consecutive segments of one layout); a
+    ``(None, root, status)`` entry marks where each segment begins, with its
+    baseline's root status."""
+    history, layouts = {}, {}
     append = Recording.append
 
     def spy(rec, records):
-        history.setdefault(rec.segments[-1].id, []).extend(records)
+        segment = rec.segments[-1]
+        if segment.id not in history:
+            previous = list(history)[-1] if history else None
+            same = previous is not None and layouts[previous] is segment.layout
+            history[segment.id] = list(history[previous]) if same else []
+            # Where the segment begins: its baseline's root status.
+            history[segment.id].append((None, segment.layout.tree["uid"],
+                                        segment.baseline[segment.layout.tree["uid"]]))
+            layouts[segment.id] = segment.layout
+        history[segment.id].extend(records)
         return append(rec, records)
     with mock.patch.object(Recording, "append", spy):
         rec, frames = build_named()
@@ -197,10 +210,13 @@ def build_with_history():
 
 def run_number(history, root, t):
     """``runNumber``: the root's runs started by t (each a root record
-    entering RUNNING) over the segment's whole history."""
+    entering RUNNING) over the whole history of the segment's tree run: a
+    same-tree restart or resume goes on counting."""
     count, last = 0, None
     for ts, uid, status in history:
-        if uid == root and ts <= t:
+        if ts is None:                  # a segment begins from its baseline
+            last = status
+        elif uid == root and ts <= t:
             count += status == RUNNING and last != RUNNING
             last = status
     return count
@@ -495,6 +511,11 @@ class TimelineModelTest(unittest.TestCase):
         kept = next(first.iter_records(first.start_seq, first.start_seq + 1))[1]
         self.assertGreater(run_number(history[first.id], first.layout.tree["uid"], kept - 1), 0,
                            "runs were evicted before the oldest kept record")
+        restart = rec.segments[1]
+        self.assertIs(restart.layout, first.layout, "a same-tree restart")
+        start = next(restart.iter_records(restart.start_seq, restart.start_seq + 1))[1]
+        self.assertGreater(run_number(history[restart.id], first.layout.tree["uid"], start - 1), 0,
+                           "the restart goes on counting the runs before it")
         assert_vectors_pass(self, data)
 
 

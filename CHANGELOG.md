@@ -27,7 +27,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Tree map** beside the Timeline: each node's status at the cursor; a click selects.
 - **Blackboard keys in the Timeline**: a row per key under its board's node, its value as a step line.
 - **Zoom buttons on the canvas**: `− ⤢ +` in its corner zoom a step or fit (R).
-- **Run numbers** on the Timeline's axis, the runs as faint bands.
+- **Run numbers** on the Timeline's axis, the runs as faint bands; a restart or resume of the same tree goes on counting.
 - **Development**: the dashboard's UI rules in `docs/ui-rules.md`, and
   `scripts/check.py` fails on a colour literal outside the theme blocks.
 

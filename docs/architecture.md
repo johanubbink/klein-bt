@@ -1523,7 +1523,7 @@ goes round all the panes, the docked inspector's too.
     (its RUNNING spans, `timelineWindow`'s `runs`) are faint bands, every
     other one filled, numbered on the axis's top line
     (`KleinRecording.runNumber` in the run's segment: counted from the first run the page saw in
-    the segment, eviction keeping the count; no number before the first
+    the segment's tree run, so a restart or a resume goes on counting, eviction keeping the count; no number before the first
     run seen, nor closer than 36 px to the last). Not recorded stretches
     (gaps, `outage`/`overflow`) and stretches where the robot ran another
     tree (`tree: PatrolTree`; a later run of the same XML is a new layout

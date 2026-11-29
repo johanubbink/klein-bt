@@ -43,7 +43,7 @@ sys.path.insert(0, str(REPO_ROOT))
 from klein.btlog import read_btlog, write_btlog  # noqa: E402
 from klein.gateway import KleinGateway  # noqa: E402
 from klein.streaming import backfill_frames  # noqa: E402
-from tests.harness.probes import BrowserProbe, GatewayProbe  # noqa: E402
+from tests.harness.probes import LONGER, SHORTER, BrowserProbe, GatewayProbe  # noqa: E402
 from tests.harness.targets import ReplayTarget  # noqa: E402
 
 PATTERN = REPO_ROOT / "tests" / "fixtures" / "groot2_mock.btlog"
@@ -185,7 +185,7 @@ def part_file(args, path, n):
                 if label == "whole recording":
                     while page.evaluate("KleinTimeline.debug().span") < (args.minutes * 60e6):
                         before = page.evaluate("KleinTimeline.debug().span")
-                        page.click("#tl-zoom-out")
+                        page.click(LONGER)
                         page.wait_for_timeout(50)
                         if page.evaluate("KleinTimeline.debug().span") == before:
                             break
@@ -216,7 +216,7 @@ def part_file(args, path, n):
             gaps = drag_frames(page, steps=30, track="#overview .ov-strip", x0=0.97, x1=0.0)
             print(f"Overview box dragged across the whole recording: frame gaps {stats(gaps)}")
             # Panning moves the window: every bar in it is computed again.
-            page.click("#tl-zoom-in")
+            page.click(SHORTER)
             span = page.evaluate("KleinTimeline.debug().span") / 1e6
             box = page.locator("#tl-lanes").bounding_box()
             page.mouse.move(box["x"] + box["width"] / 2, box["y"] + 40)

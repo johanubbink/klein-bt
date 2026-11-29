@@ -1439,7 +1439,8 @@ goes round all the panes, the docked inspector's too.
   (`KleinView.foldSummary`); the pill's click unfolds it, and a hidden
   node's hover or selection shows on that dot. Each dot is the node's
   status mark at the cursor. Names are placed once per tree, fold and
-  size, beside or above their dot, clear of every dot, pill, edge and
+  size, beside, above or below their dot (shifted along to stay inside
+  the pane when the dot is near its side), clear of every dot, pill, edge and
   name placed before (the root's and the SubTree nodes' first, then the
   leaves'; a tree over 400 nodes names only the first two kinds), so
   nothing moves as the robot runs. The edges into

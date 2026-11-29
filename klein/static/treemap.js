@@ -6,7 +6,7 @@
 // most urgent status it hides. Each dot is the node's status mark at the
 // cursor, the selection ringed, a selected key's writers and readers
 // outlined (solid, dashed), and the edges into Running nodes lit
-// (KleinView.runningPath). Names sit beside or above their dot where they
+// (KleinView.runningPath). Names sit beside, above or below their dot where they
 // are clear of every dot, pill, edge and other name (the root's and the
 // SubTree nodes' first, then the leaves'), placed once per tree, fold and
 // size, so nothing moves as the robot runs; the selected node's name
@@ -96,12 +96,14 @@ const box = (x, y, r) => [x - r, y - r, x + r, y + r];
 const overlaps = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
 
 // Where a name of `width` px goes beside node n: right, left, above, below,
-// each kept inside the drawing; [{x, y, anchor, box}].
+// each kept inside the drawing; one above or below a dot near the pane's
+// side shifts along to stay inside it; [{x, y, anchor, box}].
 function tries(n, width, mapWidth) {
+    const inside = (x0) => Math.max(2, Math.min(x0, mapWidth - 2 - width));
     return [[n.x + GAP, n.y, "start"], [n.x - GAP, n.y, "end"], [n.x, n.y - 14, "middle"],
             [n.x, n.y + 14, "middle"]].map(([x, y, anchor]) => {
-        const x0 = anchor === "start" ? x : anchor === "end" ? x - width : x - width / 2;
-        return { x, y, anchor, box: [x0, y - 6, x0 + width, y + 6] };
+        const x0 = anchor === "start" ? x : anchor === "end" ? x - width : inside(x - width / 2);
+        return { x: anchor === "middle" ? x0 + width / 2 : x, y, anchor, box: [x0, y - 6, x0 + width, y + 6] };
     }).filter((t) => t.box[0] >= 2 && t.box[2] <= mapWidth - 2 && t.box[1] >= BAND);
 }
 

@@ -59,7 +59,7 @@ import time
 import unittest
 from pathlib import Path
 
-from tests.harness.model import Model, fmt_abs, fmt_elapsed, name_filter, names
+from tests.harness.model import Model, children, fmt_abs, fmt_elapsed, name_filter, names
 from tests.harness.probes import (BACK_TO_LIVE, GO_SHOWN, LONGER, MODE, NEXT_FRAME, SHORTER, SHOWN_TIME,
                                    SHOWN_TIME_TIP)
 from tests.harness.targets import ReplayTarget
@@ -404,6 +404,10 @@ class TimelineTest(DashboardCase):
         edges, _stubs = running_path(self.layout, {str(u): st for u, st in state.items()}, ())
         self.assertTrue(edges, "PickLock runs")
         self.assertEqual(set(m["lit"]), edges)
+        # Every leaf is named, the one at the pane's edge too.
+        leaves = {u for u, kids in children(self.layout).items() if not kids}
+        self.assertEqual({u: d["label"] for u, d in dots.items() if u in leaves},
+                         {u: table[u][0] for u in leaves})
         # A dot's click selects its node: ringed and named on the map, its
         # row and its Log rows filled, the inspector on it.
         b.click_map(PICKLOCK)

@@ -1760,7 +1760,7 @@ banner's kind is its dot colour and its place in the stack:
 | kind | dot | order | used for |
 | --- | --- | --- | --- |
 | `error` | red (`--color-FAILURE`) | then | "Save failed" (stays) |
-| `info` | blue (`--accent`) | last | notices, e.g. "The robot loaded a new behaviour tree — reloaded." (fades after 4 s), "Saved klein_….zip" (4 s), or the cursor moved off a dropped moment (6 s, `KleinWords.evictedNote`) |
+| `info` | blue (`--accent`) | last | notices, e.g. "New behaviour tree loaded" (fades after 4 s), "Saved klein_….zip" (4 s), or the cursor moved off a dropped moment (6 s, `KleinWords.evictedNote`) |
 
 The stack is an `aria-live="polite"` status region, so new banners are
 announced. It lets pointer events through to the canvas, except on the

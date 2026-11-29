@@ -433,7 +433,7 @@ class TreeSwapTest(unittest.IsolatedAsyncioTestCase):
         # so the canvas has already redrawn by the time it explains why. Only
         # the next poll's status, under the UUID the handshake adopted, streams.
         self.assertEqual(self.types(), ["layout", "notice", "status"])
-        self.assertIn("new behaviour tree", self.frames[1]["text"])
+        self.assertEqual(self.frames[1]["text"], "New behaviour tree loaded")
         # A dashboard that connects now gets the new layout, but not the old
         # tree's values (stale), nor the notice: unlike every other frame it
         # is never cached, since it reports something the client didn't see.

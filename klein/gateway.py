@@ -238,8 +238,7 @@ class KleinGateway:
         if await self.fetch_layout():   # False when the tree came back unchanged
             # After the layout, so the canvas has already redrawn by the time the
             # note explains why.
-            self._broadcast_notice(
-                "The robot loaded a new behaviour tree — reloaded.")
+            self._broadcast_notice("New behaviour tree loaded")
 
     def open_file(self, path):
         """Show a saved ``.btlog`` instead of a robot. Its

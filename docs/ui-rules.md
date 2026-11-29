@@ -67,7 +67,7 @@ Derived (shared by both themes, `color-mix` of the above): `--hover` = text
 `--on-status` check on it clears 3:1 in both themes); `--density` =
 `--text-faint` 30 %, `--density-line` = `--text-faint` 85 %; `--hatch` as today.
 
-- **Dropped:** `--font-symbol` once no chevron needs it (the canvas's glyphs are SVG; the Timeline's chevrons still use it); `--drawer-height` went with the drawer (the bar is `--bar`, and what it covers `--bar-edge`).
+- **Dropped:** `--font-symbol` (every glyph and chevron is an SVG icon); `--drawer-height` went with the drawer (the bar is `--bar`, and what it covers `--bar-edge`).
 - **Not tokens:** the node's 28 px height is a layout constant in `tree.js`, which places the cards, so there is no `--node`; gaps are hatched with `--hatch` alone (no separate `--hatch-ink` until something draws a hatch in SVG).
 - **Kept as is:** `--fade`, `--sidebar-width`. Existing token names stay; no renames.
 - **Retired:** the Classic theme (the old dark palette).

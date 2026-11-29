@@ -15,8 +15,6 @@
 :root {
     --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", "DejaVu Sans Mono", monospace;
-    /* No system stack guarantees symbol coverage; name the symbol fonts. */
-    --font-symbol: "DejaVu Sans", "Noto Sans Symbols 2", "Segoe UI Symbol", sans-serif;
     --fs-1: 11px;                   /* meta: uid, ticks, counts, tooltips */
     --fs-2: 12px;                   /* default: controls, rows, values */
     --fs-3: 14px;                   /* emphasis: node names, the clock */

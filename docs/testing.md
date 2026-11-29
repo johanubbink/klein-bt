@@ -281,7 +281,7 @@ one block at its end ("Page globals"): the modules as app.js imports them
 `KleinFormat`, `KleinTree`, `KleinBlackboard`, `KleinLog` (its `debugRows`),
 `KleinBar` (the bar: its `goLive`), `KleinTimeline` (its `debug`, with
 the folds its rows show), `KleinTreemap` (its `debug`), `KleinSplits` (the
-Timeline view's splitters: its `debug`), `KleinRail` (its
+splitters: its `debug`), `KleinRail` (its
 `view`), `KleinSettings` (its `treeLayout`), `KleinRecorder` (its
 `summary`, `show`), `KleinRenderers`, `KleinFind` (the search field: its
 `debug`, `clear`)), `kleinDebug`, the two overview
@@ -290,7 +290,7 @@ strips (`strips.bar` and `strips.zoomed`, each with `debug()` and
 `selectNode`, `clearSelection`, `seek`, `render`, `recordingStore`, …),
 and a few names that now live in a module but keep the name the tests know:
 the canvas's (`rootNodeSnapshot`, `runningFrontier`: tree.js; `svg`,
-`zoomBehavior`, `visibleViewport`: camera.js), the blackboard panel's (`bbGroupEls`,
+`zoomBehavior`, `visibleViewport`: camera.js; `sidebarWidth`: splits.js), the blackboard panel's (`bbGroupEls`,
 `bbGroupOpen`, `renderBlackboards`, `resetBlackboards`: blackboard.js),
 the latest frames' (`frames`, `frameTrack`: frames.js) and the banners'
 (`banners`, `showBanner`, `hideBanner`: banners.js). The modules share nothing through `window`, so a name a

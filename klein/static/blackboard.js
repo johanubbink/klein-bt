@@ -10,20 +10,24 @@
 // selection (paintSelection), asks what a key links (keyInfo) and
 // connects the row's click (connect); the tree's card hover and relayout
 // reach here through its hooks (linkCardRows, cardsMoved). The cards are
-// tree.js's, handed over by app.js (the cards and shownCard hooks).
+// tree.js's, handed over by app.js (the cards and shownCard hooks), as is
+// frames.js's track.
 // See docs/architecture.md, "Rendering" and "Selection".
 
 import * as KleinRenderers from "./renderers.js";
 import * as KleinRecording from "./recording.js";
-import * as KleinFrames from "./frames.js";
 import * as KleinView from "./view.js";
 import { catMark, icon } from "./icons.js";
 import { restartAttr, syncKeyed, reducedMotion } from "./ui.js";
 
 // app.js: select a key row's key (the selection's gestures, app.js's one
 // set); the canvas's cards, a d3 selection (KleinTree.cards), and the card
-// that stands for a node, itself or a folded ancestor (KleinTree.shownCard).
-let hooks = { select() {}, cards: () => d3.selectAll([]), shownCard: (node) => node };
+// that stands for a node, itself or a folded ancestor (KleinTree.shownCard);
+// and the blackboard frames' changes, for when there is no recording to
+// show (KleinFrames.track): the panel marks changes from it as from a
+// segment's track.
+let hooks = { select() {}, cards: () => d3.selectAll([]), shownCard: (node) => node,
+              frameTrack: null };
 
 // ------------------------------------------------------------------ //
 // Boards — one group per subtree, in tree order, values live at 2 Hz
@@ -47,10 +51,6 @@ const bbGroups = document.getElementById("bb-groups");
 const bbCount = document.getElementById("bb-count");
 const bbEmpty = document.getElementById("bb-empty");
 const sidebar = document.getElementById("sidebar");
-
-// The blackboard frames' changes, for when there is no recording to show
-// (frames.js): the panel marks changes from it as from a segment's track.
-const frameTrack = KleinFrames.track;
 
 // The panel names a board by its last path segment, minus the ::uid suffix
 // BehaviorTree.CPP appends to unnamed instances — "MuteRearScannerAndMoveLift",
@@ -247,15 +247,15 @@ function paintTabStop() {
 }
 
 // `boards` as of time `t` in the blackboard `track` (a segment's, or by
-// default frameTrack, the status frames' at their newest), shown in `mode`
+// default the frames' track, at its newest), shown in `mode`
 // ("live", "playing", "paused"); `empty`: what the panel says listing no
 // board. Each row's marks are KleinView.rowMarks': a mode or source switch
 // only primes the rows. The header counts the keys. Returns whether a row
 // kept a mark that time ends (streaming, or the static mark): see
 // KleinView.marksAgeOut, and docs/architecture.md, "Rendering".
-function render(boards, { track = frameTrack, t = track.tLast, mode = "live",
+function render(boards, { track = hooks.frameTrack, t = track.tLast, mode = "live",
                          empty = "No blackboards" } = {}) {
-    const painting = track === frameTrack ? "frames" : mode;
+    const painting = track === hooks.frameTrack ? "frames" : mode;
     const rule = { t, mode, primed: painting === bbLastMode, reducedMotion: reducedMotion() };
     bbLastMode = painting;
     // marked: a row has a mark that time ends
@@ -276,7 +276,7 @@ function render(boards, { track = frameTrack, t = track.tLast, mode = "live",
 // A new tree means new boards: drop the old ones rather than leave values that
 // will never update again.
 function reset() {
-    frameTrack.clear();
+    hooks.frameTrack?.clear();
     bbGroups.textContent = "";
     for (const key of Object.keys(bbGroupEls)) delete bbGroupEls[key];
     for (const key of Object.keys(bbGroupOpen)) delete bbGroupOpen[key];

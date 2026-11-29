@@ -2,7 +2,8 @@
 // pointer drag, a panel dragged to size and folded to a strip, a stored
 // choice that survives blocked storage, writes that skip what is
 // unchanged, a new element, keyed reconciliation of a list, a restarted
-// animation, the reader's reduced-motion preference). The words times,
+// animation, the reader's reduced-motion preference, where the focus is for
+// the keys). The words times,
 // counts and sizes are written in are format.js's. Generic: it knows no view
 // and keeps no state of its own. The bar, the recorder, the Log, the
 // Timeline, its splitters, the overview, the tree, the blackboard panel,
@@ -57,8 +58,7 @@ function blurOnClick(el) {
 
 // A panel dragged to size on one edge and folded by its button, a
 // double-click on that edge or toggle(), remembered in localStorage: the
-// Blackboard panel (app.js) and the Timeline view's two splitters
-// (splits.js). Its shown size goes in a custom property on <html>, so
+// sidebar and the Timeline view's two splitters (splits.js). Its shown size goes in a custom property on <html>, so
 // whatever sits beside it follows in CSS alone.
 //   el, handle, button  the panel, its edge, its fold button (or none)
 //   key, sizeName       the storage key, holding {[sizeName]: px, collapsed}
@@ -134,6 +134,20 @@ function pane({ el, handle, button = null, key, sizeName, cssVar, axis, grow, in
             save();
         },
     };
+}
+
+// Where the focus is, as keys.js reads it (KleinKeys.resolve's focus): a
+// text field keeps every key (the search field all but its own and Esc), a
+// choice (a radio, a settings segment, a checkbox) its arrows and Space, a
+// button or disclosure its Space.
+function focusKind(target) {
+    if (!target.closest) return null;           // the window, for a dispatched event
+    if (target.id === "find-input") return "search";
+    if (target.closest("textarea, select, [contenteditable]")) return "text";
+    if (target.closest('[role="radio"]')) return "choice";
+    const input = target.closest("input");
+    if (input) return input.type === "radio" || input.type === "checkbox" ? "choice" : "text";
+    return target.closest("button, summary") ? "button" : null;
 }
 
 // ------------------------------------------------------------------ //
@@ -233,6 +247,6 @@ function reducedMotion() {
 }
 
 export {
-    drag, blurOnClick, pane, stored, store, setText, setAttr, setStyle, el, restartClass, restartAttr,
+    drag, blurOnClick, focusKind, pane, stored, store, setText, setAttr, setStyle, el, restartClass, restartAttr,
     syncKeyed, reducedMotion,
 };

@@ -24,15 +24,12 @@ import * as KleinCamera from "./camera.js";
 import { restartClass } from "./ui.js";
 import { measureText, paintMatches } from "./cardtext.js";
 
-// app.js: ask for a render (the Timeline and the map show the fold), whether the
-// canvas is the view shown, bring the Timeline's rows for these nodes into
-// view (F), the blackboard panel's
-// marks on the cards: put them on whichever cards stand for their nodes
-// after a relayout, and a card hovered or left; the uids that ran in the
-// zoomed-in strip's window, or null without a recording (V); and the
-// selection's gestures, app.js's one set (select a card's node with its
-// click, put back what that click replaced on its double-click, clear it
-// on a click on the background).
+// app.js: ask for a render (the Timeline and the map show the fold), whether
+// the canvas is the view shown, bring the Timeline's rows for these nodes
+// into view (F), the blackboard panel's marks on the cards: put them on
+// whichever cards stand for their nodes after a relayout, and a card hovered
+// or left; the uids that ran in the zoomed-in strip's window, or null
+// without a recording (V); and the selection's gestures, app.js's one set.
 let hooks = { requestRender() {}, canvasShown: () => true, revealRows() {}, cardsMoved() {},
               cardHovered() {}, ran: () => null, select() {}, restoreSelection() {}, clearSelection() {} };
 
@@ -406,12 +403,21 @@ function placeFoldToggles(cards) {
 }
 
 // Fold a node (its children move to _children, so it has no cards below
-// it) or open it, if it isn't so already; the caller lays the tree out.
+// it) or open it, if it isn't so already; whether it changed. The caller
+// lays the tree out (relayout).
 function setFolded(node, folded) {
     const [from, to] = folded ? ["children", "_children"] : ["_children", "children"];
-    if (!node[from]) return;
+    if (!node[from]) return false;
     node[to] = node[from];
     node[from] = null;
+    return true;
+}
+
+// After folds changed (`changed`), lay the whole tree out and render again.
+function relayout(changed) {
+    if (!changed) return;
+    updateTreeLayout(rootNodeSnapshot);
+    hooks.requestRender();
 }
 
 // Fold or unfold one node: its card's double-click, its fold toggle, its
@@ -431,14 +437,8 @@ function toggleFold(d) {
 // selection's row, F's rows) unfolds the canvas's folds without moving it.
 function unfold(above, open = []) {
     let opened = revealAncestors(above);
-    for (const node of open) {
-        if (!node._children) continue;
-        setFolded(node, false);
-        opened = true;
-    }
-    if (!opened) return;
-    updateTreeLayout(rootNodeSnapshot);
-    hooks.requestRender();
+    for (const node of open) opened = setFolded(node, false) || opened;
+    relayout(opened);
 }
 
 // Open every fold, nested ones included, with one relayout; how many there
@@ -446,15 +446,8 @@ function unfold(above, open = []) {
 function unfoldAll() {
     let opened = 0;
     if (!rootNodeSnapshot) return opened;
-    KleinRecording.eachNode(rootNodeSnapshot, (node) => {
-        if (!node._children) return;
-        setFolded(node, false);
-        opened++;
-    });
-    if (opened) {
-        updateTreeLayout(rootNodeSnapshot);
-        hooks.requestRender();
-    }
+    KleinRecording.eachNode(rootNodeSnapshot, (node) => { opened += setFolded(node, false); });
+    relayout(opened > 0);
     return opened;
 }
 
@@ -482,10 +475,7 @@ function showWhatRan() {
     const folds = KleinView.foldsToRan(rootNodeSnapshot.data, hooks.ran() ?? shownRun);
     let changed = false;
     KleinRecording.eachNode(rootNodeSnapshot, (node) => {
-        const fold = folds.has(node.data.id);
-        if (!(node.children || node._children) || fold === Boolean(node._children)) return;
-        setFolded(node, fold);
-        changed = true;
+        changed = setFolded(node, folds.has(node.data.id)) || changed;
     });
     if (!changed) return;
     draw();
@@ -696,10 +686,7 @@ function paintSelection(uid) {
 function reveal(uid) {
     const node = nodeByUid(uid);
     if (!node) return;
-    if (revealAncestors([node])) {
-        updateTreeLayout(rootNodeSnapshot);         // sets node.x/y
-        hooks.requestRender();
-    }
+    relayout(revealAncestors([node]));              // sets node.x/y
     KleinCamera.bringIntoView(cardBox(node));
 }
 
@@ -793,11 +780,7 @@ function fitTree() {
 function revealAncestors(nodes) {
     let reopened = false;
     for (const node of nodes) {
-        for (let ancestor = node.parent; ancestor; ancestor = ancestor.parent) {
-            if (!ancestor._children) continue;
-            setFolded(ancestor, false);
-            reopened = true;
-        }
+        for (let a = node.parent; a; a = a.parent) reopened = setFolded(a, false) || reopened;
     }
     return reopened;
 }

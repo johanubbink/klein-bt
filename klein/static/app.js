@@ -4,10 +4,10 @@
 // the one render path (KleinView.frame decides what a render shows; the
 // tree canvas, the blackboard panel, the inspector, the bar, the recorder,
 // the Timeline and the two overview strips paint it), the shared cursor,
-// the one selection (selection.js) and how it is revealed, the sidebar's
-// pane, the one key listener (keys.js names a press's action), and the page
-// globals the tests and scripts use. The WebSocket, the links' state and the
-// waiting line are connection.js's; the banners banners.js's.
+// the one selection (selection.js) and how it is revealed, the one key
+// listener (keys.js names a press's action), and the page globals the tests
+// and scripts use. The WebSocket, the links' state and the waiting line are
+// connection.js's; the banners banners.js's; the sidebar's pane splits.js's.
 // See docs/architecture.md.
 
 import * as KleinRenderers from "./renderers.js";
@@ -36,7 +36,6 @@ import * as KleinSettings from "./settings.js";
 import * as KleinConnection from "./connection.js";
 import * as KleinBanners from "./banners.js";
 import * as KleinFrames from "./frames.js";
-import * as KleinIcons from "./icons.js";
 import * as KleinFind from "./find.js";
 import * as KleinSplits from "./splits.js";
 
@@ -46,54 +45,6 @@ import * as KleinSplits from "./splits.js";
 // status frames once klein says the robot is back but can't record. Null
 // until klein has said.
 let recordingSupport = null;
-
-// ------------------------------------------------------------------ //
-// Sidebar — the Tree view's side panel, resizable and foldable to 0 px
-// ------------------------------------------------------------------ //
-// Right of the rail, above the bar. The shown width lives in
-// --sidebar-width on <html>, so the banner stack's centre and the past's
-// edge follow it in CSS alone (--side); the camera reads sidebarWidth()
-// (KleinCamera.viewport).
-// The active Tree icon in the rail folds it to nothing and back (rules
-// §6.5), as do the Blackboard panel's header button and a double-click on
-// its edge. See docs/architecture.md, "The sidebar".
-const sidebar = document.getElementById("sidebar");
-const SIDEBAR_DEFAULT = 320;                // px
-const SIDEBAR_MIN = 200;                    // px; at most half the window
-
-// The rail's width (--rail), left of everything.
-const RAIL = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--rail"));
-
-// The Blackboard panel's header button folds it too (folded, the button
-// is gone with the panel, so only its "Collapse" label is ever seen).
-const collapseButton = document.getElementById("bb-collapse");
-collapseButton.innerHTML = KleinIcons.icon("panelLeft");
-
-// Right is wider. Resized or folded, the canvas changed width with it, so
-// a render follows.
-const sidebarPane = KleinUI.pane({
-    el: sidebar, handle: document.getElementById("sidebar-handle"), button: collapseButton,
-    labels: ["Collapse Blackboard", "Expand Blackboard"], ariaLabel: true,
-    key: "klein.sidebar", sizeName: "width", cssVar: "--sidebar-width", axis: "x", grow: 1,
-    initial: SIDEBAR_DEFAULT, strip: () => 0,
-    clamp: (w) => Math.round(Math.max(SIDEBAR_MIN, Math.min(w, window.innerWidth / 2))),
-    onResize: () => requestRender(),
-    // Folded or unfolded: nudge the view by half the change, so the tree
-    // stays centred in the space that is actually visible.
-    onFold: (before) => {
-        if (KleinTree.hierarchy()) KleinCamera.nudge((sidebarPane.shown() - before) / 2);
-    },
-});
-
-// How much of the viewport's left edge the rail and the pane cover. The
-// canvas spans the whole window, so this is what keeps the tree out from
-// under them.
-function sidebarWidth() {
-    return RAIL + sidebarPane.shown();
-}
-// A mouse click on any of its buttons, disclosures or choices lets go of
-// the focus, so the keys work at once.
-KleinUI.blurOnClick(sidebar);
 
 // ------------------------------------------------------------------ //
 // One render path — what the cursor shows, painted on the next frame
@@ -122,7 +73,14 @@ function seek(next) {
 // Arrows, so a render or requestRender a test swaps in reaches them too.
 KleinRecorder.connect({ showBanner: KleinBanners.show });
 KleinConnection.connect({ changed: () => requestRender() });
-KleinRail.connect({ togglePanel: () => sidebarPane.toggle() });
+KleinRail.connect({ togglePanel: KleinSplits.toggleSidebar });
+// The sidebar resized or folded: the canvas changed width with it. A fold
+// nudges the view by half the change, so the tree stays centred in the
+// space that is actually visible.
+KleinSplits.connect({
+    resized: () => requestRender(),
+    folded: (delta) => KleinTree.hierarchy() && KleinCamera.nudge(delta / 2),
+});
 KleinSettings.connect({ layout: (v) => KleinTree.setOrientation(v) });
 KleinTree.setOrientation(KleinSettings.treeLayout());
 // A view shown is painted at once (a render already asked for stays
@@ -163,7 +121,7 @@ KleinLog.connect({ ...gestures("log"), pick: KleinBar.goTo });
 // (V), and hands over the selection's gestures. The camera keeps right of
 // the sidebar and left of the inspector; its ⤢ button is R's fit.
 KleinCamera.connect({
-    sidebarWidth, rightInset: () => (selection.get() ? KleinInspector.width() : 0),
+    sidebarWidth: KleinSplits.sidebarWidth, rightInset: () => (selection.get() ? KleinInspector.width() : 0),
     fit: KleinTree.actions.fit,
 });
 KleinTree.connect({
@@ -172,7 +130,8 @@ KleinTree.connect({
     cardsMoved: KleinBlackboard.cardsMoved, cardHovered: KleinBlackboard.linkCardRows,
     ran: () => ranInWindow(), ...gestures("tree"),
 });
-KleinBlackboard.connect({ ...gestures("blackboard"), cards: KleinTree.cards, shownCard: KleinTree.shownCard });
+KleinBlackboard.connect({ ...gestures("blackboard"), cards: KleinTree.cards, shownCard: KleinTree.shownCard,
+                          frameTrack: KleinFrames.track });
 // The search field: a match previewed from its list is outlined (a card
 // brought into view on ↑ / ↓, nothing unfolded); a committed one is
 // selected and revealed: a node's card, a key's row (its board opened); a
@@ -352,25 +311,11 @@ const keyActions = {
     keySheet: () => KleinRail.togglePopover("keys"),
 };
 
-// Where the focus is, as keys.js reads it: a text field keeps every key
-// (the search field all but its own and Esc), a choice (a radio, a
-// settings segment, a checkbox) its arrows and Space, a button or
-// disclosure its Space.
-function focusKind(target) {
-    if (!target.closest) return null;           // the window, for a dispatched event
-    if (target.id === "find-input") return "search";
-    if (target.closest("textarea, select, [contenteditable]")) return "text";
-    if (target.closest('[role="radio"]')) return "choice";
-    const input = target.closest("input");
-    if (input) return input.type === "radio" || input.type === "checkbox" ? "choice" : "text";
-    return target.closest("button, summary") ? "button" : null;
-}
-
 window.addEventListener("keydown", (event) => {
     const action = KleinKeys.resolve(
         { key: event.key, shift: event.shiftKey, ctrl: event.ctrlKey, meta: event.metaKey,
           alt: event.altKey, altGraph: event.getModifierState("AltGraph") },
-        { focus: focusKind(event.target) });
+        { focus: KleinUI.focusKind(event.target) });
     if (action && keyActions[action]()) event.preventDefault();
 });
 
@@ -650,16 +595,11 @@ KleinConnection.open({
 // The modules share nothing through window. The UI tests, BrowserProbe
 // (tests/harness/probes.py) and scripts/ run code in the page that reads and
 // drives the dashboard by name, so those names go on window here, and only
-// here: the modules as app.js imports them, and app.js's own state and
-// functions. Variables are accessors, so a read is current. A test can set
-// recordingSupport and swap render, requestRender, showTree or paintStatus:
-// app.js's own calls use the new one from then on. A few names the tests
-// knew from app.js are now the canvas's (tree.js), its camera's (camera.js)
-// or the blackboard panel's (blackboard.js), the banners' (banners.js);
-// frames and frameTrack are frames.js's.
-// KleinRail is the rail: the view shown and the popovers; KleinSettings its
-// settings; KleinRecorder its recorder; KleinBar the bar; strips the two
-// overview strips (bar, zoomed), each with its debug().
+// here: the modules as app.js imports them, a few of their functions, and
+// app.js's own state and functions. Variables are accessors, so a read is
+// current. A test can set recordingSupport and swap render, requestRender,
+// showTree or paintStatus: app.js's own calls use the new one from then on.
+// strips are the two overview strips (bar, zoomed), each with its debug().
 Object.assign(window, {
     KleinRenderers, KleinRecording, KleinCursor, KleinWindow, KleinView, KleinUI, KleinTree,
     KleinBlackboard, KleinLog, KleinBar, KleinTimeline, KleinTreemap, KleinRail, KleinSettings,
@@ -668,7 +608,7 @@ Object.assign(window, {
     onGatewayMessage, strips,
     selectNode: (uid) => selectNode(uid), clearSelection,
     banners: KleinBanners.banners, showBanner: KleinBanners.show, hideBanner: KleinBanners.hide,
-    sidebarWidth,
+    sidebarWidth: KleinSplits.sidebarWidth,
     svg: KleinCamera.svg, zoomBehavior: KleinCamera.zoomBehavior,
     visibleViewport: KleinCamera.viewport, runningFrontier: KleinTree.runningFrontier,
     bbGroupEls: KleinBlackboard.bbGroupEls, bbGroupOpen: KleinBlackboard.bbGroupOpen,

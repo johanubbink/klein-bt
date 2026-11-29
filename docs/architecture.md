@@ -41,8 +41,9 @@ The code:
   loads it as `.btlog` files.
 - [`klein/static/`](../klein/static/): the dashboard. `app.js` is its
   composition root: it connects the modules' hooks and holds the one render
-  path, the shared cursor, the one selection, the sidebar's pane and the
-  key listener. `connection.js` holds the WebSocket and the two links'
+  path, the shared cursor, the one selection and the key listener.
+  `splits.js` holds the splitters: the sidebar's edge and the Timeline
+  view's two. `connection.js` holds the WebSocket and the two links'
   state (and the canvas's waiting line), `frames.js` the latest frames for
   when there is no recording, `banners.js` the banners. `tree.js` is the
   tree canvas (cards, gestures, folding), `cardtext.js` its cards' text
@@ -53,7 +54,7 @@ The code:
   `selection.js` is the selection's store and `inspector.js` the panel that
   shows the selected node or key (see [Selection](#selection));
   `blackboard.js` the sidebar's Blackboard panel and its links to the cards; `ui.js` the toolkit the views share (drags,
-  panels, stored choices, writes); `format.js` the words times, lengths and
+  panels, stored choices, writes, where the focus is); `format.js` the words times, lengths and
   counts are written in, and `words.js` the sentences about a recording
   (what is kept, a strip's tooltip; both pure); `renderers.js` formats
   blackboard values;
@@ -1108,7 +1109,7 @@ dropped-history line the Log and the Timeline show, `droppedNote`) is
 
 The sidebar is the Tree view's side panel, the Blackboard panel: a pane
 right of the rail over the canvas's left edge, from the top down to the bar
-(`app.js`, "Sidebar"). Its one header (rules §3, row 13) says "Blackboard",
+(its pane `splits.js`'s, its panel `blackboard.js`'s). Its one header (rules §3, row 13) says "Blackboard",
 counts the keys shown and holds the collapse button; under it a group per
 board, in tree order, its header a list row that folds it (chevron, the
 SubTree glyph, the board's name, its key count), then a 22 px list row per
@@ -1129,14 +1130,15 @@ until the first sample (or why there is none).
   custom property on `<html>`; `--side` on `<body>` adds the rail's
   (`--rail` alone in the Timeline view), and the banner stack's centre and
   the past's edge follow `--side` in CSS alone, live while dragging.
-  `sidebarWidth()` returns the rail's and the panel's width, which app.js
-  hands the camera (`KleinCamera.connect`) for `visibleViewport()`, so R and
+  `sidebarWidth()` (splits.js) returns the rail's and the panel's width,
+  which app.js hands the camera (`KleinCamera.connect`) for `visibleViewport()`, so R and
   F frame the space right of it. Folding nudges the camera by half the
   change (`KleinCamera.nudge`, with a tree shown) so the tree stays centred;
   dragging leaves it be. A change of width also asks for a render.
-- **Shared with the Log:** `pane(...)` in `ui.js` (the dashboard's toolkit),
-  the dragged-edge, foldable, remembered panel both are, and the grip's CSS.
-  Each panel keeps its own state and storage.
+- **Shared with the Timeline view's splitters:** `pane(...)` in `ui.js`
+  (the dashboard's toolkit), the dragged-edge, foldable, remembered panel
+  each is, made in `splits.js`, and the grip's CSS. Each keeps its own
+  state and storage.
 
 ## The bar and strips
 
@@ -1636,8 +1638,8 @@ lock doesn't matter) or a named key, Shift makes a press of its own
 longer bound: it merged into R. Ctrl/Cmd+F (no Alt, no Shift) is the one
 modified letter the page takes: `Ctrl+f`, search.
 
-**Where the focus is** (`focus`): keys work in every pane, the sidebar,
-the rail and the bar included. A text field keeps every key. The search
+**Where the focus is** (`focus`, read by `focusKind` in `ui.js`): keys
+work in every pane, the sidebar, the rail and the bar included. A text field keeps every key. The search
 field (`focus: "search"`) keeps every key but its own presses (Enter,
 Shift+Enter, ↑, ↓: rows marked `field` in the table, which name its
 actions there) and Esc, which runs the steps above, so Esc clears it; a

@@ -4,7 +4,7 @@ klein lets you watch a running BehaviorTree.CPP v4 tree live in your browser.
 You see which nodes are running, succeeding or failing, plus the current
 blackboard values, as the robot ticks.
 
-![klein showing a live CrossDoor behavior tree: running nodes light up, the blackboard updates, and the Timeline below draws each node's RUNNING spans as the robot ticks](https://raw.githubusercontent.com/johanubbink/klein-bt/main/assets/klein-demo.gif)
+![klein's Tree view: a CrossDoor tree paused on PickLock's failure, the Blackboard on the left, the inspector with PickLock's activity strip and facts on the right, and the bar's strips below](https://raw.githubusercontent.com/johanubbink/klein-bt/main/assets/klein-tree.png)
 
 ## Install
 
@@ -99,7 +99,7 @@ blackboard included, and keeps the last 10 minutes. Change that with
 from Groot2 against the same robot at the same time: each would get only
 some of the transitions.
 
-![klein rewinding a live robot: hover the minimap (its scrollbar shows), drag its box back, click a burst, scrub, step, hover a key, play, back to live](https://raw.githubusercontent.com/johanubbink/klein-bt/main/assets/klein-rewind.gif)
+![klein's Timeline view: the Log and the tree map on top, each node's and key's activity over the window below, and the bar](https://raw.githubusercontent.com/johanubbink/klein-bt/main/assets/klein-timeline.png)
 
 The bar along the bottom shows the recording, in both views:
 

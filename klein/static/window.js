@@ -1,7 +1,8 @@
 // window.js — the Timeline's window: the stretch of the recording it shows,
 // (t1 - span, t1] in robot µs. The Timeline draws its axis and bars for it,
 // and the overview shows it as its box and its scrollbar's thumb; both move
-// it as the reader asks (set, zoomBy, step, fit), and redraw on onMove.
+// it as the reader asks (set, zoomBy, step, setSpan, fit), and redraw on
+// onMove; the bar's − 30 s + steps it and reads a typed length (parseSpan).
 // app.js calls KleinWindow.sync on every render, whichever tab is shown,
 // before either paints. Pure: no DOM, no d3.
 // See docs/architecture.md, "The Timeline view".
@@ -13,6 +14,31 @@ import * as C from "./cursor.js";
 const LADDER = [200, 500, 1e3, 2e3, 5e3, 1e4, 2e4, 5e4, 1e5, 2e5, 5e5, 1e6, 2e6, 5e6, 1e7,
                 2e7, 3e7, 6e7, 1.2e8, 3e8, 6e8, 1.2e9, 1.8e9, 3.6e9];
 const DEFAULT_SPAN = 3e7;           // 30 s: a few CrossDoor laps
+
+// A window length within LADDER's.
+function onLadder(length) {
+    return Math.min(Math.max(length, LADDER[0]), LADDER[LADDER.length - 1]);
+}
+
+// A typed window length (the bar's − 30 s +), in µs within LADDER's, or null
+// for text that names none: a number in seconds, or with a unit ("500ms",
+// "45 s", "2m", "2 min", "1h", "200 µs"; a decimal comma too), or a clock
+// ("1:30", "1:02:03"). formatWindow's own words read back as they say.
+const UNITS = { "µs": 1, us: 1, ms: 1e3, s: 1e6, sec: 1e6, m: 6e7, min: 6e7, h: 3.6e9 };
+function parseSpan(text) {
+    const t = String(text).trim().toLowerCase().replace(",", ".");
+    const clock = /^(\d+):([0-5]\d)(?::([0-5]\d))?$/.exec(t);
+    let us = null;
+    if (clock) {
+        const [h, m, s] = clock[3] === undefined ? [0, clock[1], clock[2]] : clock.slice(1);
+        us = ((Number(h) * 60 + Number(m)) * 60 + Number(s)) * 1e6;
+    } else {
+        const m = /^(\d*\.?\d+)\s*([a-zµ]*)$/.exec(t);
+        const unit = m && UNITS[m[2] || "s"];
+        if (unit) us = Number(m[1]) * unit;
+    }
+    return us > 0 ? Math.round(onLadder(us)) : null;
+}
 
 // A window of its own: the dashboard's is the one this module exports, the
 // tests make fresh ones.
@@ -30,11 +56,6 @@ function create() {
     // The window's right end live (KleinCursor.headTime).
     function head() {
         return C.headTime(rec);
-    }
-
-    // A window length within LADDER's.
-    function onLadder(length) {
-        return Math.min(Math.max(length, LADDER[0]), LADDER[LADDER.length - 1]);
     }
 
     // Keep the window on the recording: never past the head, and never
@@ -135,15 +156,24 @@ function create() {
         zoomTo(span * Math.exp(deltaY * 0.002), Math.min(Math.max(anchor, t1 - span), t1));
     }
 
-    // The − (dir -1) and + (dir 1) buttons step along LADDER, anchored on the
-    // head while following live, else on the cursor when it is in view, else
-    // on the middle.
+    // Where the bar's − 30 s + zooms around: the head while following live,
+    // else the cursor when it is in view, else the middle.
+    function anchor() {
+        const inView = pos.t >= t1 - span && pos.t <= t1;
+        return pos.live && follow ? t1 : inView ? pos.t : t1 - span / 2;
+    }
+
+    // The − (dir -1) and + (dir 1) buttons step along LADDER.
     function step(dir) {
         const next = dir < 0 ? [...LADDER].reverse().find((s) => s < span * 0.999)
                              : LADDER.find((s) => s > span * 1.001);
         if (!pos || next === undefined) return;
-        const inView = pos.t >= t1 - span && pos.t <= t1;
-        zoomTo(next, pos.live && follow ? t1 : inView ? pos.t : t1 - span / 2);
+        zoomTo(next, anchor());
+    }
+
+    // A typed length (parseSpan's), within LADDER's limits.
+    function setSpan(length) {
+        if (pos) zoomTo(length, anchor());
     }
 
     // Zoom to fit (⤢, and R in the Timeline view): the window is everything
@@ -178,9 +208,9 @@ function create() {
         listeners.push(fn);
     }
 
-    return { sync, get, set, zoomBy, step, fit, hold, reveal, onMove };
+    return { sync, get, set, zoomBy, step, setSpan, fit, hold, reveal, onMove };
 }
 
 // The dashboard's window; create() makes another.
-export const { sync, get, set, zoomBy, step, fit, hold, reveal, onMove } = create();
-export { create };
+export const { sync, get, set, zoomBy, step, setSpan, fit, hold, reveal, onMove } = create();
+export { create, parseSpan };

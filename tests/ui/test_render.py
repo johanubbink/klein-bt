@@ -14,6 +14,7 @@ real browser (Playwright) against the mock; skipped when Playwright is
 missing.
 """
 import contextlib
+import math
 import random
 import shutil
 import tempfile
@@ -703,6 +704,16 @@ class RenderTest(DashboardCase):
         for i in (0, 1):                                # round the pointer
             self.assertAlmostEqual((at[i] - before["xy"[i]]) / before["k"],
                                    (at[i] - after["xy"[i]]) / after["k"], delta=0.5)
+        # A touchpad's steps zoom in proportion to their size, with no jump
+        # between small and larger ones; a flick zooms no more than a notch.
+        factors = {}
+        for dy in (-39, -41, -400):
+            before = b.camera()["k"]
+            b.wheel(at, dy=dy, modifier="Control")
+            factors[dy] = math.log(b.camera()["k"] / before)
+        self.assertAlmostEqual(factors[-41] / factors[-39], 41 / 39, delta=0.05,
+                               msg="Ctrl+wheel zooms smoothly")
+        self.assertLessEqual(factors[-400], factors[-41] * 2, "a flick zooms one even step")
 
     def _background_and_esc_clear(self, b):
         b.click_card(11)

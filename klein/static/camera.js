@@ -36,11 +36,15 @@ function zoomFilter(event) {
     return !event.button && !event.ctrlKey && event.type !== "dblclick";
 }
 
-// How far a zooming wheel step scales: d3's rate for the delta's unit; a
-// pinch's small steps ten times as far, a mouse notch with Ctrl not.
+// How far a zooming wheel step scales (d3 zooms by 2 to its power): in
+// proportion to the delta, one rate for every device, so a touchpad's or a
+// pinch's small steps zoom smoothly; one step at most MAX_WHEEL_STEP, so a
+// mouse notch or a fast flick is one even step, never a jump.
+const MAX_WHEEL_STEP = 0.3;         // ×1.23 per step
 function wheelDelta(event) {
-    const unit = event.deltaMode === 1 ? 0.05 : event.deltaMode ? 1 : 0.002;
-    return -event.deltaY * unit * (Math.abs(event.deltaY) < 40 ? 10 : 1);
+    const unit = event.deltaMode === 1 ? 0.1 : event.deltaMode ? 2 : 0.005;
+    const step = -event.deltaY * unit;
+    return Math.min(Math.max(step, -MAX_WHEEL_STEP), MAX_WHEEL_STEP);
 }
 
 const zoomBehavior = d3.zoom()

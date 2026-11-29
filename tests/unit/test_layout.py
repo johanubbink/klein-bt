@@ -567,6 +567,20 @@ REPEATED_SUBTREE_XML = """<root BTCPP_format="4" main_tree_to_execute="Main">
 </root>"""
 
 
+# A SubTree whose name equals its ID: BT.CPP drops the name from FULLTREE,
+# gives the node the path "Work::2" (xml_parsing.cpp :: createNodeFromXML) and
+# its instance, whose blackboard the publisher names, the path "Work"
+# (recursivelyCreateSubtree; groot2_publisher.cpp keys boards by it).
+NAME_IS_ID_XML = """<root BTCPP_format="4" main_tree_to_execute="Main">
+  <BehaviorTree ID="Main" _fullpath="">
+    <Sequence _uid="1"><SubTree ID="Work" _fullpath="Work::2" _uid="2"/></Sequence>
+  </BehaviorTree>
+  <BehaviorTree ID="Work" _fullpath="Work">
+    <Action ID="Do" item="{item}" _uid="3"/>
+  </BehaviorTree>
+</root>"""
+
+
 class BoardOnLayoutTest(unittest.TestCase):
     """The blackboards klein asks the robot for, and each layout node carrying
     the blackboard its subtree instance owns.
@@ -643,12 +657,17 @@ class BoardOnLayoutTest(unittest.TestCase):
             # root "Pick_SubTree::12".
             ("root board is the entrypoint's tree ID", REAL_SHAPED_XML,
              lambda tree: tree, "MissionBehaviorTree", "MissionBehaviorTree"),
+            ("a name equal to the ID: the instance's path", NAME_IS_ID_XML,
+             lambda tree: _find(tree, 2), "Main", "Work"),
         ]
         for label, xml, node, root_tree_id, board in cases:
             with self.subTest(label):
                 tree = parse_layout(xml, 1).tree
                 self.assertEqual(tree["root_tree_id"], root_tree_id)
                 self.assertEqual(node(tree)["board"], board)
+        # The subtree's own ports are read against that board too.
+        inner = _find(parse_layout(NAME_IS_ID_XML, 1).tree, 3)
+        self.assertEqual([(b["board"], b["key"]) for b in inner["bindings"]], [("Work", "item")])
 
     def test_repeated_subtree_id_keeps_per_instance_paths(self):
         found = self.boards(parse_layout(REAL_SHAPED_XML, 1).tree)
@@ -663,7 +682,8 @@ class BoardOnLayoutTest(unittest.TestCase):
         # The invariant the whole panel rests on: what klein asks the robot for
         # and what it can place in the tree are the same set, with no board
         # claimed twice, and no node uid claimed twice either.
-        for xml in (mock_robot.CROSSDOOR.xml, REAL_SHAPED_XML, REPEATED_SUBTREE_XML):
+        for xml in (mock_robot.CROSSDOOR.xml, REAL_SHAPED_XML, REPEATED_SUBTREE_XML,
+                    NAME_IS_ID_XML):
             with self.subTest(xml=xml[:40]):
                 parsed = parse_layout(xml, 1)
                 found = [board for board, _depth, _uid in self.boards(parsed.tree)]

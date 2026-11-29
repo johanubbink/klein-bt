@@ -285,8 +285,11 @@ Each node carries its ports: the XML attributes the author wrote, minus `name`,
 are kept. Ports don't change during a tree's life, so they're sent with the
 layout and not polled.
 
-Each subtree instance owns a blackboard, registered under its `_fullpath` (the
-root uses its tree ID). The gateway collects these names in tree order during
+Each subtree instance owns a blackboard, registered under its block's
+`_fullpath` (the root uses its tree ID). That is the board on the `<SubTree>`
+node and the one its subtree's ports resolve against, even when the
+reference's own `_fullpath` differs (a `name` equal to the `ID`: `Work::2`
+for the instance `Work`). The gateway collects these names in tree order during
 the handshake and uses that order to sort the robot's unordered reply. Boards
 klein didn't ask for are dropped, because they have no node to attach to (see
 [protocol.md](protocol.md#blackboard-b)).

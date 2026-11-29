@@ -155,7 +155,8 @@ only sees snapshots.
 ### BLACKBOARD (`B`)
 
 Frame 1 of the request is the board names to dump, joined with `;`. These are
-the `_fullpath` names from FULLTREE, or the tree ID for the root. The reply is
+the `<BehaviorTree>` blocks' `_fullpath` names from FULLTREE, or the tree ID
+for the root. The reply is
 msgpack: `board name → {key → JSON-encoded value}`.
 
 Things to know:

@@ -64,14 +64,15 @@ function treeView() {
 // Results
 // ------------------------------------------------------------------ //
 // The query's results, again only when it, the tree, the keys or (with a
-// status prefix) the state changed.
+// status prefix, is:) the state changed: an is: query is ranked once per
+// moment shown, not on every render.
 function refresh() {
     const { status } = KleinSearch.parse(query);
-    const { nodes, keys, state } = subjects;
+    const { nodes, keys, stateKey } = subjects;
     const last = resultsKey;
     if (last && last.query === query && last.nodes === nodes && last.keys === keys
-        && (!status || last.state === state)) return;
-    resultsKey = { query, nodes, keys, state };
+        && (!status || last.stateKey === stateKey)) return;
+    resultsKey = { query, nodes, keys, stateKey };
     results = KleinSearch.searchAll(subjects.nodes, subjects.keys, query, subjects.state);
     items = [...results.nodes.map((r) => ({ kind: "node", ...r })),
              ...results.keys.map((r) => ({ kind: "key", ...r }))];

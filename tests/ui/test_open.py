@@ -33,7 +33,7 @@ from pathlib import Path
 
 from klein.recording import decode_state
 from tests.harness import btlog_ref
-from tests.harness.model import BB_SAMPLE, Model, fmt_file, fmt_log, transitions
+from tests.harness.model import BB_SAMPLE, Model, fmt_elapsed, fmt_log, fmt_range, transitions
 from tests.harness.probes import BOARDS, GatewayProbe
 from tests.helpers import T11_BOARDS, T11_SIDECAR, opened, sidecar_at, t11_sidecar
 from tests.ui import LAYOUTS, DashboardCase, mid, overview_span, overview_t
@@ -93,11 +93,11 @@ class OpenFileTest(DashboardCase):
     @classmethod
     def read_view(cls):
         """The cursor, the blackboard panel at it (``_READ_VIEW``) and the
-        bar's ``state``: its mode, its clock, whether Go live shows and
+        bar's ``state``: its mode, the time shown, whether Go live shows and
         whether the past's edge does."""
         view = cls.page.evaluate(_READ_VIEW)
         bar = cls.browser.bar()
-        return {**view, "state": [bar["mode"], bar["clock"], bar["goLive"], bar["pastEdge"]]}
+        return {**view, "state": [bar["mode"], bar["time"], bar["goLive"], bar["pastEdge"]]}
 
     def view(self):
         self.frame()
@@ -110,10 +110,10 @@ class OpenFileTest(DashboardCase):
         return [parts[name]["left"] for name in ("mode", "clock", "overview")]
 
     def clock(self, view):
-        """The bar's clock at the cursor: the position over the file's
-        length, from its first timestamp to its last moment (the last record
-        or the sidecar's last line)."""
-        return f"{fmt_file(view['pos']['t'] - self.first)} / {fmt_file(self.end - self.first)}"
+        """The time shown at the cursor: the position over the file's
+        length, from its first timestamp (the session's start) to its last
+        moment (the last record or the sidecar's last line)."""
+        return f"{fmt_elapsed(view['pos']['t'] - self.first)} / {fmt_elapsed(self.end - self.first)}"
 
     def assert_view_at(self, view):
         """Cards = Python's state at the cursor; panel = the sidecar's values."""
@@ -179,8 +179,7 @@ class OpenFileTest(DashboardCase):
         w = (t1 - t0) / 50
         a = t0 + math.floor((overview_t(v, at) - t0) / w) * w
         self.assertEqual(self.browser.strip_tip("bar")["text"],
-                         f"{fmt_file(a - self.first)} – {fmt_file(a + w - self.first)}"
-                         f" · {transitions(model.count_in(a, a + w))}")
+                         f"{fmt_range(a, a + w, self.first)} · {transitions(model.count_in(a, a + w))}")
 
     # -- the Log --------------------------------------------------------- #
     def test_the_log_lists_exactly_the_files_records(self):

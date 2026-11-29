@@ -1,7 +1,8 @@
 // timeline.js — the Timeline, the top of the Timeline view: one row per node
 // of the drawn tree, in tree order, with a section per subtree, and each
 // node's RUNNING spans as soft bars capped in their outcome along a shared
-// time axis, its ticks relative to now; the shared cursor is its playhead.
+// time axis, its ticks elapsed from the session's start; the shared cursor
+// is its playhead.
 // Blackboard keys are rows too, under the node that opens their board: a
 // step line with a dot per change. The root's runs are faint alternating
 // bands, numbered on the axis.

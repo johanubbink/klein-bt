@@ -654,25 +654,31 @@ OVERVIEW = """() => {
 # The overview strips' elements, by the name the probes use.
 STRIPS = {"bar": "overview", "zoomed": "zoomed"}
 
+# The time shown for the cursor (data-time: the bar's clock) and its tooltip,
+# as JS expressions: tests read the shown time only through these and
+# ``bar()``'s ``time`` / ``timeTip``.
+SHOWN_TIME = "document.querySelector('[data-time]').textContent"
+SHOWN_TIME_TIP = "document.querySelector('[data-time]').title"
+
 # The bar as shown: its mode (data-mode), the mode's word and its tooltip,
-# the clock and its tooltip, whether Go live shows, the failure stepper
+# the time shown and its tooltip, whether Go live shows, the failure stepper
 # (shown, and its count), and the boxes of the bar and its parts in order.
-_READ_BAR = """() => {
+_READ_BAR = f"""() => {{
   const id = (i) => document.getElementById(i);
   const box = (e) => e.getBoundingClientRect().toJSON();
   const steps = id('tr-steps');
-  return {
+  return {{
     mode: id('tr-mode').dataset.mode, word: id('tr-mode-text').textContent,
-    detail: id('tr-mode-word').title, clock: id('tr-clock').textContent,
-    clockTip: id('tr-clock').title, goLive: id('tr-jump').getClientRects().length > 0,
-    stepper: { shown: !steps.hasAttribute('data-empty'), count: id('tr-fail-count').textContent },
+    detail: id('tr-mode-word').title, time: {SHOWN_TIME},
+    timeTip: {SHOWN_TIME_TIP}, goLive: id('tr-jump').getClientRects().length > 0,
+    stepper: {{ shown: !steps.hasAttribute('data-empty'), count: id('tr-fail-count').textContent }},
     pastEdge: getComputedStyle(id('past-edge')).display !== 'none',
     box: box(id('bar')),
     parts: Object.fromEntries([['transport', 'transport'], ['stepper', 'tr-steps'],
                                ['mode', 'tr-mode'], ['clock', 'tr-clock'], ['overview', 'overview']]
                               .map(([name, i]) => [name, box(id(i))])),
-  };
-}"""
+  }};
+}}"""
 
 # The rail's recorder as shown: its state (data-state), its mark
 # (data-mark, or "icon" for an opened file's icon), its tooltip, the length
@@ -1298,7 +1304,7 @@ class BrowserProbe:
     # -- the bar and the strips -------------------------------------------- #
     def bar(self):
         """The bar as shown (``_READ_BAR``): ``mode``, ``word``, ``detail``,
-        ``clock``, ``clockTip``, ``goLive``, ``stepper`` (``{"shown",
+        ``time``, ``timeTip`` (the time shown, ``SHOWN_TIME``), ``goLive``, ``stepper`` (``{"shown",
         "count"}``: "n/N" on failure n, else N), ``pastEdge`` (the past's
         frame round the view), and the boxes of the bar (``box``) and of
         its ``parts`` (transport, stepper, mode, clock, overview)."""

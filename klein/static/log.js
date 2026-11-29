@@ -3,7 +3,7 @@
 // passes it: setFilter),
 // in a panel whose top edge drags to size and folds it to its header (its
 // pane, "klein.log"). A row is a table row (docs/ui-rules.md §3 row 12): its
-// time in seconds from now (a file: from its start), its new status's mark,
+// time from the session's start ("2:20.603"), its new status's mark,
 // its node, the change ("Idle → Running") and, on a segment's first row
 // after another, why the recording starts again there. It follows the
 // newest row while live, keeps the row at its top across a new listing,
@@ -17,13 +17,12 @@
 // See docs/architecture.md, "The Timeline view".
 
 import * as R from "./recording.js";
-import * as C from "./cursor.js";
 import * as V from "./view.js";
 import { droppedNote, changeWords } from "./words.js";
 import * as KleinViews from "./views.js";
 import * as KleinIcons from "./icons.js";
 import { pane, setText } from "./ui.js";
-import { abs, logTime, formatCount } from "./format.js";
+import { abs, logElapsed, formatCount } from "./format.js";
 
 // One row per retained transition, oldest first. Only the rows in view (plus
 // a few either side) exist: #log-rows is as tall as all of them and a small
@@ -149,8 +148,8 @@ function fillChange(cell, row, note) {
         : "Recording picked up again after an outage or an overflow";
 }
 
-// Row `index` into a pooled element, `base` the time its seconds count
-// from; the cursor's record gets the accent bar (data-cursor), the
+// Row `index` into a pooled element, `base` the session's start its
+// times count from; the cursor's record gets the accent bar (data-cursor), the
 // selected node's rows the fill (data-selected), those of the tree drawn
 // (`tree`, its layout id: another tree's uid is another node).
 function fillRow(el, index, row, prev, { cursor, base, shift, tree }) {
@@ -160,7 +159,7 @@ function fillRow(el, index, row, prev, { cursor, base, shift, tree }) {
     el.dataset.seg = row.seg;
     el.dataset.seq = row.seq;
     el.dataset.uid = row.uid;
-    setText(c.time, logTime(row.t - base));
+    setText(c.time, logElapsed(row.t - base));
     c.time.title = abs(row.t);
     if (c.mark.dataset.status !== row.to) {
         c.mark.dataset.status = row.to;
@@ -220,9 +219,6 @@ function placeRows(first, last, at) {
 
 // Where the rows' seconds count from: now (the head's time), or an opened
 // file's start.
-function timeBase() {
-    return rec.source === "file" ? rec.tMin : C.headTime(rec);
-}
 
 // Place the rows in view. Cheap when nothing moved: it runs on every render.
 function paint() {
@@ -239,7 +235,7 @@ function paint() {
     const last = Math.min(rows.count,
                           Math.ceil((top + logBody.clientHeight) / ROW_HEIGHT) - lead + OVERSCAN);
     const cursor = cursorRecord();
-    const base = rec && rows.count ? timeBase() : 0;
+    const base = rec && rows.count ? rec.tOrigin : 0;
     const tree = pos ? rec.segment(pos.seg)?.layoutId : null;
     const key = [first, last, shift, rowsKey, cursor && `${cursor.seg}:${cursor.seq}`, base,
                  selectedUid, tree].join(" ");

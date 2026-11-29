@@ -382,7 +382,7 @@ records into, and one told `"unsupported"` has the end of the last one.
 
 | type | when | fields |
 | --- | --- | --- |
-| `rec` | first frame of a backfill | `source` (`"robot"`, or `"file"` for an opened file), `name` (the robot endpoint, or the file's name), `keep_us` |
+| `rec` | first frame of a backfill | `source` (`"robot"`, or `"file"` for an opened file), `name` (the robot endpoint, or the file's name), `keep_us`, `t_origin` (the session's start, `Recording.t_origin`: the first segment's `t_begin`, which eviction never moves; `null` before anything was recorded, when the browser takes the first `segment`'s `t_begin`) |
 | `segment` | a segment begins (arm, swap, resume, re-arm) | `seg`, `layout_id`, `t_begin`, `max_uid`, `uids`, `start_seq`, `state` (the state at `start_seq` as STATUS bytes, `max_uid + 1` of them: the baseline for a new segment), and `layout`, the same tree the `layout` frame carries, **left out when the previous segment has the same layout** (the browser then shares that one's) |
 | `segment_end` | the segment ends | `seg`, `t_end` |
 | `gap` | an outage or overflow | `t_from`, `t_to`, `kind` (`"outage"`/`"overflow"`) |

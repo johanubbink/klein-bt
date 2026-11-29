@@ -24,7 +24,7 @@ from pathlib import Path
 from klein.routes import STATIC_DIR
 from tests.harness.oracles import state_in_frames, state_matches
 from tests.harness.model import BB_STREAMING, Model
-from tests.harness.probes import BOARDS, MODE, SHOTS as SHOTS_ON, GatewayProbe
+from tests.harness.probes import BOARDS, MODE, SHOWN_TIME, SHOTS as SHOTS_ON, GatewayProbe
 from tests.harness.targets import PYTHON, MockTarget, _ready_robot, launch
 from klein import mock_robot
 from tests.harness.model import fuzzy_score
@@ -275,10 +275,10 @@ class RenderTest(DashboardCase):
                     self.assertEqual(b.strips_bare(), [[True, 0], [True, 0], None, None])
                     self.assertFalse(b.bar()["stepper"]["shown"])
                     # ...and the transport has nothing to step through:
-                    # Live, now, no Go live and no zoom.
+                    # Live, no time (nothing recorded), no Go live and no zoom.
                     bar = b.bar()
-                    self.assertEqual({k: bar[k] for k in ("mode", "word", "clock", "goLive")},
-                                     {"mode": "live", "word": "Live", "clock": "now",
+                    self.assertEqual({k: bar[k] for k in ("mode", "word", "time", "goLive")},
+                                     {"mode": "live", "word": "Live", "time": "",
                                       "goLive": False})
                     self.assertEqual(b.page.evaluate(
                         "() => ['tr-oldest', 'tr-prev', 'tr-play', 'tr-next'].map(id =>"
@@ -1265,13 +1265,11 @@ class RenderTest(DashboardCase):
                 self.assertEqual({k: offline[k] for k in ("mode", "word", "goLive")},
                                  {"mode": "offline", "word": "Offline", "goLive": False})
                 self.assertEqual((rec["state"], rec["mark"]), ("offline", "slashed"))
-                self.assertRegex(offline["clock"], r"^\d+ s$")
-                self.assertRegex(offline["clockTip"], r"^Last seen \d\d:\d\d:\d\d\.\d · ")
-                b.page.wait_for_function(
-                    "(c) => document.getElementById('tr-clock').textContent !== c",
-                    arg=offline["clock"], timeout=3000)
-                later = int(b.bar()["clock"].split()[0])
-                self.assertGreater(later, int(offline["clock"].split()[0]), "the clock counts on")
+                self.assertRegex(offline["time"], r"^\d+ s$")
+                self.assertRegex(offline["timeTip"], r"^Last seen \d\d:\d\d:\d\d\.\d · ")
+                b.page.wait_for_function(f"(c) => {SHOWN_TIME} !== c", arg=offline["time"], timeout=3000)
+                later = int(b.bar()["time"].split()[0])
+                self.assertGreater(later, int(offline["time"].split()[0]), "the time since seen counts on")
                 # No step back: the last state painted stays painted, and it is
                 # the recording's head.
                 painted = b.page.evaluate(f"() => __painted.slice({max(mark - 1, 0)})")

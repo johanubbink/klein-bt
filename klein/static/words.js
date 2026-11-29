@@ -41,19 +41,21 @@ function nodeName(rec, f) {
 // `stretch` the length of the stretch the tooltip states (µs) and `reach`
 // how near a tree run's tab t must be to be on it (µs). On a tab (a tree
 // run after the first): the reload, its tree and when; else the stretch
-// round t, on a grid from r0, and what happened in it.
+// round t, on a grid from r0, and what happened in it. Times are elapsed
+// from the session's start, then on the wall clock.
 function stripTip(rec, s, t, { fails, stretch, reach }) {
     const runs = R.treeRuns(rec);
     const reload = runs.findIndex((run, i) => i > 0
         && Math.abs(rec.segment(run[0]).tBegin - t) <= reach);
     if (reload > 0) {
         const seg = rec.segment(runs[reload][0]);
-        return `Tree reloaded · ${R.treeName(seg.layout)} · ${F.rel(seg.tBegin - s.end)}`;
+        return `Tree reloaded · ${R.treeName(seg.layout)} · ${F.elapsed(seg.tBegin - rec.tOrigin)}`
+            + ` · ${F.wall(seg.tBegin)}`;
     }
     const a = s.r0 + Math.floor((t - s.r0) / stretch) * stretch, b = a + stretch;
-    const words = rec.source === "file" ? F.fileRange(a - s.tMin, b - s.tMin)
-                                        : F.range(a - s.end, b - s.end);
-    return `${words} · ${stretchFacts(rec, s, a, b, fails)}`;
+    const o = rec.tOrigin;
+    return `${F.elapsed(a - o)} – ${F.elapsed(b - o)} · ${F.wall(a)} – ${F.wall(b)}`
+        + ` · ${stretchFacts(rec, s, a, b, fails)}`;
 }
 
 // What happened in (a, b]: offline or not recorded, else the transitions

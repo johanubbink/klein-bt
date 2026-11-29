@@ -109,9 +109,10 @@ The bar along the bottom shows the recording, in both views:
 - Beside them, **● Live** says you are live. In the past **Go live** takes
   its place and takes you back; the view gets a thin blue frame. The robot
   gone reads **Offline**, an opened file **File**.
-- The clock says when you are: `now`, or how long ago (`−9.6 s`,
-  `−2:03.4`); offline, how long since the robot was last seen. Hover it for
-  the time of day. Changes are marked in the past too: stepping or clicking
+- The clock says when you are, counting up from when klein started
+  recording (`2:21.5`; from an hour `1:02:21`), which stays put when old
+  data is dropped; offline, how long since the robot was last seen. Hover
+  it for the time of day. Changes are marked in the past too: stepping or clicking
   shows which values just changed.
 - The strip to the right is a minimap of the recording, eight of the
   Timeline's windows long (live, now is its right edge): its columns show

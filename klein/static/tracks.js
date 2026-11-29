@@ -2,8 +2,8 @@
 // shown (KleinWindow, window.js): each row's track (lanes.js's markup),
 // the hatched bands over every row (gaps, other trees), the root's runs as
 // faint alternating bands numbered on the axis, the dashed edge where the
-// recording starts, and the axis's ticks, relative to now (a file: from its
-// start). What the window holds is KleinView.timelineWindow's (view.js);
+// recording starts, and the axis's ticks, elapsed from the session's
+// start. What the window holds is KleinView.timelineWindow's (view.js);
 // timeline.js asks for a paint on every paint of its own (paint), and asks
 // where a time is on screen (timeAt, trackWidth) and whether a row has a
 // bar under the pointer (onBar).
@@ -165,18 +165,17 @@ function paintEdge(edge, dropped, k, t0) {
     droppedNoteEl.title = edge !== null ? note : "";        // cut to fit the corner
 }
 
-// The axis: a tick and its label every tickStep, counted from now (a
-// file: from its start), so now (the start) is a tick (rules §7.6).
+// The axis: a tick and its label every tickStep, counted from the
+// session's start (none before it), so the start is a tick (rules §7.6).
 function paintAxis(rec, { t0, t1, span }, k) {
     const step = tickStep(span);
-    const file = rec.source === "file";
-    const base = file ? rec.tMin : C.headTime(rec);
-    const first = base + Math.ceil(((file ? Math.max(t0, base) : t0) - base) / step) * step;
+    const base = rec.tOrigin;
+    const first = base + Math.ceil((Math.max(t0, base) - base) / step) * step;
     const ticks = [];
     for (let t = first; t <= t1; t += step) {
         const x = (t - t0) * k;
         const edge = x < 24 ? " start" : x > trackWidth() - 24 ? " end" : "";
-        const label = file ? F.fileTick(t - base, step) : F.tick(t - base, step);
+        const label = F.elapsedTick(t - base, step);
         ticks.push(`<span class="tl-tick${edge}" data-part="tick" style="left:${x.toFixed(2)}px">`
                    + `${label}</span>`);
     }

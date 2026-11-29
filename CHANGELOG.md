@@ -39,9 +39,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (Auto, Light, Dark) and the layout, and klein remembers both and the view.
 - **One bottom bar, and the recorder moves to the rail.** The bar is one
   row: the transport, the mode (`● Live`, **Go live** in its place in the
-  past, `Offline`, `File`) and a clock relative to now (`now`, `−9.6 s`;
-  an opened file's position, `0:12.4 / 0:47.3`; offline the seconds since
-  the robot was last seen), with the time of day in its tooltip, then the
+  past, `Offline`, `File`) and a clock (an opened file's position,
+  `0:12.4 / 0:47.3`; offline the seconds since the robot was last seen), with the time of day in its tooltip, then the
   minimap. An opened file opens at its start, paused, ready to play. The
   rail shows what is kept (`2:27`) and Save. The past is drawn
   in blue, not amber. A lost connection is the Offline mode, not a banner;
@@ -50,8 +49,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   counts below 10 000 are written in full.
 - **Timeline rows fold on their own**, apart from the canvas; a folded row shows its ringed `+N`.
 - **Timeline rows select**: a label selects, a bar selects and seeks; soft bars capped in their outcome.
-- **The Timeline's axis and the Log's times are relative to now** (`−9.603`, `−30 s`).
-- **A quieter Log**: `s`, status mark, Node, Change ("Idle → Running"); a row's click selects its node, its hover outlines it.
+- **Times count up from the session's start** (`2:21.5`) on the clock, strips, axis and Log, and hold still when old data is dropped; the time of day is in the tooltips.
+- **A quieter Log**: Time, status mark, Node, Change ("Idle → Running"); a row's click selects its node, its hover outlines it.
 - **The Timeline's fit button is gone** (R fits); its zoom moves beside the axis.
 - **"Save failed" stays until dismissed**; news that asks for nothing still fades.
 - **Popovers fade in and stay beside their button when the window resizes.**

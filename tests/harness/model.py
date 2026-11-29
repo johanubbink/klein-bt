@@ -124,12 +124,18 @@ def name_filter(query):
 # --------------------------------------------------------------------------- #
 # The dashboard's wording
 # --------------------------------------------------------------------------- #
-def fmt_log(dt):
-    """The Log's time column: ``dt`` µs from now (≤ 0), or an opened file's
-    position from its start (≥ 0), in seconds to the ms (docs/ui-rules.md
-    §7.5): "−9.603", "0.000", "12.400"."""
-    ms = math.floor(abs(dt) / 1e3 + 0.5)                # JS Math.round: ties up
-    return ("\u2212" if dt < 0 and ms else "") + f"{ms // 1000}.{ms % 1000:03d}"
+def _clock(seconds):
+    """Whole seconds as m:ss, from an hour h:mm:ss."""
+    h, rest = divmod(seconds, 3600)
+    m, s = divmod(rest, 60)
+    return (f"{h}:{m:02d}" if h else f"{m}") + f":{s:02d}"
+
+
+def fmt_log(us):
+    """The Log's time column: ``us`` from the session's start (never
+    negative), to the ms (docs/ui-rules.md §7.5): "2:20.603", "1:02:21.603"."""
+    ms = math.floor(max(0, us) / 1e3 + 0.5)             # JS Math.round: ties up
+    return f"{_clock(ms // 1000)}.{ms % 1000:03d}"
 
 
 def change_words(before, after):
@@ -137,31 +143,22 @@ def change_words(before, after):
     return f"{before.capitalize()} \u2192 {after.capitalize()}"
 
 
-def _tenths(tenths):
-    """Tenths of a second as m:ss.t, from an hour h:mm:ss.t."""
-    h, rest = divmod(tenths, 36_000)
-    m, rest = divmod(rest, 600)
-    s, t = divmod(rest, 10)
-    return (f"{h}:{m:02d}" if h else f"{m}") + f":{s:02d}.{t}"
+def fmt_elapsed(us):
+    """A moment ``us`` from the session's start (never negative), to a tenth
+    (docs/ui-rules.md §7.1): "2:21.5"; from an hour the tenth goes, "1:02:21"."""
+    tenths = math.floor(max(0, us) / 1e5 + 0.5)         # JS Math.round: ties up
+    return _clock(tenths // 10) + (f".{tenths % 10}" if tenths < 36_000 else "")
 
 
-def fmt_rel(dt):
-    """The bar's clock ``dt`` µs (≤ 0) from now (docs/ui-rules.md §7.1):
-    "now" within half a tenth, one decimal below a minute, then m:ss.t."""
-    tenths = math.floor(max(0, -dt) / 1e5 + 0.5)        # JS Math.round: ties up
-    if tenths == 0:
-        return "now"
-    return "\u2212" + (f"{tenths // 10}.{tenths % 10} s" if tenths < 600 else _tenths(tenths))
+def fmt_wall(t):
+    """Wall-clock time of day, local, to a tenth: "10:28:06.7" (tooltips only)."""
+    return time.strftime("%H:%M:%S", time.localtime(t // 1_000_000)) + f".{int(t % 1_000_000 // 100_000)}"
 
 
-def fmt_range(a, b):
-    """A strip's tooltip stretch [a, b] µs (≤ 0) from now: tenths, the unit
-    once at the end, under a minute; else each end as the clock writes it."""
-    ta, tb = (math.floor(max(0, -t) / 1e5 + 0.5) for t in (a, b))
-    if ta < 600:
-        plain = lambda n: ("\u2212" if n else "") + f"{n // 10}.{n % 10}"     # noqa: E731
-        return f"{plain(ta)} – {plain(tb)} s"
-    return f"{fmt_rel(a)} – {fmt_rel(b)}"
+def fmt_range(a, b, origin):
+    """A strip's tooltip stretch [a, b]: elapsed from ``origin``, then the
+    wall-clock range."""
+    return f"{fmt_elapsed(a - origin)} – {fmt_elapsed(b - origin)} · {fmt_wall(a)} – {fmt_wall(b)}"
 
 
 def transitions(n):
@@ -172,21 +169,12 @@ def transitions(n):
 def fmt_abs(t):
     """Absolute wall time, local, to a tenth, then the date (§7.2): the
     bar's clock's tooltip."""
-    s = time.localtime(t // 1_000_000)
-    return (time.strftime("%H:%M:%S", s) + f".{t % 1_000_000 // 100_000} · "
-            + time.strftime("%Y-%m-%d", s))
-
-
-def fmt_file(us):
-    """An opened file's position from its start, or its length (§7.3)."""
-    return _tenths(math.floor(max(0, us) / 1e5 + 0.5))
+    return f"{fmt_wall(t)} · " + time.strftime("%Y-%m-%d", time.localtime(t // 1_000_000))
 
 
 def fmt_hms(us):
     """A length in full, whole seconds: m:ss, from an hour h:mm:ss."""
-    h, rest = divmod(int(max(0, us) // 1_000_000), 3600)
-    m, s = divmod(rest, 60)
-    return (f"{h}:{m:02d}" if h else f"{m}") + f":{s:02d}"
+    return _clock(int(max(0, us) // 1_000_000))
 
 
 def fmt_span(us):
@@ -277,12 +265,12 @@ class Model:
     def rows(self, needle=""):
         """((seg, seq), [time, node, change, note], t, uid) of each Log row the
         search field's filter keeps for ``needle`` (``name_filter``: its node
-        or subtree name matches). The time is relative to the head's
+        or subtree name matches). The time is from the session's start
         (``fmt_log``), the change "Idle → Running" (``change_words``), and the
         note "new tree" / "resumed" on a segment's first row after another,
         else empty."""
         keep = name_filter(needle)
-        out, prev, now = [], None, self.head_time()
+        out, prev, origin = [], None, self.state["t_origin"]
         for seg, (s, records) in self.segments.items():
             table = self.names[seg]
             st = bytearray(s["start_state"])
@@ -296,7 +284,7 @@ class Model:
                 if prev is not None and prev["id"] != s["id"]:
                     note = "new tree" if prev["layout_id"] != s["layout_id"] else "resumed"
                 out.append(((s["id"], seq),
-                            [fmt_log(ts - now), name, change_words(before, STATUS[status]), note],
+                            [fmt_log(ts - origin), name, change_words(before, STATUS[status]), note],
                             ts, uid))
                 prev = s
         return out

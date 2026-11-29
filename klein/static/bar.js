@@ -5,9 +5,9 @@
 // and the clock; the overview strip after them is overview.js's. The mode
 // slot is one control in one place: the mode's mark and word (Live,
 // Offline, File), or in the past the Go live button in its place. The clock
-// is relative to now (`now`, `−9.6 s`), an opened file's position over its
-// length, or offline the time since last seen; the absolute time is only
-// its tooltip. It also has the cursor keys' actions, each doing what its
+// counts up from the session's start (`2:21.5`), in a file over its length,
+// or offline the time since last seen; the absolute time is only its
+// tooltip. It also has the cursor keys' actions, each doing what its
 // button does (app.js's key listener runs them), and makes the shared
 // cursor's moves from the bar: a step to the Log's previous or next row as
 // filtered, from either view (KleinLog.step), the previous or next failure
@@ -187,10 +187,10 @@ function clockWords() {
         return [F.since(offline), "",
                 head === null ? "" : `Last seen ${F.abs(head)}`];
     }
-    if (!pos) return ["now", "", ""];           // the latest frames: no recording
+    if (!pos) return ["", "", ""];              // the latest frames: no recording
     const t = painted.t;
-    if (mode === "file") return [F.file(t - rec.tMin), ` / ${F.file(head - rec.tMin)}`, F.abs(t)];
-    return [mode === "past" ? F.rel(t - head) : "now", "", F.abs(t)];
+    const o = rec.tOrigin;
+    return [F.elapsed(t - o), mode === "file" ? ` / ${F.elapsed(head - o)}` : "", F.abs(t)];
 }
 
 function paintClock() {

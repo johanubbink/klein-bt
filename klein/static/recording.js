@@ -219,6 +219,9 @@ class Recording {
         this.source = msg.source;           // "robot", or "file" (an opened .btlog)
         this.name = msg.name;
         this.keepUs = msg.keep_us;
+        // The session's start, which elapsed times count from: eviction never
+        // moves it. Null in a backfill before the first segment, which sets it.
+        this.tOrigin = msg.t_origin ?? null;
         this.segments = [];
         this.gaps = [];                     // {tFrom, tTo, kind}
         this.head = null;
@@ -314,6 +317,7 @@ const INGEST = {
         const previous = rec.segments[rec.segments.length - 1];
         const layout = "layout" in msg ? msg.layout : previous.layout;
         rec.segments.push(new Segment(msg, layout));
+        if (rec.tOrigin === null) rec.tOrigin = msg.t_begin;
     },
     segment_end(rec, msg) {
         const seg = rec.segment(msg.seg);
@@ -1059,6 +1063,7 @@ function describe(rec) {
         gaps: rec.gaps.map((g) => [g.tFrom, g.tTo, g.kind]),
         head: rec.head,
         tMin: rec.tMin,
+        tOrigin: rec.tOrigin,
         stateAtHead: last ? decodeState(last.state, last.uids) : null,
         backfillDone: rec.backfillDone,
     };

@@ -153,8 +153,8 @@ class SidecarTest(ScratchDirTest):
         gw.streamer.send = lambda clients, frame: sent.append(frame)
         gw.streamer.subscribe(object())
         rec = json.loads(sent[0])
-        self.assertEqual((rec["type"], rec["source"], rec["name"]),
-                         ("rec", "file", "t11_filelogger2.btlog"))
+        self.assertEqual((rec["type"], rec["source"], rec["name"], rec["t_origin"]),
+                         ("rec", "file", "t11_filelogger2.btlog", btlog_ref.read(T11).first_timestamp_us))
         types = [json.loads(f)["type"] for f in sent if isinstance(f, str)]
         self.assertEqual(types[-4:], ["segment_end", "head", "evict", "backfill_done"])
         self.assertIn("bb", types)

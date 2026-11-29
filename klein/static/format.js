@@ -1,25 +1,22 @@
 // format.js — the words the dashboard writes times, lengths, counts and sizes
 // in (docs/ui-rules.md §7, §9.4–9.5). Times come in µs, as the recording
-// keeps them: robot wall-clock µs for a moment, µs for a length.
-//   rel      the bar's clock in the past, relative to now: "now", "−9.6 s", "−2:03.4"
-//   file     an opened file's position and length: "0:12.4"
-//   since    offline, the time since last seen: "12 s", "2:03"
-//   dur      a duration: "340 ms", "9.6 s", "2:03"
-//   railLen  the rail's recording length: "2:27", "1.0 h", "12 h"
-//   hms      a length in full, for a tooltip: "2:27", "1:02:03"
-//   abs      absolute wall time, only ever in a tooltip: "10:28:06.7 · 2026-11-28"
-//   tick     a strip's tick, relative to now: "−30 s", "−2:00", "now"
-//   fileTick an opened file's strip tick: "0:05"
-//   range    a strip's stretch under the pointer: "−32.4 – −31.2 s"
-//   fileRange the same in a file: "0:12.4 – 0:13.6"
-//   logTime  the Log's time column, seconds to the ms from now: "−9.603";
-//            an opened file's from its start: "12.400"
+// keeps them: robot wall-clock µs for a moment, µs for a length. A moment
+// shows as the time elapsed since the session's start (rec.tOrigin), which
+// eviction never moves; the callers pass that difference.
+//   elapsed     a moment, to a tenth: "2:21.5"; from 1 h "1:02:21"
+//   elapsedTick a strip's or the ruler's tick: "0:05", "0:12.5", "1:00:00"
+//   logElapsed  the Log's time column, to the ms: "2:20.603"
+//   since       offline, the time since last seen: "12 s", "2:03"
+//   dur         a duration: "340 ms", "9.6 s", "2:03"
+//   railLen     the rail's recording length: "2:27", "1.0 h", "12 h"
+//   hms         a length in full, for a tooltip: "2:27", "1:02:03"
+//   wall        wall-clock time of day, only ever in a tooltip: "10:28:06.7"
+//   abs         the same with the date: "10:28:06.7 · 2026-11-28"
 // and the Timeline's and the recorder's older words (formatWindow and the
 // rest, below), and escapeHtml for the markup they go into.
 // Pure: no DOM. Checked by gjs vectors (tests/make_vectors.py, format_vectors).
 // See docs/architecture.md, "The bar and strips".
 
-const MINUS = "−";
 const S = 1e6;                      // µs per second
 
 function two(n) {
@@ -32,21 +29,12 @@ function clockOf(seconds) {
     return h ? `${h}:${two(m)}:${two(s)}` : `${m}:${two(s)}`;
 }
 
-// Tenths of a second as "m:ss.t", from 1 h "h:mm:ss.t".
-function tenthsOf(tenths) {
-    return `${clockOf(Math.floor(tenths / 10))}.${tenths % 10}`;
-}
-
-// The bar's clock in the past: dt (≤ 0) µs from now, to a tenth.
-function rel(dt) {
-    const tenths = Math.round(Math.max(0, -dt) / 1e5);
-    if (tenths === 0) return "now";
-    return MINUS + (tenths < 600 ? `${(tenths / 10).toFixed(1)} s` : tenthsOf(tenths));
-}
-
-// An opened file's position from its start (and its length), to a tenth.
-function file(us) {
-    return tenthsOf(Math.round(Math.max(0, us) / 1e5));
+// A moment `us` from the session's start, to a tenth: "2:21.5"; from 1 h
+// (after rounding) the tenth goes, "1:02:21". Never negative.
+function elapsed(us) {
+    const tenths = Math.round(Math.max(0, us) / 1e5);
+    const text = clockOf(Math.floor(tenths / 10));
+    return tenths < 36000 ? `${text}.${tenths % 10}` : text;
 }
 
 // Offline: whole seconds since last seen, then m:ss.
@@ -77,20 +65,16 @@ function hms(us) {
     return clockOf(Math.floor(Math.max(0, us) / S));
 }
 
-// Absolute wall time, local, to a tenth, then the date: tooltips only.
-function abs(t) {
+// Wall-clock time of day, local, to a tenth: tooltips only.
+function wall(t) {
     const d = new Date(Math.floor(t / 1e3));
-    const tenth = Math.floor((t % S) / 1e5);
-    return `${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}.${tenth}`
-        + ` · ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+    return `${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}.${Math.floor((t % S) / 1e5)}`;
 }
 
-// A count of 10^-digits seconds as "s.ddd" (no unit), from 1 min as
-// "m:ss.ddd" (from 1 h "h:mm:ss.ddd"); `digits` 0 drops the fraction.
-function secondsOf(n, digits) {
-    const q = 10 ** digits, whole = Math.floor(n / q);
-    const fraction = digits ? `.${String(n % q).padStart(digits, "0")}` : "";
-    return whole < 60 ? `${whole}${fraction}` : `${clockOf(whole)}${fraction}`;
+// The same, then the date: "10:28:06.7 · 2026-11-28".
+function abs(t) {
+    const d = new Date(Math.floor(t / 1e3));
+    return `${wall(t)} · ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 }
 
 // The decimals of a second a tick step of `step` µs needs.
@@ -98,44 +82,19 @@ function stepDigits(step) {
     return Math.max(0, Math.ceil(-Math.log10(step / S) - 1e-9));
 }
 
-// A strip's tick dt (≤ 0) µs from now, `step` µs from the next (docs/ui-rules.md
-// §7.6): "now", "−30 s", "−0.5 s", from 1 min "−1:30".
-function tick(dt, step) {
-    const digits = stepDigits(step);
-    const n = Math.round(Math.max(0, -dt) / S * 10 ** digits);
-    if (n === 0 || Math.abs(dt) < step / 2) return "now";
-    const text = secondsOf(n, digits);
-    return MINUS + (n < 60 * 10 ** digits ? `${text} s` : text);
+// A tick `us` from the session's start, `step` µs from the next (docs/ui-rules.md
+// §7.6): "0:05", "0:12.5", "1:00:00". Never negative.
+function elapsedTick(us, step) {
+    const digits = stepDigits(step), q = 10 ** digits;
+    const n = Math.round(Math.max(0, us) / S * q);
+    return clockOf(Math.floor(n / q)) + (digits ? `.${String(n % q).padStart(digits, "0")}` : "");
 }
 
-// An opened file's strip tick, `us` from its start: "0:05", "0:12.5".
-function fileTick(us, step) {
-    const digits = stepDigits(step);
-    const n = Math.round(Math.max(0, us) / S * 10 ** digits);
-    return Math.floor(n / 10 ** digits) < 60 ? `0:${secondsOf(n, digits).padStart(digits ? 3 + digits : 2, "0")}`
-        : secondsOf(n, digits);
-}
-
-// The stretch [a, b] (≤ 0 µs from now) under the pointer on a strip:
-// "−32.4 – −31.2 s" under a minute, else as the clock writes each end.
-function range(a, b) {
-    const tenths = (t) => Math.round(Math.max(0, -t) / 1e5);
-    const plain = (t) => (tenths(t) ? MINUS : "") + (tenths(t) / 10).toFixed(1);
-    if (tenths(a) < 600) return `${plain(a)} – ${plain(b)} s`;
-    return `${rel(a)} – ${rel(b)}`;
-}
-
-// The same in an opened file, from its start: "0:12.4 – 0:13.6".
-function fileRange(a, b) {
-    return `${file(a)} – ${file(b)}`;
-}
-
-// The Log's time column (docs/ui-rules.md §7.5): dt µs from now (≤ 0) in
-// seconds to the ms, "−9.603", "0.000"; an opened file's position from its
-// start (≥ 0), "12.400".
-function logTime(dt) {
-    const ms = Math.round(Math.abs(dt) / 1e3);
-    return (dt < 0 && ms ? MINUS : "") + (ms / 1e3).toFixed(3);
+// The Log's time column (docs/ui-rules.md §7.5): `us` from the session's
+// start to the ms, "2:20.603", "1:02:21.603". Never negative.
+function logElapsed(us) {
+    const ms = Math.round(Math.max(0, us) / 1e3);
+    return `${clockOf(Math.floor(ms / 1000))}.${String(ms % 1000).padStart(3, "0")}`;
 }
 
 // ------------------------------------------------------------------ //
@@ -182,6 +141,6 @@ function formatBytes(bytes) {
 }
 
 export {
-    rel, file, since, dur, railLen, hms, abs, tick, fileTick, range, fileRange, logTime,
+    elapsed, elapsedTick, logElapsed, since, dur, railLen, hms, wall, abs,
     formatWindow, formatKept, formatCount, formatBytes, escapeHtml,
 };

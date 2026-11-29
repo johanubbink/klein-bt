@@ -1406,7 +1406,7 @@ body[data-view="timeline"] #past-edge { right: var(--inspector-width); }
    log.js can place the few in view by index; the head stays put while the
    body scrolls under it. The cursor's row has a 2 px accent bar, the
    selected node's rows the selected fill. */
-#log-panel { --log-columns: 72px 14px minmax(96px, 180px) minmax(0, 1fr); }
+#log-panel { --log-columns: 84px 14px minmax(96px, 180px) minmax(0, 1fr); }
 .log-head {
     position: sticky;
     top: 0;

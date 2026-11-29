@@ -18,8 +18,8 @@ gateway hold exactly the same records:
   blackboard panel = ``BlackboardTrack.at(t)``, the row's "to" on its
   card, nothing fading
   and the static change mark on exactly the keys the Model calls fresh; the
-  bar's clock (its tooltip the moment) and Go live in the mode's place, and
-  the canvas's accent edge;
+  time shown, elapsed since the session's start (its tooltip the moment),
+  and Go live in the mode's place, and the canvas's accent edge;
 * the filter across both trees (every cell), and its empty state;
 * playing from a row before a blackboard change fades the key in as the
   change passes, and nothing at the start; a jump to
@@ -34,8 +34,8 @@ gateway hold exactly the same records:
 
 ``BackToLiveTest``: back to live by Go live and by Esc, the robot running:
 cards = the gateway's head, the Log follows the newest row, the bar says
-Live and now; and from live, pause and Space pause at the moment shown
-(cards, blackboard and the clock's moment unchanged, = the model there) and
+Live and the time since the start; and from live, pause and Space pause at the moment shown
+(cards, blackboard and the shown time's moment unchanged, = the model there) and
 stay there as the head moves on.
 ``AfterATreeSwapTest``: a row older than its segment's first blackboard
 sample shows no values, and the swap's notice centres over the canvas.
@@ -52,8 +52,8 @@ import unittest
 
 from klein.recording import Recording
 from klein.streaming import backfill_frames
-from tests.harness.model import (STATUS, Model, card_label, fmt_abs, fmt_range, fmt_rel, names, transitions)
-from tests.harness.probes import BACK_TO_LIVE, BOARDS, NEXT_FRAME, SETTLED
+from tests.harness.model import (STATUS, Model, card_label, fmt_abs, fmt_elapsed, fmt_range, names, transitions)
+from tests.harness.probes import BACK_TO_LIVE, BOARDS, NEXT_FRAME, SETTLED, SHOWN_TIME, SHOWN_TIME_TIP
 from tests.helpers import layout
 from tests.ui import CARD_LABELS, DashboardCase, mid, overview_span, overview_t, overview_x
 
@@ -83,7 +83,7 @@ _ALL_ROW_TEXT = """async () => {
 }"""
 
 # The cursor as the page shows it, read in one task: the selected row, the
-# transport's clock and Live / Go live button, the cards and the
+# time shown (SHOWN_TIME) and its tooltip, the Live / Go live button, the cards and the
 # blackboard panel (BOARDS: each row's text by board/key).
 _VIEW = """() => {
   const sel = document.querySelector('#log-rows .log-row[data-cursor]:not([hidden])');
@@ -92,8 +92,8 @@ _VIEW = """() => {
   return {
     selected: sel ? [Number(sel.dataset.seg), Number(sel.dataset.seq)] : null,
     past: document.body.classList.contains('viewing-past'),
-    clock: document.getElementById('tr-clock').textContent,
-    clockTip: document.getElementById('tr-clock').title,
+    time: """ + SHOWN_TIME + """,
+    timeTip: """ + SHOWN_TIME_TIP + """,
     state: [document.getElementById('tr-mode').dataset.mode,
             document.getElementById('tr-jump').getClientRects().length > 0],
     edge: getComputedStyle(document.getElementById('past-edge')).display !== 'none',
@@ -281,10 +281,10 @@ class LogTest(LogView, DashboardCase):
             self.assertEqual(v["selected"], list(key))
         self.assertTrue(v["past"], "paused")
         self.assertEqual(v["fading"], 0, "nothing fades in the past")
-        # The clock: how long before now, the frozen head (the newest row's
-        # moment can be now); its tooltip the moment itself.
-        self.assertEqual(v["clock"], fmt_rel(t - self.model.head_time()))
-        self.assertEqual(v["clockTip"], fmt_abs(t))
+        # The time shown: elapsed since the session's start; its tooltip
+        # the moment itself.
+        self.assertEqual(v["time"], fmt_elapsed(t - self.state["t_origin"]))
+        self.assertEqual(v["timeTip"], fmt_abs(t))
         self.assertEqual(v["state"], ["past", True], "Go live in the mode's place")
         self.assertTrue(v["edge"], "the past's accent edge")
         st = self.model.state_at_seq(seg, seq + 1)
@@ -368,7 +368,7 @@ class LogTest(LogView, DashboardCase):
         a = ov["t0"] + math.floor((ov["t0"] + (at - ov["left"]) * (ov["t1"] - ov["t0"]) / ov["width"]
                                    - ov["t0"]) / w) * w
         n = self.model.count_in(a, a + w)
-        self.assertEqual(text, f"{fmt_range(a - ov['end'], a + w - ov['end'])} · {transitions(n)}")
+        self.assertEqual(text, f"{fmt_range(a, a + w, self.state['t_origin'])} · {transitions(n)}")
         page.mouse.move(bar["left"] - 40, y("bar"))           # and gone off the strip
         self.assertIsNone(self.browser.strip_tip("bar")["text"])
 
@@ -660,7 +660,7 @@ class LogTest(LogView, DashboardCase):
         pos = self.page.evaluate("KleinCursor.cursorPos(clock, 0, shownRecording())")
         self.assertEqual((pos["seg"], pos["seq"], pos["t"], pos["live"]), (seg, seq, t_min, False))
         v = self.view()
-        self.assertEqual(v["clockTip"], fmt_abs(t_min))
+        self.assertEqual(v["timeTip"], fmt_abs(t_min))
         cards = dict(v["cards"])
         self.assertEqual(cards, self.model.labels(seg, seq, cards))
         self.page.keyboard.press("ArrowRight")
@@ -754,15 +754,14 @@ class BackToLiveTest(LogView, DashboardCase):
             self.assertFalse(v["past"], how)
             self.assertFalse(v["edge"], how)
             self.assertEqual(v["state"], ["live", False], how)
-            self.assertEqual(v["clock"], "now", how)
+            self.assertRegex(v["time"], r"^\d+:\d\d\.\d$", f"{how}: the time since the start")
             self.assertIsNone(v["selected"], how)
             self.assertFalse(self.browser.key_acted("Escape"), f"{how}: live, Esc has nothing to do")
         # From live, ❚❚ and Space pause at the moment shown, read and pressed
         # in one task: the cards, the blackboard (its newest sample too) and
-        # the clock stay, and are the model's there; a second later, with
-        # the head moved on, they still are (the clock's moment, its tooltip;
-        # its words count back from now). On the Timeline zoomed to 1 s,
-        # following the head, the playhead stays on the track (the window
+        # the time shown stay, and are the model's there; a second later, with
+        # the head moved on, they still are (the time's moment, its
+        # tooltip). On the Timeline zoomed to 1 s, following the head, the playhead stays on the track (the window
         # ends at the newest moment shown, not the head's own time), and ▶ is
         # as wide as ❚❚ (nothing beside it moves).
         while self.page.evaluate("KleinTimeline.debug().span") > 1e6:
@@ -784,7 +783,7 @@ class BackToLiveTest(LogView, DashboardCase):
                   for (let i = 0; i < 900; i++) {{
                     await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
                     const at = KleinTimeline.debug().pos;
-                    if (!at || !at.live || document.getElementById('tr-clock').title
+                    if (!at || !at.live || {SHOWN_TIME_TIP}
                         === KleinFormat.abs(at.t) || !({SETTLED}))
                         continue;           // (and no swap's cards still leaving)
                     const v = ({_VIEW})(); {action};
@@ -802,10 +801,10 @@ class BackToLiveTest(LogView, DashboardCase):
                 for when in ("now", "a second later"):
                     v = self.view()
                     self.assertEqual(v["state"], ["past", True], when)
-                    self.assertEqual([v["cards"], v["boards"], v["clockTip"]],
-                                     [live["cards"], live["boards"], live["clockTip"]], when)
+                    self.assertEqual([v["cards"], v["boards"], v["timeTip"]],
+                                     [live["cards"], live["boards"], live["timeTip"]], when)
                     model = Model(self.gw.require_debug_state())
-                    self.assertEqual(v["clockTip"], fmt_abs(pos["t"]), when)
+                    self.assertEqual(v["timeTip"], fmt_abs(pos["t"]), when)
                     self.assertEqual(self.page.evaluate(_PLAYHEAD), [True, True], when)
                     self.assertEqual(self.page.evaluate(
                         "document.getElementById('tr-play').offsetWidth"), live["playWidth"])

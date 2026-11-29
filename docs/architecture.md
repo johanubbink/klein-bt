@@ -356,7 +356,10 @@ seen, as a pure data model (no asyncio, no ZeroMQ). The gateway feeds it (see
   records with `ts <= t`, so records sharing a µs are all included and the
   cursor can still step between them by seq.
 - **Recording**: the segments in time order, gaps (`outage`, `overflow`) and
-  the head time. `runs()` groups consecutive segments sharing a `TreeLayout` into
+  the head time. `t_origin` is the session's start, the first segment's
+  `t_begin`: eviction never moves it, so the dashboard's times, which count
+  up from it, hold still; a new klein process is a new session, and an
+  opened file's is its first timestamp. `runs()` groups consecutive segments sharing a `TreeLayout` into
   tree runs: a same-XML restart stays in its run, a swap starts a new one.
   One `.btlog` is saved per run (`klein/btlog.py`, `export_run`; see
   [protocol.md](protocol.md#saving-a-recording)). `snapshot_run(run)` copies
@@ -509,7 +512,9 @@ here as app.js imports it (`import * as KleinRecording from
 - [`klein/static/recording.js`](../klein/static/recording.js) →
   `KleinRecording`. `createStore()` returns a store whose
   `ingest(message)` takes a parsed text frame or a binary `ArrayBuffer`;
-  `store.recording` is the one recording klein streams. The Python model's
+  `store.recording` is the one recording klein streams. Its `tOrigin` is
+  the `rec` frame's `t_origin`, or, in a backfill sent before anything was
+  recorded, the first `segment`'s `t_begin`. The Python model's
   queries have mirrors here (`stateAtSeq`, `seqAtTime`, `stateAt`, `bbAt`,
   `decodeState`), next to what the cursor, the Log (`logRows`: the rows
   listed once, `{count, at(i), indexOf(segId, seq)}`), the Timeline
@@ -1130,8 +1135,8 @@ nothing moves between modes but an opened file's wider clock:
 
   | Mode | When | The slot | Clock |
   |---|---|---|---|
-  | `live` | the cursor is live and klein and the robot are reachable | a filled success dot and `Live` | `now` |
-  | `past` | the cursor isn't live (paused or playing), even with the robot gone | **Go live** in its place, the one primary button (tooltip "Paused · End") | `−9.6 s` |
+  | `live` | the cursor is live and klein and the robot are reachable | a filled success dot and `Live` | `2:21.5` |
+  | `past` | the cursor isn't live (paused or playing), even with the robot gone | **Go live** in its place, the one primary button (tooltip "Paused · End") | `2:21.5` |
   | `offline` | the cursor is live and klein or the robot is unreachable | a muted slashed ring and `Offline` | `12 s`, muted |
   | `file` | an opened file, wherever its cursor is | a muted square and `File` | `0:12.4 / 0:47.3` |
 
@@ -1142,15 +1147,17 @@ nothing moves between modes but an opened file's wider clock:
   hooks: `#tr-mode[data-mode]`, `body[data-mode]`, and the stepper's
   `#tr-steps[data-empty]` with no failures.
 - **The clock**, 8 px after the slot, left-aligned in tabular monospace and
-  at least as wide as `−2:03.4`. In the past it says how long before now
-  the moment shown is (`format.js`'s `rel`: one decimal, `−2:03.4` from a
-  minute; "now" is the head, `KleinCursor.headTime`); an opened file's
-  clock is its position from its first moment over its length (`file`),
-  the only wider one, and the same width all through one file; offline it
-  counts the whole seconds since klein or the robot went away (`since`),
-  repainted by app.js's one render a second while offline. Absolute wall time (`abs`,
-  `10:28:06.7 · 2026-11-28`) is only its tooltip ("Last seen …" offline,
-  the head's). Without a recording it says `now`.
+  at least as wide as `12:21.5`. It says the moment shown as the time
+  elapsed since the session's start (`rec.tOrigin`, see [Recording
+  model](#recording-model); `format.js`'s `elapsed`: one decimal, from an
+  hour `1:02:21`), live too; an opened file's is its position over its
+  length (`2:21.5 / 4:00.0`), the only wider one, and the same width all
+  through one file; offline it counts the whole seconds since klein or the
+  robot went away (`since`), repainted by app.js's one render a second
+  while offline. Absolute wall time (`abs`, `10:28:06.7 · 2026-11-28`) is
+  only its tooltip ("Last seen …" offline, the head's). Without a
+  recording it is empty. Its data hook is `[data-time]` (the cursor flag's
+  once the clock goes).
 - **The overview strips** ([`klein/static/overview.js`](../klein/static/overview.js);
   rules §7.8): `create(el, {zoomed})` makes one; app.js makes two
   (`strips.bar`, `strips.zoomed`). The bar's takes the rest of the bar,
@@ -1161,9 +1168,9 @@ nothing moves between modes but an opened file's wider clock:
   Timeline's window (`KleinWindow`), which is the zoomed-in strip's whole
   range: in the Timeline view the same box is the brush. The **zoomed-in
   strip** spans the Tree view's width above the bar and shows that window,
-  with relative ticks under it (`format.js`'s `tick`: `−30 s`, `−2:00`,
-  `now`, a 1-2-5 step at least 120 px apart; an opened file's from its
-  start, `fileTick`). **Offline** both run on to now: the window is
+  with ticks under it counted from the session's start (`format.js`'s
+  `elapsedTick`: `0:05`, `2:00`, `0:12.5`, none before the start, a 1-2-5
+  step at least 120 px apart). **Offline** both run on to now: the window is
   shifted by the time since the robot was last seen and that time is
   hatched after the head (app.js repaints them once a second).
   - **On each strip** (red pins are their only colour, rules §2): the
@@ -1182,11 +1189,12 @@ nothing moves between modes but an opened file's wider clock:
     and the cursor's line in the accent.
   - **The tooltip**, 500 ms after the pointer comes over a strip, states
     the stretch under it (a 50th of the bar's strip, a 25th of the
-    zoomed-in one), relative time first, then its facts:
-    `−32.4 – −31.2 s · 49 transitions · 4 failures: navigate, fetchSteps`
-    (the failures' pin nodes, three names at most), or `· Not recorded`,
-    `· Offline`; over a run tab, `Tree reloaded · PatrolTree · −32.4 s`.
-    No instruction, and no absolute time. The words are
+    zoomed-in one), elapsed time first, then the wall-clock range, then
+    its facts: `2:20.0 – 2:21.2 · 10:28:06.7 – 10:28:07.9 · 49 transitions
+    · 4 failures: navigate, fetchSteps` (the failures' pin nodes, three
+    names at most), or `· Not recorded`, `· Offline`; over a run tab,
+    `Tree reloaded · PatrolTree · 2:20.0 · 10:28:06.7`. No instruction.
+    The words are
     `KleinWords.stripTip` (pure, checked by gjs vectors against the harness
     Model).
   - **A press** puts the cursor there (`KleinCursor.pauseAt`) and a drag
@@ -1250,11 +1258,10 @@ Timeline's label and lane columns. The window's zoom (`−`, its length, `+`)
 sits in the corner left of the axis.
 
 - **The Log** (the bottom of the left side) lists one table row per
-  retained transition, oldest first (docs/ui-rules.md §3 row 12): `s`, the
-  new status's mark, node, change. `s` is the time in seconds to the ms
-  from now (`−9.603`; the head's time, `KleinCursor.headTime`), or in an
-  opened file from its start (`12.400`), `KleinFormat.logTime`; the
-  absolute time is its tooltip. The change reads `Idle → Running`
+  retained transition, oldest first (docs/ui-rules.md §3 row 12): Time, the
+  new status's mark, node, change. Time is elapsed since the session's
+  start to the ms (`2:20.603`, `KleinFormat.logElapsed`), so a row's time
+  never changes; the absolute time is its tooltip. The change reads `Idle → Running`
   (`KleinWords.changeWords`): `from` is the node's state just before the
   record, so an "IDLE after X" reads `Idle`. The first row of a segment
   after another has a dashed top edge and a note after its change, `new
@@ -1306,7 +1313,7 @@ sits in the corner left of the axis.
   transitions only by whole chunks, so the oldest kept rows can be older)
   says "Blackboard history dropped" instead
   (`Segment.bbDropped` in the mirror). Live keeps what it shows. The row is
-  the cursor's, the bar's clock says how long before now (`−9.6 s`) and
+  the cursor's, the bar's clock says the row's moment (`2:20.6`) and
   **Go live** takes the mode's place, and the view gets its accent edge. Recording goes on
   underneath. When eviction drops the moment shown (`KleinCursor.evicted`),
   the cursor pauses just after the oldest kept record, its Log row the
@@ -1417,10 +1424,9 @@ sits in the corner left of the axis.
     and layout time, so a busy window steps rather than taking the main
     thread; a timer makes the last rebuild when nothing else asks. Paused,
     panned or zoomed, every change rebuilds at once.
-  - **The axis** is relative (docs/ui-rules.md §7.6), as the zoomed-in
-    strip's: ticks counted from now (the head's time; `−30 s`, `−0.5 s`,
-    `−1:30`, `now`), in an opened file from its start (`0:05`), a 1-2-5
-    step at least 100 px apart. The
+  - **The axis** counts from the session's start (docs/ui-rules.md §7.6),
+    as the zoomed-in strip's (`0:05`, `1:30`, `0:12.5`; none before the
+    start), a 1-2-5 step at least 100 px apart. The
     window is 30 s by default; − and + (the corner) step it along 200 µs, 500 µs, 1 ms …
     10 s (1-2-5), 20 s, 30 s, 1, 2, 5, 10, 20, 30 min and 1 h, keeping the
     head at the right edge while following live, else the playhead in place

@@ -2,7 +2,7 @@
 // {zoomed}) makes one in el. The bar's (zoomed out) shows everything kept,
 // with the Timeline's window as its box (in the Timeline view, the brush);
 // the zoomed-in one, across the Tree view above the bar, shows that window
-// itself, with relative ticks under it. Both draw the same things (rules
+// itself, with elapsed-time ticks under it. Both draw the same things (rules
 // §2: red pins are their only colour): the transitions' density as a grey
 // line over a quiet fill, red failure pins (KleinRecording.failures; the
 // one the cursor is on emphasised), a neutral numbered tab where each tree
@@ -177,18 +177,17 @@ function create(el, { zoomed = false } = {}) {
         marks.innerHTML = out.join("");
     }
 
-    // The zoomed-in strip's ticks: relative to now (an opened file: from
-    // its start), a nice step at least TICK_GAP px apart.
+    // The zoomed-in strip's ticks: elapsed from the session's start (none
+    // before it), a nice step at least TICK_GAP px apart.
     function paintTicks(s) {
         const step = niceStep(TICK_GAP / s.k);
-        const file = rec.source === "file";
-        const base = file ? s.tMin : s.end;
+        const base = rec.tOrigin;
         if (!changed("ticks", [s.r0, s.r1, width, step, base])) return;
         const out = [];
-        const first = base + Math.ceil(((file ? Math.max(s.r0, base) : s.r0) - base) / step) * step;
-        for (let t = first; t <= s.r1; t += step) {     // a file's: none before it starts
+        const first = base + Math.ceil((Math.max(s.r0, base) - base) / step) * step;
+        for (let t = first; t <= s.r1; t += step) {
             const x = (t - s.r0) * s.k;
-            const label = file ? F.fileTick(t - base, step) : F.tick(t - base, step);
+            const label = F.elapsedTick(t - base, step);
             const edge = x < 20 ? " start" : x > width - 20 ? " end" : "";
             out.push(`<span class="ov-tick${edge}" data-part="tick" style="left:${px(x)}">${label}</span>`);
         }

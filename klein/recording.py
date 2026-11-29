@@ -362,6 +362,10 @@ class Recording:
         self.segments = []
         self.gaps = []
         self.head = None
+        # The session's start: the first segment's t_begin. Eviction never
+        # moves it, so the dashboard's elapsed times hold still; a new klein
+        # process is a new session (an opened file: the file's start).
+        self.t_origin = None
         self._next_id = 0
         # True while a size cap, not the time window, decides how far back
         # that history reaches (shown by the rail's recorder).
@@ -404,6 +408,8 @@ class Recording:
         if self.open_segment is not None:
             self.end_segment(t_begin)
         segment = Segment(self._next_id, layout, t_begin, baseline)
+        if self.t_origin is None:
+            self.t_origin = t_begin
         self._next_id += 1
         self.segments.append(segment)
         self._notify("segment", segment)
@@ -465,6 +471,7 @@ class Recording:
         return {
             "head": self.head,
             "t_min": self.t_min,
+            "t_origin": self.t_origin,
             "segments": [{"id": s.id, "t_begin": s.t_begin, "t_end": s.t_end,
                           "start_seq": s.start_seq, "head_seq": s.head_seq,
                           "start_state": list(s.state_at_seq(s.start_seq)),

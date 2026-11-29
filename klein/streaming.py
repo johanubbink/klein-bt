@@ -65,8 +65,11 @@ def _text(frame_type, **fields):
     return json.dumps({"type": frame_type, **fields})
 
 
-def rec_frame(source, name, keep_us):
-    return _text("rec", source=source, name=name, keep_us=keep_us)
+def rec_frame(source, name, recording):
+    """``t_origin`` is the session's start (null before the first segment:
+    the dashboard then takes the first segment's ``t_begin``)."""
+    return _text("rec", source=source, name=name, keep_us=recording.keep_us,
+                 t_origin=recording.t_origin)
 
 
 def segment_frame(segment, previous):
@@ -133,7 +136,7 @@ def blackboard_frames(segment):
 
 def backfill_frames(source, name, recording):
     """Everything a newly connected dashboard needs, in stream order."""
-    frames = [rec_frame(source, name, recording.keep_us)]
+    frames = [rec_frame(source, name, recording)]
     frames += [gap_frame(gap) for gap in recording.gaps]
     previous = None
     for segment in recording.segments:

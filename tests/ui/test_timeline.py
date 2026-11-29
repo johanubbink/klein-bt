@@ -5,7 +5,7 @@ with the gateway's own model (``GET /debug/state``, ``--debug``) as the
 reference:
 
 * dragging the playhead to 5 times shows, on every card, the model's state
-  at each time, and the bar's clock that time (its tooltip) with Go live;
+  at each time, and the time shown that moment (its tooltip) with Go live;
 * the bar's step buttons visit consecutive seqs (unfiltered, every record is
   a row);
 * the rows keep folds of their own: a card's double-click folds no row, a
@@ -55,8 +55,8 @@ import time
 import unittest
 from pathlib import Path
 
-from tests.harness.model import Model, fmt_abs, name_filter, names
-from tests.harness.probes import BACK_TO_LIVE, NEXT_FRAME
+from tests.harness.model import Model, fmt_abs, fmt_elapsed, name_filter, names
+from tests.harness.probes import BACK_TO_LIVE, NEXT_FRAME, SHOWN_TIME, SHOWN_TIME_TIP
 from tests.harness.targets import ReplayTarget
 from tests.ui import CARD_LABELS, LAYOUTS, DashboardCase, links, mid, overview_t, overview_x, running_path
 
@@ -70,13 +70,13 @@ SETTLED_US = 1_000_000          # how far behind the head the browser surely has
 RUNNING, OUTCOMES = 1, (2, 3, 4)
 MARK_SETTLED_US = 300_000       # on t11: how long until a single mark is surely drawn
 
-# The cards, the bar's clock (its words and its tooltip), its mode and
-# whether Go live shows, and the Timeline's cursor, read in one task.
+# The cards, the time shown (SHOWN_TIME) and its tooltip, the bar's mode
+# and whether Go live shows, and the Timeline's cursor, read in one task.
 _READ = """() => ({
   cards: """ + CARD_LABELS + """,
   past: document.body.classList.contains('viewing-past'),
-  clock: document.getElementById('tr-clock').textContent,
-  clockTip: document.getElementById('tr-clock').title,
+  time: """ + SHOWN_TIME + """,
+  timeTip: """ + SHOWN_TIME_TIP + """,
   state: [document.getElementById('tr-mode').dataset.mode,
           document.getElementById('tr-jump').getClientRects().length > 0],
   tl: KleinTimeline.debug(),
@@ -258,7 +258,7 @@ class TimelineTest(DashboardCase):
             t = view["tl"]["pos"]["t"]
             self.assertAlmostEqual(self.x_of(t, tl), x, delta=1, msg="the playhead follows the pointer")
             self.assertTrue(view["past"])
-            self.assertEqual(view["clockTip"], fmt_abs(t))
+            self.assertEqual(view["timeTip"], fmt_abs(t))
             self.assertEqual(view["state"], ["past", True])
             self.assert_cards(view, model.labels(*model.seq_at(t), dict(view["cards"])), f"at {t}")
         self.assertEqual(len({v["tl"]["pos"]["seq"] for _x, v in seen}), 5, "five moments")
@@ -839,7 +839,7 @@ class TimelineAcrossASwapTest(DashboardCase):
             view = page.evaluate(_READ)
             self.assertIn(view["state"], AT_HEAD)
             shown = Model(self.gw.require_debug_state()).head_time()
-            self.assertIn(view["clockTip"], (fmt_abs(shown), f"Last seen {fmt_abs(shown)}"),
+            self.assertIn(view["timeTip"], (fmt_abs(shown), f"Last seen {fmt_abs(shown)}"),
                           "the head's time (or its sample's)")
             self.assertGreater(took, 0.4, "played at 1x, not jumped")
             # Live, pause pauses at the moment shown: the head's state, the same
@@ -856,7 +856,8 @@ class TimelineAcrossASwapTest(DashboardCase):
             head_seq = page.evaluate("() => kleinDebug().segments.at(-1).headSeq")
             self.assertEqual((pos["seq"], pos["t"], pos["live"]), (head_seq, shown, False))
             self.assertEqual(paused["state"], ["past", True])
-            self.assertEqual((paused["clock"], paused["clockTip"]), ("now", fmt_abs(shown)))
+            origin = self.gw.require_debug_state()["t_origin"]
+            self.assertEqual((paused["time"], paused["timeTip"]), (fmt_elapsed(shown - origin), fmt_abs(shown)))
             cards = dict(paused["cards"])
             self.assertEqual(cards, dict(view["cards"]))
             self.assertEqual(cards, Model(self.gw.require_debug_state()).labels(last, head_seq, cards))

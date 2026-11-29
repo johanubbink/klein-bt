@@ -215,8 +215,10 @@ Groot2 request on its own socket, for driving a target without klein.
   or the settings, and where it sits by its button), `setting(name)`,
   `set_setting(setting, value)`, `set_layout(value)` and `tree_layout()`
   (a choice in the settings, as shown and as a person makes it), `bar()`
-  (the mode, its word and tooltip, the clock and its tooltip, Go live, the
-  failure stepper, the past's edge and the boxes of the bar's parts),
+  (the mode, its word and tooltip, the time shown and its tooltip, Go live,
+  the failure stepper, the past's edge and the boxes of the bar's parts;
+  tests read the time shown only there or through `SHOWN_TIME` /
+  `SHOWN_TIME_TIP`, the `[data-time]` hook),
   `recorder()` (the rail's recorder: state, mark, tooltip, length, Save,
   rows and boxes), `banners()` (key, text, whether it fades),
   `overview()` (both strips as drawn, from their `data-part` and

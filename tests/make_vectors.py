@@ -35,8 +35,8 @@ from unittest import mock
 from klein import recording
 from klein.recording import BlackboardTrack, Recording, apply_transition, decode_state
 from klein.streaming import Streamer
-from tests.harness.model import (BB_RECENT, BB_STREAMING, Model, change_words, fmt_log, fmt_range, fmt_rel, fmt_span,
-                                 transitions)
+from tests.harness.model import (BB_RECENT, BB_STREAMING, Model, change_words, fmt_elapsed, fmt_log, fmt_range,
+                                 fmt_span, fmt_wall, transitions)
 from tests.helpers import layout
 
 STATIC = Path(__file__).resolve().parents[1] / "klein" / "static"
@@ -270,6 +270,7 @@ def _describe(rec):
         "gaps": [list(g) for g in rec.gaps],
         "head": rec.head,
         "tMin": rec.t_min,
+        "tOrigin": rec.t_origin,
         "stateAtHead": {str(k): v for k, v in decode_state(segment.state,
                                                            segment.layout.uids).items()},
         "backfillDone": True,
@@ -907,14 +908,12 @@ def _results(nodes, keys):
 # from docs/ui-rules.md §7 and §9.5. µs in, as the recording keeps time.
 S, MINUS = 1_000_000, "−"
 FORMAT_TABLE = {
-    # §7.1: relative to now, one decimal; m:ss.t from 1 min (after rounding).
-    "rel": [(0, "now"), (-49_999, "now"), (1_000, "now"), (-50_000, f"{MINUS}0.1 s"),
-            (-9_600_000, f"{MINUS}9.6 s"), (-59_940_000, f"{MINUS}59.9 s"),
-            (-59_960_000, f"{MINUS}1:00.0"), (-60 * S, f"{MINUS}1:00.0"),
-            (-123_400_000, f"{MINUS}2:03.4"), (-3600 * S, f"{MINUS}1:00:00.0")],
-    # §7.3: a file's position from its start, and its length.
-    "file": [(0, "0:00.0"), (12_400_000, "0:12.4"), (47_349_000, "0:47.3"),
-             (59_960_000, "1:00.0"), (3600 * S, "1:00:00.0")],
+    # §7.1: elapsed from the session's start, to a tenth; from 1 h (after
+    # rounding) the tenth goes. Never negative.
+    "elapsed": [(0, "0:00.0"), (-5 * S, "0:00.0"), (49_999, "0:00.0"), (50_000, "0:00.1"),
+                (9_600_000, "0:09.6"), (141_500_000, "2:21.5"), (3_599_940_000, "59:59.9"),
+                (3_599_960_000, "1:00:00"), (3600 * S, "1:00:00"), (3_741_400_000, "1:02:21"),
+                (36_000 * S, "10:00:00")],
     # §7.7: 340 ms below 1 s, 9.6 s below 1 min, then 2:03 (after rounding).
     "dur": [(0, "0 ms"), (340_000, "340 ms"), (999_400, "999 ms"), (999_600, "1.0 s"),
             (9_600_000, "9.6 s"), (59_960_000, "1:00"), (123 * S, "2:03"),
@@ -927,26 +926,17 @@ FORMAT_TABLE = {
     # §7.4: offline, the time since last seen, whole seconds.
     "since": [(0, "0 s"), (12_700_000, "12 s"), (59_999_999, "59 s"), (60 * S, "1:00"),
               (3723 * S, "1:02:03")],
-    # §7.6: a strip's tick, relative to now, as many decimals as its step needs.
-    "tick": [((0, 5 * S), "now"), ((-1, 5 * S), "now"), ((-30 * S, 5 * S), f"{MINUS}30 s"),
-             ((-90 * S, 30 * S), f"{MINUS}1:30"), ((-120 * S, 60 * S), f"{MINUS}2:00"),
-             ((-500_000, 100_000), f"{MINUS}0.5 s"), ((-1_200_000, 200_000), f"{MINUS}1.2 s"),
-             ((-61_500_000, 500_000), f"{MINUS}1:01.5"), ((-40, 20), f"{MINUS}0.00004 s"),
-             ((-3600 * S, 600 * S), f"{MINUS}1:00:00")],
-    # §7.3: an opened file's strip ticks, from its start.
-    "fileTick": [((0, 5 * S), "0:00"), ((5 * S, 5 * S), "0:05"), ((65 * S, 5 * S), "1:05"),
-                 ((12_500_000, 500_000), "0:12.5"), ((3600 * S, 600 * S), "1:00:00")],
-    # A strip's tooltip: the stretch under the pointer, relative to now.
-    "range": [((-32_400_000, -31_200_000), f"{MINUS}32.4 – {MINUS}31.2 s"),
-              ((-1_200_000, 0), f"{MINUS}1.2 – 0.0 s"),
-              ((-123_400_000, -121_000_000), f"{MINUS}2:03.4 – {MINUS}2:01.0"),
-              ((-61_000_000, -59_000_000), f"{MINUS}1:01.0 – {MINUS}59.0 s")],
-    "fileRange": [((12_400_000, 13_600_000), "0:12.4 – 0:13.6")],
-    # §7.5: the Log's time, seconds to the ms from now, or from a file's start.
-    "logTime": [(0, "0.000"), (-499, "0.000"), (-500, f"{MINUS}0.001"),
-                (-9_603_000, f"{MINUS}9.603"), (-9_603_499, f"{MINUS}9.603"),
-                (-9_603_500, f"{MINUS}9.604"), (-123_456_000, f"{MINUS}123.456"),
-                (499, "0.000"), (12_400_000, "12.400")],
+    # §7.6: a strip's tick from the session's start, as many decimals as its step needs.
+    "elapsedTick": [((0, 5 * S), "0:00"), ((-5 * S, 5 * S), "0:00"), ((5 * S, 5 * S), "0:05"),
+                    ((65 * S, 5 * S), "1:05"), ((90 * S, 30 * S), "1:30"),
+                    ((12_500_000, 500_000), "0:12.5"), ((61_500_000, 500_000), "1:01.5"),
+                    ((40, 20), "0:00.00004"), ((3600 * S, 600 * S), "1:00:00"),
+                    ((3_630_500_000, 500_000), "1:00:30.5")],
+    # §7.5: the Log's time from the session's start, to the ms.
+    "logElapsed": [(0, "0:00.000"), (-9_603_000, "0:00.000"), (499, "0:00.000"), (500, "0:00.001"),
+                   (9_603_000, "0:09.603"), (140_603_000, "2:20.603"), (140_603_499, "2:20.603"),
+                   (140_603_500, "2:20.604"), (59_999_600, "1:00.000"),
+                   (3_741_603_000, "1:02:21.603")],
     # §9.5: no thousands separator below 10 000, then 12.3k.
     "formatCount": [(0, "0"), (999, "999"), (4800, "4800"), (9999, "9999"),
                     (10_000, "10.0k"), (12_345, "12.3k"), (999_949, "999.9k"),
@@ -958,8 +948,7 @@ FORMAT_TABLE = {
 
 def _wall(t):
     """§7.2: absolute wall time, local, to a tenth, then the date."""
-    s = time.localtime(t // S)
-    return time.strftime("%H:%M:%S", s) + f".{t % S // 100_000} · " + time.strftime("%Y-%m-%d", s)
+    return f"{fmt_wall(t)} · " + time.strftime("%Y-%m-%d", time.localtime(t // S))
 
 
 def format_vectors():
@@ -970,22 +959,26 @@ def format_vectors():
              for fn, table in FORMAT_TABLE.items() for arg, want in table]
     for t in (T0, T0 + 201_030, T0 + 86_399 * S + 999_999):
         cases.append({"name": f"abs({t})", "call": "KleinFormat.abs", "args": [t], "expect": _wall(t)})
-    for dt in (-1_500, -2_500, -61_000_499, 7_000_500, -3_600_000_001):
-        cases.append({"name": f"logTime({dt}) as the harness words it", "call": "KleinFormat.logTime",
-                      "args": [dt], "expect": fmt_log(dt)})
+        cases.append({"name": f"wall({t})", "call": "KleinFormat.wall", "args": [t], "expect": fmt_wall(t)})
+    for us in (1_500, 2_500, 61_000_499, 7_000_500, 3_600_000_001, 3_599_950_000, -1):
+        cases.append({"name": f"logElapsed({us}) as the harness words it", "call": "KleinFormat.logElapsed",
+                      "args": [us], "expect": fmt_log(us)})
+        cases.append({"name": f"elapsed({us}) as the harness words it", "call": "KleinFormat.elapsed",
+                      "args": [us], "expect": fmt_elapsed(us)})
     return {"modules": {"KleinFormat": str(STATIC / "format.js")}, "cases": cases}
 
 
 def _strip_tip(rec, model, s, t, stretch, reach):
     """``stripTip`` by hand from docs/architecture.md, "The bar and strips":
     on a tree run's tab (after the first) the reload; else the stretch round
-    t, on a grid from r0, and what happened in it."""
+    t, on a grid from r0, and what happened in it; times elapsed from the
+    session's start, then the wall clock."""
     for run in model.runs()[1:]:
         seg = next(x for x in rec.segments if x.id == run[0])
         if abs(seg.t_begin - t) <= reach:
             tree = seg.layout.tree
             return (f"Tree reloaded · {tree.get('root_tree_id') or tree['name']}"
-                    f" · {fmt_rel(seg.t_begin - s['end'])}")
+                    f" · {fmt_elapsed(seg.t_begin - rec.t_origin)} · {fmt_wall(seg.t_begin)}")
     a = s["r0"] + math.floor((t - s["r0"]) / stretch) * stretch
     b = a + stretch
     if a >= s["head"] and s["end"] > s["head"]:
@@ -999,7 +992,7 @@ def _strip_tip(rec, model, s, t, stretch, reach):
             names = list(dict.fromkeys(model.names[seg][uid][0] for seg, uid in inside))
             facts += (f" · {len(inside)} failure{'' if len(inside) == 1 else 's'}: "
                       + ", ".join(names[:3]) + (", …" if len(names) > 3 else ""))
-    return f"{fmt_range(a - s['end'], b - s['end'])} · {facts}"
+    return f"{fmt_range(a, b, rec.t_origin)} · {facts}"
 
 
 def words_vectors():
@@ -1150,6 +1143,7 @@ def dump(rec):
             "records": [[ts, uid, status] for s in rec.segments
                         for _seq, ts, uid, status in s.iter_records(s.start_seq, s.head_seq)],
             "head": rec.head,
+            "t_origin": rec.t_origin,
             "blackboard": [{"seg": s.id, "t_start": s.blackboard.t_start,
                             "boards": dict(s.blackboard.boards),
                             "changes": [list(c) for c in s.blackboard.changes()]}

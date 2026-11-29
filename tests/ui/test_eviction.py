@@ -10,6 +10,8 @@ eviction drops its oldest chunk:
   (head back to the oldest record, as the recorder; before that, the
   edge says where the recording starts); zoom to fit (\\) shows
   exactly that span, and Home pauses at its oldest moment;
+* the Log's times and the time shown count from the session's start, and
+  hold still when eviction drops older rows and after a reconnect;
 * a paused cursor on a dropped record moves to the oldest kept record (its
   Log row selected) with a pill in the banner stack;
 * scrolled up in the Log, the rows in view stay in view when older rows go;
@@ -31,8 +33,8 @@ import random
 import unittest
 
 from klein.recording import Recording
-from klein.streaming import Streamer
-from tests.harness.model import Model, fmt_range, fmt_span, names, transitions
+from klein.streaming import Streamer, backfill_frames
+from tests.harness.model import Model, fmt_elapsed, fmt_log, fmt_range, fmt_span, names, transitions
 from tests.helpers import layout
 from tests.ui import LAYOUTS, DashboardCase, mid, overview_x
 
@@ -65,7 +67,7 @@ _LOG_VIEW = """() => {
 _SYNTH_JS = """([n, uids]) => {
   const T0 = 1759300000000000;
   recordingStore.ingest({ type: 'rec', source: 'robot', name: 'synthetic',
-                          keep_us: 6e8 });
+                          keep_us: 6e8, t_origin: T0 });
   const tree = window.__synthTree;
   const size = Math.max(...uids) + 1;
   recordingStore.ingest({ type: 'segment', seg: 0, layout_id: 1, t_begin: T0,
@@ -183,6 +185,16 @@ class EvictionTest(DashboardCase):
         self.assertEqual(self.page.evaluate("KleinLog.debugRows().count"), 3000)
         return synth
 
+    def assert_log_times(self, synth, what):
+        """The Log's rows in view say their time from the session's start
+        (T0, the first segment's begin), whatever eviction dropped."""
+        shown = self.browser.rows_in_view()["log"]
+        self.assertTrue(shown, what)
+        ts = {(s.id, seq): t for s in synth.rec.segments
+              for seq, t, _uid, _status in s.iter_records(s.start_seq, s.head_seq)}
+        self.assertEqual([r["time"] for r in shown],
+                         [fmt_log(ts[r["seg"], r["seq"]] - T0) for r in shown], what)
+
     def expected_note(self, synth):
         return (f"Transitions older than the kept {fmt_span(synth.rec.head - synth.rec.t_min)}"
                 " were dropped")
@@ -202,6 +214,7 @@ class EvictionTest(DashboardCase):
         before = self.log_view()["rows"]
         top_key = before[0]["key"]
         self.assertEqual(top_key, [0, 1500])
+        self.assert_log_times(synth, "nothing dropped")
 
         synth.grow(3000)                        # the window passes chunk 0's last record
         self.assertGreater(synth.rec.segments[0].start_seq, 0, "a chunk was evicted")
@@ -213,6 +226,7 @@ class EvictionTest(DashboardCase):
                          "the overview's left edge is the oldest kept moment")
         self.assertGreater(synth.rec.t_min, T0)
         self.assertAlmostEqual(after["rows"][0]["top"], before[0]["top"], delta=1)
+        self.assert_log_times(synth, "after eviction: the same times")
 
         # The Log's first line says what was dropped, with the real kept span.
         self.page.evaluate("() => { document.getElementById('log-body').scrollTop = 0; }")
@@ -251,6 +265,8 @@ class EvictionTest(DashboardCase):
                          {"mode": "paused", "seg": seg.id, "seq": seg.seq_at_time(seg.t_start),
                           "t": seg.t_start})
         self.assertEqual(seg.t_start, synth.rec.t_min)
+        shown = fmt_elapsed(seg.t_start - T0)
+        self.assertEqual(self.browser.bar()["time"], shown, "from the session's start, not the oldest kept")
         self.page.keyboard.press("End")
         self.assertEqual(self.page.evaluate("clock"), {"mode": "live"})
 
@@ -383,7 +399,7 @@ class EvictionTest(DashboardCase):
                                        - zoomed["t0"]) / w) * w
         named = [model.names[seg][uid][0] for seg, _seq, t, uid in fails if a < t <= a + w]
         words = f"{len(named)} failure{'' if len(named) == 1 else 's'}: " + ", ".join(dict.fromkeys(named))
-        self.assertEqual(tip, f"{fmt_range(a - zoomed['end'], a + w - zoomed['end'])}"
+        self.assertEqual(tip, f"{fmt_range(a, a + w, T0)}"
                               f" · {transitions(model.count_in(a, a + w))} · {words}")
         page.mouse.click(at, y)
         assert_on(j, "a pin's click on the zoomed-in strip")
@@ -419,7 +435,9 @@ class EvictionTest(DashboardCase):
         b.go_live()
 
     def test_a_whole_dropped_segment_is_marked_too(self):
-        """Eviction dropping an ended segment, and nothing of the next one."""
+        """Eviction dropping an ended segment, and nothing of the next one;
+        the times still count from the dropped segment's begin, also after
+        a reconnect (its fresh backfill says where the session started)."""
         synth = self.start()
         synth.restart()
         synth.grow(10)
@@ -429,6 +447,11 @@ class EvictionTest(DashboardCase):
         self.feed(synth)
         self.page.evaluate("() => { document.getElementById('log-body').scrollTop = 0; }")
         self.assertEqual(self.log_view()["dropped"], self.expected_note(synth))
+        self.assert_log_times(synth, "the first segment dropped")
+        self.browser.feed(backfill_frames("robot", "synthetic", synth.rec))
+        self.frame()
+        self.page.evaluate("() => { document.getElementById('log-body').scrollTop = 0; }")
+        self.assert_log_times(synth, "after a reconnect")
 
     def test_a_paused_cursor_on_a_dropped_record_is_clamped(self):
         synth = self.start()

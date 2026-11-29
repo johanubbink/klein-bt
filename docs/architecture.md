@@ -1239,7 +1239,7 @@ Every part sits 4 px from the next (rules §7.8); the transport and
   vectors against `long_strip` in `tests/harness/model.py`) places it:
   while the recording, `rec.tMin` (the oldest kept moment, which eviction
   moves) to now (`KleinCursor.headTime`; an opened file: its first
-  timestamp to its last record), is at most 8 windows long, and always
+  timestamp to its end), is at most 8 windows long, and always
   for an opened file, it shows all of it (`fits`); longer, it shows 8
   windows (main's overview), the window's place on the strip being its
   place in the recording, so the box sweeps it from end to end as a

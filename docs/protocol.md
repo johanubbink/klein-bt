@@ -331,7 +331,7 @@ boards, sidecar)` in [`klein/btlog.py`](../klein/btlog.py)) into the same
   Groot2 starts a file), with every whole record at `first_timestamp +
   offset`, in file order. A partial last record is ignored. The segment ends,
   and the head is, at the last record's time (`first_timestamp` if there is
-  none). No gaps; nothing is evicted.
+  none), or at the sidecar's last sample if that is later. No gaps; nothing is evicted.
 - The sidecar is `FILE.bb.jsonl` beside the file (`Path.with_suffix`), if it
   exists. Its lines are replayed into samples at `first_timestamp + t` (the
   header's `first_timestamp`), one per distinct `t`, each holding every key's

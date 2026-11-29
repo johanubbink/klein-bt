@@ -172,8 +172,8 @@ def export_blackboard(run, tree_id):
 def load_btlog(log, layout, sidecar=None):
     """A ``Recording`` of one parsed file (``read_btlog``), as the gateway
     would have recorded it: one ended segment from ``first_timestamp``,
-    replayed from all-IDLE as Groot2 starts a file, with its head at the last
-    record.
+    replayed from all-IDLE as Groot2 starts a file, ending (with its head) at
+    the last record or the last sidecar sample, whichever is later.
 
     ``layout`` is the file's ``TreeLayout`` (``parse_layout`` of its XML),
     the segment's layout. ``sidecar`` is the ``.bb.jsonl`` text
@@ -189,8 +189,9 @@ def load_btlog(log, layout, sidecar=None):
                       for offset, uid, status in log.records])
     if sidecar is not None:
         _load_blackboard(recording, sidecar, layout.blackboard_names)
-    recording.end_segment(segment.last_ts)
-    recording.advance_head(segment.last_ts)
+    heard = [t for t in (segment.last_ts, segment.blackboard.t_last) if t is not None]
+    recording.end_segment(max(heard))
+    recording.advance_head(max(heard))
     return recording
 
 

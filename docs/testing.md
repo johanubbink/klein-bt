@@ -471,7 +471,7 @@ are a hand table from docs/ui-rules.md §7 and §9.5: the elapsed clock
 (to a tenth, never below `0:00.0`, `1:02:21` from 1 h), the strips' and
 the ruler's ticks, the Log's time, durations (340 ms, 9.6 s, 2:03), a
 length in full (`2:27`, `1:00:00`), the offline count (`12 s`, `1:00`) and
-counts (`4800`, then `12.3k`), `escapeHtml`; the wall time and the Log's time against the
+counts (`4800`, then `12.3k`), `escapeHtml`, and `renderers.js`'s `exactText` of a value too long to show (its length as such a count); the wall time and the Log's time against the
 harness `Model`'s wording. `words.js` (`words_vectors`), on `build_named`
 and a recording kept whole: the kept span, the dropped-history line, the
 eviction banner and the strips' tooltip (a tree run's tab and just off it,

@@ -1045,7 +1045,15 @@ def format_vectors():
                       "args": [us], "expect": fmt_log(us)})
         cases.append({"name": f"elapsed({us}) as the harness words it", "call": "KleinFormat.elapsed",
                       "args": [us], "expect": fmt_elapsed(us)})
-    return {"modules": {"KleinFormat": str(STATIC / "format.js")}, "cases": cases}
+    # A value too long to show: its first 2000 characters, then its length as
+    # a count (no thousands separator below 10 000, then 12.3k).
+    for n, words in ((2000, None), (2001, "2001"), (5432, "5432"), (12_345, "12.3k")):
+        text = "x" * n
+        cases.append({"name": f"exactText of {n} characters", "call": "KleinRenderers.exactText",
+                      "args": [text], "expect": text if words is None
+                      else f"{text[:2000]}\u2026 ({words} chars total)"})
+    return {"modules": {"KleinFormat": str(STATIC / "format.js"),
+                        "KleinRenderers": str(STATIC / "renderers.js")}, "cases": cases}
 
 
 def _strip_tip(rec, model, s, t, stretch, reach):

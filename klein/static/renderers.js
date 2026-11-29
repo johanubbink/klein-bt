@@ -13,6 +13,8 @@
 // means the text is a full-width block. Renderers compose freely (Path reuses
 // Pose), and every one of them is a pure function of its value.
 
+import { formatCount } from "./format.js";
+
 const DEG = 180 / Math.PI;
 
 // Null covers two cases the protocol cannot tell apart: an entry declared
@@ -33,7 +35,7 @@ const MAX_CHARS = 2000;
 
 function truncate(text) {
     if (text.length <= MAX_CHARS) return text;
-    return `${text.slice(0, MAX_CHARS)}… (${text.length.toLocaleString()} chars total)`;
+    return `${text.slice(0, MAX_CHARS)}… (${formatCount(text.length)} chars total)`;
 }
 
 // ---------------------------------------------------------------- //

@@ -31,7 +31,9 @@ import random
 from pathlib import Path
 from unittest import mock
 
-from klein import recording
+from klein import mock_robot, recording
+from klein.groot2_protocol import decode_transitions
+from klein.layout import parse_layout
 from klein.recording import BlackboardTrack, Recording, apply_transition, decode_state
 from klein.streaming import Streamer
 from tests.harness.model import (BB_RECENT, BB_STREAMING, Model, change_words, flag_place, fmt_abs, fmt_elapsed, fmt_log,
@@ -1337,58 +1339,107 @@ def _failure_and_ran_cases(name, rec):
 # Inverter over a third.
 FAIL_TREE = _node(1, "Sequence", [_node(2, "Parallel", [_node(3, "a"), _node(4, "b")]),
                                   _node(5, "Inverter", [_node(6, "c")])])
+# And one of decorators: a Fallback over a Sequence of two leaves, a leaf,
+# and a Retry over a Repeat over an Inverter over a leaf.
+DECOR_TREE = _node(1, "Fallback", [
+    _node(2, "Sequence", [_node(3, "a"), _node(4, "b")]), _node(5, "d"),
+    _node(6, "Retry", [_node(7, "Repeat", [_node(8, "Inverter", [_node(9, "c")])])])])
 R_, S_, F_, I_ = 1, 2, 3, 0                             # RUNNING, SUCCESS, FAILURE, IDLE
+GAP_STEP = (100, [(4, R_), (4, S_)])
 
 
 def _failure_scenario():
     """``failures`` asked as the recording grows and is evicted, each
-    answer by hand and from the harness Model. Run 1: both of the
-    Parallel's leaves fail, b last: b is the pin. Run 2: a fails, b
-    succeeds: a. Run 3: no leaf fails, the Inverter does: the Inverter (the
-    run's first failure). Run 4: a fails, then its records are evicted
-    before the Parallel and the root fail: of what is kept, the Parallel.
-    A leaf failing while the root doesn't is no failure."""
-    lay = layout(tree=FAIL_TREE, uids=[1, 2, 3, 4, 5, 6])
-    rec, frames, ref = Recording(keep_us=100), [], {"$ref": "fail_rec"}
-    Streamer(rec, lambda clients, f: frames.append(f)).subscribe("fail")
-    rec.begin_segment(lay, T0, bytearray(lay.size))
-    t = T0
+    answer by hand and from the harness Model: the pin walks down from the
+    root to the child whose FAILURE came last in the node's own run, and
+    stops at a node none of whose children failed. Run 1: both of the
+    Parallel's leaves fail, b last: b. Run 2: a fails, b succeeds: a. Run
+    3: no leaf fails, the Inverter does: the Inverter. Run 4: a fails but
+    the Parallel succeeds, then the Inverter over a success fails: the
+    Inverter, not the last leaf to fail. Run 5: a fails, then its records
+    are evicted before the Parallel and the root fail: of what is kept,
+    the Parallel. A leaf failing while the root doesn't is no failure.
+    On DECOR_TREE: every child of the Fallback fails, the Retry last; in
+    its second try the Inverter fails over c's success, though c failed
+    in the round before (the Inverter succeeding over it, so the Repeat
+    went round again): the Inverter."""
     idle = [(u, I_) for u in (1, 2, 3, 4, 5, 6)]
-
-    def run(*records):
-        nonlocal t
-        out = []
-        for uid, status in records:
-            t += 1
-            out.append((t, uid, status))
-        return out
-
     filler = [(4, R_), (4, S_)] * 6
     steps = [
-        run((1, R_), (2, R_), (3, R_), (4, R_), (3, F_), (4, F_), (2, F_), (1, F_), *idle,
-            (1, R_), (2, R_), (3, F_), (4, S_), (2, F_), (1, F_), *idle),
-        run((1, R_), (2, R_), (3, S_), (4, S_), (2, S_), (5, R_), (6, S_),
-            (5, F_), (1, F_), *idle, (1, R_), (2, R_), (3, F_), *filler),
-        None,                                           # later: time passes, then the end of run 4
+        [(1, R_), (2, R_), (3, R_), (4, R_), (3, F_), (4, F_), (2, F_), (1, F_), *idle,
+         (1, R_), (2, R_), (3, F_), (4, S_), (2, F_), (1, F_), *idle],
+        [(1, R_), (2, R_), (3, S_), (4, S_), (2, S_), (5, R_), (6, S_),
+         (5, F_), (1, F_), *idle, (1, R_), (2, R_), (3, F_), (4, S_), (2, S_), (5, R_), (6, S_),
+         (5, F_), (1, F_), *idle, (1, R_), (2, R_), (3, F_), *filler],
+        [*filler, (2, F_), (1, F_)],                    # the end of run 5
+        GAP_STEP,                                       # time passes: its start goes
     ]
-    hand = [[4, 3], [4, 3, 5], [2]]
-    cases = store_cases("fail", frames)
+    cases = _failure_cases("fail", FAIL_TREE, steps, [[4, 3], [4, 3, 5, 5], [4, 3, 5, 5, 3], [2]], 100)
+    decor = [(1, R_), (2, R_), (3, S_), (4, F_), (2, F_), (5, R_), (5, F_), (6, R_),
+             (7, R_), (8, R_), (9, S_), (8, F_), (7, F_),                            # the Retry's first try
+             (7, R_), (8, R_), (9, F_), (8, S_), (8, R_), (9, S_), (8, F_), (7, F_),  # and its second
+             (6, F_), (1, F_)]
+    return cases + _failure_cases("decor", DECOR_TREE, [decor], [[8]], 10_000)
+
+
+def _barista_failure_cases():
+    """``failures`` on one lap of the mock's barista, recorded as the mock
+    records it: its root fails when the cup regrasp's last try fails too,
+    pinned on that GraspCup (uid 28, not the first try's 24), and on
+    ShotTimeOk (uid 43)."""
+    tree = mock_robot.BARISTA
+    lay = parse_layout(tree.xml, 1)
+    clock = [0.0]
+    recorder = mock_robot.TransitionRecorder(clock=lambda: clock[0], wall_clock=lambda: T0 / 1e6)
+    recorder.start()
+    before = {}
+    for dur, status, _bb in tree.timeline:
+        recorder.record(before, status, tree.uids)
+        before = status
+        clock[0] += dur * 0.01
+    records = [(T0 + t, uid, status) for t, uid, status in decode_transitions(recorder.drain())]
+    rec, frames = Recording(), []
+    Streamer(rec, lambda clients, f: frames.append(f)).subscribe("barista")
+    rec.begin_segment(lay, T0, bytearray(lay.size))
+    rec.append(records)
+    rec.advance_head(records[-1][0])
+    want = _failures(Model(dump(rec), _layouts(rec)))
+    assert {f["uid"] for f in want} == {28, 43}, want
+    return store_cases("barista", frames) + [{"name": "barista: failures", "call": "KleinRecording.failures",
+                                              "args": [{"$ref": "barista_rec"}], "expect": want}]
+
+
+def _failure_cases(name, tree, steps, hand, keep_us):
+    """``failures`` on a recording of ``tree`` after each step of records
+    (GAP_STEP: time passes, then a few records),
+    as ``hand`` lists their pins and as the harness Model has them."""
+    uids = sorted(_uids(tree))
+    lay = layout(tree=tree, uids=uids)
+    rec, frames, ref = Recording(keep_us=keep_us), [], {"$ref": f"{name}_rec"}
+    Streamer(rec, lambda clients, f: frames.append(f)).subscribe(name)
+    rec.begin_segment(lay, T0, bytearray(lay.size))
+    t = T0
+    cases = store_cases(name, frames)
     for i, records in enumerate(steps):
         del frames[:]
-        if records is None:
-            t += 300
-            records = run(*filler, (2, F_), (1, F_))
-        rec.append(records)
+        if records is GAP_STEP:
+            t, records = t + GAP_STEP[0], GAP_STEP[1]
+        rec.append([(t + j + 1, uid, status) for j, (uid, status) in enumerate(records)])
+        t += len(records)
         rec.advance_head(t)
         rec.evict(t)
         model = Model(dump(rec), _layouts(rec))
         want = _failures(model)
-        assert [f["uid"] for f in want] == hand[i], (i, want)
-        cases += [{"name": f"fail: ingest {i}.{j}", "call": "$fail.ingest", "args": [_arg(f)],
+        assert [f["uid"] for f in want] == hand[i], (name, i, want)
+        cases += [{"name": f"{name}: ingest {i}.{j}", "call": f"${name}.ingest", "args": [_arg(f)],
                    "expect": True} for j, f in enumerate(frames)]
-        cases.append({"name": f"fail: failures after step {i}", "call": "KleinRecording.failures",
+        cases.append({"name": f"{name}: failures after step {i}", "call": "KleinRecording.failures",
                       "args": [ref], "expect": want})
     return cases
+
+
+def _uids(tree):
+    return [tree["uid"]] + [u for kid in tree["children"] for u in _uids(kid)]
 
 
 def _count_cases(name, rec):
@@ -2179,6 +2230,7 @@ def vectors():
                  + _tree_run_cases("live", rec) + _tree_run_cases("late", rec)
                  + _visited_scenario() + _node_change_cases()
                  + _failure_and_ran_cases("named", build_named()[0]) + _failure_scenario()
+                 + _barista_failure_cases()
                  + _count_cases("live", rec) + _count_cases("late", rec)
                  + _window_cases("live", rec) + _growing_cases() + _span_cases() + _strip_cases())
     return {"modules": {"KleinRecording": str(STATIC / "recording.js"),

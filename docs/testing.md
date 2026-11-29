@@ -389,7 +389,9 @@ the overview's transition counts, `failures` and `ranIn` are checked
 against the harness `Model`'s own `failures` and `ran_in`, written without
 klein code: on `build_named`, on the visited scenario, and on a hand-made
 failure scenario asked as it grows and is evicted, with a Parallel, an
-Inverter and a run whose start is evicted;
+Inverter, a Fallback, a Retry over a Repeat, and a run whose start is
+evicted (also after its pin was read); and on one lap of the mock's barista
+(its pins on GraspCup and ShotTimeOk);
 `ranInTree`, `ranIn` joined over a tree's segments, against the same;
 `nodeChange`, the stops of `[` and `]`, and `nodeChanges`, both at once,
 from every cursor seq of `build_named` against `Model.changes`, whose

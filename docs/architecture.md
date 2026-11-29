@@ -1312,26 +1312,27 @@ root node (the layout tree's top) going to FAILURE.
 seq, uid}`: `t` the record's time, `seq` the cursor just past it (where a
 step pauses), and `uid` the node its pin stands for:
 
-- of the root's run (the records after the root's previous record, up to
-  and including its FAILURE), **the last node without children that went
-  to FAILURE**. A leaf's failure travels up through its parents, so the
-  last failing leaf is the one that settled the run. Under a Parallel
-  several leaves may fail, and the last of them is the one that tipped it
-  over; one that failed earlier while the Parallel still ran on is not
-  pinned;
-- if no leaf failed, the run's **first** node to go to FAILURE: a
-  decorator or control node that failed on its own (an Inverter over a
-  success, a ForceFailure); a root without children pins itself;
+- its **cause**: walk down from the root, each time to the child whose
+  FAILURE came last in its parent's run (a node's run: the records after
+  its previous record, up to its FAILURE), and stop at the first node none
+  of whose children failed in its run. Under a Sequence that is the child
+  that failed; under a Fallback every child failed, so the last one; under
+  a Parallel the last child to fail, the one that tipped it over; under a
+  Retry its last try. A decorator or control node that failed over no
+  child's failure (an Inverter over a success, a ForceFailure) is the
+  cause itself, even when a leaf below it failed in an earlier round (an
+  Inverter succeeding over it while a Repeat went round again); a leaf
+  ends the walk, and a root without children pins itself;
 - only what is kept counts: once eviction takes the start of a run, it is
   read from the segment's kept start, so the answer is the same as for a
-  recording that never held those records.
+  recording that never held those records: the walk stops at the deepest
+  node none of whose kept children failed.
 
-It reads the records as they arrive (per segment, carrying the open run's
-last failing leaf and first failure with their seqs), so each render reads
-only what came since, and a failure whose run start was evicted is
-settled from the seqs kept (a scan to the first kept failure only when its
-first failure went too). A leaf failing while the root carries on (a
-Fallback trying its next child) is no failure.
+It reads the records as they arrive (per segment, noting each root
+FAILURE), so each render reads only what came since; a failure's cause is
+read back from its root's record once, and again only when eviction takes
+a record that reading went through. A leaf failing while the root carries
+on (a Fallback trying its next child) is no failure.
 
 ## The Timeline view
 

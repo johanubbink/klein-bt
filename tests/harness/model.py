@@ -273,11 +273,21 @@ def flag_place(x, w, width):
     return min(max(left, 0), max(0, width - w)), "left" if flip else "right"
 
 
-def _leaves(tree):
-    """The uids of a layout tree's nodes without children."""
-    if not tree["children"]:
-        return {tree["uid"]}
-    return set().union(*map(_leaves, tree["children"]))
+def _children(tree):
+    """``{uid: set of its children's uids}`` over a layout tree."""
+    out = {tree["uid"]: {kid["uid"] for kid in tree["children"]}}
+    for kid in tree["children"]:
+        out.update(_children(kid))
+    return out
+
+
+def _cause(records, kids, uid, end):
+    """The node a failure pins: ``uid`` failed at records[end]; its run is
+    the records after its previous one. Of its children that failed in it,
+    the last one's cause; with none, ``uid``."""
+    begin = next((i for i in range(end - 1, -1, -1) if records[i][1] == uid), -1)
+    failed = [i for i in range(begin + 1, end) if records[i][1] in kids[uid] and records[i][2] == 3]
+    return _cause(records, kids, records[failed[-1]][1], failed[-1]) if failed else uid
 
 
 # --------------------------------------------------------------------------- #
@@ -513,26 +523,20 @@ class Model:
     def failures(self):
         """``failures``: ``(seg, seq, t, uid)`` per kept record of a
         segment's root node going to FAILURE, oldest first; seq is the cursor
-        just past it. uid is the node to pin: of the root's run (the records
-        after the root's previous record, up to and including its
-        FAILURE), the last node without children that went to FAILURE, else
-        the first node that did (a decorator failing on its own). Over the
+        just past it. uid is the node to pin: from the root down, the child
+        whose FAILURE came last in its parent's own run (the kept records
+        after the parent's previous record, up to its FAILURE), to the
+        first node none of whose children failed in its run. Over the
         segments ``layouts`` names."""
         out = []
         for seg, (s, records) in self.segments.items():
             tree = self.layouts.get(seg)
             if tree is None:
                 continue
-            leaves = _leaves(tree)
-            leaf = first = None
-            for seq, (ts, uid, status) in enumerate(records, s["start_seq"] + 1):
-                if status == 3:
-                    leaf = uid if uid in leaves else leaf
-                    first = uid if first is None else first
-                if uid == tree["uid"]:
-                    if status == 3:
-                        out.append((seg, seq, ts, leaf if leaf is not None else first))
-                    leaf = first = None
+            kids = _children(tree)
+            for i, (ts, uid, status) in enumerate(records):
+                if uid == tree["uid"] and status == 3:
+                    out.append((seg, s["start_seq"] + i + 1, ts, _cause(records, kids, uid, i)))
         return out
 
     def ran_in(self, seg, t0, t1):

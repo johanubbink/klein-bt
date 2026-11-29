@@ -895,73 +895,81 @@ function ranInTree(rec, treeId, t0, t1) {
 // ------------------------------------------------------------------ //
 // A failure is a kept record of the segment's root node going to FAILURE:
 // {t, segId, seq, uid}, seq the cursor just past it, and uid the node to
-// pin: of the root's run (the records after the root's previous record, up
-// to and including its FAILURE), the last node without children that went
-// to FAILURE, else the run's first node to fail (a decorator failing on its
-// own; a root without children pins itself). Under a Parallel the last leaf
-// to fail is the one that settled it. Only what is kept counts: a run whose
-// start was evicted is read from the kept start. See docs/architecture.md,
-// "Failures".
+// pin, its cause: from the root down, the child whose FAILURE came last in
+// its parent's run (the records after the parent's previous record), to
+// the first node none of whose children failed in its run (a leaf, or a
+// decorator that failed over a success). Only what is kept counts: a run
+// whose start was evicted is read from the kept start. See
+// docs/architecture.md, "Failures".
 //
 // Read as records arrive, per segment, so a call reads only what came since
 // the last one (the overview and the failure buttons ask on every render).
 const FAILURES = new WeakMap();     // rec -> {scans: Map(segId -> scan), key, list}
-const LEAVES = new WeakMap();       // layout tree -> Set of the uids without children
+const LINKS = new WeakMap();        // layout tree -> {parent: Map(uid -> its parent's uid), inner: Set}
 
-function leavesOf(tree) {
-    let leaves = LEAVES.get(tree);
-    if (!leaves) {
-        leaves = new Set();
-        eachNode(tree, (node) => { if (!node.children?.length) leaves.add(node.uid); });
-        LEAVES.set(tree, leaves);
+// A layout tree's parent of each uid, and the uids with children.
+function linksOf(tree) {
+    let links = LINKS.get(tree);
+    if (!links) {
+        links = { parent: new Map(), inner: new Set() };
+        eachNode(tree, (node) => {
+            for (const kid of node.children || []) links.parent.set(kid.uid, node.uid);
+            if (node.children?.length) links.inner.add(node.uid);
+        });
+        LINKS.set(tree, links);
     }
-    return leaves;
+    return links;
 }
 
-// One segment's reading: the next seq to read, the current run's last
-// failing leaf and first failure so far (each with its record's seq, -1
-// for none), and the failures found.
+// One segment's reading: the next seq to read and the failures found, each
+// {t, segId, seq, at (its record's seq), uid (null until asked), from}.
 function newScan(seg) {
-    return { seq: seg.startSeq, leaf: null, leafSeq: -1, first: null, firstSeq: -1, found: [] };
+    return { seq: seg.startSeq, found: [] };
 }
 
 // Read seg's records from scan.seq to the head into scan.
 function scanFailures(seg, scan) {
-    const root = seg.layout.uid, leaves = leavesOf(seg.layout);
+    const root = seg.layout.uid;
     for (const [seq, t, uid, status] of recordsRange(seg, scan.seq, seg.headSeq)) {
-        if (status === FAILURE) {
-            if (leaves.has(uid)) Object.assign(scan, { leaf: uid, leafSeq: seq });
-            if (scan.firstSeq < 0) Object.assign(scan, { first: uid, firstSeq: seq });
+        if (uid === root && status === FAILURE) {
+            scan.found.push({ t, segId: seg.id, seq: seq + 1, at: seq, uid: null, from: -1 });
         }
-        if (uid !== root) continue;
-        if (status === FAILURE) {
-            const { leaf, leafSeq, first, firstSeq } = scan;
-            scan.found.push({ t, segId: seg.id, seq: seq + 1, leaf, leafSeq, first, firstSeq });
-        }
-        Object.assign(scan, { leaf: null, leafSeq: -1, first: null, firstSeq: -1 });
     }
     scan.seq = seg.headSeq;
 }
 
-// The uid of the first record in [from, to) of seg that went to FAILURE.
-function firstFailure(seg, from, to) {
-    for (let j = chunkIndex(seg, from); j < seg.chunks.length; j++) {
+// [seq, uid, status] for the kept records in [from, to) of seg, newest first.
+function* recordsBack(seg, from, to) {
+    for (let j = chunkIndex(seg, to - 1); j >= 0; j--) {
         const chunk = seg.chunks[j];
-        for (let i = Math.max(0, from - chunk.seq0); i < chunk.length; i++) {
-            if (chunk.seq0 + i >= to) return null;
-            if (chunk.status[i] === FAILURE) return chunk.uid[i];
+        for (let i = Math.min(to, chunk.seq0 + chunk.length) - 1 - chunk.seq0; i >= 0; i--) {
+            if (chunk.seq0 + i < from) return;
+            yield [chunk.seq0 + i, chunk.uid[i], chunk.status[i]];
         }
     }
-    return null;
 }
 
-// A kept failure (its root's record kept) as failures() lists it. If
-// eviction took the start of its run, only the kept part counts: a failing
-// leaf there is still the last one; without one, the run's first failure if
-// kept (it is never later than its last leaf), else the first kept one.
+// The cause of the root's FAILURE at seq at, read back from it: a FAILURE of
+// the current node's child (the newest first) moves down to that child, and
+// a record of the node itself (the start of its run) or a leaf ends the
+// walk. Also the oldest seq it read, so the answer holds while that is kept.
+function causeOf(seg, at) {
+    const { parent, inner } = linksOf(seg.layout);
+    let node = seg.layout.uid;
+    for (const [seq, uid, status] of recordsBack(seg, seg.startSeq, at)) {
+        if (uid === node) return { uid: node, from: seq };
+        if (status !== FAILURE || parent.get(uid) !== node) continue;
+        node = uid;
+        if (!inner.has(node)) return { uid: node, from: seq };
+    }
+    return { uid: node, from: seg.startSeq };
+}
+
+// A kept failure (its root's record kept) as failures() lists it, its cause
+// read once and again only when eviction took a record it read.
 function keptFailure(seg, f) {
-    const { t, segId, seq } = f, from = seg.startSeq;
-    const uid = f.leafSeq >= from ? f.leaf : f.firstSeq >= from ? f.first : firstFailure(seg, from, seq);
+    if (f.uid === null || f.from < seg.startSeq) Object.assign(f, causeOf(seg, f.at));
+    const { t, segId, seq, uid } = f;
     return { t, segId, seq, uid };
 }
 

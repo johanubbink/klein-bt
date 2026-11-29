@@ -10,8 +10,7 @@
 // Three parts: the rows, with their own folds and the selection's reveal
 // (rows.js); what is drawn along the axis for the window, tracks, bands
 // and ticks (tracks.js, with lanes.js's markup); and this module, which
-// paints both on every update, the playhead and the − 30 s + zoom in the
-// corner, and holds the gestures. A label's click selects; a bar's click
+// paints both on every update and the playhead, and holds the gestures. A label's click selects; a bar's click
 // selects and moves the cursor there; a click on an empty lane only moves
 // the cursor; a drag pans, Ctrl+wheel zooms. The search field's filter
 // (app.js passes its query) keeps the rows whose node or subtree name
@@ -24,20 +23,13 @@
 
 import * as C from "./cursor.js";
 import * as W from "./window.js";
-import * as F from "./format.js";
 import * as Rows from "./rows.js";
 import * as Tracks from "./tracks.js";
-import { icon } from "./icons.js";
 import * as KleinViews from "./views.js";
-import { drag, blurOnClick } from "./ui.js";
+import { drag } from "./ui.js";
 
 // The panel scrolls its rows under the axis.
 const panel = document.getElementById("tl-panel");
-// The window's length and its zoom, in the corner left of the axis.
-const windowLabel = document.getElementById("tl-window");
-const zoomGroup = document.getElementById("tl-zoom");
-const zoomIn = document.getElementById("tl-zoom-in");
-const zoomOut = document.getElementById("tl-zoom-out");
 const ruler = document.getElementById("tl-ruler");
 const grip = document.getElementById("tl-grip");
 const lanes = document.getElementById("tl-lanes");
@@ -106,16 +98,7 @@ function update(recording, position, hierarchy, context) {
     pos = rec ? position : null;
     root = hierarchy || null;
     ctx = { ...ctx, ...context };
-    paintZoom();
     paint();
-}
-
-// The zoom (− window +), with something recorded: the window's length,
-// whatever the bars show.
-function paintZoom() {
-    zoomGroup.hidden = !pos;
-    const label = pos ? F.formatWindow(W.get().span) : "";
-    if (windowLabel.textContent !== label) windowLabel.textContent = label;
 }
 
 // ------------------------------------------------------------------ //
@@ -268,17 +251,9 @@ panel.addEventListener("wheel", (event) => {
     }
 }, { passive: false });
 
-// A mouse click on the zoom's buttons lets go of the focus, so the keys
-// work at once.
-blurOnClick(zoomGroup);
-zoomIn.innerHTML = icon("minus");
-zoomOut.innerHTML = icon("plus");
-zoomIn.addEventListener("click", () => W.step(-1));
-zoomOut.addEventListener("click", () => W.step(1));
 // The reader's own move: rebuild the bars at once.
 W.onMove(() => {
     Tracks.noWait();
-    paintZoom();
     paint();
 });
 // The axis changed width (the window resized): its bars and ticks again,

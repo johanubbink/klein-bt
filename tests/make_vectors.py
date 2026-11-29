@@ -446,12 +446,33 @@ def _window_cases(name, rec):
         ("fit: everything kept", "fit", [], _window(head, head - t_min, False)),
         ("back to live, it follows", "sync", [ref, live], _window(head, head - t_min, True)),
         ("live, − keeps the head at the right edge", "step", [-1], _window(head, 2000, True)),
+        ("a typed length, live, keeps the head at the right edge", "setSpan", [45_000_000],
+         _window(head, 45_000_000, True)),
+        ("a typed length below the ladder is 200 µs", "setSpan", [50], _window(head, 200, True)),
     ]
     w = f"{name}_window"
     cases = [{"name": f"{w}: a fresh one", "call": "KleinWindow.create", "save": w}]
     for i, (what, call, args, expect) in enumerate(steps):
         cases += _window_call(w, f"{w} {i}: {what}", call, args, expect)
     return cases
+
+
+# A typed window length (docs/ui-rules.md §7.8): the µs it names, held to the
+# ladder's 200 µs … 1 h, or null for anything that names none.
+SPAN_TYPED = [
+    ("45", 45e6), ("45s", 45e6), ("45 s", 45e6), (" 30 S ", 30e6), ("500ms", 5e5),
+    ("2m", 1.2e8), ("2 min", 1.2e8), ("1h", 3.6e9), ("1:30", 9e7), ("0:05", 5e6),
+    ("1.5", 1.5e6), ("1,5 s", 1.5e6), ("4.45 s", 4.45e6), ("200 µs", 200), ("300us", 300),
+    ("50 µs", 200), ("2h", 3.6e9), ("1:02:03", 3.6e9), ("0.0001", 200),
+    ("", None), ("0", None), ("-5", None), ("abc", None), ("5 parsecs", None), ("1:75", None),
+    ("1:", None), ("s", None), ("1 2", None),
+]
+
+
+def _span_cases():
+    """``parseSpan``: a typed window length, as the bar's `− 30 s +` reads it."""
+    return [{"name": f"parseSpan: {text!r}", "call": "KleinWindow.parseSpan", "args": [text],
+             "expect": want} for text, want in SPAN_TYPED]
 
 
 # --------------------------------------------------------------------------- #
@@ -917,9 +938,6 @@ FORMAT_TABLE = {
     "dur": [(0, "0 ms"), (340_000, "340 ms"), (999_400, "999 ms"), (999_600, "1.0 s"),
             (9_600_000, "9.6 s"), (59_960_000, "1:00"), (123 * S, "2:03"),
             (3723 * S, "1:02:03")],
-    # §7.9: the rail's recording length, m:ss below 1 h, then hours.
-    "railLen": [(0, "0:00"), (147 * S, "2:27"), (3_599_900_000, "59:59"),
-                (3600 * S, "1.0 h"), (35_999 * S, "10 h"), (43_200 * S, "12 h")],
     # The full length, for a tooltip.
     "hms": [(0, "0:00"), (147 * S, "2:27"), (3600 * S, "1:00:00"), (43_200 * S, "12:00:00")],
     # §7.4: offline, the time since last seen, whole seconds.
@@ -1991,7 +2009,7 @@ def vectors():
                  + _visited_scenario() + _node_change_cases()
                  + _failure_and_ran_cases("named", build_named()[0]) + _failure_scenario()
                  + _count_cases("live", rec) + _count_cases("late", rec)
-                 + _window_cases("live", rec) + _growing_cases())
+                 + _window_cases("live", rec) + _growing_cases() + _span_cases())
     return {"modules": {"KleinRecording": str(STATIC / "recording.js"),
                         "KleinCursor": str(STATIC / "cursor.js"),
                         "KleinWindow": str(STATIC / "window.js")},

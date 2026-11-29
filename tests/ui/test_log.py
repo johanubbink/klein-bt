@@ -53,7 +53,8 @@ import unittest
 from klein.recording import Recording
 from klein.streaming import backfill_frames
 from tests.harness.model import (STATUS, Model, card_label, fmt_abs, fmt_elapsed, fmt_range, names, transitions)
-from tests.harness.probes import BACK_TO_LIVE, BOARDS, NEXT_FRAME, SETTLED, SHOWN_TIME, SHOWN_TIME_TIP
+from tests.harness.probes import (BACK_TO_LIVE, BOARDS, GO_SHOWN, MODE, NEXT_FRAME, SETTLED, SHORTER,
+                                   SHOWN_TIME, SHOWN_TIME_TIP)
 from tests.helpers import layout
 from tests.ui import CARD_LABELS, DashboardCase, mid, overview_span, overview_t, overview_x
 
@@ -94,8 +95,7 @@ _VIEW = """() => {
     past: document.body.classList.contains('viewing-past'),
     time: """ + SHOWN_TIME + """,
     timeTip: """ + SHOWN_TIME_TIP + """,
-    state: [document.getElementById('tr-mode').dataset.mode,
-            document.getElementById('tr-jump').getClientRects().length > 0],
+    state: [""" + MODE + """, """ + GO_SHOWN + """],
     edge: getComputedStyle(document.getElementById('past-edge')).display !== 'none',
     fading, marked,
     atEnd: body.scrollTop + body.clientHeight >= body.scrollHeight - 1,
@@ -359,8 +359,10 @@ class LogTest(LogView, DashboardCase):
         self.browser.screenshot("overview", "outage")
         # The tooltip, after its delay: the stretch (a 50th of the strip)
         # under the pointer and its transitions, read with the strip it was
-        # worded from (offline, the strip moves on every second).
-        at = round(x(t_min + 0.37 * (head - t_min)))
+        # worded from (offline, the strip moves on every second); away from
+        # the run tabs, which have tooltips of their own.
+        at = next(px for px in (round(x(t_min + f * (head - t_min))) for f in (0.37, 0.3, 0.45, 0.22))
+                  if all(px < left - 8 or px > right + 8 for left, right in v["bar"]["runs"]))
         self.browser.hover_strip("bar", at)
         tip = self.browser.strip_tip("bar", at)
         text, ov = tip["text"], tip["ov"]
@@ -495,7 +497,7 @@ class LogTest(LogView, DashboardCase):
         started = self.page.evaluate("""async () => {
           document.getElementById('tr-play').click();             // from the Timeline view
           await (""" + NEXT_FRAME + """)();
-          return { mode: clock.mode, state: document.getElementById('tr-mode').dataset.mode,
+          return { mode: clock.mode, state: """ + MODE + """,
                    play: document.getElementById('tr-play').getAttribute('aria-label'),
                    fading: document.querySelectorAll('#bb-panel [data-fresh]').length,
                    t: KleinCursor.cursorPos(clock, performance.now(), shownRecording()).t };
@@ -568,17 +570,16 @@ class LogTest(LogView, DashboardCase):
                     press = (self.page.click if how == "button"
                              else lambda b: self.page.keyboard.press(
                                  {"#tr-prev": "ArrowLeft", "#tr-next": "ArrowRight",
-                                  "#tr-jump": "End"}[b]))
+                                  "#tr-live": "End"}[b]))
                     self.browser.view("timeline")
                     self.click(picks[i + 1][0])
                     self.browser.view(tab)
-                    self.assertEqual(self.page.is_visible("#tl-zoom"), tab == "timeline",
-                                     "the zoom is the Timeline's")
+                    self.assertTrue(self.browser.bar()["span"], "the window's length, in either view")
                     press("#tr-prev")
                     self.assert_at(picks[i], log=tab == "timeline")
                     press("#tr-next")
                     self.assert_at(picks[i + 1], log=tab == "timeline")
-                    press("#tr-jump")
+                    press("#tr-live")
                     v = self.view()
                     self.assertFalse(v["past"] or v["edge"])
                     # The robot is frozen for this class: live is Offline.
@@ -754,6 +755,8 @@ class BackToLiveTest(LogView, DashboardCase):
             self.assertFalse(v["past"], how)
             self.assertFalse(v["edge"], how)
             self.assertEqual(v["state"], ["live", False], how)
+            live = self.browser.bar()["live"]
+            self.assertEqual((live["state"], live["word"]), ("live", "Live"), how)
             self.assertRegex(v["time"], r"^\d+:\d\d\.\d$", f"{how}: the time since the start")
             self.assertIsNone(v["selected"], how)
             self.assertFalse(self.browser.key_acted("Escape"), f"{how}: live, Esc has nothing to do")
@@ -765,7 +768,7 @@ class BackToLiveTest(LogView, DashboardCase):
         # ends at the newest moment shown, not the head's own time), and ▶ is
         # as wide as ❚❚ (nothing beside it moves).
         while self.page.evaluate("KleinTimeline.debug().span") > 1e6:
-            self.page.click("#tl-zoom-in")
+            self.page.click(SHORTER)
         self.assertEqual(self.page.evaluate("KleinTimeline.debug().span"), 1e6)
         press = {"button": "document.getElementById('tr-play').click()",
                  "Space": "document.body.dispatchEvent("
@@ -799,6 +802,9 @@ class BackToLiveTest(LogView, DashboardCase):
                 self.assertEqual((pos["seg"], pos["seq"], pos["live"]),
                                  (at["seg"], at["seq"], False))
                 self.assertTrue(0 < pos["t"] - at["t"] < 500_000, "the newest sample's time")
+                past = self.browser.bar()["live"]
+                self.assertEqual((past["state"], past["word"], past["title"]),
+                                 ("go-live", "Go live", "Paused · End"))
                 for when in ("now", "a second later"):
                     v = self.view()
                     self.assertEqual(v["state"], ["past", True], when)

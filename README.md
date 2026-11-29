@@ -135,7 +135,7 @@ in a `.bb.jsonl` beside it.
 The **Timeline** view (`2`) shows the recording in full:
 
 - **Timeline**: each node's running time as bars, so every retry shows. Drag
-  the playhead to go back in time; − and + beside its axis change the window.
+  the playhead to go back in time; the bar's `− 30 s +` changes the window (or type one).
   The inspector's Timeline button opens it on the selected node.
 - **Log**, under it: every transition. Click a row to select its node and
   see the tree and blackboard at that moment. Drag its top edge to share the room.

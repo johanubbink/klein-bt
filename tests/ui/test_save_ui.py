@@ -45,7 +45,7 @@ ZIP_NAME = re.compile(r"klein_\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d\.zip")
 _SAVE = """() => { const b = document.getElementById('rec-save');
   return { shown: b.getClientRects().length > 0, disabled: b.disabled, title: b.title,
            recorder: document.getElementById('recorder').dataset.state }; }"""
-SAVE_TITLE = re.compile(r"^Save recording · 1 tree run · \d+ kB$")
+SAVE_TITLE = re.compile(r"^Save recording · \d+:\d\d · 1 tree run · \d+ kB$")
 
 # Per segment: its tree and the span of its records, and its blackboard start.
 _SEGMENTS = """() => { const R = KleinRecording, rec = shownRecording();
@@ -279,7 +279,7 @@ class SaveTreeSwapTest(_SaveCase):
         self.assertEqual([run["tree_id"] for run in self.runs],
                          ["MainTree", "PatrolTree"] * (len(self.runs) // 2)
                          + ["MainTree"] * (len(self.runs) % 2))
-        self.assertRegex(self.title, f"^Save recording · {len(self.runs)} tree runs · \\d+ kB$")
+        self.assertRegex(self.title, f"^Save recording · \\d+:\\d\\d · {len(self.runs)} tree runs · \\d+ kB$")
 
     def test_each_opens_to_its_tree_and_states(self):
         """The first two runs, one of each tree."""
@@ -334,7 +334,7 @@ class SaveEmptyTest(_SaveCase):
           KleinRecorder.show({segments: [seg(a), seg(a), seg(b), seg(a)], head: 9e6,
                               tMin: 1e6, bytes: [1, 1], capped: []}, "on", true);
           return document.getElementById('rec-save').title; }""")
-        self.assertEqual(title, "Save recording · 3 tree runs · <1 kB")
+        self.assertEqual(title, "Save recording · 0:08 · 3 tree runs · <1 kB")
 
 
 if __name__ == "__main__":

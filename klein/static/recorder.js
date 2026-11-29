@@ -1,10 +1,10 @@
 // recorder.js — the rail's recorder (docs/ui-rules.md §7.9): a stack of
 // fixed height above the key sheet and the settings, the same in every
-// mode: a mark (a neutral dot while klein records; a slashed ring while it
-// doesn't: the robot gone, --record-buffer 0, a robot that can't record; a
-// file icon for an opened file), the length kept (`2:27`, `1.0 h`) and Save.
-// Its tooltip says the rest (summary). An opened file leaves the length and
-// Save blank, their rows kept.
+// mode: a mark (a steady muted-red dot while klein records, --rec; a
+// slashed ring while it doesn't: the robot gone, --record-buffer 0, a robot
+// that can't record; a file icon for an opened file) and Save. Its tooltip
+// says the rest (summary), Save's the length kept and the size. An opened
+// file leaves Save blank, its row kept.
 // app.js calls KleinRecorder.show on every render, and connects a hook to
 // show a banner (KleinRecorder.connect).
 // See docs/architecture.md, "The recorder".
@@ -13,12 +13,11 @@ import * as R from "./recording.js";
 import * as F from "./format.js";
 import { keptSpan } from "./words.js";
 import * as KleinIcons from "./icons.js";
-import { blurOnClick, setText, setAttr } from "./ui.js";
+import { blurOnClick, setAttr } from "./ui.js";
 
 const recorder = document.getElementById("recorder");
 const info = document.getElementById("rec-info");
 const markEl = document.getElementById("rec-mark");
-const lengthEl = document.getElementById("rec-len");
 const saveButton = document.getElementById("rec-save");
 saveButton.innerHTML = KleinIcons.icon("download");
 
@@ -51,28 +50,23 @@ function capNote(rec) {
 // actually kept, head back to the oldest record: a slow tree keeps up to a
 // chunk beyond --record-buffer, a size cap less.
 // Returns {state: "on" | "offline" | "off" | "file", text (the tooltip),
-// note (what a size cap cut, or ""), length (the rail's words, or "")}.
+// note (what a size cap cut, or "")}.
 function summary(rec, support, online = true) {
     const records = hasRecords(rec);
     const kept = records ? rec.head - rec.tMin : 0;
     const transitions = rec ? rec.segments.reduce((n, s) => n + s.headSeq - s.startSeq, 0) : 0;
     const counted = [F.hms(kept), `${F.formatCount(transitions)} transitions`];
     if (rec && rec.source === "file") {
-        return { state: "file", text: [rec.name, ...(records ? counted : [])].join(" · "),
-                 note: "", length: "" };
+        return { state: "file", text: [rec.name, ...(records ? counted : [])].join(" · "), note: "" };
     }
-    if (support === "off") {
-        return { state: "off", text: "Recording off (--record-buffer 0)", note: "", length: "" };
-    }
+    if (support === "off") return { state: "off", text: "Recording off (--record-buffer 0)", note: "" };
     if (support === "unsupported") {
-        return { state: "off", text: "Recording needs BehaviorTree.CPP ≥ 4.3.3", note: "",
-                 length: "" };
+        return { state: "off", text: "Recording needs BehaviorTree.CPP ≥ 4.3.3", note: "" };
     }
-    const length = F.railLen(kept);
-    if (!online) return { state: "offline", text: `Not recording · ${F.hms(kept)}`, note: "", length };
-    if (!records) return { state: "on", text: "Recording · waiting for the robot", note: "", length };
+    if (!online) return { state: "offline", text: `Not recording · ${F.hms(kept)}`, note: "" };
+    if (!records) return { state: "on", text: "Recording · waiting for the robot", note: "" };
     if (rec.bytes) counted.push(F.formatBytes(rec.bytes[0] + rec.bytes[1]));
-    return { state: "on", text: ["Recording", ...counted].join(" · "), note: capNote(rec), length };
+    return { state: "on", text: ["Recording", ...counted].join(" · "), note: capNote(rec) };
 }
 
 // The mark for each state.
@@ -86,11 +80,10 @@ const MARK = {
 // Called on every render, so it writes only what changed.
 let markShown = null;
 function show(rec, support, online) {
-    const { state, text, note, length } = summary(rec, support, online);
+    const { state, text, note } = summary(rec, support, online);
     if (recorder.dataset.state !== state) recorder.dataset.state = state;
     if (markShown !== state) markEl.innerHTML = MARK[state]();
     markShown = state;
-    setText(lengthEl, length);
     setAttr(info, "title", note ? `${text}\n${note}` : text);
     showSave(rec, state, text);
 }
@@ -105,18 +98,19 @@ function show(rec, support, online) {
 //
 // Disabled while klein doesn't record (the tooltip then says why, as the
 // recorder's does) or has nothing yet; an opened file has none (its row is
-// kept blank). The tooltip counts the tree runs (KleinRecording.treeRuns),
-// one .btlog each, and the size.
+// kept blank). The tooltip gives the length kept, counts the tree runs
+// (KleinRecording.treeRuns), one .btlog each, and the size.
 function showSave(rec, state, text) {
     const empty = !hasRecords(rec);
     saveButton.disabled = state === "off" || state === "file" || empty;
     saveButton.hidden = state === "file";
     const runs = empty ? 0 : R.treeRuns(rec).length;
+    const length = empty ? "" : `${F.hms(rec.head - rec.tMin)} · `;
     const size = rec?.bytes ? ` · ${F.formatBytes(rec.bytes[0] + rec.bytes[1])}` : "";
     setAttr(saveButton, "title", state === "off" ? text
         : state === "file" ? ""
         : empty ? "Nothing recorded yet"
-        : `Save recording · ${runs} tree run${runs === 1 ? "" : "s"}${size}`);
+        : `Save recording · ${length}${runs} tree run${runs === 1 ? "" : "s"}${size}`);
 }
 
 // A gateway that's gone (or answers an error) gets a "Save failed" banner,

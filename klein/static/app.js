@@ -467,15 +467,16 @@ function render() {
     document.body.classList.toggle("viewing-file", rec?.source === "file");
     document.body.classList.toggle("no-blackboard", view.noBoards);
     const context = barContext(view);
+    // The window first: the bar shows its length, the views paint it.
+    const shownRec = view.source === "recording" ? rec : null;
+    KleinWindow.sync(shownRec, view.pos);
     KleinBar.update(view.pos && rec, view.pos, view.mode,
                     { detail: KleinConnection.detail(), ...context });
     const sel = selection.get(), links = keyLinks(sel);
     KleinLog.update(view.pos && rec, view.pos, selectedUid());
     drawTree(view.tree);
     KleinConnection.paintWaiting(Boolean(KleinTree.hierarchy()), rec);
-    // What the Timeline's window and its views show, and the strips.
-    const shownRec = view.source === "recording" ? rec : null;
-    KleinWindow.sync(shownRec, view.pos);
+    // What the Timeline's window shows, and the strips.
     KleinTimeline.update(shownRec, view.pos, KleinTree.hierarchy(), {
         status: view.status, statusKey: view.pos ? `${view.pos.seg}:${view.pos.seq}` : "",
         selection: sel, links, query: KleinFind.query(),

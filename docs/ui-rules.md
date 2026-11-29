@@ -139,7 +139,7 @@ Rules:
 4. A 3 px threshold separates click from drag on every surface.
 5. Folds belong to their view: the canvas has its own, the Timeline's rows theirs (a new tree's rows start from the canvas's first folds). No view changes another view's folds; selecting reveals in the view shown, and the other view reveals the selection when it is opened (§5.2).
 6. No gesture is the only route: every hover and double-click action is also on a key, in the inspector, or both.
-7. **Dropped:** the Timeline header's zoom. The one visible zoom control is the bar's `− 30 s +` (§7.8); until it moves there, the corner left of the Timeline's axis holds it. Ctrl+wheel and R remain; no fit button (R fits).
+7. **Dropped:** the Timeline header's zoom. The one visible zoom control is the bar's `− 30 s +` (§7.8). Ctrl+wheel and R remain; no fit button (R fits).
 
 ## 5. Selection, focus and cross-linking
 
@@ -192,7 +192,7 @@ Rules:
 
 ## 7. Time and mode
 
-*Interim, until the bar row and the cursor flag ship:* the bar keeps its mode slot (Go live, `File` with a square), the clock (live too, offline `12 s`) and a neutral recorder dot (docs/architecture.md, "The bar and strips"). §2 items 5–6, §3 rows 3, 4 and 10, §7.8–7.10 and the table below state the target.
+*Interim, until the cursor flag ships:* the bar keeps the clock (live too, offline `12 s`) between the live box and `− 30 s +` (docs/architecture.md, "The bar and strips"). §7.3 and the table's Time column state the target.
 
 1. **Time counts up from the session's start** in `m:ss`, one decimal: `2:21.5`; from 1 h `1:02:21`. The session starts at klein's first recorded moment (a new klein process is a new session; an opened file: its start). Eviction never moves it, so a time once shown never changes.
 2. **Wall-clock time** (`10:28:06.7 · 2026-11-28`) only in tooltips, never in the bar or on axes; rounded to a tenth like the elapsed time beside it.
@@ -201,15 +201,15 @@ Rules:
 5. **Log times:** from the session's start to the ms (`2:20.603`); column header `Time`.
 6. **Axes and ticks:** from the session's start (`0:05`, `2:00`, `0:12.5` when the span needs it); none before the start. The Timeline numbers the root's runs above its ticks (no `#`).
 7. **Durations:** `340 ms` below 1 s, `9.6 s` below 1 min, `2:03` above.
-8. **The bar**, one 32 px row, the same in both views: boxed transport · boxed failure stepper (pin-shaped arrows; reserved with no failures) · the live box · `− 30 s +` · overview strip to the right edge; 4 px gaps, 24 px buttons. The bar's window box always equals the zoomed-in strip's range; in the Timeline view it is the brush. The zoomed-in strip spans the whole width above the bar (Tree view only). The stepper reads `n/N` only while the cursor is on failure n, else `N`. A cursor moved out of the window in the past or a file (a step, a failure, a Log row) brings the window along with the cursor two thirds into it, so a stepped-to pin is never on the edge; playing re-centres it. A failure's pin stands for the last leaf that failed in that root run (docs/architecture.md, "Failures").
-9. **The recorder lives in the rail**, a fixed-height stack above `?` and settings: dot (steady muted red, `--rec`, while recording: the one red that isn't Failure) · length (`2:27`; from 1 h `1.0 h` / `12 h`, full time in the tooltip) · Save icon. Offline: slashed ring + length, tooltip "Not recording · 2:27". File: file icon (name in the tooltip), length and Save rows blank but reserved.
+8. **The bar**, one 32 px row, the same in both views: boxed transport · boxed failure stepper (pin-shaped arrows; reserved with no failures) · the live box · `− 30 s +` · overview strip to the right edge; 4 px gaps, 24 px buttons. `− 30 s +`: − and + step the ladder; the value is a field: `45`, `45s`, `500ms`, `2m`, `1h`, `1:30`, held to 200 µs … 1 h; Enter applies, anything it can't read puts the old value back, Esc cancels (the field's own, never the Esc chain); each leaves the field. The bar's window box always equals the zoomed-in strip's range; in the Timeline view it is the brush. The zoomed-in strip spans the whole width above the bar (Tree view only). The stepper reads `n/N` only while the cursor is on failure n, else `N`. A cursor moved out of the window in the past or a file (a step, a failure, a Log row) brings the window along with the cursor two thirds into it, so a stepped-to pin is never on the edge; playing re-centres it. A failure's pin stands for the last leaf that failed in that root run (docs/architecture.md, "Failures").
+9. **The recorder lives in the rail**, a fixed-height stack above `?` and settings: dot (steady muted red, `--rec`, while recording: the one red that isn't Failure) · Save icon. No length readout: the recorder's tooltip and Save's give the length kept, Save's the size too. Offline: slashed ring, tooltip "Not recording · 2:27". File: file icon (name in the tooltip), the Save row blank but reserved.
 10. **The live box:** one fixed 94 px box, in the same place in every mode, that is both the mode and the action to leave it. A word plus a mark, so colour is never the only cue. Live and End are success-tinted and inert; Go live and Go to end are filled accent (the primary button). The past is drawn in the accent, never in Running's amber.
 
 | Mode | Live box | Time | Other cues |
 |---|---|---|---|
 | Live | `● Live`, success tint, inert | none | running caps spin |
-| Past | **Go live** (tooltip "Paused · End") | flag `2:21.5` | accent inset frame round the view shown (the canvas, or the Timeline and Log); spin stops |
-| Offline | `Offline` with the slashed ring, neutral | none (`12 s` since seen in its tooltip) | canvas stale styling; outage hatch grows; rail recorder shows the slashed ring and the length kept; at the head the play button stays ⏸ (the cursor still follows the head, and pausing there works) |
+| Past | **Go live** (tooltip "Paused · End", playing "Playing · End") | flag `2:21.5` | accent inset frame round the view shown (the canvas, or the Timeline and Log); spin stops |
+| Offline | `Offline` with the slashed ring, neutral | none (tooltip "Last seen 12 s ago", then the connection) | canvas stale styling; outage hatch grows; rail recorder shows the slashed ring; at the head the play button stays ⏸ (the cursor still follows the head, and pausing there works) |
 | File | `● End` at the end (success tint, inert), else **Go to end** | flag `2:21.5` | opens at the start, ▶ ready; no spin; no recorder |
 
 ## 8. Feedback and states
@@ -231,7 +231,7 @@ Rules:
 6. **Animate only to show cause and effect** (unfolded, camera moved, value changed). Nothing animates at rest.
 7. **Pulse and spin only for genuinely running things** (a running cap, the `+N` hiding one), only live with fresh data. They stop in past, offline, file and stale states.
 8. `prefers-reduced-motion`: all durations 0, static ¾ arc, fade off.
-9. **No layout shift:** changing numbers (clock, recorder length, counts) get tabular figures and a fixed `min-width`; hover and state never change a control's width; optional parts reserve their space or appear at the end of a row.
+9. **No layout shift:** changing numbers (clock, window length, counts) get tabular figures and a fixed `min-width`; hover and state never change a control's width; optional parts reserve their space or appear at the end of a row.
 10. **Undo, not confirm:** klein has no destructive actions; never a confirmation dialog. Save writes immediately; its tooltip or banner names the file.
 
 ## 9. Copy

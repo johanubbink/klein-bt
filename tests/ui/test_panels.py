@@ -574,7 +574,7 @@ class CameraTest(_PanelsCase):
 
 
 class RecorderTest(_PanelsCase):
-    """The rail's recorder (#recorder: its mark, the length kept and Save)."""
+    """The rail's recorder (#recorder: its mark and Save)."""
 
     def test_the_recorder_shows_the_kept_recording(self):
         b = self.browser
@@ -585,13 +585,13 @@ class RecorderTest(_PanelsCase):
             "() => window.kleinDebug().segments.reduce((n, s) => n + s.headSeq - s.startSeq, 0)")
         got = re.match(r"^Recording · (\d+:\d\d) · ([\d.]+)(k?) transitions · \d+ kB$", r["title"])
         self.assertTrue(got, r["title"])
-        # The rail: the length kept, as in the tooltip (m:ss below an hour).
-        self.assertEqual(r["length"], got.group(1))
         self.assertAlmostEqual(float(got.group(2)) * (1000 if got.group(3) else 1), count,
                                delta=max(30, count * 0.06))     # a few polls apart
-        self.assertEqual((r["state"], r["mark"]), ("on", "dot"))
+        # Recording: the steady red dot, the one red that isn't Failure.
+        self.assertEqual((r["state"], r["mark"], r["red"]), ("on", "dot", True))
         self.assertEqual((r["save"]["disabled"], r["save"]["hidden"]), (False, False))
-        self.assertRegex(r["save"]["title"], r"^Save recording · 1 tree run · \d+ kB$")
+        # Save's tooltip keeps the length and the size.
+        self.assertRegex(r["save"]["title"], r"^Save recording · \d+:\d\d · 1 tree run · \d+ kB$")
 
     def test_recorder_wording(self):
         """``KleinRecorder.summary`` on hand-made mirrors: lengths, counts,
@@ -617,34 +617,33 @@ class RecorderTest(_PanelsCase):
             s(rec({source: "file", name: "t11.btlog"}), "file", false),
           ];
         }"""
-        on = lambda text, length="10:00", note="": {"state": "on", "text": text, "note": note,
-                                                     "length": length}
-        off = lambda text: {"state": "off", "text": text, "note": "", "length": ""}
+        on = lambda text, note="": {"state": "on", "text": text, "note": note}
+        off = lambda text: {"state": "off", "text": text, "note": ""}
         self.assertEqual(self.browser.page.evaluate(cases), [
             on("Recording · 10:00 · 4800 transitions · 100 kB"),
-            on("Recording · 14:00 · 4800 transitions · 100 kB", "14:00"),
+            on("Recording · 14:00 · 4800 transitions · 100 kB"),
             on("Recording · 10:00 · 3.5M transitions · 244 MB",
                note="blackboard history: last 10 min (size limit)"),
-            on("Recording · 3:00 · 10 transitions · 100 kB", "3:00",
+            on("Recording · 3:00 · 10 transitions · 100 kB",
                note="transitions: last 3 min (size limit) · "
                     "blackboard history: last 1 min (size limit)"),
-            on("Recording · 1:06:30 · 4800 transitions · 100 kB", "1.1 h"),
+            on("Recording · 1:06:30 · 4800 transitions · 100 kB"),
             on("Recording · 10:00 · 4800 transitions"),
             on("Recording · 10:00 · 4800 transitions · <1 kB"),
             on("Recording · 10:00 · 4800 transitions · 1 kB"),
             off("Recording off (--record-buffer 0)"),
             off("Recording needs BehaviorTree.CPP ≥ 4.3.3"),
-            on("Recording · waiting for the robot", "0:00"),
-            on("Recording · waiting for the robot", "0:00"),
-            {"state": "offline", "text": "Not recording · 10:00", "note": "", "length": "10:00"},
-            {"state": "file", "text": "t11.btlog · 10:00 · 4800 transitions", "note": "",
-             "length": ""},
+            on("Recording · waiting for the robot"),
+            on("Recording · waiting for the robot"),
+            {"state": "offline", "text": "Not recording · 10:00", "note": ""},
+            {"state": "file", "text": "t11.btlog · 10:00 · 4800 transitions", "note": ""},
         ])
 
     def fits(self):
         """Per view, live and paused: the page's scroll width, the window's,
         the boxes of the bar's parts in order (transport, the stepper's slot,
-        the mode, the clock, the overview) and the bar's box."""
+        the live box, the clock, the window's length, the overview) and the
+        bar's box."""
         b, out = self.browser, []
         for view in ("timeline", "tree"):
             b.view(view)
@@ -656,16 +655,16 @@ class RecorderTest(_PanelsCase):
                 bar = b.bar()
                 widths = b.page.evaluate("() => [document.scrollingElement.scrollWidth, innerWidth]")
                 out.append([view, past, *widths,
-                            [bar["parts"][name] for name in ("transport", "stepper", "mode", "clock",
-                                                             "overview")], bar["box"]])
+                            [bar["parts"][name] for name in ("transport", "stepper", "live", "clock",
+                                                             "span", "overview")], bar["box"]])
         return out
 
     def test_one_width_whatever_it_says_and_the_bar_stays_one_row(self):
-        """A 12 h capped recording: the rail's length reads "12 h", uncut, at
-        the recorder's one width, which hovering doesn't change either; the
-        tooltip holds it all, the size-limit notes on a line of their own. In
-        a 700 px window the bar stays one row in both views, live and in the
-        past, its mode slot and clock in one place at one width, and the page
+        """A 12 h capped recording: the recorder keeps its one size, which
+        hovering doesn't change either; the tooltip holds it all, the
+        size-limit notes on a line of their own. In a 700 px window the bar
+        stays one row in both views, live and in the past, its live box,
+        clock and window length in one place at one width, and the page
         never scrolls sideways."""
         b = self.browser
         try:
@@ -689,16 +688,16 @@ class RecorderTest(_PanelsCase):
         finally:
             b.page.reload()
             b.page.set_viewport_size({"width": WIDTH, "height": HEIGHT})
-        self.assertEqual((rest["length"], rest["lengthCut"]), ("12 h", False))
         self.assertEqual(rest["title"], "Recording · 12:00:00 · 3.5M transitions · 244 MB\n"
                                         "transitions: last 12 h (size limit) · "
                                         "blackboard history: last 3 min (size limit)")
         for part, got in hovered.items():
             self.assertEqual(got["boxes"], rest["boxes"], f"hovering {part} moved the recorder")
-        # The mode slot and the clock keep their place and width, live or not.
-        slots = {tuple((i["left"], i["width"]) for i in items[2:4]) for *_, items, _ in fits}
+        # The live box, the clock and the window's length keep their place
+        # and width, live or not.
+        slots = {tuple((i["left"], i["width"]) for i in items[2:5]) for *_, items, _ in fits}
         self.assertEqual(len(slots), 1, slots)
-        self.assertEqual(slots.pop()[0][1], 76, "the mode slot's width")
+        self.assertEqual(slots.pop()[0][1], 94, "the live box's width")
         for view, past, page_width, window, items, bar in fits:
             with self.subTest(view=view, past=past):
                 self.assertLessEqual(page_width, window, "the page scrolls sideways")

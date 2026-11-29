@@ -1,13 +1,16 @@
 // bar.js — the bar (docs/ui-rules.md §7.8), one 32 px row: the transport
 // (oldest, previous, play/pause, next), the failure stepper (the pin-shaped
 // arrows, the failure mark and the count: "n/N" while the cursor is on
-// failure n, else N; its slot kept, empty, with no failures), the mode slot
-// and the clock; the overview strip after them is overview.js's. The mode
-// slot is one control in one place: the mode's mark and word (Live,
-// Offline, File), or in the past the Go live button in its place. The clock
-// counts up from the session's start (`2:21.5`), in a file over its length,
-// or offline the time since last seen; the absolute time is only its
-// tooltip. It also has the cursor keys' actions, each doing what its
+// failure n, else N; its slot kept, empty, with no failures), the live box,
+// the clock and − 30 s +; the overview strip after them is overview.js's.
+// The live box (§7.10) is one control in one place, the mode and the way
+// out of it: `● Live`, Go live in the past, `● End` at a file's end and Go
+// to end elsewhere in it, Offline. The clock counts up from the session's
+// start (`2:21.5`), in a file over its length, or offline the time since
+// last seen; the absolute time is only its tooltip. − 30 s + is the
+// window's length (KleinWindow): − and + step its ladder, and the length
+// can be typed (KleinWindow.parseSpan; Enter applies, Esc cancels). It
+// also has the cursor keys' actions, each doing what its
 // button does (app.js's key listener runs them), and makes the shared
 // cursor's moves from the bar: a step to the Log's previous or next row as
 // filtered, from either view (KleinLog.step), the previous or next failure
@@ -19,6 +22,7 @@
 
 import * as C from "./cursor.js";
 import * as F from "./format.js";
+import * as W from "./window.js";
 import * as KleinView from "./view.js";
 import * as KleinIcons from "./icons.js";
 import * as KleinLog from "./log.js";
@@ -105,11 +109,13 @@ const oldestButton = document.getElementById("tr-oldest");
 const prevButton = document.getElementById("tr-prev");
 const nextButton = document.getElementById("tr-next");
 const playButton = document.getElementById("tr-play");
-const modeSlot = document.getElementById("tr-mode");
-const modeWord = document.getElementById("tr-mode-word");
-const modeMark = document.getElementById("tr-mode-mark");
-const modeText = document.getElementById("tr-mode-text");
-const jumpButton = document.getElementById("tr-jump");
+const liveBox = document.getElementById("tr-live");
+const liveMark = document.getElementById("tr-live-mark");
+const liveWord = document.getElementById("tr-live-word");
+const spanGroup = document.getElementById("tr-span");
+const shorterButton = document.getElementById("tr-shorter");
+const longerButton = document.getElementById("tr-longer");
+const spanInput = document.getElementById("tr-span-value");
 const clockEl = document.getElementById("tr-clock");
 const steps = document.getElementById("tr-steps");
 const failPrev = document.getElementById("tr-fail-prev");
@@ -120,13 +126,21 @@ let painted = { pos: null, t: null };   // the position the bar last painted, an
 oldestButton.innerHTML = KleinIcons.icon("skipBack");
 prevButton.innerHTML = KleinIcons.icon("chevronLeft");
 nextButton.innerHTML = KleinIcons.icon("chevronRight");
-jumpButton.insertAdjacentHTML("beforeend", KleinIcons.icon("goLive"));
+shorterButton.innerHTML = KleinIcons.icon("minus");
+longerButton.innerHTML = KleinIcons.icon("plus");
 failPrev.innerHTML = KleinIcons.icon("pinPrev");
 failNext.innerHTML = KleinIcons.icon("pinNext");
 document.getElementById("tr-fail-mark").innerHTML = KleinIcons.statusMark("FAILURE");
 
-// The mode slot's mark and word, by mode; the past has Go live instead.
-const MODES = { live: ["dot", "Live"], offline: ["slashed", "Offline"], file: ["square", "File"] };
+// The live box's states: its mark (a mode mark before the word) or icon
+// (after it, on the two that act) and its word.
+const LIVE = {
+    live: { mark: "dot", word: "Live" },
+    end: { mark: "dot", word: "End" },
+    offline: { mark: "slashed", word: "Offline" },
+    "go-live": { icon: "goLive", word: "Go live" },
+    "go-end": { icon: "goLive", word: "Go to end" },
+};
 
 // At an opened file's end: nothing comes after it. (Offline, live still
 // follows the head, which moves on once the robot is back.)
@@ -145,8 +159,9 @@ function paintBar() {
     setAttr(oldestButton, "title", file ? "Start Home" : "Oldest Home");
     paintPlay(playing);
     paintSteps();
-    paintMode();
+    paintLive();
     paintClock();
+    paintSpan();
 }
 
 // The failure stepper: hidden (its slot kept) with no failures; each arrow
@@ -168,15 +183,49 @@ function paintPlay(playing) {
     setAttr(playButton, "title", playing ? "Pause Space" : "Play Space");
 }
 
-let markShown = null;
-function paintMode() {
-    const { mode, detail } = shown;
-    if (modeSlot.dataset.mode !== mode) modeSlot.dataset.mode = mode;
-    const [mark, word] = MODES[mode] || MODES.live;
-    if (markShown !== mark) modeMark.innerHTML = KleinIcons.modeMark(mark);
-    markShown = mark;
-    setText(modeText, word);
-    setAttr(modeWord, "title", detail || word);
+// The live box's state for the mode: a file is at its end while live.
+function liveState() {
+    const { mode } = shown;
+    if (mode === "past") return "go-live";
+    if (mode === "file") return pos && !pos.live ? "go-end" : "end";
+    return mode === "offline" ? "offline" : "live";
+}
+
+// Whether the live box acts: Go live, Go to end.
+function liveActs(state) {
+    return state === "go-live" || state === "go-end";
+}
+
+// Its tooltip: the connection in words; offline the time since last seen
+// first; on the two that act, where the cursor is and the key.
+function liveTitle(state) {
+    const { detail, offline } = shown;
+    if (liveActs(state)) return `${pos.mode === "playing" ? "Playing" : "Paused"} · End`;
+    if (state === "offline") return `Last seen ${F.since(offline)} ago${detail ? `\n${detail}` : ""}`;
+    return detail || LIVE[state].word;
+}
+
+function paintLive() {
+    const state = liveState();
+    const { mark, icon, word } = LIVE[state];
+    if (liveBox.dataset.mode !== shown.mode) liveBox.dataset.mode = shown.mode;
+    if (liveBox.dataset.state !== state) {
+        liveBox.dataset.state = state;
+        liveMark.innerHTML = mark ? KleinIcons.modeMark(mark) : KleinIcons.icon(icon);
+        liveBox.setAttribute("aria-disabled", String(!liveActs(state)));
+        liveBox.tabIndex = liveActs(state) ? 0 : -1;
+    }
+    setText(liveWord, word);
+    setAttr(liveBox, "title", liveTitle(state));
+}
+
+// − 30 s +: the window's length, hidden (its slot kept) without one; left
+// alone while it is being typed.
+function paintSpan() {
+    const w = W.get();
+    spanGroup.toggleAttribute("data-empty", !w);
+    const text = w ? F.formatWindow(w.span) : "";
+    if (document.activeElement !== spanInput && spanInput.value !== text) spanInput.value = text;
 }
 
 // The clock's words and tooltip for the mode, at the moment shown.
@@ -221,7 +270,37 @@ oldestButton.addEventListener("click", () => actions.oldest());
 prevButton.addEventListener("click", () => stepRow(-1));
 nextButton.addEventListener("click", () => stepRow(1));
 playButton.addEventListener("click", togglePlay);
-jumpButton.addEventListener("click", goLive);
+liveBox.addEventListener("click", () => {
+    if (liveActs(liveBox.dataset.state)) goLive();
+});
+shorterButton.addEventListener("click", () => W.step(-1));
+longerButton.addEventListener("click", () => W.step(1));
+W.onMove(paintSpan);
+// The typed length: the field selects all on focus (and on the click that
+// focused it); Enter applies what it names, anything else puts the old
+// length back; Esc cancels. Both leave the field, so the keys work at once,
+// and Esc stops here, before the dashboard's Esc chain.
+let selectOnUp = false;
+spanInput.addEventListener("focus", () => {
+    spanInput.select();
+    selectOnUp = true;
+});
+spanInput.addEventListener("mouseup", (event) => {
+    if (selectOnUp) event.preventDefault();
+    selectOnUp = false;
+});
+spanInput.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+        const us = W.parseSpan(spanInput.value);
+        if (us !== null) W.setSpan(us);
+    } else if (event.key !== "Escape") {
+        return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    spanInput.blur();
+});
+spanInput.addEventListener("blur", paintSpan);
 failPrev.addEventListener("click", () => stepFailure(-1));
 failNext.addEventListener("click", () => stepFailure(1));
 KleinLog.onPick(goTo);

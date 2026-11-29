@@ -35,6 +35,7 @@ import unittest
 from klein.recording import Recording
 from klein.streaming import Streamer, backfill_frames
 from tests.harness.model import Model, fmt_elapsed, fmt_log, fmt_range, fmt_span, names, transitions
+from tests.harness.probes import LONGER, SHORTER
 from tests.helpers import layout
 from tests.ui import LAYOUTS, DashboardCase, mid, overview_x
 
@@ -171,7 +172,7 @@ class EvictionTest(DashboardCase):
             now = self.page.evaluate("KleinTimeline.debug().span")
             if now == span:
                 return
-            self.page.click("#tl-zoom-in" if now > span else "#tl-zoom-out")
+            self.page.click(SHORTER if now > span else LONGER)
         self.fail(f"the window never reached {span} µs")
 
     def log_view(self):
@@ -341,7 +342,7 @@ class EvictionTest(DashboardCase):
         b.view("tree")
         self.addCleanup(b.view, "timeline")
         self.addCleanup(self.set_span, 30_000_000)
-        mode_left = lambda: b.bar()["parts"]["mode"]["left"]        # noqa: E731
+        mode_left = lambda: b.bar()["parts"]["live"]["left"]        # noqa: E731
         before = mode_left()
         synth = self.start()
         self.set_span(2_000_000)

@@ -34,7 +34,7 @@ from pathlib import Path
 from klein.recording import decode_state
 from tests.harness import btlog_ref
 from tests.harness.model import BB_SAMPLE, Model, fmt_elapsed, fmt_log, fmt_range, transitions
-from tests.harness.probes import BOARDS, GatewayProbe
+from tests.harness.probes import BACK_TO_LIVE, BOARDS, GatewayProbe
 from tests.helpers import T11_BOARDS, T11_SIDECAR, opened, sidecar_at, t11_sidecar
 from tests.ui import LAYOUTS, DashboardCase, mid, overview_span, overview_t
 
@@ -93,21 +93,21 @@ class OpenFileTest(DashboardCase):
     @classmethod
     def read_view(cls):
         """The cursor, the blackboard panel at it (``_READ_VIEW``) and the
-        bar's ``state``: its mode, the time shown, whether Go live shows and
-        whether the past's edge does."""
+        bar's ``state``: its mode, the time shown, the live box's state and
+        whether the past's edge shows."""
         view = cls.page.evaluate(_READ_VIEW)
         bar = cls.browser.bar()
-        return {**view, "state": [bar["mode"], bar["time"], bar["goLive"], bar["pastEdge"]]}
+        return {**view, "state": [bar["mode"], bar["time"], bar["live"]["state"], bar["pastEdge"]]}
 
     def view(self):
         self.frame()
         return self.read_view()
 
     def bar_lefts(self):
-        """Where the bar's mode, clock and overview start: nothing moves
-        while the file plays."""
+        """Where the bar's live box, clock, window length and overview
+        start: nothing moves while the file plays."""
         parts = self.browser.bar()["parts"]
-        return [parts[name]["left"] for name in ("mode", "clock", "overview")]
+        return [parts[name]["left"] for name in ("live", "clock", "span", "overview")]
 
     def clock(self, view):
         """The time shown at the cursor: the position over the file's
@@ -141,11 +141,12 @@ class OpenFileTest(DashboardCase):
         r, bar = self.browser.recorder(), self.browser.bar()
         span = (self.end - self.first) // 1_000_000
         self.assertEqual(r["title"], f"{T11.name} · 0:{span:02d} · {len(self.records)} transitions")
-        self.assertEqual((r["state"], r["mark"], r["length"], r["save"]["shown"]),
-                         ("file", "icon", "", False))
-        self.assertEqual(r["rows"], [16, 16, 24], "the length and Save rows blank but kept")
-        self.assertEqual((bar["mode"], bar["word"]), ("file", "File"))
-        self.assertEqual(bar["detail"], f"No robot — viewing {T11.name}")
+        self.assertEqual((r["state"], r["mark"], r["red"], r["save"]["shown"]),
+                         ("file", "icon", False, False))
+        self.assertEqual(r["rows"], [16, 24], "the Save row blank but kept")
+        at_end = self.view()["pos"]["live"]
+        self.assertEqual((bar["mode"], bar["live"]["state"], bar["live"]["word"]),
+                         ("file", *(("end", "End") if at_end else ("go-end", "Go to end"))))
         self.assertEqual(self.browser.banners(), [])
 
     def test_the_overview_spans_the_file(self):
@@ -206,7 +207,7 @@ class OpenFileTest(DashboardCase):
         view = self.opened
         self.assertEqual((view["pos"]["t"], view["pos"]["live"], view["pos"]["mode"]),
                          (self.segment.t_start, False, "paused"))
-        self.assertEqual(view["state"], ["file", self.clock(view), False, False])
+        self.assertEqual(view["state"], ["file", self.clock(view), "go-end", False])
         self.assertEqual(self.opened_play, ["Play", False])
         self.browser.go_live()
         self.page.evaluate("() => { document.getElementById('log-body').scrollTop = 0; }")
@@ -215,14 +216,14 @@ class OpenFileTest(DashboardCase):
         self.browser.clear_selection()              # the row's node: so Esc goes live, below
         view = self.view()
         self.assertEqual(view["pos"]["seq"], 1)
-        self.assertEqual(view["state"], ["file", self.clock(view), False, False],
-                         "a file has no live and no past: File, no Go live, no edge")
+        self.assertEqual(view["state"], ["file", self.clock(view), "go-end", False],
+                         "a file has no live and no past: Go to end, no edge")
         bar = self.bar_lefts()
         seen = []
         while not seen or view["pos"]["seq"] != seen[-1]:   # the last row: it stays put
             seen.append(view["pos"]["seq"])
             self.assert_view_at(view)
-            self.assertEqual(view["state"], ["file", self.clock(view), False, False])
+            self.assertEqual(view["state"], ["file", self.clock(view), "go-end", False])
             self.browser.key("ArrowDown")
             view = self.view()
         self.assertEqual(seen, list(range(1, len(self.records) + 1)))
@@ -249,17 +250,23 @@ class OpenFileTest(DashboardCase):
                 "document.getElementById('tr-play').getAttribute('aria-label') === 'Pause'",
                 timeout=3000)
             self.page.click("#tr-play")
-        # Back to the end (Esc, End): "live" is the file's last state.
-        for how in ("Escape", "End"):
+        # Back to the end (Esc, End, Go to end): "live" is the file's last
+        # state, where the live box reads End and does nothing.
+        for how in ("Escape", "End", "Go to end"):
             if how != "Escape":                     # (Esc: from Home)
                 self.page.click("#tr-prev")         # from the end: the last row
                 self.assertEqual(self.view()["pos"]["seq"], len(self.records))
                 self.assertFalse(self.view()["pos"]["live"])
-            self.browser.key(how)
+            if how == "Go to end":
+                self.page.click(BACK_TO_LIVE)
+            else:
+                self.browser.key(how)
             view = self.view()
             self.assertTrue(view["pos"]["live"], how)
             self.assertEqual(view["pos"]["seq"], len(self.records), how)
-            self.assertEqual(view["state"], ["file", self.clock(view), False, False], how)
+            self.assertEqual(view["state"], ["file", self.clock(view), "end", False], how)
+            live = self.browser.bar()["live"]
+            self.assertEqual((live["word"], live["title"]), ("End", f"No robot — viewing {T11.name}"))
             self.assert_view_at(view)
         self.assertEqual(self.bar_lefts(), bar, "nothing in the bar moved")
         # At the end nothing advances, so nothing pauses: ▶ is off, Space does

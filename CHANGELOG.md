@@ -51,7 +51,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Timeline rows select**: a label selects, a bar selects and seeks; soft bars capped in their outcome.
 - **Times count up from the session's start** (`2:21.5`) on the clock, strips, axis and Log, and hold still when old data is dropped; the time of day is in the tooltips.
 - **A quieter Log**: Time, status mark, Node, Change ("Idle → Running"); a row's click selects its node, its hover outlines it.
-- **The Timeline's fit button is gone** (R fits); its zoom moves beside the axis.
+- **The Timeline's fit button is gone** (R fits).
+- **The bar's live box and `− 30 s +`**: `● Live`, Go live, `● End` / Go to end, Offline in one box; the window's length is typed or stepped in the bar; the recorder's dot is red while recording.
 - **"Save failed" stays until dismissed**; news that asks for nothing still fades.
 - **Popovers fade in and stay beside their button when the window resizes.**
 - **The rail's Tree icon is named "Blackboard" while it folds the panel**, for screen readers too.

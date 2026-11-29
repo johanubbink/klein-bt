@@ -25,9 +25,9 @@
 <body>
 
     <!-- The rail (rail.js): the two views at the top; at the bottom the
-         recorder (recorder.js: its mark, the length kept and Save, one
-         fixed-height stack in every mode), then the key sheet and the
-         settings, each a click popover. -->
+         recorder (recorder.js: its mark and Save, one fixed-height stack in
+         every mode), then the key sheet and the settings, each a click
+         popover. -->
     <nav id="rail" aria-label="Views">
         <button id="rail-tree" class="icon-button" type="button" data-view="tree"
                 aria-label="Tree" aria-pressed="true"></button>
@@ -35,7 +35,7 @@
                 aria-label="Timeline" aria-pressed="false"></button>
         <span class="rail-space"></span>
         <div id="recorder" data-state="on">
-            <span id="rec-info"><span id="rec-mark"></span><span id="rec-len"></span></span>
+            <span id="rec-info"><span id="rec-mark"></span></span>
             <span id="rec-save-slot"><button id="rec-save" class="icon-button" type="button"
                     aria-label="Save" disabled></button></span>
         </div>
@@ -72,22 +72,13 @@
          edge. Each scrolls on its own; the search field filters both. -->
     <main id="timeline-view" aria-label="Timeline">
         <!-- Filled by timeline.js: the axis stays at the top, beside the
-             corner (the window's zoom), then a section per subtree, each
-             header sticking while its section scrolls under it. -->
+             corner, then a section per subtree, each header sticking while
+             its section scrolls under it. -->
         <div id="tl-panel">
             <div class="tl-head">
                 <div id="tl-corner">
                     <!-- Where the kept history starts, when it is in the window. -->
                     <span id="tl-dropped-note" hidden></span>
-                    <!-- The window's length (rules §4.7): − shortens it (zooms
-                         in), + lengthens it (zooms out). -->
-                    <div id="tl-zoom" class="button-group" role="group" aria-label="Timeline window">
-                        <button id="tl-zoom-in" class="icon-button" type="button"
-                                aria-label="Shorter window" title="Shorter window"></button>
-                        <span id="tl-window" title="The window"></span>
-                        <button id="tl-zoom-out" class="icon-button" type="button"
-                                aria-label="Longer window" title="Longer window"></button>
-                    </div>
                 </div>
                 <div id="tl-ruler" title="Click or drag to move the playhead">
                     <div id="tl-runs" aria-hidden="true"></div>
@@ -140,11 +131,11 @@
     <!-- The bar (bar.js; docs/ui-rules.md §7.8), one 32 px row right
          of the rail in both views: the transport, the failure stepper (the
          pin-shaped arrows, the failure mark and "n/N"; the slot kept with no
-         failures), the mode slot (the mode's mark and word, or in the past
-         Go live in its place), the clock and the overview strip
-         (overview.js) to the right edge. -->
+         failures), the live box (the mode, and the way back to live or a
+         file's end), the clock, − 30 s + (the window's length, typed or
+         stepped) and the overview strip (overview.js) to the right edge. -->
     <footer id="bar" aria-label="Transport">
-        <div id="transport" class="button-group" role="group" aria-label="Playback">
+        <div id="transport" class="boxed" role="group" aria-label="Playback">
             <button id="tr-oldest" class="icon-button" type="button" aria-label="Oldest"></button>
             <button id="tr-prev" class="icon-button" type="button"
                     aria-label="Previous transition" title="Previous transition ←"></button>
@@ -152,7 +143,7 @@
             <button id="tr-next" class="icon-button" type="button"
                     aria-label="Next transition" title="Next transition →"></button>
         </div>
-        <div id="tr-steps" role="group" aria-label="Failures">
+        <div id="tr-steps" class="boxed" role="group" aria-label="Failures">
             <button id="tr-fail-prev" class="icon-button" type="button"
                     aria-label="Previous failure" title="Previous failure Shift+←"></button>
             <span id="tr-fail-mark"></span>
@@ -160,12 +151,18 @@
             <button id="tr-fail-next" class="icon-button" type="button"
                     aria-label="Next failure" title="Next failure Shift+→"></button>
         </div>
-        <div id="tr-mode" data-mode="offline">
-            <span id="tr-mode-word"><span id="tr-mode-mark"></span><span id="tr-mode-text"></span></span>
-            <button id="tr-jump" class="primary-button" type="button" aria-label="Go live"
-                    title="Paused · End">Go live</button>
-        </div>
+        <button id="tr-live" type="button" data-mode="offline"
+                aria-disabled="true"><span id="tr-live-mark"></span><span
+                id="tr-live-word"></span></button>
         <span id="tr-clock" data-time></span>
+        <div id="tr-span" class="boxed" role="group" aria-label="Window">
+            <button id="tr-shorter" class="icon-button" type="button"
+                    aria-label="Shorter window" title="Shorter window"></button>
+            <input id="tr-span-value" type="text" aria-label="Window length" title="Window length"
+                   autocomplete="off" spellcheck="false">
+            <button id="tr-longer" class="icon-button" type="button"
+                    aria-label="Longer window" title="Longer window"></button>
+        </div>
         <div id="overview" aria-label="Recording"></div>
     </footer>
 

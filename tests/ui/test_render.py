@@ -277,14 +277,12 @@ class RenderTest(DashboardCase):
                     # ...and the transport has nothing to step through:
                     # Live, no time (nothing recorded), no Go live and no zoom.
                     bar = b.bar()
-                    self.assertEqual({k: bar[k] for k in ("mode", "word", "time", "goLive")},
-                                     {"mode": "live", "word": "Live", "time": "",
-                                      "goLive": False})
+                    self.assertEqual({k: bar[k] for k in ("mode", "time", "goLive", "span")},
+                                     {"mode": "live", "time": "", "goLive": False, "span": ""})
+                    self.assertEqual(bar["live"]["state"], "live")
                     self.assertEqual(b.page.evaluate(
                         "() => ['tr-oldest', 'tr-prev', 'tr-play', 'tr-next'].map(id =>"
                         " document.getElementById(id).disabled)"), [True] * 4)
-                    self.assertFalse(b.page.evaluate(
-                        "document.getElementById('tl-zoom').getClientRects().length > 0"))
                     b.screenshot(SHOTS, name)
                     # Keys changing at every sample settle into the streaming
                     # mark: every row painted > 3 s into the watch is
@@ -1262,9 +1260,10 @@ class RenderTest(DashboardCase):
                 self.assertTrue(stale["stale"])
                 self.assertEqual(set(stale["animations"]) - {"none"}, set(), "still pulsing")
                 offline, rec = b.bar(), b.recorder()
-                self.assertEqual({k: offline[k] for k in ("mode", "word", "goLive")},
-                                 {"mode": "offline", "word": "Offline", "goLive": False})
-                self.assertEqual((rec["state"], rec["mark"]), ("offline", "slashed"))
+                self.assertEqual((offline["mode"], offline["goLive"]), ("offline", False))
+                self.assertEqual((offline["live"]["state"], offline["live"]["word"]), ("offline", "Offline"))
+                self.assertRegex(offline["live"]["title"], r"^Last seen \d+ s ago\n.")
+                self.assertEqual((rec["state"], rec["mark"], rec["red"]), ("offline", "slashed", False))
                 self.assertRegex(offline["time"], r"^\d+ s$")
                 self.assertRegex(offline["timeTip"], r"^Last seen \d\d:\d\d:\d\d\.\d · ")
                 b.page.wait_for_function(f"(c) => {SHOWN_TIME} !== c", arg=offline["time"], timeout=3000)

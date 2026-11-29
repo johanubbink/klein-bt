@@ -73,6 +73,7 @@
     --color-SUCCESS: #4cb865;
     --color-FAILURE: #f47a72;
     --color-SKIPPED: #74a2f2;
+    --rec: #d9837d;                 /* the recorder's steady dot: a muted red, not Failure */
     --color-TRANSITION: #56606b;    /* a "was X" outline */
     --on-status: #16191d;           /* a glyph or word on a filled status mark */
 
@@ -110,6 +111,7 @@
     --color-SUCCESS: #1a7f37;
     --color-FAILURE: #cf222e;
     --color-SKIPPED: #0550ae;
+    --rec: #b4434b;
     --color-TRANSITION: #afb8c1;
     --on-status: #ffffff;
     --type-Control: #6639ba;
@@ -142,6 +144,7 @@
         --color-SUCCESS: #1a7f37;
         --color-FAILURE: #cf222e;
         --color-SKIPPED: #0550ae;
+        --rec: #b4434b;
         --color-TRANSITION: #afb8c1;
         --on-status: #ffffff;
         --type-Control: #6639ba;
@@ -165,6 +168,10 @@
     /* A blackboard value that just changed. */
     --changed: var(--accent);
     --node-fill: var(--subtree-fill-0);
+    /* The live box in Live and at a file's End (rules §2.5): success-tinted. */
+    --live-bg: color-mix(in srgb, var(--color-SUCCESS) 16%, var(--panel-bg));
+    --live-line: color-mix(in srgb, var(--color-SUCCESS) 35%, var(--panel-bg));
+    --live-ink: color-mix(in srgb, var(--color-SUCCESS) 45%, var(--text-main));
     /* A finished Success cap, toned down so Running and Failure dominate,
        yet dark enough (light enough in Dim) for its --on-status check. */
     --cap-SUCCESS: color-mix(in srgb, var(--color-SUCCESS) 75%, var(--node-fill));
@@ -275,12 +282,12 @@ body[data-view="timeline"] #sidebar { visibility: hidden; }
     border-right: 1px solid var(--rule);
 }
 .rail-space { flex: 1; }
-/* The recorder (recorder.js; rules §7.9): its mark (16), the length kept
-   (16) and Save (24), one height in every mode, the rows kept blank for an
-   opened file. Its tooltip is #rec-info's. */
+/* The recorder (recorder.js; rules §7.9): its mark (16) and Save (24), one
+   height in every mode, Save's row kept blank for an opened file. Its
+   tooltip is #rec-info's. */
 #recorder {
     width: 100%;
-    height: 56px;
+    height: 40px;
     flex: none;
     display: flex;
     flex-direction: column;
@@ -290,12 +297,8 @@ body[data-view="timeline"] #sidebar { visibility: hidden; }
 #rec-info { display: flex; flex-direction: column; align-items: center; width: 100%; }
 #rec-mark { height: 16px; display: flex; align-items: center; justify-content: center; }
 #rec-mark .icon { width: 14px; height: 14px; }
+#recorder[data-state="on"] .mode-mark { color: var(--rec); }
 #recorder:not([data-state="on"]) .mode-mark { color: var(--text-faint); }
-#rec-len {
-    height: 16px;
-    font: 400 var(--fs-1)/16px var(--font-mono);
-    font-variant-numeric: tabular-nums;
-}
 #rec-save-slot { height: var(--ctl); display: flex; }
 #rail [aria-pressed="true"], #rail [aria-expanded="true"] {
     background: var(--selected);
@@ -1051,13 +1054,12 @@ body.viewing-past .fold-toggle.running .fold-pill { animation: none; }
 }
 
 /* ------------------------------------------------------------------ */
-/* The bar — transport, mode, clock, overview (rules §7.8)              */
+/* The bar — transport, stepper, live box, clock, − 30 s +, overview    */
 /* ------------------------------------------------------------------ */
 /* One 32 px row along the bottom, right of the rail, in both views (the
-   Blackboard panel ends above it): the transport, the failure stepper's
-   slot (empty for now), the mode slot, the clock and the overview to the
-   right edge. Fixed widths, so nothing moves between modes but the file
-   clock. The camera's viewport ends at its top edge. */
+   Blackboard panel ends above it), packed (rules §7.8): 4 px between the
+   groups and at the ends. Fixed widths, so nothing moves between modes but
+   the file clock. The camera's viewport ends at its top edge. */
 #bar {
     position: absolute;
     left: var(--rail);
@@ -1067,88 +1069,123 @@ body.viewing-past .fold-toggle.running .fold-pill { animation: none; }
     z-index: 12;
     display: flex;
     align-items: center;
-    padding: 0 var(--sp-2);
+    gap: var(--sp-1);
+    padding: 0 var(--sp-1);
     background: var(--panel-bg);
     border-top: 1px solid var(--rule);
     font: 400 var(--fs-2)/16px var(--font-ui);
     color: var(--text-main);
     white-space: nowrap;
 }
-/* A button group (rules §3, row 4): joined, no gaps, no outer border. */
-.button-group { display: flex; flex: none; align-items: center; }
+/* A boxed group (rules §3, row 4): one 24 px box, 1 px border, r4; its
+   buttons fill it edge to edge. */
+.boxed {
+    flex: none;
+    display: flex;
+    align-items: center;
+    height: var(--ctl);
+    box-sizing: border-box;
+    border: 1px solid var(--border-color);
+    border-radius: var(--r-1);
+    overflow: hidden;
+}
+.boxed .icon-button { width: 22px; height: 22px; border-radius: 0; }
 /* The failure stepper (rules §7.8): the pin-shaped arrows round the
    failure mark and "n/N"; with no failures its slot stays, empty. Wide
    enough for "9999/9999". */
-#tr-steps {
-    flex: none;
-    width: 128px;
-    margin-left: var(--sp-2);
-    display: flex;
-    align-items: center;
-    gap: 2px;
-}
+#tr-steps { width: 128px; gap: 2px; }
 #tr-steps[data-empty] { visibility: hidden; }
 #tr-fail-mark { display: inline-flex; }
 #tr-fail-mark .mk { width: 14px; height: 14px; }
 #tr-fail-count {
-    min-width: 28px;
+    flex: 1;
     text-align: center;
     color: var(--text-muted);
     font-variant-numeric: tabular-nums;
 }
-/* The mode slot (rules §7.10): the mode's mark and word, or in the past Go
-   live in its place, one width in every mode. */
-#tr-mode { flex: none; width: 76px; margin-left: 20px; display: flex; align-items: center; }
-#tr-mode-word {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
+/* The live box (rules §7.10): one 94 px box in every mode, a word and a
+   mark. Live and End success-tinted and inert; Go live and Go to end the
+   primary button (rules §3, row 3), their icon after the word; Offline
+   neutral. */
+#tr-live {
+    flex: none;
+    width: 94px;
     height: var(--ctl);
-    font-weight: 500;
-}
-#tr-mode[data-mode="offline"] #tr-mode-word, #tr-mode[data-mode="file"] #tr-mode-word {
-    color: var(--text-muted);
-}
-#tr-mode[data-mode="past"] #tr-mode-word, #tr-mode:not([data-mode="past"]) #tr-jump { display: none; }
-/* A mode mark (rules §3, row 10): Live a filled success dot, Offline a
-   muted slashed ring, File a muted square; the rail's recorder a neutral
-   dot or the slashed ring. */
-.mode-mark { width: 10px; height: 10px; flex: none; display: block; }
-.mode-mark[data-mark="dot"], .mode-mark[data-mark="square"] { fill: currentColor; }
-.mode-mark[data-mark="slashed"] { fill: none; stroke: currentColor; stroke-width: 1.5px; }
-#tr-mode[data-mode="live"] .mode-mark { color: var(--color-SUCCESS); }
-/* The primary button (rules §3, row 3): only Go live, in the past. */
-.primary-button {
-    height: var(--ctl);
-    width: 100%;
+    box-sizing: border-box;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: var(--sp-1);
     padding: 0 var(--sp-2);
-    border: 0;
+    border: 1px solid var(--border-color);
     border-radius: var(--r-1);
-    background: var(--accent);
-    color: var(--panel-bg);
+    background: transparent;
+    color: var(--text-muted);
     font: 500 var(--fs-2)/16px var(--font-ui);
-    cursor: pointer;
+    cursor: default;
     transition: background-color var(--t-fast);
 }
-.primary-button:hover { background: color-mix(in srgb, var(--accent) 85%, var(--text-main)); }
-.primary-button:focus { outline: none; }
-.primary-button:focus-visible { box-shadow: 0 0 0 2px var(--panel-bg), 0 0 0 4px var(--accent); }
-.primary-button .icon { width: 14px; height: 14px; }
+#tr-live-mark { display: inline-flex; }
+#tr-live[data-state="live"], #tr-live[data-state="end"] {
+    background: var(--live-bg);
+    border-color: var(--live-line);
+    color: var(--live-ink);
+}
+#tr-live[data-state="live"] .mode-mark, #tr-live[data-state="end"] .mode-mark {
+    color: var(--color-SUCCESS);
+}
+#tr-live[data-state^="go"] {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--panel-bg);
+    cursor: pointer;
+}
+#tr-live[data-state^="go"]:hover { background: color-mix(in srgb, var(--accent) 85%, var(--text-main)); }
+#tr-live[data-state^="go"] #tr-live-mark { order: 1; }
+#tr-live:focus { outline: none; }
+#tr-live:focus-visible { box-shadow: 0 0 0 2px var(--panel-bg), 0 0 0 4px var(--accent); }
+#tr-live .icon { width: 14px; height: 14px; }
+/* A mode mark (rules §3, row 10): Live and End a filled success dot,
+   Offline a muted slashed ring; the rail's recorder its red dot or the
+   slashed ring. */
+.mode-mark { width: 10px; height: 10px; flex: none; display: block; }
+.mode-mark[data-mark="dot"] { fill: currentColor; }
+.mode-mark[data-mark="slashed"] { fill: none; stroke: currentColor; stroke-width: 1.5px; }
 /* The clock: left-aligned, tabular, wide enough for "−2:03.4" whatever it
    says (only the file clock, "0:12.4 / 0:47.3", is wider); offline muted. */
 #tr-clock {
     flex: none;
     min-width: calc(7ch + 1px);     /* the minus sign is a hair wider than a digit */
-    margin-left: var(--sp-2);
     font: 500 var(--fs-3)/18px var(--font-mono);
     font-variant-numeric: tabular-nums;
 }
 #tr-clock[data-mode="offline"] { color: var(--text-muted); }
 .tr-of { color: var(--text-faint); }
+/* − 30 s +: the window's length between its buttons, a field to type
+   one; hidden, its slot kept, without a window. */
+#tr-span[data-empty] { visibility: hidden; }
+#tr-span-value {
+    width: 52px;
+    height: 22px;
+    box-sizing: border-box;
+    padding: 0 var(--sp-1);
+    border: 0;
+    border-left: 1px solid var(--border-color);
+    border-right: 1px solid var(--border-color);
+    background: transparent;
+    color: var(--text-muted);
+    font: 400 var(--fs-2)/22px var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    cursor: text;
+}
+#tr-span-value:hover { background: var(--hover); color: var(--text-main); }
+#tr-span-value:focus {
+    outline: none;
+    background: var(--bg-color);
+    color: var(--text-main);
+    box-shadow: inset 0 0 0 1px var(--accent);
+}
 
 /* The grips: the sidebar's right edge and the Log's top edge, a pill in the
    middle that only says so. */
@@ -1265,7 +1302,7 @@ body.viewing-past .fold-toggle.running .fold-pill { animation: none; }
     background: var(--text-main);
     pointer-events: none;
 }
-#overview { flex: 1 1 auto; min-width: 24px; align-self: stretch; margin-left: var(--sp-3); }
+#overview { flex: 1 1 auto; min-width: 24px; align-self: stretch; }
 #overview .ov-strip { top: 6px; height: 20px; }
 #zoomed {
     position: absolute;
@@ -1525,14 +1562,6 @@ body[data-mode="past"] .log-row[data-cursor] { box-shadow: inset 4px 0 0 var(--a
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    color: var(--text-muted);
-}
-#tl-zoom { margin-left: auto; }
-#tl-window {
-    min-width: 4.5em;
-    text-align: center;
-    font: 400 var(--fs-2)/16px var(--font-mono);
-    font-variant-numeric: tabular-nums;
     color: var(--text-muted);
 }
 /* The axis: press or drag anywhere on it to move the playhead. The root's

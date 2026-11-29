@@ -56,7 +56,8 @@ import unittest
 from pathlib import Path
 
 from tests.harness.model import Model, fmt_abs, fmt_elapsed, name_filter, names
-from tests.harness.probes import BACK_TO_LIVE, NEXT_FRAME, SHOWN_TIME, SHOWN_TIME_TIP
+from tests.harness.probes import (BACK_TO_LIVE, GO_SHOWN, LONGER, MODE, NEXT_FRAME, SHORTER, SHOWN_TIME,
+                                   SHOWN_TIME_TIP)
 from tests.harness.targets import ReplayTarget
 from tests.ui import CARD_LABELS, LAYOUTS, DashboardCase, links, mid, overview_t, overview_x, running_path
 
@@ -77,8 +78,7 @@ _READ = """() => ({
   past: document.body.classList.contains('viewing-past'),
   time: """ + SHOWN_TIME + """,
   timeTip: """ + SHOWN_TIME_TIP + """,
-  state: [document.getElementById('tr-mode').dataset.mode,
-          document.getElementById('tr-jump').getClientRects().length > 0],
+  state: [""" + MODE + """, """ + GO_SHOWN + """],
   tl: KleinTimeline.debug(),
 })"""
 # Live, or the robot frozen for the play to the head (SIGSTOP) long enough
@@ -551,7 +551,7 @@ class TimelineTest(DashboardCase):
 
     def test_zoom_keeps_the_playhead_and_pans(self):
         # − shortens the window, + lengthens it.
-        shorter, longer = "#tl-zoom-in", "#tl-zoom-out"
+        shorter, longer = SHORTER, LONGER
         # A recording of 6 s at least, run alone too: the first window a
         # second shorter than it (below) is then longer than 2 s.
         self.page.wait_for_function(
@@ -582,7 +582,7 @@ class TimelineTest(DashboardCase):
         self.zoom_while(shorter, "s > 2e6")
         tl = self.page.evaluate("() => KleinTimeline.debug()")
         self.assertEqual(tl["span"], 2_000_000)
-        self.assertEqual(self.page.text_content("#tl-window"), "2 s")
+        self.assertEqual(self.browser.bar()["span"], "2 s")
         # The playhead keeps its place on screen.
         self.assertGreater(before["span"], tl["span"])
         x = lambda d: d["left"] + (d["pos"]["t"] - d["t0"]) * d["width"] / d["span"]
@@ -630,7 +630,7 @@ class TimelineTest(DashboardCase):
                         self.browser.go_live()
                     self.set_span(2_000_000)
                     self.page.click(shorter)
-                    self.assertNotEqual(self.page.evaluate("document.activeElement.id"), "tl-zoom-in")
+                    self.assertNotEqual(self.page.evaluate("document.activeElement.id"), "tr-shorter")
                     self.set_span(2_000_000)
                     for other in ("Alt+r", "Shift+R"):
                         self.page.keyboard.press(other)
@@ -664,6 +664,34 @@ class TimelineTest(DashboardCase):
         finally:
             self.set_span(30_000_000)
 
+    def test_a_typed_window_length_applies_on_enter_and_esc_cancels_it(self):
+        """The bar's window length can be typed, in either view: Enter
+        applies it (held to the ladder's 200 µs … 1 h), text naming no length
+        puts the old one back, and Esc cancels it without starting the Esc
+        chain, so the selection stays. Each leaves the field, so the keys
+        work at once."""
+        b = self.browser
+        self.addCleanup(self.set_span, 30_000_000)
+        span = lambda: self.page.evaluate("KleinTimeline.debug().span")     # noqa: E731
+        for view in ("tree", "timeline"):
+            with self.subTest(view=view):
+                b.view(view)
+                self.set_span(30_000_000)
+                self.frame()
+                for typed, shown, us in (("45", "45 s", 45e6), ("500ms", "500 ms", 5e5),
+                                         ("2 parsecs", "500 ms", 5e5), ("2h", "60 min", 3.6e9),
+                                         ("1:30", "1.5 min", 9e7)):
+                    self.assertEqual(b.type_span(typed)["span"], shown, typed)
+                    self.assertEqual(span(), us, typed)
+                    self.assertTrue(b.focus_released(), typed)
+                b.select(PICKLOCK)
+                self.assertEqual(b.type_span("2m", key="Escape")["span"], "1.5 min")
+                self.assertEqual(span(), 9e7)
+                self.assertTrue(b.focus_released())
+                self.assertEqual(b.selection(), {"kind": "node", "uid": PICKLOCK},
+                                 "Esc in the field is the field's")
+                b.clear_selection()
+
     def test_the_overview_box_is_the_window(self):
         """In the Timeline view the bar's box is the brush: the Timeline's
         window. Live, it ends at the strip's right edge, and it follows the
@@ -686,7 +714,7 @@ class TimelineTest(DashboardCase):
             v = overview("live")            # its box at the strip's right edge
             self.browser.screenshot("overview", "live")
             self.assertTrue(v["tl"]["pos"]["live"] and v["tl"]["follow"])
-            for button in ["#tl-zoom-in"] * 4 + ["#tl-zoom-out", "r", "#tl-zoom-in"]:
+            for button in [SHORTER] * 4 + [LONGER, "r", SHORTER]:
                 if button == "r":
                     page.keyboard.press(button)
                 else:

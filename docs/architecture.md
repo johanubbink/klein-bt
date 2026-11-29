@@ -68,7 +68,7 @@ The code:
   [Search](#search)); `rail.js` is the rail: the view shown and its popovers,
   `keysheet.js` and `settings.js` (see [The rail](#the-rail)), and
   `recorder.js` its recorder and Save. `bar.js` is the bar (its buttons,
-  stepper, mode, clock and the cursor keys' actions) and `overview.js` the
+  stepper, live box, clock, − 30 s + and the cursor keys' actions) and `overview.js` the
   overview strips (see [The bar and strips](#the-bar-and-strips)). The Timeline view holds
   `timeline.js` (the Timeline: its painting and gestures, over `rows.js`,
   its rows and their folds, and `tracks.js`, what is drawn along its axis,
@@ -974,8 +974,7 @@ are `aria-pressed` for the view shown.
 rail, above the bar and left of its right column (`#tl-side`,
 `--inspector-width` wide: the search field, the tree map `#tl-map`, the
 inspector): the Timeline (`#tl-panel`, see
-[The Timeline view](#the-timeline-view); the window's zoom in its corner,
-`#tl-corner`) takes what the Log leaves, each scrolling on its own. The Log (`#log-panel`, log.js)
+[The Timeline view](#the-timeline-view)) takes what the Log leaves, each scrolling on its own. The Log (`#log-panel`, log.js)
 is a panel under it with a header (`Log`, its row count, a fold button):
 its top edge drags it between 100 px and all but 120 px of the view, a
 double-click on the edge or the button folds it to its header and back,
@@ -1015,29 +1014,28 @@ opens them; their content is `keysheet.js`'s and `settings.js`'s `build()`. Data
 ### The recorder
 
 The recorder ([`klein/static/recorder.js`](../klein/static/recorder.js);
-rules §7.9) is a stack above `?` and the settings, 56 px high in every mode:
-a mark (16 px), the length kept (16 px, `--fs-1` monospace) and Save (24 px).
-Its tooltip (on the mark and the length) is the whole summary
+rules §7.9) is a stack above `?` and the settings, 40 px high in every mode:
+a mark (16 px) and Save (24 px). Its tooltip (on the mark) is the whole summary
 (`KleinRecorder.summary(rec, support, online)`), from the browser's mirror,
 the `robot` frame's `recording` and whether the robot is reachable:
 
-| State | Mark | Length | Tooltip |
-|---|---|---|---|
-| `on`: klein records | a neutral dot (red means Failure) | `2:27`; from an hour `1.0 h`, `12 h` (`format.js` `railLen`) | `Recording · 2:27 · 4800 transitions · 60 kB` |
-| `offline`: the robot or klein is gone, what was kept stays | a slashed ring | as `on` | `Not recording · 2:27` |
-| `off`: `--record-buffer 0`, or a robot that can't record | a slashed ring | blank | `Recording off (--record-buffer 0)`, `Recording needs BehaviorTree.CPP ≥ 4.3.3` |
-| `file`: an opened file | a file icon | blank, its row kept | `t11.btlog · 0:09 · 90 transitions` |
+| State | Mark | Tooltip |
+|---|---|---|
+| `on`: klein records | a steady muted-red dot (`--rec`, the one red that isn't Failure) | `Recording · 2:27 · 4800 transitions · 60 kB` |
+| `offline`: the robot or klein is gone, what was kept stays | a slashed ring | `Not recording · 2:27` |
+| `off`: `--record-buffer 0`, or a robot that can't record | a slashed ring | `Recording off (--record-buffer 0)`, `Recording needs BehaviorTree.CPP ≥ 4.3.3` |
+| `file`: an opened file | a file icon | `t11.btlog · 0:09 · 90 transitions` |
 
 The length is the span actually kept, head back to the oldest retained
 record (a slow tree keeps up to a chunk more than `--record-buffer`, a size
-cap less), in full in the tooltip (`hms`); before the robot's first records
-it reads `0:00` and the tooltip `Recording · waiting for the robot`. Counts
+cap less), in full (`hms`); before the robot's first records the tooltip
+reads `Recording · waiting for the robot`. Counts
 follow rules §9.5 (`4800`, then `12.3k`, `3.5M`); under 500 bytes the size
 reads `<1 kB`. The size is the `head` frame's `bytes`, and its `capped`
 adds the size-limit notes on a second line of the tooltip:
 `transitions: last 3 min (size limit) · blackboard history: last 1 min
 (size limit)`. Data hooks: `#recorder[data-state]`, the mark's
-`[data-mark]`, `#rec-len`, `#rec-info[title]`.
+`[data-mark]`, `#rec-info[title]`.
 
 **Save** is one download of everything kept: it fetches `/log.zip` as a
 blob and saves it through an `<a download>` under the name in the
@@ -1046,7 +1044,7 @@ gateway's `Content-Disposition`, which is how the banner afterwards
 §8.10: it writes at once, no dialog). One download means no "download
 multiple files" prompt. Its tooltip counts the tree runs in the mirror
 (segments split where the layout changes, as `Recording.runs()`) and the
-size: "Save recording · 3 tree runs · 60 kB". It is disabled until the
+size, after the length kept: "Save recording · 2:27 · 3 tree runs · 60 kB". It is disabled until the
 mirror has a head ("Nothing recorded yet") and while klein doesn't record
 (the tooltip then says why); offline, what was kept can still be saved. An
 opened file has none: its row stays blank (the gateway still serves
@@ -1101,7 +1099,10 @@ view shown (`--bottom`: the bar and, in the Tree view, the zoomed-in
 strip), and the camera's viewport ends at the zoomed-in strip's top. Left to right, at fixed widths, so
 nothing moves between modes but an opened file's wider clock:
 
-- **The transport**, a button group of icon buttons: oldest (Home; an
+Every part sits 4 px from the next (rules §7.8); the transport, the
+stepper and `− 30 s +` are boxed groups (rules §3, row 4).
+
+- **The transport**, a boxed group of icon buttons: oldest (Home; an
   opened file's start), previous transition (←), play or pause (Space) and
   next transition (→), each tooltip its name and key ("Previous
   transition ←"). The steps go to the previous/next row of the Log as
@@ -1116,7 +1117,7 @@ nothing moves between modes but an opened file's wider clock:
   blackboard sample, so `bbAt(seg, t)` keeps it). Play plays on from there.
   At an opened file's end play is off. Without a recording all four are
   off.
-- **The failure stepper**, 8 px after it in a 128 px slot (`9999/9999` fits): the
+- **The failure stepper**, a 128 px boxed slot (`9999/9999` fits): the
   pin-shaped previous and next icons (Shift+← / Shift+→) round the failure
   mark and the count, `n/N` while the cursor is on failure n, else `N`.
   With no failures the slot stays, empty, so the bar never moves. A step
@@ -1130,23 +1131,25 @@ nothing moves between modes but an opened file's wider clock:
   leaves the failure. An arrow with nothing that way is disabled. An
   opened file counts only its own failures, from 1. Failures are
   defined under [Failures](#failures).
-- **The mode slot**, 20 px after that and 76 px wide (rules §7.10): one
-  control in one place. `KleinView.frame`'s `mode` picks it:
+- **The live box**, 94 px wide (rules §7.10): one control in one place, the
+  mode and the way out of it. `KleinView.frame`'s `mode` picks it:
 
-  | Mode | When | The slot | Clock |
+  | Mode | When | The live box (`data-state`) | Clock |
   |---|---|---|---|
-  | `live` | the cursor is live and klein and the robot are reachable | a filled success dot and `Live` | `2:21.5` |
-  | `past` | the cursor isn't live (paused or playing), even with the robot gone | **Go live** in its place, the one primary button (tooltip "Paused · End") | `2:21.5` |
-  | `offline` | the cursor is live and klein or the robot is unreachable | a muted slashed ring and `Offline` | `12 s`, muted |
-  | `file` | an opened file, wherever its cursor is | a muted square and `File` | `0:12.4 / 0:47.3` |
+  | `live` | the cursor is live and klein and the robot are reachable | `● Live`, success-tinted, inert (`live`) | `2:21.5` |
+  | `past` | the cursor isn't live (paused or playing), even with the robot gone | **Go live**, the primary button (`go-live`; tooltip "Paused · End" or "Playing · End") | `2:21.5` |
+  | `offline` | the cursor is live and klein or the robot is unreachable | a muted slashed ring and `Offline`, inert (`offline`; tooltip "Last seen 12 s ago", then the connection) | `12 s`, muted |
+  | `file` | an opened file, wherever its cursor is | at its end `● End`, tinted and inert (`end`); elsewhere **Go to end** (`go-end`), which goes there as End does, paused at the end | `0:12.4 / 0:47.3` |
 
-  The word's tooltip is the connection in words: the `robot` frame's
+  Otherwise its tooltip is the connection in words: the `robot` frame's
   `detail`, or "klein gateway offline — reconnecting…"
-  (`KleinConnection.detail()`). Offline at the head the play button stays
-  pause: the cursor still follows the head, and pausing there works. Data
-  hooks: `#tr-mode[data-mode]`, `body[data-mode]`, and the stepper's
-  `#tr-steps[data-empty]` with no failures.
-- **The clock**, 8 px after the slot, left-aligned in tabular monospace and
+  (`KleinConnection.detail()`). Go live and Go to end are `goLive`, End's
+  action. Offline at the head the play button stays pause: the cursor still
+  follows the head, and pausing there works. Data hooks:
+  `#tr-live[data-mode]` (the mode), `#tr-live[data-state]`,
+  `body[data-mode]`, and the stepper's `#tr-steps[data-empty]` with no
+  failures.
+- **The clock**, left-aligned in tabular monospace and
   at least as wide as `12:21.5`. It says the moment shown as the time
   elapsed since the session's start (`rec.tOrigin`, see [Recording
   model](#recording-model); `format.js`'s `elapsed`: one decimal, from an
@@ -1158,10 +1161,20 @@ nothing moves between modes but an opened file's wider clock:
   only its tooltip ("Last seen …" offline, the head's). Without a
   recording it is empty. Its data hook is `[data-time]` (the cursor flag's
   once the clock goes).
+- **`− 30 s +`**, a boxed group: the window's length (`KleinWindow`,
+  `format.js`'s `formatWindow`) between − and +, which step its ladder
+  (`KleinWindow.step`). The length is a text field: a click selects it,
+  Enter applies what `KleinWindow.parseSpan` reads (`45`, `45s`, `500ms`,
+  `2m`, `1h`, `1:30`; held to 200 µs … 1 h; `KleinWindow.setSpan`, anchored
+  as the steps are), text it can't read puts the old length back, and Esc
+  cancels, stopped in the field so the Esc chain never sees it; either
+  leaves the field. app.js syncs the window before the bar paints, so the
+  length shown is this render's. Without a window it is hidden, its slot
+  kept. Data hooks: `#tr-span[data-empty]`, `#tr-span-value`.
 - **The overview strips** ([`klein/static/overview.js`](../klein/static/overview.js);
   rules §7.8): `create(el, {zoomed})` makes one; app.js makes two
   (`strips.bar`, `strips.zoomed`). The bar's takes the rest of the bar,
-  12 px after the clock, to its right edge, and shows everything kept:
+  after `− 30 s +`, to its right edge, and shows everything kept:
   from `rec.tMin` (the oldest kept moment, which eviction moves), or the
   window's start if earlier, to now (`KleinCursor.headTime`; an opened
   file: its first timestamp to its last record). Its **box** is the
@@ -1254,8 +1267,8 @@ left, and a right column, full height down to the bar: the search field on
 top (see [Search](#search); it filters the rows and the Log), the tree map
 under it, and the inspector, when something is selected, under the map
 (`--map-height`), scrolling inside the column. The Log spans only the
-Timeline's label and lane columns. The window's zoom (`−`, its length, `+`)
-sits in the corner left of the axis.
+Timeline's label and lane columns. The window's zoom is the bar's
+`− 30 s +` (see [The bar and strips](#the-bar-and-strips)).
 
 - **The Log** (the bottom of the left side) lists one table row per
   retained transition, oldest first (docs/ui-rules.md §3 row 12): Time, the
@@ -1427,7 +1440,7 @@ sits in the corner left of the axis.
   - **The axis** counts from the session's start (docs/ui-rules.md §7.6),
     as the zoomed-in strip's (`0:05`, `1:30`, `0:12.5`; none before the
     start), a 1-2-5 step at least 100 px apart. The
-    window is 30 s by default; − and + (the corner) step it along 200 µs, 500 µs, 1 ms …
+    window is 30 s by default; the bar's − and + step it along 200 µs, 500 µs, 1 ms …
     10 s (1-2-5), 20 s, 30 s, 1, 2, 5, 10, 20, 30 min and 1 h, keeping the
     head at the right edge while following live, else the playhead in place
     when it is in view, else the middle; **Ctrl+wheel** zooms around the

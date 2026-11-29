@@ -136,13 +136,12 @@ function icon(name) {
 }
 
 // The mode marks (docs/ui-rules.md §3, "Mode mark"), on a 10-unit grid:
-// a filled dot (Live, and the rail's recorder), a slashed ring (Offline, and
-// a recorder that isn't recording) and a square (File). Coloured by CSS
+// a filled dot (Live and End, and the rail's recorder) and a slashed ring
+// (Offline, and a recorder that isn't recording). Coloured by CSS
 // (.mode-mark[data-mark]).
 const MODE_MARK = {
     dot: '<circle cx="5" cy="5" r="4"/>',
     slashed: '<circle cx="5" cy="5" r="3.75"/><path d="M2.3 7.7 7.7 2.3"/>',
-    square: '<rect x="1" y="1" width="8" height="8" rx="1"/>',
 };
 
 function modeMark(kind) {

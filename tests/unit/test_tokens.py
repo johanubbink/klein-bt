@@ -111,6 +111,9 @@ def pairs():
         ("edge on canvas", "mark", "--link-color", "--bg-color"),
         ("accent on panel", "text", "--accent", "--panel-bg"),
         ("primary button text", "text", "--panel-bg", "--accent"),
+        ("the live box's word in Live and End", "text", "--live-ink", "--live-bg"),
+        ("the live box's dot", "mark", "--color-SUCCESS", "--live-bg"),
+        ("the recorder's dot", "mark", "--rec", "--panel-bg"),
         ("density line on canvas", "mark", "--density-line", "--bg-color"),
         ("failure pin on canvas", "mark", "--color-FAILURE", "--bg-color"),
     ]

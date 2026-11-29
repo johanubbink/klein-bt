@@ -148,7 +148,7 @@ Groot2 request on its own socket, for driving a target without klein.
   `wait_for_nodes(count)` (that many cards, and no card or link left in a d3
   transition; `unfold=True` also opens every fold it meets, with one
   relayout (`KleinTree.unfoldAll()`), since a tree opens with its SubTree
-  cards folded, and `open(unfold=True)` and `unfold_all()` use it), `wait_connected()` (the bar's mode, `#tr-mode[data-mode]`, says Live), `waiting_line()` (the canvas's line until a tree arrives), `nodes()` (each card's uid from its d3
+  cards folded, and `open(unfold=True)` and `unfold_all()` use it), `wait_connected()` (the bar's mode, `#tr-live[data-mode]`, says Live), `waiting_line()` (the canvas's line until a tree arrives), `nodes()` (each card's uid from its d3
   datum, name, the state it is painted in, its `data-status` and
   `data-from`, which `styles.css` paints the outline and cap by, the words
   its cap says (`aria-label`: "Running", "was Success"), whether it wears
@@ -215,12 +215,14 @@ Groot2 request on its own socket, for driving a target without klein.
   or the settings, and where it sits by its button), `setting(name)`,
   `set_setting(setting, value)`, `set_layout(value)` and `tree_layout()`
   (a choice in the settings, as shown and as a person makes it), `bar()`
-  (the mode, its word and tooltip, the time shown and its tooltip, Go live,
-  the failure stepper, the past's edge and the boxes of the bar's parts;
+  (the mode, the live box's state, word and tooltip, the time shown and its
+  tooltip, whether the live box acts, the window's length, the failure
+  stepper, the past's edge and the boxes of the bar's parts;
   tests read the time shown only there or through `SHOWN_TIME` /
   `SHOWN_TIME_TIP`, the `[data-time]` hook),
-  `recorder()` (the rail's recorder: state, mark, tooltip, length, Save,
-  rows and boxes), `banners()` (key, text, whether it fades),
+  `type_span(text, key)` (the window's length typed into the bar, then Enter
+  or Esc), `recorder()` (the rail's recorder: state, mark, whether it is the
+  recorder's red, tooltip, Save, rows and boxes), `banners()` (key, text, whether it fades),
   `overview()` (both strips as drawn, from their `data-part` and
   `data-mark` hooks, with the Timeline's debug), `strip_box(where)`,
   `hover_strip(where, x)`, `strip_tip(where, x=None)` and `strips_bare()`

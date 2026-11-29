@@ -563,17 +563,18 @@ CARDS_SETTLED = ("![...document.querySelectorAll('#canvas g.node, #canvas path.l
 # for it together with something else (``BrowserProbe.settle`` alone).
 SETTLED = f"!document.getElementById('canvas').__transition && {CARDS_SETTLED}"
 
-# The bar's mode ("live", "past", "offline", "file") and its word's
-# tooltip, the connection in words.
+# The bar's mode ("live", "past", "offline", "file") and its live box's
+# tooltip.
 _READ_CONNECTION = """
 () => {
-  const slot = document.getElementById("tr-mode");
-  return { mode: slot ? slot.dataset.mode : null,
-           detail: slot ? document.getElementById("tr-mode-word").title : null };
+  const box = document.getElementById("tr-live");
+  return { mode: box ? box.dataset.mode : null, detail: box ? box.title : null };
 }
 """
 # The bar's mode as a JS expression.
-MODE = "document.getElementById('tr-mode').dataset.mode"
+MODE = "document.getElementById('tr-live').dataset.mode"
+# Whether the live box is a button (Go live, Go to end), as a JS expression.
+GO_SHOWN = "['go-live', 'go-end'].includes(document.getElementById('tr-live').dataset.state)"
 
 
 # The Timeline's rows as listed, from their data hooks: a node's (uid) or a
@@ -660,43 +661,54 @@ STRIPS = {"bar": "overview", "zoomed": "zoomed"}
 SHOWN_TIME = "document.querySelector('[data-time]').textContent"
 SHOWN_TIME_TIP = "document.querySelector('[data-time]').title"
 
-# The bar as shown: its mode (data-mode), the mode's word and its tooltip,
-# the time shown and its tooltip, whether Go live shows, the failure stepper
-# (shown, and its count), and the boxes of the bar and its parts in order.
+# The bar as shown: its mode (data-mode), the live box (its data-state:
+# "live", "go-live", "offline", "end", "go-end"; its word and tooltip), the
+# time shown and its tooltip, whether the live box is a button (Go live, Go
+# to end), the window's length in − 30 s + ("" without a recording), the
+# failure stepper (shown, and its count), and the boxes of the bar and its
+# parts in order.
 _READ_BAR = f"""() => {{
   const id = (i) => document.getElementById(i);
   const box = (e) => e.getBoundingClientRect().toJSON();
-  const steps = id('tr-steps');
+  const steps = id('tr-steps'), live = id('tr-live'), span = id('tr-span');
   return {{
-    mode: id('tr-mode').dataset.mode, word: id('tr-mode-text').textContent,
-    detail: id('tr-mode-word').title, time: {SHOWN_TIME},
-    timeTip: {SHOWN_TIME_TIP}, goLive: id('tr-jump').getClientRects().length > 0,
+    mode: live.dataset.mode,
+    live: {{ state: live.dataset.state, word: id('tr-live-word').textContent, title: live.title }},
+    time: {SHOWN_TIME}, timeTip: {SHOWN_TIME_TIP}, goLive: {GO_SHOWN},
+    span: span.hasAttribute('data-empty') ? '' : id('tr-span-value').value,
     stepper: {{ shown: !steps.hasAttribute('data-empty'), count: id('tr-fail-count').textContent }},
     pastEdge: getComputedStyle(id('past-edge')).display !== 'none',
     box: box(id('bar')),
     parts: Object.fromEntries([['transport', 'transport'], ['stepper', 'tr-steps'],
-                               ['mode', 'tr-mode'], ['clock', 'tr-clock'], ['overview', 'overview']]
-                              .map(([name, i]) => [name, box(id(i))])),
+                               ['live', 'tr-live'], ['clock', 'tr-clock'], ['span', 'tr-span'],
+                               ['overview', 'overview']].map(([name, i]) => [name, box(id(i))])),
   }};
 }}"""
 
 # The rail's recorder as shown: its state (data-state), its mark
-# (data-mark, or "icon" for an opened file's icon), its tooltip, the length
-# kept (and whether it is cut), Save, the heights of its three rows and the
-# boxes of the recorder, its length, Save and the rail.
+# (data-mark, or "icon" for an opened file's icon), whether the mark is the
+# recorder's red (--rec), its tooltip, Save, the heights of its two rows and
+# the boxes of the recorder, Save and the rail.
 _READ_RECORDER = """() => {
   const id = (i) => document.getElementById(i);
-  const r = id('recorder'), len = id('rec-len'), save = id('rec-save');
+  const r = id('recorder'), save = id('rec-save');
   const mark = id('rec-mark');
   const box = (e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.width, b.height]; };
+  const red = document.createElement('span');
+  red.style.color = 'var(--rec)';
+  r.append(red);
+  const rec = getComputedStyle(red).color;
+  red.remove();
+  const svg = mark.querySelector('svg');
   return {
     state: r.dataset.state,
-    mark: mark.querySelector('[data-mark]')?.dataset.mark ?? (mark.querySelector('svg') ? 'icon' : null),
-    title: id('rec-info').title, length: len.textContent, lengthCut: len.scrollWidth > len.clientWidth,
+    mark: mark.querySelector('[data-mark]')?.dataset.mark ?? (svg ? 'icon' : null),
+    red: Boolean(svg) && getComputedStyle(svg).color === rec,
+    title: id('rec-info').title,
     save: { shown: save.getClientRects().length > 0, disabled: save.disabled, hidden: save.hidden,
             title: save.title },
-    rows: ['rec-mark', 'rec-len', 'rec-save-slot'].map(i => id(i).getBoundingClientRect().height),
-    boxes: [r, len, save, id('rail')].map(box),
+    rows: ['rec-mark', 'rec-save-slot'].map(i => id(i).getBoundingClientRect().height),
+    boxes: [r, save, id('rail')].map(box),
   };
 }"""
 
@@ -704,8 +716,10 @@ _READ_RECORDER = """() => {
 # frame, the second runs after it rendered).
 NEXT_FRAME = "() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))"
 
-# The bar's "Go live" button, in its mode slot while in the past.
-BACK_TO_LIVE = "#tr-jump"
+# The bar's live box: Go live in the past.
+BACK_TO_LIVE = "#tr-live"
+# The bar's − and + (a shorter, a longer window).
+SHORTER, LONGER = "#tr-shorter", "#tr-longer"
 
 # Recording frames handed straight to the page's store, then one render.
 _FEED = """(frames) => { for (const f of frames) {
@@ -1303,19 +1317,30 @@ class BrowserProbe:
 
     # -- the bar and the strips -------------------------------------------- #
     def bar(self):
-        """The bar as shown (``_READ_BAR``): ``mode``, ``word``, ``detail``,
-        ``time``, ``timeTip`` (the time shown, ``SHOWN_TIME``), ``goLive``, ``stepper`` (``{"shown",
-        "count"}``: "n/N" on failure n, else N), ``pastEdge`` (the past's
-        frame round the view), and the boxes of the bar (``box``) and of
-        its ``parts`` (transport, stepper, mode, clock, overview)."""
+        """The bar as shown (``_READ_BAR``): ``mode``, ``live`` (the live
+        box: ``{"state", "word", "title"}``), ``time``, ``timeTip`` (the time
+        shown, ``SHOWN_TIME``), ``goLive`` (the live box is a button),
+        ``span`` (the window's length), ``stepper`` (``{"shown", "count"}``:
+        "n/N" on failure n, else N), ``pastEdge`` (the past's frame round
+        the view), and the boxes of the bar (``box``) and of its ``parts``
+        (transport, stepper, live, clock, span, overview)."""
         return self.page.evaluate(_READ_BAR)
+
+    def type_span(self, text, key="Enter"):
+        """Type ``text`` into the bar's window length, as a person does
+        (click, type over it), then press ``key``; the bar afterwards."""
+        self.page.click("#tr-span-value")
+        self.page.keyboard.press("Control+a")
+        self.page.keyboard.type(text)
+        self.page.keyboard.press(key)
+        return self.bar()
 
     def recorder(self):
         """The rail's recorder as shown (``_READ_RECORDER``): ``state``,
-        ``mark``, ``title`` (its tooltip), ``length``, ``lengthCut``, ``save``
-        (``{"shown", "disabled", "hidden", "title"}``), the heights of its
-        ``rows`` and the ``boxes`` of the recorder, its length, Save and the
-        rail."""
+        ``mark``, ``red`` (the mark in the recorder's red), ``title`` (its
+        tooltip), ``save`` (``{"shown", "disabled", "hidden", "title"}``),
+        the heights of its ``rows`` and the ``boxes`` of the recorder, Save
+        and the rail."""
         return self.page.evaluate(_READ_RECORDER)
 
     def overview(self):

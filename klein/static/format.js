@@ -8,7 +8,6 @@
 //   logElapsed  the Log's time column, to the ms: "2:20.603"
 //   since       offline, the time since last seen: "12 s", "2:03"
 //   dur         a duration: "340 ms", "9.6 s", "2:03"
-//   railLen     the rail's recording length: "2:27", "1.0 h", "12 h"
 //   hms         a length in full, for a tooltip: "2:27", "1:02:03"
 //   wall        wall-clock time of day, only ever in a tooltip: "10:28:06.7"
 //   abs         the same with the date: "10:28:06.7 · 2026-11-28"
@@ -50,14 +49,6 @@ function dur(us) {
     const tenths = Math.round(us / 1e5);
     if (tenths < 600) return `${(tenths / 10).toFixed(1)} s`;
     return clockOf(Math.round(us / S));
-}
-
-// How long the recording is, in the 40 px rail: m:ss below 1 h, then hours.
-function railLen(us) {
-    const seconds = Math.floor(Math.max(0, us) / S);
-    if (seconds < 3600) return clockOf(seconds);
-    const tenths = Math.round(seconds / 360);
-    return tenths < 100 ? `${(tenths / 10).toFixed(1)} h` : `${Math.round(seconds / 3600)} h`;
 }
 
 // A length in full, for a tooltip: "2:27", "1:02:03".
@@ -142,6 +133,6 @@ function formatBytes(bytes) {
 }
 
 export {
-    elapsed, elapsedTick, logElapsed, since, dur, railLen, hms, wall, abs,
+    elapsed, elapsedTick, logElapsed, since, dur, hms, wall, abs,
     formatWindow, formatKept, formatCount, formatBytes, escapeHtml,
 };

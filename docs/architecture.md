@@ -159,7 +159,12 @@ Rules that keep this safe:
   fails, the next poll still mismatches and tries again.
 - Only the status poller triggers a re-handshake, so two can't overlap. The
   blackboard poller notes the loaded `TreeLayout` before each request and drops
-  any reply that lands after a swap replaced it.
+  any reply that lands after a swap replaced it, or that carries another UUID
+  (the new publisher answered before the status poller saw it).
+- The recorder checks the UUID on its own replies too (`r start`, the
+  baseline `S`, each `t`): one from another publisher is never recorded, and
+  the recorder stays unarmed until the status poller's next reply triggers
+  the re-handshake.
 - If the XML is unchanged (a plain restart), klein keeps the current layout and
   the canvas doesn't flash.
 
@@ -167,7 +172,7 @@ Rules that keep this safe:
 
 The gateway owns one `Recording` (see [Recording model](#recording-model)),
 and a `Recorder` (`klein/recorder.py`) feeds it from the robot's transition
-buffer. The gateway says when: `arm(tree)` after each handshake, `drain()`
+buffer. The gateway says when: `arm(tree, uuid)` after each handshake, `drain()`
 after each good status poll, `add_blackboard` with each blackboard sample,
 `note_timeout()` when any request times out and `robot_lost()` when a status
 poll does. The recorder keeps the session's state: whether it is `armed`,

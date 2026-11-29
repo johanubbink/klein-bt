@@ -34,7 +34,7 @@ from .groot2_protocol import (
     decode_transitions,
     iter_status,
 )
-from .robot_link import RobotRefused
+from .robot_link import RobotRefused, tree_changed
 
 
 class Recorder:
@@ -56,6 +56,7 @@ class Recorder:
         # segment ends at the head, the last time klein heard from it.
         self._timed_out = False
         self._tree = None                   # the layout the armed segment records
+        self._uuid = None                   # the publisher it came from: no other's replies
         # The last `r start`: its reply (the armed segment's t_begin, robot µs)
         # and klein's clock at the midpoint of its round trip, taken to be
         # when the robot read its clock.
@@ -74,8 +75,9 @@ class Recorder:
         """klein's clock reading ``mono`` in the robot's µs."""
         return self._start_us + round((mono - self._mid) * 1e6)
 
-    async def arm(self, tree):
-        """Begin a segment of ``tree``: ``r start``, then a STATUS baseline.
+    async def arm(self, tree, uuid=None):
+        """Begin a segment of ``tree``, from the publisher ``uuid``: ``r
+        start``, then a STATUS baseline.
 
         Run on every handshake and after an overflow. The ``r start`` reply is
         the robot's wall-clock µs, the base every drained offset is added to.
@@ -83,12 +85,15 @@ class Recorder:
         ``r start`` is in the robot's buffer, and what ran before the ``S`` is
         in the baseline too, so the first drain replays it on top of the
         baseline (``apply_transition`` makes that replay end on the baseline).
-        ``RobotTimeout`` propagates, and leaves the recorder unarmed.
+        ``RobotTimeout`` propagates, and leaves the recorder unarmed. So does
+        a reply from another publisher (the robot restarted in between): the
+        status poller re-handshakes when its next reply says so.
         """
         if self.recording is None:
             return
         self.armed = False
         self._cannot_record = False         # a new handshake may be a new publisher
+        self._uuid = uuid
         sent = self._clock()
         try:
             reply = await self._link.request(REQ_TOGGLE_RECORDING, RECORDING_START.encode())
@@ -96,11 +101,15 @@ class Recorder:
             self._unsupported(self._clock())
             return
         received = self._clock()
+        if self._swapped(reply):
+            return
         start_us = int(reply.body)
         try:
             baseline = await self._baseline(tree)
         except RobotRefused:
             return                          # no baseline: unarmed until the next handshake
+        if baseline is None:
+            return
         self._begin(tree, start_us, (sent + received) / 2, baseline)
 
     def _unsupported(self, received):
@@ -113,9 +122,16 @@ class Recorder:
         print("[klein] robot cannot record transitions (needs BehaviorTree.CPP "
               ">= 4.3.3); not recording.", file=sys.stderr)
 
+    def _swapped(self, reply):
+        """True when ``reply`` is another publisher's than the one armed for."""
+        return tree_changed(self._uuid, reply.tree_uuid)
+
     async def _baseline(self, tree):
-        """A STATUS reply as a uid-indexed state of ``tree``'s size."""
+        """A STATUS reply as a uid-indexed state of ``tree``'s size, or None
+        when another publisher answered."""
         reply = await self._link.request(REQ_STATUS)
+        if self._swapped(reply):
+            return None
         baseline = bytearray(tree.size)
         for uid, status in iter_status(reply.body):
             if uid < tree.size:
@@ -148,11 +164,16 @@ class Recorder:
             reply = await self._link.request(REQ_GET_TRANSITIONS)
         except RobotRefused:
             return
+        if self._swapped(reply):
+            # The robot restarted since the status poll: these uids index the
+            # new publisher's tree. Unarmed until the re-handshake.
+            self.armed = False
+            return
         records = [(self._start_us + offset, uid, status)
                    for offset, uid, status in decode_transitions(reply.body)]
         if len(records) == TRANSITION_BUFFER_MAX:
             self.recording.append_after_overflow(records)
-            await self.arm(self._tree)
+            await self.arm(self._tree, self._uuid)
         else:
             self.recording.append(records)
         now = self._robot_us(self._clock())

@@ -52,7 +52,7 @@ from .btlog import BtlogError, load_btlog, read_btlog
 from .layout import parse_layout
 from .recorder import Recorder
 from .recording import BlackboardDiff
-from .robot_link import REQUEST_TIMEOUT, RobotLink, RobotRefused, RobotTimeout
+from .robot_link import REQUEST_TIMEOUT, RobotLink, RobotRefused, RobotTimeout, tree_changed
 from .routes import STATIC_DIR, Routes, is_loopback
 from .streaming import Streamer
 
@@ -62,18 +62,6 @@ from .streaming import Streamer
 POLL_INTERVAL = 0.1
 BLACKBOARD_POLL_INTERVAL = 0.5  # 2 Hz blackboard poll — values change slower than status
 LAYOUT_RETRY_MAX = 5.0          # cap on handshake retry backoff
-
-
-def tree_changed(loaded, uuid):
-    """True when a reply's tree ``uuid`` differs from ``loaded``, the UUID the
-    loaded tree came from. ``None`` on either side (a header too short to
-    carry one, or no tree loaded yet) is never a change.
-
-    Deliberately *pure*: ``fetch_layout`` is the only writer of the loaded
-    UUID, so a re-handshake that fails keeps mismatching instead of leaving
-    the gateway believing a tree it never loaded.
-    """
-    return uuid is not None and loaded is not None and uuid != loaded
 
 
 class LiveBlackboard:
@@ -298,7 +286,9 @@ class KleinGateway:
                 # place and the mismatch keeps driving the retry.
                 self._tree_uuid = reply.tree_uuid
                 self._mark_connected()
-                await self.recorder.arm(self.tree)  # every handshake, the unchanged-XML one too
+                # Every handshake, the unchanged-XML one too; only replies from
+                # the publisher this tree came from are recorded.
+                await self.recorder.arm(self.tree, self._tree_uuid)
                 # The recorder says whether klein records. After the arm, so that a
                 # dashboard told "on" already has the segment it records into,
                 # and one told "unsupported" the end of the last one.
@@ -368,10 +358,12 @@ class KleinGateway:
                 # adding it would fill the fresh LiveBlackboard that
                 # fetch_layout just made, leaving the next dashboard to connect
                 # a list of dead boards that no later frame would ever clear.
+                # Likewise a reply from a new publisher the status poller has
+                # not seen yet: its boards are another tree's.
                 tree = self.tree
                 reply = await self.link.request(REQ_BLACKBOARD, tree.blackboard_request)
                 received = time.monotonic()
-                if self.tree is tree:
+                if self.tree is tree and not tree_changed(self._tree_uuid, reply.tree_uuid):
                     self._take_blackboard(parse_blackboard(reply.body, tree.blackboard_names),
                                           received)
             except RobotRefused:

@@ -240,6 +240,11 @@ Per publisher:
    next segment starts from a fresh snapshot rather than a patched one.
 5. **No recording support** (`r` answers with an error): klein sends no `t`
    to that publisher. It tries again on the next handshake.
+6. **A swap between two requests**: every reply carries the tree UUID, and
+   the robot can restart between a poll's `S` and its `t` (or between `r
+   start` and the baseline). klein records a reply only when its UUID is the
+   loaded tree's; another publisher's uids index a different tree. The next
+   `S` then shows the new UUID and klein re-handshakes.
 
 **Only one client can drain a publisher.** Every `t` empties the buffer, so
 if Groot2's logging (or a second klein) runs against the same robot, each

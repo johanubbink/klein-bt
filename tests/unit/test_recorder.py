@@ -14,7 +14,7 @@ from klein.layout import parse_layout
 from klein.recorder import Recorder
 from klein.recording import Recording
 from klein.robot_link import RobotTimeout
-from tests.helpers import MODEL_LESS_XML, FakeRobot, status_record
+from tests.helpers import MODEL_LESS_XML, UUID_A, UUID_B, FakeRobot, status_record
 
 
 class RecorderTest(unittest.IsolatedAsyncioTestCase):
@@ -29,9 +29,9 @@ class RecorderTest(unittest.IsolatedAsyncioTestCase):
         self.recorder = Recorder(self.rec, self.robot, clock=lambda: self.now)
         self.tree = parse_layout(self.robot.xml, 1)
 
-    async def arm(self, tree=None):
+    async def arm(self, tree=None, uuid=None):
         with contextlib.redirect_stderr(io.StringIO()):     # "robot cannot record"
-            await self.recorder.arm(tree or self.tree)
+            await self.recorder.arm(tree or self.tree, uuid)
 
     async def drain(self, *drains):
         """One ``drain`` per entry, the robot answering ``t`` with it."""
@@ -186,6 +186,25 @@ class RecorderTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(self.rec.segments, [])
                 await self.drain([(5, 1, 1)])
                 self.assertNotIn("t", self.seq())
+
+    async def test_a_reply_from_another_publisher_is_never_recorded(self):
+        # The robot restarted between two requests: the reply carries the new
+        # publisher's UUID, and its uids index a different tree.
+        def swap(robot):
+            robot.uuid = UUID_B
+        cases = [("r start", "r", False), ("baseline", "S", False), ("drain", "t", True)]
+        for label, letter, armed_first in cases:
+            with self.subTest(label):
+                self.fresh()
+                if armed_first:
+                    await self.arm(uuid=UUID_A)
+                self.robot.on_letter[letter] = swap
+                if not armed_first:
+                    await self.arm(uuid=UUID_A)
+                await self.drain([(5, 3, 2)])
+                self.assertFalse(self.recorder.armed)
+                self.assertEqual([s.head_seq for s in self.rec.segments],
+                                 [0] if armed_first else [])
 
     async def test_blackboard_samples_are_on_robot_time_and_evicted_at_once(self):
         cap = 6                             # bytes: the base "n" and a change or two

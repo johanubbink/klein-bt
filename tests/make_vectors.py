@@ -1912,14 +1912,30 @@ def _shortfall_cases():
 def canvas_vectors():
     """The canvas's rules (``runningPath``, ``cardGeometry``,
     ``defaultFolds``, ``foldCount``, ``columnLefts``, the camera's
-    ``shortfall``, the search's ``matchesBelow``, a fold's ``foldSummary``, the cursor flag's ``flagPlace``) and the Timeline rows' (``foldWorst``, ``keyLevels``),
-    each as a hand-written table."""
+    ``shortfall``, the search's ``matchesBelow``, a fold's ``foldSummary``, the cursor flag's ``flagPlace``),
+    the Timeline rows' (``foldWorst``, ``keyLevels``) and the Timeline view's splitters
+    (``splitSize``), each as a hand-written table."""
     return {"modules": {"KleinView": str(STATIC / "view.js"),
                         "Measure": str(Path(__file__).parent / "js" / "measure.js")},
             "cases": _running_path_cases() + _card_geometry_cases() + _default_fold_cases()
             + _fold_pill_cases() + _shortfall_cases() + _folds_to_ran_cases()
             + _matches_below_cases() + _fold_summary_cases() + _failure_step_cases()
-            + _timeline_row_cases() + _flag_cases()}
+            + _timeline_row_cases() + _flag_cases() + _split_cases()}
+
+
+def _split_cases():
+    """``splitSize``: the Log at least 320 px wide, leaving the map pane 460
+    (the inspector's 300 and 160 of map); the top at least 120 px high,
+    leaving the Timeline 160; the minimum wins where both can't hold."""
+    table = [("side: as asked", ("side", 600.4, 1240), 600), ("side: below its minimum", ("side", 100, 1240), 320),
+             ("side: past the map pane's minimum", ("side", 1000, 1240), 780),
+             ("side: half of 1240", ("side", 620, 1240), 620),
+             ("side: too narrow for both: the Log's minimum", ("side", 500, 700), 320),
+             ("top: as asked", ("top", 272, 679), 272), ("top: below its minimum", ("top", 10, 679), 120),
+             ("top: past the Timeline's minimum", ("top", 600, 679), 519),
+             ("top: too short for both: the top's minimum", ("top", 200, 250), 120)]
+    return [{"name": f"splitSize: {what}", "call": "KleinView.splitSize", "args": list(args), "expect": want}
+            for what, args, want in table]
 
 
 def _flag_cases():

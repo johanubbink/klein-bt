@@ -5,7 +5,8 @@
 // (rowMarks) and when they age out (marksAgeOut); what the Timeline's
 // window shows (timelineWindow), a folded row's ring (foldWorst) and a
 // key lane's levels (keyLevels); which row the Log keeps at its top
-// (anchorAfter); the canvas's rules: how wide a card is (cardGeometry),
+// (anchorAfter) and which rows it lists, the window's (windowRows); the
+// Timeline view's splitter sizes (splitSize); the canvas's rules: how wide a card is (cardGeometry),
 // what a fold's pill says (foldCount), where the horizontal layout's
 // columns start (columnLefts), which cards a new tree opens folded
 // (defaultFolds) and which edges the
@@ -302,6 +303,52 @@ function anchorAfter(rows, topRow) {
     return row && row.seg === topRow.seg && row.seq === topRow.seq ? index : null;
 }
 
+// The Log's rows in the Timeline's window [t0, t1]: the slice of `rows`
+// (KleinRecording.logRows, oldest first) whose times lie in it, with the
+// same {count, at, indexOf} (indexOf clamped to the slice) and `first`,
+// the whole list's index of its first row. The Log lists these; its
+// steps walk the whole list.
+function windowRows(rows, t0, t1) {
+    // The first index whose row's time passes `test`, by halving (times
+    // never go down along the list).
+    const lowest = (test) => {
+        let lo = 0, hi = rows.count;
+        while (lo < hi) {
+            const mid = (lo + hi) >> 1;
+            if (test(rows.at(mid).t)) hi = mid;
+            else lo = mid + 1;
+        }
+        return lo;
+    };
+    const first = lowest((t) => t >= t0);
+    const count = Math.max(0, lowest((t) => t > t1) - first);
+    return {
+        count, first,
+        at: (i) => (i >= 0 && i < count ? rows.at(first + i) : null),
+        indexOf: (seg, seq) => Math.min(Math.max(rows.indexOf(seg, seq) - first, 0), count),
+    };
+}
+
+// ------------------------------------------------------------------ //
+// The Timeline view's splitters
+// ------------------------------------------------------------------ //
+// The Log's width beside the tree map (side) and the top's height over the
+// Timeline (top), px: at least `min`, leaving at least `rest` for the
+// other side (the map pane: the docked inspector and 160 px of map; the
+// Timeline: its axis and a few rows), and `initial` of the whole until
+// the reader picks one. Where the two can't both hold, `min` wins.
+const SPLITS = {
+    side: { min: 320, rest: 460, initial: 0.5 },
+    top: { min: 120, rest: 160, initial: 0.4 },
+};
+
+// A splitter's size for px in a view `total` px long (SPLITS[which]'s
+// limits), a whole px.
+function splitSize(which, px, total) {
+    const { min, rest } = SPLITS[which];
+    return Math.round(Math.max(min, Math.min(px, total - rest)));
+}
+
 // ------------------------------------------------------------------ //
 // The canvas: card widths, first folds, the running path
 // ------------------------------------------------------------------ //
@@ -564,7 +611,8 @@ function flagPlace(x, w, width) {
 }
 
 export {
-    frame, panel, boardsAt, portValues, rowMarks, marksAgeOut, timelineWindow, anchorAfter,
+    frame, panel, boardsAt, portValues, rowMarks, marksAgeOut, timelineWindow, anchorAfter, windowRows,
+    splitSize, SPLITS,
     cardGeometry, foldCount, columnLefts, defaultFolds, runningPath, shortfall, CARD, COLUMN,
     foldsToRan, matchesBelow, failureAt, failureStep, foldWorst, foldSummary, keyLevels, flagPlace,
     segmentEnd, MAX_WINDOW_RECORDS,

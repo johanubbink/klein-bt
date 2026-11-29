@@ -28,14 +28,13 @@ import base64
 import json
 import math
 import random
-import time
 from pathlib import Path
 from unittest import mock
 
 from klein import recording
 from klein.recording import BlackboardTrack, Recording, apply_transition, decode_state
 from klein.streaming import Streamer
-from tests.harness.model import (BB_RECENT, BB_STREAMING, Model, change_words, fmt_elapsed, fmt_log, fmt_range,
+from tests.harness.model import (BB_RECENT, BB_STREAMING, Model, change_words, fmt_abs, fmt_elapsed, fmt_log, fmt_range,
                                  fmt_span, fmt_wall, transitions)
 from tests.helpers import layout
 
@@ -906,7 +905,7 @@ def _results(nodes, keys):
 
 # The dashboard's words for times, lengths and counts (format.js), by hand
 # from docs/ui-rules.md §7 and §9.5. µs in, as the recording keeps time.
-S, MINUS = 1_000_000, "−"
+S = 1_000_000
 FORMAT_TABLE = {
     # §7.1: elapsed from the session's start, to a tenth; from 1 h (after
     # rounding) the tenth goes. Never negative.
@@ -946,19 +945,14 @@ FORMAT_TABLE = {
 }
 
 
-def _wall(t):
-    """§7.2: absolute wall time, local, to a tenth, then the date."""
-    return f"{fmt_wall(t)} · " + time.strftime("%Y-%m-%d", time.localtime(t // S))
-
-
 def format_vectors():
     """``format.js``: each word by hand; the wall clock in the local zone,
     and the Log's time as the harness model words it too."""
     cases = [{"name": f"{fn}{arg if isinstance(arg, tuple) else (arg,)}", "call": f"KleinFormat.{fn}",
               "args": list(arg) if isinstance(arg, tuple) else [arg], "expect": want}
              for fn, table in FORMAT_TABLE.items() for arg, want in table]
-    for t in (T0, T0 + 201_030, T0 + 86_399 * S + 999_999):
-        cases.append({"name": f"abs({t})", "call": "KleinFormat.abs", "args": [t], "expect": _wall(t)})
+    for t in (T0, T0 + 201_030, T0 + 150_000, T0 + 86_399 * S + 999_999):   # rounded, across midnight
+        cases.append({"name": f"abs({t})", "call": "KleinFormat.abs", "args": [t], "expect": fmt_abs(t)})
         cases.append({"name": f"wall({t})", "call": "KleinFormat.wall", "args": [t], "expect": fmt_wall(t)})
     for us in (1_500, 2_500, 61_000_499, 7_000_500, 3_600_000_001, 3_599_950_000, -1):
         cases.append({"name": f"logElapsed({us}) as the harness words it", "call": "KleinFormat.logElapsed",

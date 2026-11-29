@@ -65,15 +65,16 @@ function hms(us) {
     return clockOf(Math.floor(Math.max(0, us) / S));
 }
 
-// Wall-clock time of day, local, to a tenth: tooltips only.
+// Wall-clock time of day, local, rounded to a tenth as `elapsed` rounds, so
+// the two agree on a moment: tooltips only.
 function wall(t) {
-    const d = new Date(Math.floor(t / 1e3));
-    return `${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}.${Math.floor((t % S) / 1e5)}`;
+    const tenths = Math.round(t / 1e5), d = new Date(tenths * 100);
+    return `${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}.${tenths % 10}`;
 }
 
 // The same, then the date: "10:28:06.7 · 2026-11-28".
 function abs(t) {
-    const d = new Date(Math.floor(t / 1e3));
+    const d = new Date(Math.round(t / 1e5) * 100);
     return `${wall(t)} · ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 }
 

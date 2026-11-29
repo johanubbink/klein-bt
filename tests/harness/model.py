@@ -151,8 +151,10 @@ def fmt_elapsed(us):
 
 
 def fmt_wall(t):
-    """Wall-clock time of day, local, to a tenth: "10:28:06.7" (tooltips only)."""
-    return time.strftime("%H:%M:%S", time.localtime(t // 1_000_000)) + f".{int(t % 1_000_000 // 100_000)}"
+    """Wall-clock time of day, local, rounded to a tenth as ``fmt_elapsed``
+    rounds: "10:28:06.7" (tooltips only)."""
+    tenths = math.floor(t / 1e5 + 0.5)                  # JS Math.round: ties up
+    return time.strftime("%H:%M:%S", time.localtime(tenths // 10)) + f".{tenths % 10}"
 
 
 def fmt_range(a, b, origin):
@@ -169,7 +171,7 @@ def transitions(n):
 def fmt_abs(t):
     """Absolute wall time, local, to a tenth, then the date (§7.2): the
     bar's clock's tooltip."""
-    return f"{fmt_wall(t)} · " + time.strftime("%Y-%m-%d", time.localtime(t // 1_000_000))
+    return f"{fmt_wall(t)} · " + time.strftime("%Y-%m-%d", time.localtime(math.floor(t / 1e5 + 0.5) // 10))
 
 
 def fmt_hms(us):

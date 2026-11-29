@@ -192,8 +192,10 @@ Rules:
 
 ## 7. Time and mode
 
+*Interim, until the bar row and the cursor flag ship:* the bar keeps its mode slot (Go live, `File` with a square), the clock (live too, offline `12 s`) and a neutral recorder dot (docs/architecture.md, "The bar and strips"). §2 items 5–6, §3 rows 3, 4 and 10, §7.8–7.10 and the table below state the target.
+
 1. **Time counts up from the session's start** in `m:ss`, one decimal: `2:21.5`; from 1 h `1:02:21`. The session starts at klein's first recorded moment (a new klein process is a new session; an opened file: its start). Eviction never moves it, so a time once shown never changes.
-2. **Wall-clock time** (`10:28:06.7 · 2026-11-28`) only in tooltips, never in the bar or on axes.
+2. **Wall-clock time** (`10:28:06.7 · 2026-11-28`) only in tooltips, never in the bar or on axes; rounded to a tenth like the elapsed time beside it.
 3. **The cursor flag replaces the clock:** in Past and File an accent flag at the cursor shows its time, in the zoomed strip's tick row (Tree view) or the ruler (Timeline view). It flips at the edges and never covers a pin. Live shows no time; the long strip's tooltip gives the total length. Until the flag lands, the bar's clock shows the same time (a file's: `2:21.5 / 4:00.0`).
 4. **Offline:** the time since last seen, `12 s`, muted.
 5. **Log times:** from the session's start to the ms (`2:20.603`); column header `Time`.

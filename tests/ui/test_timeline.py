@@ -316,8 +316,16 @@ class TimelineTest(DashboardCase):
             # A bar's click selects its node; a bar's double-click (away
             # from the playhead the click left) puts back the selection its
             # first click replaced, as a label's does.
-            bars = [(r["uid"], (bar[0] + bar[1]) / 2, r["y"]) for r in b.timeline_shapes()
-                    if r["uid"] not in (None, PICKLOCK) for bar in r["bars"] if bar[1] - bar[0] >= 8]
+            # Live, the bars to click are whatever ran in the last window:
+            # wait (5 s at most) for two wide enough and 20 px apart.
+            def wide_bars():
+                found = [(r["uid"], (bar[0] + bar[1]) / 2, r["y"]) for r in b.timeline_shapes()
+                         if r["uid"] not in (None, PICKLOCK) for bar in r["bars"] if bar[1] - bar[0] >= 8]
+                return found if any(abs(f[1] - found[0][1]) > 20 for f in found) else []
+            deadline = time.monotonic() + 5
+            while not (bars := wide_bars()) and time.monotonic() < deadline:
+                self.page.wait_for_timeout(100)
+            self.assertTrue(bars, f"no two bars of 8 px or more: {b.timeline_shapes()}")
             uid, x, y = bars[0]
             b.select(PICKLOCK)
             self.page.mouse.click(x, y)

@@ -217,9 +217,6 @@ function placeRows(first, last, at) {
     }
 }
 
-// Where the rows' seconds count from: now (the head's time), or an opened
-// file's start.
-
 // Place the rows in view. Cheap when nothing moved: it runs on every render.
 function paint() {
     if (!logShown()) return;

@@ -1649,6 +1649,10 @@ body[data-mode="past"] .log-row[data-cursor] { box-shadow: inset 4px 0 0 var(--a
     --tl-label: 240px;              /* the label column; the axis starts here */
     --tl-pad: 16px;                 /* right of the axis */
     --tl-head: 33px;                /* the axis (--bar) and its border */
+    /* The rows scroll a whole row at a time, so no part of one shows under
+       the stuck header (rows.js ends them on a whole row too). */
+    scroll-snap-type: y mandatory;
+    scroll-padding-top: calc(var(--tl-head) + var(--row));
 }
 .tl-head {
     position: sticky;
@@ -1833,7 +1837,7 @@ body[data-mode="past"] .log-row[data-cursor] { box-shadow: inset 4px 0 0 var(--a
 /* A row: its label over the panel's fill, its track over the canvas's; a
    section's rows tinted as its subtree region; the selected row filled
    (rules §3 row 11), a selected key's writers and readers outlined. */
-.tl-row { position: relative; height: var(--row); }
+.tl-row { position: relative; height: var(--row); scroll-snap-align: start; }
 .tl-row[data-tint="1"] { --tint: color-mix(in srgb, var(--subtree-fill-1) 45%, transparent); }
 .tl-row[data-tint="2"] { --tint: color-mix(in srgb, var(--subtree-fill-2) 45%, transparent); }
 .tl-row[data-tint="3"] { --tint: color-mix(in srgb, var(--subtree-fill-3) 45%, transparent); }

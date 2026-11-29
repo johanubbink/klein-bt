@@ -1187,19 +1187,24 @@ class TimelineReplayTest(DashboardCase):
 
     def test_nested_header_sticks_only_inside_its_section(self):
         b = self.browser
-        restore = b.short_timeline(b.timeline_row_box(1)["head"] + 2 * ROW)     # the axis and two rows
+        restore = b.short_timeline(b.timeline_row_box(1)["head"] + 2.5 * ROW)   # the axis and 2.5 rows
         try:
             # Inside DoorClosed (PickLock's row at the panel's bottom): its header is the stuck one.
             box = b.timeline_row_box(PICKLOCK)
             b.scroll_timeline(box["top"] - box["below"] - 2 * ROW)
             self.assertAlmostEqual(b.timeline_row_box(7)["top"], box["below"], delta=1)
             self.assertEqual(b.timeline_on_top(1), 7)
+            # The rows scroll whole rows: no part of one shows under the header.
+            b.scroll_timeline(ROW // 2 - 2)
+            self.assertEqual(b.timeline_row_box(PICKLOCK)["scrolled"] % ROW, 0, "scrolled by whole rows")
             # Scrolled past DoorClosed (back in the main tree): the main header again.
             b.scroll_timeline(None)
             door, passing, main = (b.timeline_row_box(u) for u in (7, 13, 1))
             self.assertGreater(main["scrolled"], 0, main)
             self.assertLess(passing["top"] - main["below"], 2 * ROW, f"scrolled past DoorClosed: {passing}")
             self.assertAlmostEqual(main["top"], main["below"], delta=1, msg=f"main header stuck: {main}")
+            self.assertEqual(main["scrolled"] % ROW, 0, "at the end too")
+            self.assertLessEqual(passing["bottom"], passing["end"], "the last row in full")
             self.assertLessEqual(door["top"] + ROW, passing["top"] + 1, f"DoorClosed's header let go: {door}")
         finally:
             restore()

@@ -200,6 +200,8 @@ lanes.addEventListener("pointerdown", (event) => {
 // its row's node (key), as a click its double-click undoes; a double-click's
 // second click puts back the selection its first one replaced and, on a
 // container's bar, folds its row, as a label's double-click does (rules §4).
+// The press's capture (drag) keeps the clicks on the lanes, so the rows'
+// dblclick below never folds a bar's row a second time.
 lanes.addEventListener("click", (event) => {
     const pressed = press;
     press = null;

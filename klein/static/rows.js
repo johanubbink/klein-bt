@@ -25,6 +25,14 @@ const panel = document.getElementById("tl-panel");
 const head = panel.querySelector(".tl-head");
 const rowsEl = document.getElementById("tl-rows");
 
+// The rows scroll a whole row at a time (styles.css snaps them) and end on
+// a whole row at the panel's bottom, so scrolled to the end no part of one
+// shows under the stuck header either.
+new ResizeObserver(() => {
+    const row = parseFloat(getComputedStyle(panel).getPropertyValue("--row"));
+    rowsEl.style.paddingBottom = `${Math.max(0, panel.clientHeight - head.offsetHeight) % row}px`;
+}).observe(panel);
+
 let root = null;                    // the canvas's d3 hierarchy, as refresh() was last given
 let rowsKey = null;
 let stateKey = null;

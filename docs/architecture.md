@@ -1462,8 +1462,11 @@ goes round all the panes, the docked inspector's too.
     every SubTree node its own, nested where it occurs. A section's rows
     are tinted in its nesting depth's region fill (`--subtree-fill-N`); the
     header of the section you are scrolled into sticks under the axis (a
-    nested one covers its parent's). Besides the node's own bar, a header
-    carries small red marks for every FAILURE inside its section.
+    nested one covers its parent's). The rows scroll a whole row at a time
+    (snapped) and end on a whole row at the panel's bottom (rows.js pads
+    them), so no part of a row shows under the stuck header. Besides the
+    node's own bar, a header carries small red marks for every FAILURE
+    inside its section.
   - **Keys.** Each blackboard key the shown segment has recorded is a row
     of its own, first under the node that opens its board (the root, a
     SubTree; `timelineSections`' `keys`), one level deeper: the key's name
@@ -1481,8 +1484,8 @@ goes round all the panes, the docked inspector's too.
     the hierarchy). A row folds by its chevron or its `+N` (ringed in the
     most urgent status it hides, `KleinView.foldWorst`; counted as the
     canvas counts, `KleinView.foldCount`), or a double-click on a
-    container's row, its label or a bar (which keeps the selection its
-    first click made, and a bar the first click's seek); the
+    container's row, its label or a bar (which puts back the selection
+    its first click replaced; a bar keeps the first click's seek); the
     map by its pill; each through app.js to `KleinTree.toggleFold`. The
     first folds are the canvas's (`defaultFolds`), and **V** folds the one
     set down to what ran in the zoomed-in strip's window in either view

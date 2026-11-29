@@ -909,7 +909,9 @@ ones, the tree map's ring and outlines, and the Log's filled rows (each
   readers (`KleinBlackboard.keyInfo`, from the bindings), each a button
   with the node's status mark at the moment shown, its glyph and name, that
   selects the node. The strip and facts are repainted apart from the rest,
-  which is rewritten only when what it says changed. Data hooks:
+  which is rewritten only when what it says changed, and follow a window
+  the reader moves at once (`KleinWindow.onMove`), as the Log does, with no
+  frame to wait for. Data hooks:
   `#inspector[data-kind]` (`node`, `key`), `#inspector[data-uid]` (a node),
   `#insp-open[data-view]`, `#insp-strip[data-kind]` (`node`, `number`,
   `enum`, `object`) with `data-t0` / `data-t1` (the window), each strip

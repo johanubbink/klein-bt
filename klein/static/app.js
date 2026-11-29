@@ -521,8 +521,13 @@ function drawTree(tree) {
 
 // The selection on the canvas, in the Blackboard panel and in the
 // inspector, at the frame's state and boards, with whether its ◀ and ▶
-// have a change to step to.
+// have a change to step to. A window the reader moves (a pan, a zoom, R,
+// a typed length) repaints the inspector's strip and facts at once, with
+// no frame to wait for (an opened file, a paused robot gone quiet).
+let selectionView = null;
+KleinWindow.onMove(() => selectionView && KleinInspector.show(inspected(selection.get(), selectionView)));
 function paintSelection(view) {
+    selectionView = view;
     const sel = selection.get();
     KleinTree.paintSelection(selectedUid());
     KleinBlackboard.paintSelection(sel);

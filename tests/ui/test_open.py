@@ -329,6 +329,14 @@ class OpenFileTest(DashboardCase):
             # The 9 s file in the 30 s window: it ends at the file's end, its start marked.
             self.assertEqual(self.assert_timeline_starts("Recording starts", "an opened file")["tMin"],
                              self.first)
+            # A window the reader moves (no frame comes from a file): the
+            # strip and its facts follow at once.
+            self.set_span(200_000)
+            self.addCleanup(self.set_span, 30_000_000)
+            self.frame()
+            w = self.page.evaluate("() => KleinWindow.get()")
+            strip = self.browser.inspector()["strip"]
+            self.assertEqual((strip["t0"], strip["t1"]), (w["t0"], w["t1"]), "the strip is the window")
         finally:
             self.browser.clear_selection()
             self.frame()

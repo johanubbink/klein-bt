@@ -1936,8 +1936,9 @@ def _flag_cases():
     return cases
 
 
-# The selection (selection.js) and the inspector's ports (view.js), by hand
-# from docs/ui-rules.md §4 ("Double-click") and §5, and §3's inspector.
+# The selection (selection.js), the inspector's ports (view.js) and facts
+# (facts.js), by hand from docs/ui-rules.md §4 ("Double-click") and §5, and
+# §3's inspector.
 def _selection_cases():
     """The one selection: a click selects and remembers what it replaced, so
     the double-click it starts can put that back; any other selecting
@@ -2073,29 +2074,29 @@ def _facts_cases():
                                            ch(T0 + 142 * S, 12)], T0 + 150 * S, T0,
          "Last run 1.0 s \u00b7 at 2:21.0"),
     ]
-    cases = [{"name": f"nodeFacts: {what}", "call": "KleinView.nodeFacts",
+    cases = [{"name": f"nodeFacts: {what}", "call": "KleinFacts.nodeFacts",
               "args": [recent, [], t, origin], "expect": {"lead": want, "ok": 0, "bad": 0}}
              for what, recent, t, origin, want in leads]
     ivs = [{"t0": 0, "t1": S, "status": 2}, {"t0": S, "t1": 2 * S, "status": 2},
            {"t0": 2 * S, "t1": 3 * S, "status": 1}, {"t0": 3 * S, "t1": 4 * S, "status": 3},
            {"t0": 4 * S, "t1": 5 * S, "status": 13}, {"t0": 5 * S, "t1": 6 * S, "status": 2}]
-    cases += [{"name": "nodeFacts: counts in the window up to t", "call": "KleinView.nodeFacts",
+    cases += [{"name": "nodeFacts: counts in the window up to t", "call": "KleinFacts.nodeFacts",
                "args": [[start(13)], [ivs[:4], ivs[4:]], 4.5 * S, 0],
                "expect": {"lead": "Was Failure", "ok": 1, "bad": 1}},
-              {"name": "nodeFacts: no counts without intervals", "call": "KleinView.nodeFacts",
+              {"name": "nodeFacts: no counts without intervals", "call": "KleinFacts.nodeFacts",
                "args": [[start(0)], None, 4.5 * S, 0], "expect": {"lead": "Not run", "ok": None, "bad": None}}]
     keys = [("never changed", None, 0, 0, {"lead": "Unchanged", "count": ""}),
             ("changed, counted", 140 * S, 23, 0, {"lead": "Changed at 2:20.0", "count": "23 changes"}),
             ("one change, from the session's start", T0 + 5 * S, 1, T0,
              {"lead": "Changed at 0:05.0", "count": "1 change"}),
             ("many", 0, 12_345, 0, {"lead": "Changed at 0:00.0", "count": "12.3k changes"})]
-    cases += [{"name": f"keyFacts: {what}", "call": "KleinView.keyFacts", "args": [t, n, origin],
+    cases += [{"name": f"keyFacts: {what}", "call": "KleinFacts.keyFacts", "args": [t, n, origin],
                "expect": want} for what, t, n, origin, want in keys]
     kinds = [("numbers, one unset", [1, 2.5, None], "number"), ("strings", ["a", "b"], "enum"),
              ("booleans", [True, False], "enum"), ("numbers and a string", [1, "b"], "enum"),
              ("a struct", [{"x": 1}, None], "object"), ("an array", [[1, 2]], "object"),
              ("all unset", [None], "enum")]
-    return cases + [{"name": f"keyKind: {what}", "call": "KleinView.keyKind", "args": [values],
+    return cases + [{"name": f"keyKind: {what}", "call": "KleinFacts.keyKind", "args": [values],
                      "expect": want} for what, values, want in kinds]
 
 
@@ -2117,13 +2118,13 @@ def _node_activity_cases():
             pos = {"seg": s.id, "seq": seq, "t": t, "live": False}
             for uid in s.layout.uids:
                 name = f"facts s{s.id} seq {seq} uid {uid}"
-                cases += [{"name": name, "call": "KleinView.nodeActivity",
+                cases += [{"name": name, "call": "KleinFacts.nodeActivity",
                            "args": [{"$ref": "facts_rec"}, pos, uid, t0, t1, 100_000], "save": "act"},
                           {"name": f"{name}: facts", "get": "$act.facts",
                            "expect": model.node_facts(s.id, uid, seq, t, t0, t1)}]
     s = rec.segments[-1]
     pos = {"seg": s.id, "seq": s.head_seq, "t": rec.head, "live": False}
-    cases += [{"name": "facts: too many records", "call": "KleinView.nodeActivity",
+    cases += [{"name": "facts: too many records", "call": "KleinFacts.nodeActivity",
                "args": [{"$ref": "facts_rec"}, pos, s.layout.uids[0], rec.head - 3000, rec.head, 0],
                "save": "act"},
               {"name": "facts: too many records: no counts", "get": "$act.facts.ok", "expect": None}]
@@ -2137,7 +2138,8 @@ def inspector_vectors():
         activity = _node_activity_cases()
     return {"modules": {"KleinSelection": str(STATIC / "selection.js"),
                         "KleinRecording": str(STATIC / "recording.js"),
-                        "KleinView": str(STATIC / "view.js")},
+                        "KleinView": str(STATIC / "view.js"),
+                        "KleinFacts": str(STATIC / "facts.js")},
             "cases": _selection_cases() + _port_value_cases() + _facts_cases() + activity}
 
 

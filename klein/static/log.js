@@ -10,8 +10,8 @@
 // and keeps the shared cursor's row (a 2 px accent bar) in view; the
 // selected node's rows are filled. The transport steps through its rows
 // from either view (step, setFollow); a row's click selects its node
-// and moves the cursor to it (onPick); a row hovered outlines its node
-// (app.js's selection gestures, connect). app.js calls
+// and moves the cursor to it (the pick hook); a row hovered outlines its
+// node (app.js's selection gestures, connect). app.js calls
 // KleinLog.update on every render. It paints only while it is on screen:
 // the Timeline view shown (KleinViews.view) and the panel open.
 // See docs/architecture.md, "The Timeline view".
@@ -33,7 +33,7 @@ import { abs, logElapsed, formatCount } from "./format.js";
 // scroll range maps linearly onto the rows instead; below it the mapping is
 // exact (scale 1).
 // Clicking a row selects its node and pauses the shared cursor just after
-// that transition (through the transport: onPick); the tree and blackboard
+// that transition (through the transport: the pick hook); the tree and blackboard
 // then show that moment (app.js render()).
 const ROW_HEIGHT = 22;              // px, as .log-row (rules §2: --row)
 const OVERSCAN = 4;                 // rows kept beyond each edge of the view
@@ -57,10 +57,11 @@ const logDropped = document.getElementById("log-dropped");
 
 let rec = null;                     // the recording and position last shown
 let pos = null;
-let pick = () => {};                // app.js (KleinBar.goTo): pause just after a row (onPick)
 // app.js: select a row's node ({kind: "node", uid, seg}: in its segment's
-// tree), and a row hovered (its uid and segment; null, null: none).
-let hooks = { select() {}, hover() {} };
+// tree), a row hovered (its uid and segment; null, null: none), and the
+// move a row's click makes, pick(segId, seq): pause just after that record
+// (KleinBar.goTo).
+let hooks = { select() {}, hover() {}, pick() {} };
 let query = "";                     // the search field's filter (setFilter)
 let filtering = false;              // whether it keeps any row out
 let selectedUid = null;             // the node selected (update), its rows filled
@@ -365,7 +366,7 @@ logRowsEl.addEventListener("click", (event) => {
     const el = event.target.closest(".log-row");
     if (!el) return;
     hooks.select({ kind: "node", uid: Number(el.dataset.uid), seg: Number(el.dataset.seg) });
-    pick(Number(el.dataset.seg), Number(el.dataset.seq));
+    hooks.pick(Number(el.dataset.seg), Number(el.dataset.seq));
 });
 // A row hovered outlines its node (rules §4, "Hover"), until the pointer
 // leaves the rows.
@@ -416,15 +417,9 @@ function debugRows() {
     return { count: rows.count, keys, filter: query };
 }
 
-// app.js gives the move a row's click makes (KleinBar.goTo): fn(segId,
-// seq) pauses the shared cursor just after that record.
-function onPick(fn) {
-    pick = fn;
-}
-
 // app.js gives its hooks (above).
 function connect(h) {
     hooks = { ...hooks, ...h };
 }
 
-export { update, step, setFollow, setFilter, onPick, connect, debugRows };
+export { update, step, setFollow, setFilter, connect, debugRows };

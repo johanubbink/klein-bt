@@ -12,7 +12,7 @@
 // key's sparkline, segments or change ticks) with the cursor line, a press
 // on it moving the cursor (onto a pin within reach), and ‹ › at its ends,
 // the [ and ] keys' buttons, each disabled with no change that way; under
-// it one line of facts (KleinView.nodeFacts, keyFacts), a node's with its
+// it one line of facts (KleinFacts.nodeFacts, keyFacts), a node's with its
 // ✓ / ✕ counts in the window. Last a node's ports, with the blackboard
 // value each pointer reaches at the moment shown (KleinView.portValues), or
 // a key's writers and readers, each a button with the node's status mark
@@ -107,7 +107,7 @@ parts.strip.addEventListener("pointerdown", (event) => {
 });
 
 // The strip as drawn at stripWidth from an activity ({t0, t1, t} and a
-// node's {marks, facts} or a key's {lane, end, facts}; KleinView's
+// node's {marks, facts} or a key's {lane, end, facts}; KleinFacts'
 // nodeActivity, keyActivity): {kind, html, t0, t1, cursor}, cursor its x
 // (null outside the window).
 function describeStrip(act, kind) {
@@ -156,7 +156,7 @@ let activityKey = null;
 // Show the selection: {kind: "node", node, entry, boards, steps, activity}
 // or {kind: "key", board, key, label, writers, readers, status, boards,
 // steps, activity} (steps: whether it has a previous and a next change;
-// activity: KleinView's nodeActivity or keyActivity with the window's {t0,
+// activity: KleinFacts' nodeActivity or keyActivity with the window's {t0,
 // t1} and the cursor's t, or null without a recording shown), or null to
 // close the panel. The strip and its facts, which move on as live time
 // does, are repainted apart from the rest.

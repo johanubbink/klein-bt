@@ -60,7 +60,8 @@ The code:
   `recording.js` and `cursor.js` mirror the recording (see
   [Browser model](#browser-model)); `window.js` is the Timeline's window,
   which the Timeline and the overview both show and move; `view.js` decides
-  what each render shows (see [Rendering](#rendering)); `keys.js` is the
+  what each render shows (see [Rendering](#rendering)) and `facts.js` the
+  inspector's activity strip and facts line (pure); `keys.js` is the
   key table, what a press means and the `?` sheet's rows (see
   [Keys](#keys)); `search.js` what a query finds (the fuzzy matcher, the
   ranked results, the Timeline's filter; pure) and `find.js` the search
@@ -69,7 +70,9 @@ The code:
   `keysheet.js` and `settings.js` (see [The rail](#the-rail)), and
   `recorder.js` its recorder and Save. `bar.js` is the bar (its transport with the failure buttons,
   live box, − 30 s + and the cursor keys' actions) and `overview.js` the
-  overview strips (the zoomed-in one's cursor flag too) (see [The bar and strips](#the-bar-and-strips)). The Timeline view holds
+  overview strips (the zoomed-in one's cursor flag too), with the long
+  strip's scrollbar in `scrollbar.js` and the cursor flag's painting, shared
+  with the Timeline's ruler, in `flag.js` (see [The bar and strips](#the-bar-and-strips)). The Timeline view holds
   `timeline.js` (the Timeline: its painting and gestures, over `rows.js`,
   its rows and their folds, and `tracks.js`, what is drawn along its axis,
   with `lanes.js`'s pure markup) over `log.js` (the Log), and beside them
@@ -757,7 +760,7 @@ board panel's input is `KleinView.panel`'s:
   run on by it, so offline app.js renders once a second (one timer). They move
   the cursor through one `seek(clock)` (`KleinBar.connect`,
   `KleinTimeline.connect`, each strip's `connect`; the Log's row clicks go
-  through the transport's, `KleinLog.onPick(KleinBar.goTo)`; the bar steps
+  through the transport's, the Log's `pick` hook, `KleinBar.goTo`; the bar steps
   the Log's rows through its `stepRow` and `follow` hooks, `KleinLog.step`
   and `KleinLog.setFollow`, so it imports no other feature module),
   which sets the clock and asks for a render, and the window through
@@ -869,14 +872,14 @@ ones, the tree map's ring and outlines, and the Log's filled rows (each
   (`KleinWindow`), the node's Timeline row (`lanes.js` `nodeStrip`: the same
   bars, caps and marks as `nodeTrack`, from `KleinRecording.timelineMarks`
   over the window, every segment of the cursor's tree joined as its row
-  joins them, `KleinView.nodeActivity`) with a red pin at each of its
+  joins them, `KleinFacts.nodeActivity`) with a red pin at each of its
   failures (the cursor's current) and the cursor line; a press on it pauses
   the cursor there (`KleinCursor.pauseAt`), or exactly on a failure when a
   pin is within 4 px. ‹ › at its two ends step the node's changes
   (`KleinRecording.nodeChanges(seg, uid, seq)`, both ways of the same
   `nodeChange` as `[` and `]`, kept per segment for the position it was
   asked at, since it is asked on every render), each disabled with none
-  that way. Under it one line of facts (`KleinView.nodeActivity` →
+  that way. Under it one line of facts (`KleinFacts.nodeActivity` →
   `nodeFacts`, from the node's last three changes up to the cursor):
   "Running 2.3 s", "Failure after 400 ms" (or the word alone without a run
   before it), idle "Last run 1.1 s · at 2:20.0" ("Last run at 2:20.0" with
@@ -896,7 +899,7 @@ ones, the tree map's ring and outlines, and the Log's filled rows (each
   (`KleinView.boardsAt`) as `renderers.js` prints it, with the renderer's
   detail (the fields of a struct, or pretty JSON); its strip
   (`KleinView.keyActivity`, `lanes.js` `keyStrip` over its `keyLane`, kind
-  `KleinView.keyKind`): a number a step sparkline, an enum or a string
+  `KleinFacts.keyKind`): a number a step sparkline, an enum or a string
   shaded segments labelled where the label fits, anything else a tick per
   change, with ‹ › (`KleinRecording.keyChange`, as `[` and `]`); the facts
   "Changed at 2:20.0 · 23 changes" (its last change at or before the
@@ -1194,7 +1197,7 @@ Every part sits 4 px from the next (rules §7.8); the transport and
   ruler over the playhead's grip (`timeline.js`), so it never covers a
   pin. `KleinView.flagPlace` (pure, gjs vectors) puts it right of the
   cursor, flipped to end on it where it would pass the row's right end,
-  never past either end; `KleinUI.paintFlag` draws it and covers the tick
+  never past either end; `flag.js`'s `paintFlag` draws it and covers the tick
   labels under it (`data-covered`). It shows only while the cursor is on
   the strip or the ruler; live and offline there is none. Its tooltip is
   the absolute wall time (`abs`, `10:28:06.7 · 2026-11-28`). Data hooks:

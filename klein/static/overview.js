@@ -4,8 +4,7 @@
 // else 8 windows of it that the box sweeps as a minimap's does
 // (KleinWindow.longStrip); its box is the Timeline's window (in the
 // Timeline view, the brush), and under it, on hover, a thin scrollbar for
-// the whole recording: its thumb the strip's stretch (drag it to pan,
-// press beside it to jump), its tick the cursor. The zoomed-in one, across
+// the whole recording (scrollbar.js). The zoomed-in one, across
 // the Tree view above the bar, shows that window itself, with elapsed-time
 // ticks under it and, in the past and a file, the cursor flag among them
 // (the cursor's time; KleinView.flagPlace). Both draw the same things (rules
@@ -30,14 +29,15 @@ import * as F from "./format.js";
 import * as KleinWords from "./words.js";
 import * as V from "./view.js";
 import * as KleinViews from "./views.js";
-import { drag, setStyle, paintFlag } from "./ui.js";
+import * as KleinScrollbar from "./scrollbar.js";
+import { drag, setStyle } from "./ui.js";
+import { paintFlag } from "./flag.js";
 
 const COLUMN = 8;                   // px: a density column, about
 const PIN_REACH = 4;                // px: a press this close to a pin (or a tab) is on it
 const SLOP = 3;                     // px: a press that moves less is a click
 const TIP_DELAY = 500;              // ms before the tooltip shows (rules §3, row 14)
 const TICK_GAP = 120;               // px: the least room between two ticks
-const THUMB = 18;                   // px: the scrollbar's thumb is drawn at least this wide
 const STEPS = [1, 2, 5];            // µs × 10^n: column widths and tick steps
 
 function clamp(v, lo, hi) {
@@ -64,10 +64,7 @@ function create(el, { zoomed = false } = {}) {
         + (zoomed ? "" : '<div class="ov-box" data-part="box" hidden></div>')
         + '<div class="ov-cursor" data-part="cursor" hidden></div></div>'
         + (zoomed ? '<div class="ov-ticks"><div class="ov-tick-labels"></div>'
-                    + '<span class="flag" data-part="flag" data-time hidden></span></div>'
-                  : '<div class="ov-sb" data-part="scrollbar"><div class="ov-track"></div>'
-                    + '<div class="ov-thumb" data-part="thumb" hidden></div>'
-                    + '<div class="ov-sb-tick" data-part="sb-tick"></div></div>')
+                    + '<span class="flag" data-part="flag" data-time hidden></span></div>' : "")
         + '<div class="ov-tip" data-part="tip" hidden></div>';
     const strip = el.querySelector(".ov-strip");
     const area = el.querySelector(".ov-area");
@@ -76,9 +73,8 @@ function create(el, { zoomed = false } = {}) {
     const line = el.querySelector(".ov-cursor");
     const ticks = el.querySelector(".ov-tick-labels");
     const flag = el.querySelector(".flag");
-    const thumb = el.querySelector(".ov-thumb");
-    const sbTick = el.querySelector(".ov-sb-tick");
     const tip = el.querySelector(".ov-tip");
+    const scrollbar = zoomed ? null : KleinScrollbar.create(el, tip);
 
     let rec = null;                 // what update() was last given
     let pos = null;
@@ -229,20 +225,6 @@ function create(el, { zoomed = false } = {}) {
                   (w) => V.flagPlace(X, w, width));
     }
 
-    // The scrollbar under the long strip: the whole recording, the strip's
-    // stretch its thumb (none while the strip shows it all), the cursor
-    // its tick.
-    function paintScrollbar(s) {
-        const { a, kb } = s.bar;
-        thumb.hidden = s.fits;
-        if (!s.fits) {
-            const l = (s.r0 - a) * kb, r = (s.r1 - a) * kb, w = Math.max(THUMB, r - l);
-            setStyle(thumb, "left", px(clamp((l + r - w) / 2, 0, width - w)));
-            setStyle(thumb, "width", px(w));
-        }
-        setStyle(sbTick, "left", px(clamp((s.at - a) * kb - 1, 0, width - 2)));
-    }
-
     // The bar's box: the window, cut to the strip (a window longer than
     // the recording covers all of it).
     function boxPlace(s) {
@@ -252,7 +234,7 @@ function create(el, { zoomed = false } = {}) {
 
     function clear() {
         if (box) box.hidden = true;
-        if (thumb) thumb.hidden = true;
+        scrollbar?.hide();
         if (flag) paintFlag(flag, ticks, null, "", null);
         line.hidden = tip.hidden = true;
         if (painted.size) {
@@ -283,7 +265,7 @@ function create(el, { zoomed = false } = {}) {
             box.hidden = false;
             setStyle(box, "left", px(b.x));
             setStyle(box, "width", px(b.w));
-            paintScrollbar(s);
+            scrollbar.paint(s, width);
         }
         line.hidden = x(s.at) < -1 || x(s.at) > width + 1;
         setStyle(line, "left", px(clamp(x(s.at), 0, width)));
@@ -388,23 +370,6 @@ function create(el, { zoomed = false } = {}) {
         };
     }
 
-    // A press on the scrollbar: beside the thumb the strip is brought there
-    // (centred on the press), then, as on the thumb, a drag moves it, the
-    // window along with it (KleinWindow.stripWindow). Nothing to scroll
-    // while the strip shows the whole recording.
-    function dragThumb(s, event, x) {
-        if (s.fits) return null;
-        const { a, kb } = s.bar;
-        const geom = { tMin: s.tMin, end: s.end, span: s.win[1] - s.win[0] };
-        const goTo = (r0) => W.set(W.stripWindow(geom, r0) - ctx.offline);
-        let r0 = s.r0;
-        if (!event.target.closest(".ov-thumb")) {
-            r0 = a + x / kb - (s.r1 - s.r0) / 2;
-            goTo(r0);
-        }
-        return { move: (e) => goTo(r0 + (e.clientX - event.clientX) / kb), end() {}, panning: true };
-    }
-
     // A press anywhere else: the cursor goes there and a drag scrubs, the
     // window and the long strip held still until the release (the bar's
     // then brings the window to the cursor). A press on a pin waits:
@@ -440,7 +405,7 @@ function create(el, { zoomed = false } = {}) {
         leave();
         const left = strip.getBoundingClientRect().left;
         const at = (e) => clamp(e.clientX - left, 0, width);
-        const gesture = thumb && event.target.closest(".ov-sb") ? dragThumb(s, event, at(event))
+        const gesture = scrollbar?.contains(event.target) ? scrollbar.press(s, event, at(event), ctx.offline)
             : box && event.target.closest(".ov-box") ? panBox(s, event) : scrub(s, event, at(event));
         if (!gesture) return;
         el.classList.add("dragging");
@@ -480,13 +445,11 @@ function create(el, { zoomed = false } = {}) {
     function debug() {
         const s = shown;
         if (!s) return null;
-        const left = (e) => parseFloat(e.style.left);
         return {
             left: strip.getBoundingClientRect().left, width, t0: s.r0, t1: s.r1, tMin: s.tMin,
             tMax: s.head, end: s.end, win: s.win, at: ctx.at, fits: s.fits,
             box: box && boxPlace(s),
-            sb: thumb && { t0: s.bar.a, t1: s.end, tick: left(sbTick) + 1,
-                           thumb: thumb.hidden ? null : { x: left(thumb), w: parseFloat(thumb.style.width) } },
+            sb: scrollbar && scrollbar.debug(s),
         };
     }
 

@@ -14,6 +14,7 @@
 
 import * as R from "./recording.js";
 import * as V from "./view.js";
+import * as KleinFacts from "./facts.js";
 import { renderValue } from "./renderers.js";
 import { escapeHtml } from "./format.js";
 
@@ -124,7 +125,7 @@ function nodeStrip(marks, t0, k, t) {
 
 // The inspector's strip for a key, from its keyLane over the window (t0,
 // t1] drawn `width` px wide, up to `end` (the time shown at the head), the
-// cursor at t: {kind, html}, kind KleinView.keyKind's. A number: a step
+// cursor at t: {kind, html}, kind KleinFacts.keyKind's. A number: a step
 // sparkline over a soft area (unset left blank). An enum or a string: a
 // segment per value, one of four neutral shades per value in the order
 // they first appear, labelled where the label fits; the cursor's
@@ -132,7 +133,7 @@ function nodeStrip(marks, t0, k, t) {
 // one at or before t emphasised.
 function keyStrip(lane, t0, t1, width, end, t) {
     const points = [{ t: t0, value: lane.start }, ...lane.changes];
-    const kind = V.keyKind(points.map((p) => p.value));
+    const kind = KleinFacts.keyKind(points.map((p) => p.value));
     const k = width / (t1 - t0);
     const x = (time) => Math.max(0, (time - t0) * k);
     let at = -1;

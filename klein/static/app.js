@@ -15,6 +15,7 @@ import * as KleinRecording from "./recording.js";
 import * as KleinCursor from "./cursor.js";
 import * as KleinWindow from "./window.js";
 import * as KleinView from "./view.js";
+import * as KleinFacts from "./facts.js";
 import * as KleinUI from "./ui.js";
 import * as KleinFormat from "./format.js";
 import * as KleinRecorder from "./recorder.js";
@@ -142,18 +143,15 @@ const strips = {
 for (const strip of Object.values(strips)) {
     strip.connect({ seek, failure: (f) => KleinBar.goToFailure(f) });
 }
-KleinBar.connect({
-    seek, selectFailing: (f) => selectIn(f.segId, f.uid),
-    stepRow: KleinLog.step, follow: KleinLog.setFollow,
-});
-KleinLog.onPick(KleinBar.goTo);
+KleinBar.connect({ seek, selectFailing: (f) => selectIn(f.segId, f.uid), stepRow: KleinLog.step,
+                   follow: KleinLog.setFollow });
 // Every view that selects gets the selection's gestures (gestures): the
 // Timeline (a label, a bar), the tree map (a dot), the Log (a row), the
 // canvas (a card), the Blackboard panel (a key row) and the inspector (a
 // writer, a reader, its path).
 KleinTimeline.connect({ seek, ...gestures("timeline") });
 KleinTreemap.connect(gestures("treemap"));
-KleinLog.connect(gestures("log"));
+KleinLog.connect({ ...gestures("log"), pick: KleinBar.goTo });
 // The canvas asks for a render after a fold, whether it is the view shown
 // (F moves its camera only then), scrolls the Timeline on F, tells
 // the blackboard panel when its cards move or are hovered (the panel's
@@ -170,7 +168,7 @@ KleinTree.connect({
     cardsMoved: KleinBlackboard.cardsMoved, cardHovered: KleinBlackboard.linkCardRows,
     ran: () => ranInWindow(), ...gestures("tree"),
 });
-KleinBlackboard.connect(gestures("blackboard"));
+KleinBlackboard.connect({ ...gestures("blackboard"), cards: KleinTree.cards, shownCard: KleinTree.shownCard });
 // The search field: a match previewed from its list is outlined (a card
 // brought into view on ↑ / ↓, nothing unfolded); a committed one is
 // selected and revealed: a node's card, a key's row (its board opened); a
@@ -549,7 +547,7 @@ function paintSearch(view) {
 }
 
 // What the inspector shows of the selection at a frame, or null; with a
-// recording shown, its activity over the window (KleinView's nodeActivity,
+// recording shown, its activity over the window (KleinFacts' nodeActivity,
 // keyActivity).
 function inspected(sel, view) {
     const node = sel?.kind === "node" && KleinTree.nodeByUid(sel.uid);
@@ -562,11 +560,11 @@ function inspected(sel, view) {
                       steps: KleinCursor.changeSteps(rec, sel, pos).map((target) => target !== null) };
     if (node) {
         return { ...subject, kind: "node", node, entry: view.status[sel.uid],
-                 activity: span && { ...span, ...KleinView.nodeActivity(rec, pos, sel.uid, t0, t1) } };
+                 activity: span && { ...span, ...KleinFacts.nodeActivity(rec, pos, sel.uid, t0, t1) } };
     }
     return { ...subject, kind: "key", board: sel.board, key: sel.key, status: view.status,
              ...KleinBlackboard.keyInfo(sel.board, sel.key),
-             activity: span && { ...span, ...KleinView.keyActivity(rec, pos, sel.board, sel.key, t0, t1) } };
+             activity: span && { ...span, ...KleinFacts.keyActivity(rec, pos, sel.board, sel.key, t0, t1) } };
 }
 
 // The board panel, for a new input, or for its marks to age out.

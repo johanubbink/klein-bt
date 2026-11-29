@@ -485,7 +485,6 @@ function findNode(field, value) {
     return found;
 }
 
-const nodeById = (id) => findNode("id", id);
 const nodeByUid = (uid) => findNode("uid", uid);
 
 // The ids of the folded nodes, shown or not.
@@ -883,6 +882,6 @@ function connect(h) {
 
 export {
     show, draw, hierarchy, paintStatus, paintSelection, paintSearch, preview, reveal, displayed,
-    nodeById, nodeByUid, shownCard, toggleFold, unfoldAll, cards, runningFrontier, actions,
+    nodeByUid, shownCard, toggleFold, unfoldAll, cards, runningFrontier, actions,
     setOrientation, connect,
 };

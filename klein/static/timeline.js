@@ -28,7 +28,8 @@ import * as Tracks from "./tracks.js";
 import * as F from "./format.js";
 import * as V from "./view.js";
 import * as KleinViews from "./views.js";
-import { drag, paintFlag } from "./ui.js";
+import { drag } from "./ui.js";
+import { paintFlag } from "./flag.js";
 
 // The panel scrolls its rows under the axis.
 const panel = document.getElementById("tl-panel");

@@ -10,19 +10,20 @@
 // selection (paintSelection), asks what a key links (keyInfo) and
 // connects the row's click (connect); the tree's card hover and relayout
 // reach here through its hooks (linkCardRows, cardsMoved). The cards are
-// tree.js's (KleinTree.cards).
+// tree.js's, handed over by app.js (the cards and shownCard hooks).
 // See docs/architecture.md, "Rendering" and "Selection".
 
 import * as KleinRenderers from "./renderers.js";
 import * as KleinRecording from "./recording.js";
 import * as KleinFrames from "./frames.js";
 import * as KleinView from "./view.js";
-import * as KleinTree from "./tree.js";
 import { catMark, icon } from "./icons.js";
 import { restartAttr, syncKeyed, reducedMotion } from "./ui.js";
 
-// app.js: select a key row's key (the selection's gestures, app.js's one set).
-let hooks = { select() {} };
+// app.js: select a key row's key (the selection's gestures, app.js's one
+// set); the canvas's cards, a d3 selection (KleinTree.cards), and the card
+// that stands for a node, itself or a folded ancestor (KleinTree.shownCard).
+let hooks = { select() {}, cards: () => d3.selectAll([]), shownCard: (node) => node };
 
 // ------------------------------------------------------------------ //
 // Boards — one group per subtree, in tree order, values live at 2 Hz
@@ -302,7 +303,7 @@ function show(root) {
 // Hovering a board's header says which card it belongs to, without moving
 // anything.
 function highlightNode(node, on) {
-    KleinTree.cards().filter(d => d === node)
+    hooks.cards().filter(d => d === node)
         .select(".node-rect").classed("highlight", on);
 }
 
@@ -387,10 +388,10 @@ function paintKeyLink() {
     const link = ref && bbLinks.get(ref);
     const roles = new Map();
     if (link) {
-        for (const node of link.readers) roles.set(KleinTree.shownCard(node), "read");
-        for (const node of link.writers) roles.set(KleinTree.shownCard(node), "write");   // wins
+        for (const node of link.readers) roles.set(hooks.shownCard(node), "read");
+        for (const node of link.writers) roles.set(hooks.shownCard(node), "write");   // wins
     }
-    KleinTree.cards().each(function(d) {
+    hooks.cards().each(function(d) {
         const role = roles.get(d) || null;
         if (this._linkRole === role) return;
         this._linkRole = role;

@@ -233,4 +233,4 @@ function connect(h) {
     hooks = { ...hooks, ...h };
 }
 
-export { svg, stage, zoomBehavior, viewport, fitScale, fit, frame, bringIntoView, nudge, zoomStep, connect };
+export { svg, stage, zoomBehavior, viewport, fitScale, fit, frame, bringIntoView, nudge, connect };

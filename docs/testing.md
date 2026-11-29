@@ -444,7 +444,7 @@ selection (`selection.js`) and the inspector's ports
 click, its double-click putting back what it replaced, other selecting
 forgetting it, a selection deferred to the next tree taken once; a
 literal, a pointer resolved, missing, remapped to
-another board, `{=}`, a script; and the facts line (`KleinView.nodeFacts`,
+another board, `{=}`, a script; and the facts line (`KleinFacts.nodeFacts`,
 `keyFacts`, `keyKind`) for each lead, the ✓ ✕ counts and each strip kind,
 plus `nodeActivity` on a recording against the Model's `node_facts`
 (`tests/harness/model.py`, which the UI tests use too, with `key_facts`).

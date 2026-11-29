@@ -2,7 +2,8 @@
 // pointer drag, a panel dragged to size and folded to a strip, a stored
 // choice that survives blocked storage, writes that skip what is
 // unchanged, a new element, keyed reconciliation of a list, a restarted
-// animation, the reader's reduced-motion preference). The words times,
+// animation, the reader's reduced-motion preference, the cursor flag in a
+// row of ticks). The words times,
 // counts and sizes are written in are format.js's. Generic: it knows no view
 // and keeps no state of its own. The bar, the recorder, the Log, the
 // Timeline, the overview, the tree, the blackboard panel, the rail, its
@@ -211,6 +212,30 @@ function syncKeyed(container, keys, cache, create, update) {
     if (!correct) container.append(...ordered);
 }
 
+// The cursor flag (docs/ui-rules.md §7.3) in a row of tick labels (the
+// zoomed-in strip's, the Timeline's ruler): text, with title its tooltip,
+// where place(w) puts a flag w px wide ({left, side}: KleinView.flagPlace),
+// and the tick labels under it, 4 px either side, covered
+// (data-covered). A null text hides it and uncovers them all.
+function paintFlag(flag, ticks, text, title, place) {
+    const labels = ticks.querySelectorAll('[data-part="tick"]');
+    flag.hidden = text === null;
+    if (text === null) {
+        for (const label of labels) label.removeAttribute("data-covered");
+        return;
+    }
+    setText(flag, text);
+    setAttr(flag, "title", title);
+    const { left, side } = place(flag.offsetWidth);
+    setStyle(flag, "left", `${left.toFixed(2)}px`);
+    if (flag.dataset.side !== side) flag.dataset.side = side;
+    const r = flag.getBoundingClientRect();
+    for (const label of labels) {
+        const b = label.getBoundingClientRect();
+        label.toggleAttribute("data-covered", b.left < r.right + 4 && b.right > r.left - 4);
+    }
+}
+
 // Whether the reader asked the system for reduced motion: the camera then
 // moves at once, and nothing on the blackboard fades.
 const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -220,5 +245,5 @@ function reducedMotion() {
 
 export {
     drag, dragEdge, blurOnClick, pane, stored, store, setText, setAttr, setStyle, el, restartClass, restartAttr,
-    syncKeyed, reducedMotion,
+    syncKeyed, reducedMotion, paintFlag,
 };

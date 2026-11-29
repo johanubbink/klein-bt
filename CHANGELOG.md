@@ -53,6 +53,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A quieter Log**: Time, status mark, Node, Change ("Idle → Running"); a row's click selects its node, its hover outlines it.
 - **The Timeline's fit button is gone** (R fits).
 - **The bar's live box and `− 30 s +`**: `● Live`, Go live, `● End` / Go to end, Offline in one box; the window's length is typed or stepped in the bar; the recorder's dot is red while recording.
+- **A cursor flag replaces the clock**: in the past and a file the cursor's time hangs from it; the long strip shows the whole recording up to 8 windows, then scrolls, with a scrollbar on hover.
 - **"Save failed" stays until dismissed**; news that asks for nothing still fades.
 - **Popovers fade in and stay beside their button when the window resizes.**
 - **The rail's Tree icon is named "Blackboard" while it folds the panel**, for screen readers too.

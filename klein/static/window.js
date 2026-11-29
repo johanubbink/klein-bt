@@ -3,6 +3,8 @@
 // and the overview shows it as its box and its scrollbar's thumb; both move
 // it as the reader asks (set, zoomBy, step, setSpan, fit), and redraw on
 // onMove; the bar's − 30 s + steps it and reads a typed length (parseSpan).
+// The bar's long strip lies where longStrip says, its scrollbar's thumb
+// moving the window through stripWindow.
 // app.js calls KleinWindow.sync on every render, whichever tab is shown,
 // before either paints. Pure: no DOM, no d3.
 // See docs/architecture.md, "The Timeline view".
@@ -38,6 +40,32 @@ function parseSpan(text) {
         if (unit) us = Number(m[1]) * unit;
     }
     return us > 0 ? Math.round(onLadder(us)) : null;
+}
+
+// The bar's long strip (docs/architecture.md, "The bar and strips"): this
+// many of the window's lengths.
+const ZOOM = 8;
+
+// Where the bar's long strip lies, {r0, r1, fits}: the whole recording, tMin
+// to now (end), while that is at most ZOOM windows long, and always for an
+// opened file; longer, a stretch ZOOM windows long that the window (from
+// t0, span long) sweeps as a minimap's box does: its place on the strip is
+// its place in the recording. A scrub holds the strip still: held, the
+// strip it started on, comes back as it is.
+function longStrip({ tMin, end, t0, span, file = false, held = null }) {
+    if (held) return held;
+    const length = end - tMin, S = ZOOM * span;
+    if (file || length <= S) return { r0: tMin, r1: Math.max(end, tMin + 1), fits: true };
+    const r0 = tMin + Math.min(Math.max((t0 - tMin) / (length - span), 0), 1) * (length - S);
+    return { r0, r1: r0 + S, fits: false };
+}
+
+// The window's right end that puts the long strip (scrolling) at r0:
+// longStrip read backwards, held to the recording. The scrollbar's thumb.
+function stripWindow({ tMin, end, span }, r0) {
+    const length = end - tMin;
+    const f = Math.min(Math.max((r0 - tMin) / (length - ZOOM * span), 0), 1);
+    return tMin + f * (length - span) + span;
 }
 
 // A window of its own: the dashboard's is the one this module exports, the
@@ -213,4 +241,4 @@ function create() {
 
 // The dashboard's window; create() makes another.
 export const { sync, get, set, zoomBy, step, setSpan, fit, hold, reveal, onMove } = create();
-export { create, parseSpan };
+export { create, parseSpan, longStrip, stripWindow };

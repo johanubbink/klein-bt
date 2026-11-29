@@ -273,14 +273,20 @@ class EvictionTest(DashboardCase):
         self.assertEqual(self.page.evaluate("clock"), {"mode": "live"})
 
     def test_the_overview_box_is_the_zoomed_in_strips_range(self):
-        """However long the recording, the bar's strip shows all of it (from
-        the window's start while the window is longer) and its box is the
-        zoomed-in strip's range, the Timeline's window: in the Tree view, and
-        as the brush in the Timeline view. Live, the box ends at the strip's
-        right edge. A drag of the box pans the window by the time the strip
-        shows under the pointer's move, the cursor left live, and one drag
-        from end to end crosses the whole recording. The tooltip at the
-        strip's end widens nothing."""
+        """The bar's long strip shows the whole recording while it is at most
+        8 windows long, else 8 windows of it, placed by the window as a
+        minimap's box is; its box is the zoomed-in strip's range, the
+        Timeline's window: in the Tree view, and as the brush in the
+        Timeline view. Live, the box ends at the strip's right edge. A drag
+        of the box pans the window, the box under the pointer (at the
+        strip's scale while it fits, the minimap's once it scrolls), the
+        cursor left live, and one drag from end to end crosses the whole
+        recording. Scrolling, the scrollbar under the strip shows on hover:
+        its thumb is the strip's stretch, a drag of it moves the strip with
+        the pointer, a press beside it brings the strip there (centred),
+        and its tick is the cursor. A recording growing past 8 windows goes
+        from showing it all to scrolling. The tooltip at the strip's end
+        widens nothing."""
         page, drag, view = self.page, self.browser.drag, self.overview
         follow = "() => KleinWindow.set(KleinCursor.headTime(shownRecording()))"
         self.addCleanup(page.evaluate, follow)
@@ -300,12 +306,13 @@ class EvictionTest(DashboardCase):
                 self.browser.view("timeline")
                 v = view("live, in the Timeline view")
                 bar, head = v["bar"]["ov"], T0 + seconds * 1_000_000
-                self.assertEqual((bar["tMin"], bar["tMax"], bar["t0"], bar["t1"]),
-                                 (T0, head, min(T0, head - span), head))
+                self.assertEqual((bar["tMin"], bar["tMax"], bar["t1"], bar["fits"]),
+                                 (T0, head, head, head - T0 <= 8 * span))
                 self.assertTrue(v["tl"]["follow"])
                 if head - T0 <= span:
                     continue            # the window holds the whole recording: nothing to move
-                per_px = (bar["t1"] - bar["t0"]) / bar["width"]
+                k = bar["width"] / (bar["t1"] - bar["t0"])
+                per_px = 1 / k if bar["fits"] else (head - T0 - span) / (bar["width"] - span * k)
                 at = mid(v["bar"]["box"])
                 drag((at, y), (at - 100, y))
                 after = view("dragged 100 px back")
@@ -318,12 +325,63 @@ class EvictionTest(DashboardCase):
                 at = mid(self.browser.overview()["bar"]["box"])
                 drag((at, y), (bar["left"] + bar["width"] + 50, y))
                 self.assertEqual(view("dragged back to the head")["tl"]["t1"], head)
+                if not bar["fits"]:
+                    self.assert_scrollbar(head, span)
                 # The tooltip at the strip's end: no sideways scroll.
                 self.browser.hover_strip("bar", bar["left"] + bar["width"] - 1)
                 self.assertEqual(page.evaluate(_OVERFLOW), [0, 0])
                 page.mouse.move(100, 100)
                 page.keyboard.press("r")
                 view("zoomed to fit")
+
+        with self.subTest("a recording growing past 8 windows"):
+            synth = Synthetic(self.tree, keep_us=10 ** 9)
+            synth.idle(T0 + 15_000_000 - synth.t)
+            self.feed(synth)
+            self.zoom_to(2_000_000)
+            page.evaluate(follow)
+            bar = view("7.5 windows long")["bar"]["ov"]
+            self.assertEqual((bar["t0"], bar["t1"], bar["fits"]), (T0, T0 + 15_000_000, True))
+            synth.idle(2_000_000)
+            self.feed(synth)
+            bar = view("8.5 windows long")["bar"]["ov"]
+            self.assertEqual((bar["t0"], bar["t1"], bar["fits"]),
+                             (T0 + 1_000_000, T0 + 17_000_000, False), "it scrolls, ending at the head")
+
+    def assert_scrollbar(self, head, span):
+        """Live at ``head``, the window ``span`` long and the strip
+        scrolling: the scrollbar (shown on hover) covers the whole
+        recording, its thumb the strip's stretch and its tick the cursor; a
+        drag of the thumb moves the strip with the pointer, and a press
+        beside it centres the strip there."""
+        page, b = self.page, self.browser
+        page.evaluate("() => KleinWindow.set(KleinCursor.headTime(shownRecording()))")
+        self.frame()
+        b.hover_strip("bar", b.strip_box("bar")["x"] + 20)
+        page.wait_for_function("getComputedStyle(document.querySelector("
+                               "'#overview [data-part=\"scrollbar\"]')).opacity === '1'", timeout=3000)
+        sb = b.scrollbar()
+        ov = sb["ov"]
+        kb = ov["width"] / (head - T0)
+        self.assertEqual((ov["sb"]["t0"], ov["sb"]["t1"]), (T0, head))
+        thumb, track = sb["thumb"], sb["track"]
+        self.assertIsNotNone(thumb, "a thumb while the strip scrolls")
+        self.assertAlmostEqual(thumb["left"], ov["left"] + (ov["t0"] - T0) * kb, delta=1)
+        self.assertAlmostEqual(thumb["right"], ov["left"] + (ov["t1"] - T0) * kb, delta=1)
+        self.assertAlmostEqual(ov["sb"]["tick"], ov["width"] - 1, delta=1, msg="the tick: the live cursor")
+        ty = (track["top"] + track["bottom"]) / 2
+        b.drag((mid(thumb), ty), (mid(thumb) - 100, ty))
+        self.frame()
+        after = b.scrollbar()["ov"]
+        self.assertAlmostEqual(after["t0"], ov["t0"] - 100 / kb, delta=1.5 / kb, msg="the thumb's drag")
+        self.assertEqual(page.evaluate("clock"), {"mode": "live"}, "a pan, the cursor left live")
+        x = track["left"] + 10                                  # beside the thumb, near the start
+        page.mouse.click(x, ty)
+        self.frame()
+        after = b.scrollbar()["ov"]
+        self.assertEqual(after["t0"], T0, "centred at the press, held at the start")
+        page.evaluate("() => KleinWindow.set(KleinCursor.headTime(shownRecording()))")
+        page.mouse.move(100, 100)
 
     def test_shift_arrows_step_failures_and_a_pin_click_selects_it(self):
         """The synthetic tree's root fails often: a pin per failure
@@ -405,6 +463,13 @@ class EvictionTest(DashboardCase):
                               f" · {transitions(model.count_in(a, a + w))} · {words}")
         page.mouse.click(at, y)
         assert_on(j, "a pin's click on the zoomed-in strip")
+        # Paused on its failure, the cursor is on the pin: the flag, in the
+        # tick row under the band, says the time and covers no pin.
+        flag, v = b.flag(), b.overview()
+        self.assertEqual((flag["text"], flag["view"]), (fmt_elapsed(fails[j][2] - T0), "tree"))
+        for pin in v["zoomed"]["pinBoxes"]:
+            self.assertFalse(pin["bottom"] > flag["box"]["top"] + 0.5 and pin["left"] < flag["box"]["right"]
+                             and pin["right"] > flag["box"]["left"], f"the flag covers a pin: {pin}")
         page.mouse.move(100, 100)
         i = j
         # A 200 ms window ending well after the cursor: a step out of it
@@ -500,6 +565,7 @@ class EvictionTest(DashboardCase):
         uids = sorted(names(self.tree))
         self.page.evaluate("(tree) => { window.__synthTree = tree; }", self.tree)
         self.page.evaluate(_SYNTH_JS, [40_000, uids])       # 4 s at 10k/s
+        self.frame()                            # rendered: the window is there to zoom
         self.zoom_to(2_000_000)                 # 20k records in the window
         self.frame()
         head = 1_759_300_000_000_000 + 3_000_000           # 3 s in: the window full

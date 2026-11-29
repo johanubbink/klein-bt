@@ -68,8 +68,8 @@ The code:
   [Search](#search)); `rail.js` is the rail: the view shown and its popovers,
   `keysheet.js` and `settings.js` (see [The rail](#the-rail)), and
   `recorder.js` its recorder and Save. `bar.js` is the bar (its buttons,
-  stepper, live box, clock, − 30 s + and the cursor keys' actions) and `overview.js` the
-  overview strips (see [The bar and strips](#the-bar-and-strips)). The Timeline view holds
+  stepper, live box, − 30 s + and the cursor keys' actions) and `overview.js` the
+  overview strips (the zoomed-in one's cursor flag too) (see [The bar and strips](#the-bar-and-strips)). The Timeline view holds
   `timeline.js` (the Timeline: its painting and gestures, over `rows.js`,
   its rows and their folds, and `tracks.js`, what is drawn along its axis,
   with `lanes.js`'s pure markup) over `log.js` (the Log), and beside them
@@ -733,7 +733,7 @@ board panel's input is `KleinView.panel`'s:
   Running caps' spin, like `body.telemetry-stale`; the bar's past
   (`body[data-mode=past]`: not an opened file) draws a 2 px accent edge
   round the view shown (right of the side panel, above the bar:
-  `#past-edge`). Which moment is shown is the bar's clock, beside its
+  `#past-edge`). Which moment is shown is the cursor flag's, with the bar's
   **Go live** (see [The bar and strips](#the-bar-and-strips)).
 - **The bar, the recorder and the Timeline view** (see
   [The bar and strips](#the-bar-and-strips)):
@@ -753,7 +753,7 @@ board panel's input is `KleinView.panel`'s:
   none) and the one the cursor is on (`KleinView.failureAt`), worked out
   once per render for the stepper and both strips. `offline` is the time
   since the robot was last seen (`KleinConnection.offlineFor()`, µs) while
-  the mode is Offline, else 0: the bar's clock counts it and both strips
+  the mode is Offline, else 0: the live box's tooltip counts it and both strips
   run on by it, so offline app.js renders once a second (one timer). They move
   the cursor through one `seek(clock)` (`KleinBar.connect`,
   `KleinTimeline.connect`, each strip's `connect`; the Log's row clicks go
@@ -1090,14 +1090,18 @@ until the first sample (or why there is none).
 ## The bar and strips
 
 The bar ([`klein/static/bar.js`](../klein/static/bar.js);
-`docs/ui-rules.md` §7.8) is one 32 px row along the bottom, right of the
-rail, in both views; in the Tree view the zoomed-in overview strip spans
-the width above it (`--zoom-strip`, 64 px). The Timeline view ends above
-the bar (`--bar-edge`, its row and top border); the Blackboard panel, the
+`docs/ui-rules.md` §7.8) is one row of 24 px controls along the bottom,
+right of the rail, in both views, with the long strip's 8 px scrollbar
+under them (`--bar-row`, 40 px, and its top border: `--bar-edge`, 41 px);
+in the Tree view the zoomed-in overview strip spans the width above it
+(`--zoom-strip`, 49 px: 8 px, its 24 px band, its 16 px tick row), carries
+the top border, and the bar's row starts 4 px under it (`--bar-edge`,
+36 px). The Timeline view ends above the bar; the Blackboard panel, the
 inspector and the past's edge end above whatever covers the bottom of the
 view shown (`--bottom`: the bar and, in the Tree view, the zoomed-in
 strip), and the camera's viewport ends at the zoomed-in strip's top. Left to right, at fixed widths, so
-nothing moves between modes but an opened file's wider clock:
+nothing moves between modes. There is no clock: the cursor flag says the
+time shown (below).
 
 Every part sits 4 px from the next (rules §7.8); the transport, the
 stepper and `− 30 s +` are boxed groups (rules §3, row 4).
@@ -1112,7 +1116,7 @@ stepper and `− 30 s +` are boxed groups (rules §3, row 4).
   the newest row and next is off. Play plays at 1× from the cursor and
   pause pauses, in either view; playing that reaches the head goes live.
   Live, pause pauses at the moment shown, so the cards, blackboard and
-  clock stay put: `pause(seg, headSeq, t)` with `t =
+  time stay put: `pause(seg, headSeq, t)` with `t =
   KleinCursor.shownTime(pos, rec)` as last painted (live shows the newest
   blackboard sample, so `bbAt(seg, t)` keeps it). Play plays on from there.
   At an opened file's end play is off. Without a recording all four are
@@ -1134,12 +1138,12 @@ stepper and `− 30 s +` are boxed groups (rules §3, row 4).
 - **The live box**, 94 px wide (rules §7.10): one control in one place, the
   mode and the way out of it. `KleinView.frame`'s `mode` picks it:
 
-  | Mode | When | The live box (`data-state`) | Clock |
+  | Mode | When | The live box (`data-state`) | Cursor flag |
   |---|---|---|---|
-  | `live` | the cursor is live and klein and the robot are reachable | `● Live`, success-tinted, inert (`live`) | `2:21.5` |
+  | `live` | the cursor is live and klein and the robot are reachable | `● Live`, success-tinted, inert (`live`) | none |
   | `past` | the cursor isn't live (paused or playing), even with the robot gone | **Go live**, the primary button (`go-live`; tooltip "Paused · End" or "Playing · End") | `2:21.5` |
-  | `offline` | the cursor is live and klein or the robot is unreachable | a muted slashed ring and `Offline`, inert (`offline`; tooltip "Last seen 12 s ago", then the connection) | `12 s`, muted |
-  | `file` | an opened file, wherever its cursor is | at its end `● End`, tinted and inert (`end`); elsewhere **Go to end** (`go-end`), which goes there as End does, paused at the end | `0:12.4 / 0:47.3` |
+  | `offline` | the cursor is live and klein or the robot is unreachable | a muted slashed ring and `Offline`, inert (`offline`; tooltip "Last seen 12 s ago", then the connection, counted on by app.js's one render a second while offline) | none |
+  | `file` | an opened file, wherever its cursor is | at its end `● End`, tinted and inert (`end`); elsewhere **Go to end** (`go-end`), which goes there as End does, paused at the end | `0:12.4` |
 
   Otherwise its tooltip is the connection in words: the `robot` frame's
   `detail`, or "klein gateway offline — reconnecting…"
@@ -1149,18 +1153,21 @@ stepper and `− 30 s +` are boxed groups (rules §3, row 4).
   `#tr-live[data-mode]` (the mode), `#tr-live[data-state]`,
   `body[data-mode]`, and the stepper's `#tr-steps[data-empty]` with no
   failures.
-- **The clock**, left-aligned in tabular monospace and
-  at least as wide as `12:21.5`. It says the moment shown as the time
-  elapsed since the session's start (`rec.tOrigin`, see [Recording
-  model](#recording-model); `format.js`'s `elapsed`: one decimal, from an
-  hour `1:02:21`), live too; an opened file's is its position over its
-  length (`2:21.5 / 4:00.0`), the only wider one, and the same width all
-  through one file; offline it counts the whole seconds since klein or the
-  robot went away (`since`), repainted by app.js's one render a second
-  while offline. Absolute wall time (`abs`, `10:28:06.7 · 2026-11-28`) is
-  only its tooltip ("Last seen …" offline, the head's). Without a
-  recording it is empty. Its data hook is `[data-time]` (the cursor flag's
-  once the clock goes).
+- **The cursor flag** (rules §7.3), in the past and a file: the moment
+  shown as the time elapsed since the session's start (`rec.tOrigin`, see
+  [Recording model](#recording-model); `format.js`'s `elapsed`: one
+  decimal, from an hour `1:02:21`; a file's from its start), an accent
+  flag hung from the cursor among the tick labels: in the Tree view the
+  zoomed-in strip's tick row (`overview.js`), in the Timeline view the
+  ruler over the playhead's grip (`timeline.js`), so it never covers a
+  pin. `KleinView.flagPlace` (pure, gjs vectors) puts it right of the
+  cursor, flipped to end on it where it would pass the row's right end,
+  never past either end; `KleinUI.paintFlag` draws it and covers the tick
+  labels under it (`data-covered`). It shows only while the cursor is on
+  the strip or the ruler; live and offline there is none. Its tooltip is
+  the absolute wall time (`abs`, `10:28:06.7 · 2026-11-28`). Data hooks:
+  `[data-time]` (each view's flag; the tests read the shown view's),
+  `data-side` (`right`, or `left` flipped).
 - **`− 30 s +`**, a boxed group: the window's length (`KleinWindow`,
   `format.js`'s `formatWindow`) between − and +, which step its ladder
   (`KleinWindow.step`). The length is a text field: a click selects it,
@@ -1173,17 +1180,31 @@ stepper and `− 30 s +` are boxed groups (rules §3, row 4).
   kept. Data hooks: `#tr-span[data-empty]`, `#tr-span-value`.
 - **The overview strips** ([`klein/static/overview.js`](../klein/static/overview.js);
   rules §7.8): `create(el, {zoomed})` makes one; app.js makes two
-  (`strips.bar`, `strips.zoomed`). The bar's takes the rest of the bar,
-  after `− 30 s +`, to its right edge, and shows everything kept:
-  from `rec.tMin` (the oldest kept moment, which eviction moves), or the
-  window's start if earlier, to now (`KleinCursor.headTime`; an opened
-  file: its first timestamp to its last record). Its **box** is the
-  Timeline's window (`KleinWindow`), which is the zoomed-in strip's whole
-  range: in the Timeline view the same box is the brush. The **zoomed-in
+  (`strips.bar`, `strips.zoomed`), both a 24 px band on one solid
+  background. The bar's, the **long strip**, takes the rest of the bar,
+  after `− 30 s +`, to its right edge. `KleinWindow.longStrip` (pure, gjs
+  vectors against `long_strip` in `tests/harness/model.py`) places it:
+  while the recording, `rec.tMin` (the oldest kept moment, which eviction
+  moves) to now (`KleinCursor.headTime`; an opened file: its first
+  timestamp to its last record), is at most 8 windows long, and always
+  for an opened file, it shows all of it (`fits`); longer, it shows 8
+  windows (main's overview), the window's place on the strip being its
+  place in the recording, so the box sweeps it from end to end as a
+  minimap's does. A scrub holds it still. Its **box** is the Timeline's
+  window (`KleinWindow`), cut to the strip, which is the zoomed-in strip's
+  whole range: in the Timeline view the same box is the brush. Under it,
+  shown while the pointer is over the strip, a thin **scrollbar** for the
+  whole recording (main's): its thumb the long strip's stretch (hidden
+  while it fits), its tick the cursor; a drag of the thumb moves the
+  strip with the pointer, and a press beside it brings the strip there,
+  centred, then drags on, the window following
+  (`KleinWindow.stripWindow`, `longStrip` read backwards). The **zoomed-in
   strip** spans the Tree view's width above the bar and shows that window,
   with ticks under it counted from the session's start (`format.js`'s
   `elapsedTick`: `0:05`, `2:00`, `0:12.5`, none before the start, a 1-2-5
-  step at least 120 px apart). **Offline** both run on to now: the window is
+  step at least 120 px apart) and the cursor flag among them. Where the
+  recording starts inside a strip, a dashed start mark; the waveform
+  starts there. **Offline** both run on to now: the window is
   shifted by the time since the robot was last seen and that time is
   hatched after the head (app.js repaints them once a second).
   - **On each strip** (red pins are their only colour, rules §2): the
@@ -1206,7 +1227,9 @@ stepper and `− 30 s +` are boxed groups (rules §3, row 4).
     its facts: `2:20.0 – 2:21.2 · 10:28:06.7 – 10:28:07.9 · 49 transitions
     · 4 failures: navigate, fetchSteps` (the failures' pin nodes, three
     names at most), or `· Not recorded`, `· Offline`; over a run tab,
-    `Tree reloaded · PatrolTree · 2:20.0 · 10:28:06.7`. No instruction.
+    `Tree reloaded · PatrolTree · 2:20.0 · 10:28:06.7`. The long strip's
+    adds the recording's length, from the session's start to the head:
+    `· 4:32.0 recorded`. No instruction.
     The words are
     `KleinWords.stripTip` (pure, checked by gjs vectors against the harness
     Model).
@@ -1215,8 +1238,9 @@ stepper and `− 30 s +` are boxed groups (rules §3, row 4).
     on the bar's strip the cursor counts as moved (`KleinWindow.reveal`),
     so one outside the window brings it along. A press on a pin (within
     4 px) waits: released there, it goes to that failure as Shift+arrows
-    do. A drag of the bar's box pans the window by the time under the
-    pointer's move; a click on it (under 3 px) is a press there.
+    do. A drag of the bar's box pans the window with the box under the
+    pointer (at the strip's scale while it fits, the minimap's once it
+    scrolls); a click on it (under 3 px) is a press there.
   - **The wheel** over either strip pans the window as the Timeline's
     sideways wheel does; Ctrl+wheel zooms it around the time under the
     pointer.
@@ -1224,10 +1248,11 @@ stepper and `− 30 s +` are boxed groups (rules §3, row 4).
   A mouse press doesn't focus a strip, so R and F keep working; they have
   no keys of their own. Without a recording (`--record-buffer 0`, or a
   robot that can't record) both are bare strips that ignore presses. Data
-  hooks: `[data-part]` (`strip`, `box`, `cursor`, `tip`, `tick`) and the
-  marks' `[data-mark]` (`gap`, `offline`, `run` with `data-run`, `pin`
-  with `data-current` on the one the cursor is on); `[data-empty]` on a
-  strip with nothing to show.
+  hooks: `[data-part]` (`strip`, `box`, `cursor`, `tip`, `tick`, `flag`,
+  `scrollbar`, `thumb`, `sb-tick`) and the marks' `[data-mark]` (`gap`,
+  `offline`, `run` with `data-run`, `pin` with `data-current` on the one
+  the cursor is on, `start`); `[data-empty]` on a strip with nothing to
+  show.
 A mouse click on any of the bar's buttons lets go of the focus, so the
 keys work at once.
 
@@ -1326,7 +1351,7 @@ Timeline's label and lane columns. The window's zoom is the bar's
   transitions only by whole chunks, so the oldest kept rows can be older)
   says "Blackboard history dropped" instead
   (`Segment.bbDropped` in the mirror). Live keeps what it shows. The row is
-  the cursor's, the bar's clock says the row's moment (`2:20.6`) and
+  the cursor's, the cursor flag says the row's moment (`2:20.6`) and
   **Go live** takes the mode's place, and the view gets its accent edge. Recording goes on
   underneath. When eviction drops the moment shown (`KleinCursor.evicted`),
   the cursor pauses just after the oldest kept record, its Log row the
@@ -1660,7 +1685,7 @@ banner's kind is its dot colour and its place in the stack:
 
 The stack is an `aria-live="polite"` status region, so new banners are
 announced. It lets pointer events through to the canvas, except on the
-banners themselves. The moment shown is the bar's clock.
+banners themselves. The moment shown is the cursor flag's.
 
 ## The camera
 

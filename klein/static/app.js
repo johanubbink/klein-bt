@@ -478,7 +478,7 @@ function render() {
     KleinConnection.paintWaiting(Boolean(KleinTree.hierarchy()), rec);
     // What the Timeline's window shows, and the strips.
     KleinTimeline.update(shownRec, view.pos, KleinTree.hierarchy(), {
-        status: view.status, statusKey: view.pos ? `${view.pos.seg}:${view.pos.seq}` : "",
+        mode: view.mode, status: view.status, statusKey: view.pos ? `${view.pos.seg}:${view.pos.seq}` : "",
         selection: sel, links, query: KleinFind.query(),
     });
     for (const strip of Object.values(strips)) strip.update(shownRec, view.pos, context);
@@ -494,15 +494,18 @@ function render() {
     if (boardsDirty || KleinView.marksAgeOut(boardsPainted, view.t)) paintBoards(view);
 }
 
-// What the bar and the strips show besides the cursor: {offline, fails,
-// at}. Offline, the time since the robot was last seen (µs): the bar's
-// clock and both strips run on to now, so a render follows every second.
-// The failures and the one the cursor is on are the frame's.
+// What the bar and the strips show besides the cursor: {mode, offline,
+// fails, at}. The bar's mode (the cursor flag shows in the past and a
+// file). Offline, the time since the robot was last seen (µs): the live
+// box's tooltip counts it and both strips run on to now, so a render
+// follows every second. The failures and the one the cursor is on are the
+// frame's.
 function barContext(view) {
     const offline = view.mode === "offline";
     clearTimeout(offlineTick);
     offlineTick = offline ? setTimeout(() => requestRender(), 1000) : null;
-    return { offline: offline ? KleinConnection.offlineFor() : 0, fails: view.fails, at: view.failAt };
+    return { mode: view.mode, offline: offline ? KleinConnection.offlineFor() : 0, fails: view.fails,
+             at: view.failAt };
 }
 
 // The frame's tree, drawn if it is not the one on the canvas; then a

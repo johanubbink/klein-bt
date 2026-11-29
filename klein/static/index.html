@@ -84,6 +84,7 @@
                     <div id="tl-runs" aria-hidden="true"></div>
                     <div id="tl-ruler-track"></div>
                     <div id="tl-grip" hidden></div>
+                    <span id="tl-flag" class="flag" data-part="flag" data-time hidden></span>
                 </div>
             </div>
             <div id="tl-lanes">
@@ -128,12 +129,13 @@
          the bar; the Blackboard panel and the inspector end above it. -->
     <div id="zoomed" aria-label="Window"></div>
 
-    <!-- The bar (bar.js; docs/ui-rules.md §7.8), one 32 px row right
-         of the rail in both views: the transport, the failure stepper (the
+    <!-- The bar (bar.js; docs/ui-rules.md §7.8), one row right of the
+         rail in both views: the transport, the failure stepper (the
          pin-shaped arrows, the failure mark and "n/N"; the slot kept with no
          failures), the live box (the mode, and the way back to live or a
-         file's end), the clock, − 30 s + (the window's length, typed or
-         stepped) and the overview strip (overview.js) to the right edge. -->
+         file's end), − 30 s + (the window's length, typed or stepped) and
+         the long strip (overview.js) to the right edge, its scrollbar
+         under it. -->
     <footer id="bar" aria-label="Transport">
         <div id="transport" class="boxed" role="group" aria-label="Playback">
             <button id="tr-oldest" class="icon-button" type="button" aria-label="Oldest"></button>
@@ -154,7 +156,6 @@
         <button id="tr-live" type="button" data-mode="offline"
                 aria-disabled="true"><span id="tr-live-mark"></span><span
                 id="tr-live-word"></span></button>
-        <span id="tr-clock" data-time></span>
         <div id="tr-span" class="boxed" role="group" aria-label="Window">
             <button id="tr-shorter" class="icon-button" type="button"
                     aria-label="Shorter window" title="Shorter window"></button>

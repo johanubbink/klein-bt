@@ -41,10 +41,15 @@
     /* Set by app.js: the sidebar's shown width (0 when folded), which the
        banner stack and the past's edge sit right of (--side). */
     --sidebar-width: 320px;
-    /* What the bar covers at the bottom: its 32 px row and its top border. */
-    --bar-edge: calc(var(--bar) + 1px);
-    /* The zoomed-in strip above the bar in the Tree view, its border included. */
-    --zoom-strip: 64px;
+    /* The bar: 8 px, its 24 px row, its long strip's 8 px scrollbar. */
+    --bar-row: 40px;
+    /* What the bar covers at the bottom: its row and its top border; in the
+       Tree view (body, below) the zoomed-in strip above has the border and
+       the row starts 4 px under it. */
+    --bar-edge: calc(var(--bar-row) + 1px);
+    /* The zoomed-in strip above the bar in the Tree view, its border
+       included: 8 px, its 24 px band, its 16 px row of ticks. */
+    --zoom-strip: 49px;
     /* Set by log.js: the Log's height in the Timeline view. */
     --log-height: 280px;
     /* The inspector's width, which the camera keeps clear while it is open
@@ -212,8 +217,8 @@ body[data-view="timeline"] { --side: var(--rail); }
 /* What covers the bottom of the view shown: the bar, and in the Tree view
    the zoomed-in strip over it. The side panel, the inspector and the
    past's edge end above it. */
-body { --bottom: calc(var(--bar-edge) + var(--zoom-strip)); }
-body[data-view="timeline"] { --bottom: var(--bar-edge); }
+body { --bar-edge: calc(var(--bar-row) - var(--sp-1)); --bottom: calc(var(--bar-edge) + var(--zoom-strip)); }
+body[data-view="timeline"] { --bar-edge: calc(var(--bar-row) + 1px); --bottom: var(--bar-edge); }
 
 /* The attribute always hides, whatever display a rule gives the element. */
 [hidden] { display: none !important; }
@@ -1056,26 +1061,34 @@ body.viewing-past .fold-toggle.running .fold-pill { animation: none; }
 /* ------------------------------------------------------------------ */
 /* The bar — transport, stepper, live box, clock, − 30 s +, overview    */
 /* ------------------------------------------------------------------ */
-/* One 32 px row along the bottom, right of the rail, in both views (the
+/* One row along the bottom, right of the rail, in both views (the
    Blackboard panel ends above it), packed (rules §7.8): 4 px between the
-   groups and at the ends. Fixed widths, so nothing moves between modes but
-   the file clock. The camera's viewport ends at its top edge. */
+   groups and at the ends; 8 px above the 24 px controls (4 px under the
+   zoomed-in strip in the Tree view, which has the top border then), the
+   long strip's scrollbar under them. Fixed widths, so nothing moves
+   between modes. The camera's viewport ends at its top edge. */
 #bar {
     position: absolute;
     left: var(--rail);
     right: 0;
     bottom: 0;
-    height: var(--bar);
+    height: var(--bar-row);
+    box-sizing: border-box;
     z-index: 12;
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: var(--sp-1);
-    padding: 0 var(--sp-1);
+    padding: var(--sp-2) var(--sp-1) 0;
     background: var(--panel-bg);
     border-top: 1px solid var(--rule);
     font: 400 var(--fs-2)/16px var(--font-ui);
     color: var(--text-main);
     white-space: nowrap;
+}
+body:not([data-view="timeline"]) #bar {
+    height: calc(var(--bar-row) - var(--sp-1));
+    padding-top: var(--sp-1);
+    border-top: 0;
 }
 /* A boxed group (rules §3, row 4): one 24 px box, 1 px border, r4; its
    buttons fill it edge to edge. */
@@ -1151,16 +1164,6 @@ body.viewing-past .fold-toggle.running .fold-pill { animation: none; }
 .mode-mark { width: 10px; height: 10px; flex: none; display: block; }
 .mode-mark[data-mark="dot"] { fill: currentColor; }
 .mode-mark[data-mark="slashed"] { fill: none; stroke: currentColor; stroke-width: 1.5px; }
-/* The clock: left-aligned, tabular, wide enough for "−2:03.4" whatever it
-   says (only the file clock, "0:12.4 / 0:47.3", is wider); offline muted. */
-#tr-clock {
-    flex: none;
-    min-width: calc(7ch + 1px);     /* the minus sign is a hair wider than a digit */
-    font: 500 var(--fs-3)/18px var(--font-mono);
-    font-variant-numeric: tabular-nums;
-}
-#tr-clock[data-mode="offline"] { color: var(--text-muted); }
-.tr-of { color: var(--text-faint); }
 /* − 30 s +: the window's length between its buttons, a field to type
    one; hidden, its slot kept, without a window. */
 #tr-span[data-empty] { visibility: hidden; }
@@ -1197,11 +1200,13 @@ body.viewing-past .fold-toggle.running .fold-pill { animation: none; }
 }
 #log-handle:hover::after, #sidebar-handle:hover::after { background: var(--text-muted); }
 
-/* The overview strips (overview.js; rules §7.8): the bar's, everything
-   kept, flexible to the right edge; and the zoomed-in one, the window,
-   across the Tree view above the bar (#zoomed). Grey density over the
-   canvas colour, hatched gaps, neutral numbered run tabs, the accent cursor
-   and window box; red failure pins are the only colour (rules §2). */
+/* The overview strips (overview.js; rules §7.8), both a 24 px band: the
+   bar's long strip, flexible to the right edge, its scrollbar under it;
+   and the zoomed-in one, the window, across the Tree view above the bar
+   (#zoomed), its ticks and the cursor flag under it. One solid background
+   (the canvas colour), grey density from the dashed start mark on, hatched
+   gaps, neutral numbered run tabs, the accent cursor and window box; red
+   failure pins are the only colour (rules §2). */
 /* Clipped sideways only: the tooltip shows above; the hidden zoomed-in
    strip, not repainted in the Timeline view, never widens the page. */
 .ov { position: relative; cursor: crosshair; touch-action: none; overflow-x: clip; }
@@ -1217,6 +1222,8 @@ body.viewing-past .fold-toggle.running .fold-pill { animation: none; }
 .ov-area { fill: var(--density); stroke: var(--density-line); stroke-width: 1px; }
 .ov-marks i { position: absolute; top: 0; bottom: 0; }
 .ov-gap { background: var(--hatch); }
+/* Where the recording starts, inside a strip. */
+.ov-marks .ov-start { border-left: 1px dashed var(--text-faint); }
 /* A tree run after the first: a neutral tab, its number without "#". */
 .ov-run { border-left: 1px solid var(--text-faint); }
 .ov-run b {
@@ -1267,11 +1274,11 @@ body.viewing-past .fold-toggle.running .fold-pill { animation: none; }
     background: var(--accent);
     pointer-events: none;
 }
-/* The zoomed-in strip's ticks, relative to now, under it. */
+/* The zoomed-in strip's ticks, from the session's start, under it. */
 .ov-ticks {
     position: absolute;
-    left: var(--sp-3);
-    right: var(--sp-3);
+    left: var(--sp-1);
+    right: var(--sp-1);
     bottom: 0;
     height: 16px;
     font: 400 var(--fs-1)/16px var(--font-mono);
@@ -1282,6 +1289,28 @@ body.viewing-past .fold-toggle.running .fold-pill { animation: none; }
 .ov-tick { position: absolute; transform: translateX(-50%); white-space: nowrap; }
 .ov-tick.start { transform: none; }
 .ov-tick.end { transform: translateX(-100%); }
+.ov-tick-labels { position: absolute; inset: 0; }
+/* A tick label under the cursor flag. */
+.ov-tick[data-covered], .tl-tick[data-covered] { visibility: hidden; }
+/* The cursor flag (rules §7.3): the cursor's time in the past and a file,
+   the accent like the cursor it hangs from, among the ticks (so it never
+   covers a pin); its corner on the cursor, flipped at the right end. Its
+   tooltip is the wall-clock time. */
+.flag {
+    position: absolute;
+    top: 0;
+    height: 16px;
+    padding: 0 var(--sp-1);
+    box-sizing: border-box;
+    border-radius: 0 var(--r-1) var(--r-1) var(--r-1);
+    background: var(--accent);
+    color: var(--panel-bg);
+    font: 500 var(--fs-1)/16px var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    pointer-events: auto;
+}
+.flag[data-side="left"] { border-radius: var(--r-1) 0 var(--r-1) var(--r-1); }
 /* Without a recording, a bare strip that ignores presses. */
 .ov[data-empty] { cursor: default; }
 /* The tooltip (rules §3, row 14), above the strip; placed by overview.js. */
@@ -1302,8 +1331,27 @@ body.viewing-past .fold-toggle.running .fold-pill { animation: none; }
     background: var(--text-main);
     pointer-events: none;
 }
-#overview { flex: 1 1 auto; min-width: 24px; align-self: stretch; }
-#overview .ov-strip { top: 6px; height: 20px; }
+#overview { flex: 1 1 auto; min-width: 24px; height: calc(var(--ctl) + var(--sp-2)); }
+#overview .ov-strip { top: 0; height: var(--ctl); }
+/* The long strip's scrollbar (main's): the whole recording in the 8 px
+   under it, shown while the pointer is over the strip; the strip's stretch
+   its thumb (none while the strip shows it all), the cursor its tick. */
+.ov-sb {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: var(--ctl);
+    bottom: 0;
+    opacity: 0;
+    transition: opacity var(--t-fast) ease 400ms;
+}
+#overview:hover .ov-sb, #overview.dragging .ov-sb { opacity: 1; transition-delay: 0s; }
+.ov-track, .ov-thumb { position: absolute; top: 2px; height: 4px; border-radius: 2px; }
+.ov-track { left: 0; right: 0; background: var(--border-color); }
+.ov-thumb { background: var(--text-faint); cursor: grab; }
+#overview.panning .ov-thumb { background: var(--text-muted); cursor: grabbing; }
+.ov-sb-tick { position: absolute; top: 0; height: 8px; width: 2px; background: var(--accent); pointer-events: none; }
+#overview[data-empty] .ov-sb { display: none; }
 #zoomed {
     position: absolute;
     left: var(--rail);
@@ -1315,7 +1363,7 @@ body.viewing-past .fold-toggle.running .fold-pill { animation: none; }
     background: var(--panel-bg);
     border-top: 1px solid var(--rule);
 }
-#zoomed .ov-strip { left: var(--sp-3); right: var(--sp-3); top: var(--sp-1); bottom: 16px; }
+#zoomed .ov-strip { left: var(--sp-1); right: var(--sp-1); top: var(--sp-2); height: var(--ctl); }
 body[data-view="timeline"] #zoomed { visibility: hidden; }
 
 /* ------------------------------------------------------------------ */
@@ -1605,6 +1653,8 @@ body[data-mode="past"] .log-row[data-cursor] { box-shadow: inset 4px 0 0 var(--a
 }
 .tl-tick.start::after { left: 0; }
 .tl-tick.end::after { left: auto; right: 0; }
+/* The cursor flag over the grip (rules §7.3). */
+#tl-flag { top: 12px; height: 14px; line-height: 14px; }
 #tl-grip {
     position: absolute;
     bottom: 0;

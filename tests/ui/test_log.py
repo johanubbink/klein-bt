@@ -331,7 +331,7 @@ class LogTest(LogView, DashboardCase):
         failures (the mock's root never fails: no pins, and no stepper),
         with the time since the robot was last seen hatched. The tooltip
         shows after 500 ms and states the stretch under the pointer and its
-        transitions. A click on either strip pauses there (the Model's state
+        transitions, then the recording's length. A click on either strip pauses there (the Model's state
         shows), and |◀ still steps the Log's rows."""
         page = self.page
         self.browser.view("tree")
@@ -340,8 +340,10 @@ class LogTest(LogView, DashboardCase):
         def y(where):
             return self.browser.strip_box(where)["y_mid"]
 
+        # 10 s: the whole recording on to now is under 8 windows long, so
+        # the bar's strip shows all of it.
         self.addCleanup(self.set_span, 30_000_000)
-        self.set_span(1_000_000)
+        self.set_span(10_000_000)
         self.frame()
         v, x = self.assert_overview(self.model, self.state["gaps"], "what is kept")
         self.assert_box(v, "offline")
@@ -370,7 +372,8 @@ class LogTest(LogView, DashboardCase):
         a = ov["t0"] + math.floor((ov["t0"] + (at - ov["left"]) * (ov["t1"] - ov["t0"]) / ov["width"]
                                    - ov["t0"]) / w) * w
         n = self.model.count_in(a, a + w)
-        self.assertEqual(text, f"{fmt_range(a, a + w, self.state['t_origin'])} · {transitions(n)}")
+        self.assertEqual(text, f"{fmt_range(a, a + w, self.state['t_origin'])} · {transitions(n)}"
+                               f" · {fmt_elapsed(head - self.state['t_origin'])} recorded")
         page.mouse.move(bar["left"] - 40, y("bar"))           # and gone off the strip
         self.assertIsNone(self.browser.strip_tip("bar")["text"])
 
@@ -757,7 +760,7 @@ class BackToLiveTest(LogView, DashboardCase):
             self.assertEqual(v["state"], ["live", False], how)
             live = self.browser.bar()["live"]
             self.assertEqual((live["state"], live["word"]), ("live", "Live"), how)
-            self.assertRegex(v["time"], r"^\d+:\d\d\.\d$", f"{how}: the time since the start")
+            self.assertEqual((v["time"], self.browser.flag()), ("", None), f"{how}: live shows no time")
             self.assertIsNone(v["selected"], how)
             self.assertFalse(self.browser.key_acted("Escape"), f"{how}: live, Esc has nothing to do")
         # From live, ❚❚ and Space pause at the moment shown, read and pressed
@@ -791,7 +794,8 @@ class BackToLiveTest(LogView, DashboardCase):
                         <= at.t || !({SETTLED}))
                         continue;           // (and no swap's cards still leaving)
                     const v = ({_VIEW})(); {action};
-                    return {{ ...v, at, playWidth: document.getElementById('tr-play').offsetWidth }};
+                    return {{ ...v, at, shown: KleinCursor.shownTime(at, shownRecording()),
+                             playWidth: document.getElementById('tr-play').offsetWidth }};
                   }}
                   return null; }}""")
                 self.assertIsNotNone(live, "the clock never showed a sample newer than the head")
@@ -802,14 +806,15 @@ class BackToLiveTest(LogView, DashboardCase):
                 self.assertEqual((pos["seg"], pos["seq"], pos["live"]),
                                  (at["seg"], at["seq"], False))
                 self.assertTrue(0 < pos["t"] - at["t"] < 500_000, "the newest sample's time")
+                self.assertEqual(pos["t"], live["shown"], "the moment shown")
+                self.frame()                    # the bar paints the pause at the next render
                 past = self.browser.bar()["live"]
                 self.assertEqual((past["state"], past["word"], past["title"]),
                                  ("go-live", "Go live", "Paused · End"))
                 for when in ("now", "a second later"):
                     v = self.view()
                     self.assertEqual(v["state"], ["past", True], when)
-                    self.assertEqual([v["cards"], v["boards"], v["timeTip"]],
-                                     [live["cards"], live["boards"], live["timeTip"]], when)
+                    self.assertEqual([v["cards"], v["boards"]], [live["cards"], live["boards"]], when)
                     model = Model(self.gw.require_debug_state())
                     self.assertEqual(v["timeTip"], fmt_abs(pos["t"]), when)
                     self.assertEqual(self.page.evaluate(_PLAYHEAD), [True, True], when)

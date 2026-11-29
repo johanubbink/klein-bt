@@ -219,8 +219,11 @@ Groot2 request on its own socket, for driving a target without klein.
   (the mode, the live box's state, word and tooltip, the time shown and its
   tooltip, whether the live box acts, the window's length, the failure
   stepper, the past's edge and the boxes of the bar's parts;
-  tests read the time shown only there or through `SHOWN_TIME` /
-  `SHOWN_TIME_TIP`, the `[data-time]` hook),
+  tests read the time shown only there, through `SHOWN_TIME` /
+  `SHOWN_TIME_TIP` or `flag()` (the shown view's cursor flag, its
+  `[data-time]` hook: text, tooltip, side, view and boxes; `None` live and
+  offline)), `scrollbar()` (the long strip's scrollbar: shown, its track
+  and thumb),
   `type_span(text, key)` (the window's length typed into the bar, then Enter
   or Esc), `recorder()` (the rail's recorder: state, mark, whether it is the
   recorder's red, tooltip, Save, rows and boxes), `banners()` (key, text, whether it fades),
@@ -289,8 +292,8 @@ swapped.
 
 UI tests catch real problems without pinning today's markup, so the redesign
 and later changes don't break them for nothing:
-1. **Assert what the user sees:** the selected uid, the mode, the clock's
-   text, a node's status, folded or not, the inspector's subject. Never CSS
+1. **Assert what the user sees:** the selected uid, the mode, the cursor
+   flag's text, a node's status, folded or not, the inspector's subject. Never CSS
    classes, element nesting, or text inside a particular span.
 2. **Read it through test hooks:** `data-*` attributes meant for tests
    (`data-uid`, `data-status`, `data-state`, `data-key`, …) and app.js's
@@ -382,7 +385,8 @@ times are checked against `Model.intervals`, and `KleinCursor.changeSteps`,
 the paused clocks they give, for a node there and for a key on the
 `bbChange` track),
 and for `window.js`: a table of the window's moves, each step's window
-expected. `view.js`'s `frame` and `panel` get a case per situation (live,
+expected, and the long strip's place (`longStrip`, `stripWindow`) against
+`long_strip` / `strip_window` in `tests/harness/model.py`. `view.js`'s `frame` and `panel` get a case per situation (live,
 paused, playing on and reaching the head, a pause whose moment was evicted,
 the robot gone and back unable to record, a tree swap, no recording, an
 opened file without a sidecar, paused on its failure): which source shows
@@ -440,8 +444,9 @@ vertical and horizontal), `foldCount` (the 10 000 edge) and
 `columnLefts` (a pill that fits, a `+999` that widens its gap, a pill
 beside a narrower card), the camera's `shortfall` (in view, past
 either edge, too big and centred), `matchesBelow` (the nodes a fold
-hides a search match under) and `foldSummary` (a fold's ring, pulse and
-tooltip). `format.js`'s words (`format_vectors`)
+hides a search match under), `foldSummary` (a fold's ring, pulse and
+tooltip) and `flagPlace` (the cursor flag at either end, against
+`flag_place` in `tests/harness/model.py`). `format.js`'s words (`format_vectors`)
 are a hand table from docs/ui-rules.md §7 and §9.5: the bar's relative
 clock (the minus sign U+2212, `now`, the 1 min and 1 h edges after
 rounding), an opened file's position, durations (340 ms, 9.6 s, 2:03), the

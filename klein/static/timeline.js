@@ -25,13 +25,17 @@ import * as C from "./cursor.js";
 import * as W from "./window.js";
 import * as Rows from "./rows.js";
 import * as Tracks from "./tracks.js";
+import * as F from "./format.js";
+import * as V from "./view.js";
 import * as KleinViews from "./views.js";
-import { drag } from "./ui.js";
+import { drag, paintFlag } from "./ui.js";
 
 // The panel scrolls its rows under the axis.
 const panel = document.getElementById("tl-panel");
 const ruler = document.getElementById("tl-ruler");
 const grip = document.getElementById("tl-grip");
+const flag = document.getElementById("tl-flag");
+const rulerTrack = document.getElementById("tl-ruler-track");
 const lanes = document.getElementById("tl-lanes");
 const rowsEl = document.getElementById("tl-rows");
 const playhead = document.getElementById("tl-playhead");
@@ -44,7 +48,7 @@ let hooks = { seek() {}, select() {}, restoreSelection() {}, hover() {} };
 let rec = null;                     // what update() was last given
 let pos = null;
 let root = null;                    // the canvas's d3 hierarchy (its tree)
-let ctx = { status: {}, statusKey: "", selection: null, links: null, query: "" };
+let ctx = { mode: "live", status: {}, statusKey: "", selection: null, links: null, query: "" };
 
 // ------------------------------------------------------------------ //
 // Painting
@@ -59,6 +63,7 @@ function paintEmpty(ready) {
     lanes.hidden = !ready;
     empty.hidden = ready;
     if (!ready) empty.textContent = ctx.query && pos ? "No matches" : "Nothing recorded";
+    if (!ready) paintFlag(flag, rulerTrack, null, "", null);
 }
 
 function paint() {
@@ -78,19 +83,23 @@ function paint() {
 }
 
 // The playhead and its grip on the axis at the moment shown (live: at the
-// head), hidden outside the window.
+// head), hidden outside the window; in the past and a file, the cursor
+// flag over the grip, among the ticks (rules §7.3).
 function paintPlayhead() {
-    const w = W.get();
-    const x = (C.shownTime(pos, rec) - w.t0) * Tracks.trackWidth() / w.span;
-    const visible = x >= -1 && x <= Tracks.trackWidth() + 1;
+    const w = W.get(), t = C.shownTime(pos, rec), width = Tracks.trackWidth();
+    const x = (t - w.t0) * width / w.span;
+    const visible = x >= -1 && x <= width + 1;
     playhead.hidden = grip.hidden = !visible;
     playhead.style.left = grip.style.left = `${x.toFixed(2)}px`;
     playhead.classList.toggle("live", pos.live);
+    const on = (ctx.mode === "past" || ctx.mode === "file") && x >= 0 && x <= width;
+    paintFlag(flag, rulerTrack, on ? F.elapsed(t - rec.tOrigin) : null, on ? F.abs(t) : "",
+              (fw) => V.flagPlace(x, fw, width));
 }
 
 // What the dashboard shows, from app.js's render(), after KleinWindow.sync:
 // the recording (null without one), the cursor's position, the canvas's
-// hierarchy, and {status (the state shown), statusKey (it in a word),
+// hierarchy, and {mode (the bar's), status (the state shown), statusKey (it in a word),
 // selection, links (a selected key's {writers, readers} uid sets),
 // query (the search field's filter)}.
 function update(recording, position, hierarchy, context) {

@@ -1,15 +1,14 @@
-// bar.js — the bar (docs/ui-rules.md §7.8), one 32 px row: the transport
+// bar.js — the bar (docs/ui-rules.md §7.8), one row: the transport
 // (oldest, previous, play/pause, next), the failure stepper (the pin-shaped
 // arrows, the failure mark and the count: "n/N" while the cursor is on
-// failure n, else N; its slot kept, empty, with no failures), the live box,
-// the clock and − 30 s +; the overview strip after them is overview.js's.
+// failure n, else N; its slot kept, empty, with no failures), the live box
+// and − 30 s +; the overview strip after them is overview.js's. No clock:
+// the cursor flag says the time (overview.js, timeline.js).
 // The live box (§7.10) is one control in one place, the mode and the way
 // out of it: `● Live`, Go live in the past, `● End` at a file's end and Go
-// to end elsewhere in it, Offline. The clock counts up from the session's
-// start (`2:21.5`), in a file over its length, or offline the time since
-// last seen; the absolute time is only its tooltip. − 30 s + is the
-// window's length (KleinWindow): − and + step its ladder, and the length
-// can be typed (KleinWindow.parseSpan; Enter applies, Esc cancels). It
+// to end elsewhere in it, Offline (the time since last seen its
+// tooltip). − 30 s + is the window's length (KleinWindow): − and + step
+// its ladder, and the length can be typed (KleinWindow.parseSpan; Enter applies, Esc cancels). It
 // also has the cursor keys' actions, each doing what its
 // button does (app.js's key listener runs them), and makes the shared
 // cursor's moves from the bar: a step to the Log's previous or next row as
@@ -37,9 +36,9 @@ let shown = { mode: "offline", detail: "", offline: 0, fails: [], at: -1 };   //
 // What the dashboard shows, from app.js's render(): the recording (null
 // without one), the cursor's position (KleinCursor.cursorPos), the bar's
 // mode (KleinView.frame's) and {detail, offline, fails, at}: the
-// connection in words (the mode word's tooltip), how long klein or the
-// robot has been away (µs; the offline clock, which app.js repaints once a
-// second), the failures (KleinRecording.failures) and the index of the one
+// connection in words (the live box's tooltip), how long klein or the
+// robot has been away (µs; the offline tooltip, which app.js repaints once
+// a second), the failures (KleinRecording.failures) and the index of the one
 // the cursor is on (KleinView.failureAt, -1 for none).
 function update(recording, position, mode, context) {
     rec = recording || null;
@@ -116,12 +115,11 @@ const spanGroup = document.getElementById("tr-span");
 const shorterButton = document.getElementById("tr-shorter");
 const longerButton = document.getElementById("tr-longer");
 const spanInput = document.getElementById("tr-span-value");
-const clockEl = document.getElementById("tr-clock");
 const steps = document.getElementById("tr-steps");
 const failPrev = document.getElementById("tr-fail-prev");
 const failNext = document.getElementById("tr-fail-next");
 const failCount = document.getElementById("tr-fail-count");
-let painted = { pos: null, t: null };   // the position the bar last painted, and its time
+let painted = { pos: null, t: null };   // the position the bar last painted, and its time shown
 
 oldestButton.innerHTML = KleinIcons.icon("skipBack");
 prevButton.innerHTML = KleinIcons.icon("chevronLeft");
@@ -160,8 +158,8 @@ function paintBar() {
     paintPlay(playing);
     paintSteps();
     paintLive();
-    paintClock();
     paintSpan();
+    painted = { pos, t: pos ? C.shownTime(pos, rec) : null };
 }
 
 // The failure stepper: hidden (its slot kept) with no failures; each arrow
@@ -226,29 +224,6 @@ function paintSpan() {
     spanGroup.toggleAttribute("data-empty", !w);
     const text = w ? F.formatWindow(w.span) : "";
     if (document.activeElement !== spanInput && spanInput.value !== text) spanInput.value = text;
-}
-
-// The clock's words and tooltip for the mode, at the moment shown.
-function clockWords() {
-    const { mode, offline } = shown;
-    const head = rec && rec.head !== null ? C.headTime(rec) : null;
-    if (mode === "offline") {
-        return [F.since(offline), "",
-                head === null ? "" : `Last seen ${F.abs(head)}`];
-    }
-    if (!pos) return ["", "", ""];              // the latest frames: no recording
-    const t = painted.t;
-    const o = rec.tOrigin;
-    return [F.elapsed(t - o), mode === "file" ? ` / ${F.elapsed(head - o)}` : "", F.abs(t)];
-}
-
-function paintClock() {
-    painted = { pos, t: pos ? C.shownTime(pos, rec) : null };
-    const [time, of, title] = clockWords();
-    const html = of ? `${time}<span class="tr-of">${of}</span>` : time;
-    if (clockEl.innerHTML !== html) clockEl.innerHTML = html;
-    setAttr(clockEl, "title", title);
-    if (clockEl.dataset.mode !== shown.mode) clockEl.dataset.mode = shown.mode;
 }
 
 // Pause at the moment shown (live: the head's seq at the time last painted,

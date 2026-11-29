@@ -12,8 +12,8 @@ independent reader, and against Python's ``state_at`` on the same file:
 * every position a stepped cursor reaches shows Python's state on the cards,
   the sidecar's values on the blackboard panel, and the static change mark
   on exactly the keys changed within a sample; the board with no lines
-  (DoorClosed::7) shows "—"; the clock reads the position over the file's
-  length; the file opens paused at its first moment, ▶ ready; Home goes to the file's first moment (Python's state there), and
+  (DoorClosed::7) shows "—"; the cursor flag reads the position from the
+  file's start; the file opens paused at its first moment, ▶ ready; Home goes to the file's first moment (Python's state there), and
   Esc and End return to the file's last state, where ▶ is off (nothing to
   pause); the mode stays File throughout and nothing in the bar moves;
 * the Timeline's window, longer than the file, ends at the file's end, its
@@ -104,16 +104,15 @@ class OpenFileTest(DashboardCase):
         return self.read_view()
 
     def bar_lefts(self):
-        """Where the bar's live box, clock, window length and overview
-        start: nothing moves while the file plays."""
+        """Where the bar's live box, window length and overview start:
+        nothing moves while the file plays."""
         parts = self.browser.bar()["parts"]
-        return [parts[name]["left"] for name in ("live", "clock", "span", "overview")]
+        return [parts[name]["left"] for name in ("live", "span", "overview")]
 
     def clock(self, view):
-        """The time shown at the cursor: the position over the file's
-        length, from its first timestamp (the session's start) to its last
-        moment (the last record or the sidecar's last line)."""
-        return f"{fmt_elapsed(view['pos']['t'] - self.first)} / {fmt_elapsed(self.end - self.first)}"
+        """The time shown at the cursor (the cursor flag's): the position
+        from the file's first timestamp (the session's start)."""
+        return fmt_elapsed(view['pos']['t'] - self.first)
 
     def assert_view_at(self, view):
         """Cards = Python's state at the cursor; panel = the sidecar's values."""
@@ -151,12 +150,15 @@ class OpenFileTest(DashboardCase):
 
     def test_the_overview_spans_the_file(self):
         """The bar's strip runs from the file's first timestamp to its last
-        record (or its sidecar's last line, if later), nothing marked on it
+        record (or its sidecar's last line, if later), the whole file
+        whatever the window (it is never longer than 8 windows), nothing
+        marked on it
         (one tree run, no gaps; the file's root never fails: no pins, and
         the stepper counts no failure); at the file's end, its box (the
         window) and the zoomed-in strip end there with the cursor's line.
         The zoomed-in strip's ticks count from the file's start, and the
-        tooltip states the stretch from the file's start too."""
+        tooltip states the stretch from the file's start too, then the
+        file's length."""
         self.browser.go_live()
         model = Model({"segments": [{"id": 0, "t_begin": self.first, "start_seq": 0,
                                      "head_seq": len(self.records), "layout_id": 1}],
@@ -167,6 +169,7 @@ class OpenFileTest(DashboardCase):
         bar, zoomed = v["bar"]["ov"], v["zoomed"]["ov"]
         end = max(self.records[-1][0], self.first + max(line["t"] for line in T11_SIDECAR))
         self.assertEqual((bar["tMin"], bar["tMax"], bar["end"]), (self.first, end, end))
+        self.assertEqual((bar["t0"], bar["t1"], bar["fits"]), (self.first, end, True), "the whole file")
         self.assertEqual((v["bar"]["gaps"], v["bar"]["runs"], v["bar"]["pins"]), ([], [], []))
         self.assertEqual(model.failures(), [])
         self.assertFalse(self.browser.bar()["stepper"]["shown"])
@@ -180,7 +183,15 @@ class OpenFileTest(DashboardCase):
         w = (t1 - t0) / 50
         a = t0 + math.floor((overview_t(v, at) - t0) / w) * w
         self.assertEqual(self.browser.strip_tip("bar")["text"],
-                         f"{fmt_range(a, a + w, self.first)} · {transitions(model.count_in(a, a + w))}")
+                         f"{fmt_range(a, a + w, self.first)} · {transitions(model.count_in(a, a + w))}"
+                         f" · {fmt_elapsed(end - self.first)} recorded")
+        # A window much shorter than the file: the strip still shows it all.
+        self.set_span(200_000)
+        self.addCleanup(self.set_span, 30_000_000)
+        v = self.overview("a 200 ms window")
+        self.assertGreater(end - self.first, 8 * 200_000)
+        self.assertEqual((v["bar"]["ov"]["t0"], v["bar"]["ov"]["t1"], v["bar"]["ov"]["fits"]),
+                         (self.first, end, True), "an opened file always fills the strip")
 
     # -- the Log --------------------------------------------------------- #
     def test_the_log_lists_exactly_the_files_records(self):

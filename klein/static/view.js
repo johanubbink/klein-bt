@@ -14,7 +14,7 @@
 // cursor is on and where Shift+arrows step (failureAt, failureStep); and
 // the boards at the moment shown
 // (boardsAt) with what a node's ports point at there (portValues), for the
-// inspector. app.js, tree.js, camera.js, blackboard.js,
+// inspector; and where the cursor flag sits (flagPlace). app.js, tree.js, camera.js, blackboard.js,
 // timeline.js and log.js compute them and then apply them: the painters, the
 // body classes, the banners, the rows' classes, the lanes, the scroll
 // position.
@@ -547,8 +547,18 @@ function portValues(node, boards) {
     });
 }
 
+// The cursor flag (docs/ui-rules.md §7.3), w px wide, for a cursor x px
+// along a row width px wide: {left, side}, its left edge on the cursor and
+// running right ("right"), or where that would pass the row's end, flipped
+// to end on it ("left"); never past either end.
+function flagPlace(x, w, width) {
+    const flip = x - 1 + w > width;
+    const left = flip ? x + 1 - w : x - 1;
+    return { left: Math.min(Math.max(left, 0), Math.max(0, width - w)), side: flip ? "left" : "right" };
+}
+
 export {
     frame, panel, boardsAt, portValues, rowMarks, marksAgeOut, timelineWindow, anchorAfter,
     cardGeometry, foldCount, columnLefts, defaultFolds, runningPath, shortfall, CARD, COLUMN,
-    foldsToRan, matchesBelow, failureAt, failureStep, foldWorst, foldSummary, keyLevels,
+    foldsToRan, matchesBelow, failureAt, failureStep, foldWorst, foldSummary, keyLevels, flagPlace,
 };

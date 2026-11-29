@@ -25,7 +25,7 @@ from pathlib import Path
 from klein.routes import STATIC_DIR
 from tests.harness.oracles import state_in_frames, state_matches
 from tests.harness.model import BB_STREAMING, Model
-from tests.harness.probes import BOARDS, MODE, SHOWN_TIME, SHOTS as SHOTS_ON, GatewayProbe
+from tests.harness.probes import BOARDS, MODE, SHOTS as SHOTS_ON, GatewayProbe
 from tests.harness.targets import PYTHON, MockTarget, _ready_robot, launch
 from klein import mock_robot
 from tests.harness.model import fuzzy_score
@@ -1230,9 +1230,9 @@ class RenderTest(DashboardCase):
         """Live, a Running card's cap spins and the edges into the Running
         cards are lit (and the stub into a fold hiding one); in the past and
         in an outage the caps stand still, and the last state stays painted,
-        lit path included. In the outage the bar says Offline, its clock
-        counting the seconds since the robot was last seen (the absolute time
-        only in its tooltip), and the recorder shows the slashed ring."""
+        lit path included. In the outage the bar says Offline, no time shown,
+        the live box's tooltip counting the seconds since the robot was last
+        seen, and the recorder shows the slashed ring."""
         with MockTarget() as robot:
             with GatewayProbe(robot.port) as gw:
                 b = self._open(gw, "recording")
@@ -1275,11 +1275,12 @@ class RenderTest(DashboardCase):
                 self.assertEqual((offline["live"]["state"], offline["live"]["word"]), ("offline", "Offline"))
                 self.assertRegex(offline["live"]["title"], r"^Last seen \d+ s ago\n.")
                 self.assertEqual((rec["state"], rec["mark"], rec["red"]), ("offline", "slashed", False))
-                self.assertRegex(offline["time"], r"^\d+ s$")
-                self.assertRegex(offline["timeTip"], r"^Last seen \d\d:\d\d:\d\d\.\d · ")
-                b.page.wait_for_function(f"(c) => {SHOWN_TIME} !== c", arg=offline["time"], timeout=3000)
-                later = int(b.bar()["time"].split()[0])
-                self.assertGreater(later, int(offline["time"].split()[0]), "the time since seen counts on")
+                self.assertEqual((offline["time"], b.flag()), ("", None), "offline: no time shown")
+                seen = lambda title: int(title.split()[2])          # noqa: E731
+                b.page.wait_for_function("(c) => document.getElementById('tr-live').title !== c",
+                                         arg=offline["live"]["title"], timeout=3000)
+                self.assertGreater(seen(b.bar()["live"]["title"]), seen(offline["live"]["title"]),
+                                   "the time since seen counts on")
                 # No step back: the last state painted stays painted, and it is
                 # the recording's head.
                 painted = b.page.evaluate(f"() => __painted.slice({max(mark - 1, 0)})")

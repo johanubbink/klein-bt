@@ -632,9 +632,9 @@ _ROWS_IN_VIEW = """() => {
 # The two overview strips as drawn, in one task, and the Timeline's debug
 # (its window, the cursor): per strip ("bar", the bar's; "zoomed", the
 # zoomed-in one) its own debug (place and range), the box's and the cursor
-# line's boxes (null when hidden), every gap's, offline hatch's, run tab's
-# and pin's [left, right], the run tabs' numbers, the current pin's, and the
-# ticks' labels. From the strips' data hooks (data-part, data-mark).
+# line's boxes (null when hidden), every gap's, offline hatch's, run tab's,
+# pin's and start mark's [left, right], the run tabs' numbers, the current
+# pin's, every pin's box, and the ticks' labels. From the strips' data hooks (data-part, data-mark).
 OVERVIEW = """() => {
   const strip = (id, name) => {
     const el = document.getElementById(id);
@@ -647,6 +647,8 @@ OVERVIEW = """() => {
              runs: marks('[data-mark="run"]'),
              numbers: [...el.querySelectorAll('[data-mark="run"]')].map(e => e.dataset.run),
              pins: marks('[data-mark="pin"]'), current: marks('[data-mark="pin"][data-current]'),
+             start: marks('[data-mark="start"]'),
+             pinBoxes: [...el.querySelectorAll('[data-mark="pin"]')].map(e => e.getBoundingClientRect().toJSON()),
              ticks: [...el.querySelectorAll('[data-part="tick"]')].map(t => t.textContent) };
   };
   return { bar: strip('overview', 'bar'), zoomed: strip('zoomed', 'zoomed'),
@@ -655,15 +657,38 @@ OVERVIEW = """() => {
 # The overview strips' elements, by the name the probes use.
 STRIPS = {"bar": "overview", "zoomed": "zoomed"}
 
-# The time shown for the cursor (data-time: the bar's clock) and its tooltip,
-# as JS expressions: tests read the shown time only through these and
-# ``bar()``'s ``time`` / ``timeTip``.
-SHOWN_TIME = "document.querySelector('[data-time]').textContent"
-SHOWN_TIME_TIP = "document.querySelector('[data-time]').title"
+# The cursor flag of the view shown (data-time: the zoomed-in strip's in the
+# Tree view, the Timeline ruler's in the Timeline view), as a JS expression.
+_FLAG = ("document.querySelector(document.body.dataset.view === 'timeline'"
+         " ? '#tl-flag' : '#zoomed [data-time]')")
+# The time shown for the cursor (the flag's text, "" while it is hidden: live,
+# offline) and its tooltip (the wall clock), as JS expressions: tests read the
+# shown time only through these, ``bar()``'s ``time`` / ``timeTip`` and
+# ``flag()``.
+SHOWN_TIME = f"({_FLAG}.hidden ? '' : {_FLAG}.textContent)"
+SHOWN_TIME_TIP = f"({_FLAG}.hidden ? '' : {_FLAG}.title)"
+
+# The cursor flag as shown: null while hidden, else its text, its tooltip,
+# the side of the cursor it runs to (data-side: "right", or "left" flipped
+# at the row's end), the view it is in, its box, the box of the row it sits
+# in (its strip, or the Timeline's ruler track) and the boxes of the tick
+# labels it leaves shown.
+FLAG = f"""() => {{
+  const f = {_FLAG};
+  if (f.hidden) return null;
+  const tl = f.id === 'tl-flag';
+  const row = document.querySelector(tl ? '#tl-ruler-track' : '#zoomed [data-part="strip"]');
+  const ticks = [...document.querySelectorAll(tl ? '#tl-ruler-track [data-part="tick"]'
+                                                 : '#zoomed [data-part="tick"]')];
+  return {{ text: f.textContent, title: f.title, side: f.dataset.side, view: tl ? 'timeline' : 'tree',
+           box: f.getBoundingClientRect().toJSON(), row: row.getBoundingClientRect().toJSON(),
+           ticks: ticks.filter(t => !t.hasAttribute('data-covered'))
+                       .map(t => t.getBoundingClientRect().toJSON()) }};
+}}"""
 
 # The bar as shown: its mode (data-mode), the live box (its data-state:
 # "live", "go-live", "offline", "end", "go-end"; its word and tooltip), the
-# time shown and its tooltip, whether the live box is a button (Go live, Go
+# time shown and its tooltip (the cursor flag's), whether the live box is a button (Go live, Go
 # to end), the window's length in − 30 s + ("" without a recording), the
 # failure stepper (shown, and its count), and the boxes of the bar and its
 # parts in order.
@@ -680,7 +705,7 @@ _READ_BAR = f"""() => {{
     pastEdge: getComputedStyle(id('past-edge')).display !== 'none',
     box: box(id('bar')),
     parts: Object.fromEntries([['transport', 'transport'], ['stepper', 'tr-steps'],
-                               ['live', 'tr-live'], ['clock', 'tr-clock'], ['span', 'tr-span'],
+                               ['live', 'tr-live'], ['span', 'tr-span'],
                                ['overview', 'overview']].map(([name, i]) => [name, box(id(i))])),
   }};
 }}"""
@@ -1319,12 +1344,33 @@ class BrowserProbe:
     def bar(self):
         """The bar as shown (``_READ_BAR``): ``mode``, ``live`` (the live
         box: ``{"state", "word", "title"}``), ``time``, ``timeTip`` (the time
-        shown, ``SHOWN_TIME``), ``goLive`` (the live box is a button),
+        the cursor flag shows, ``SHOWN_TIME``), ``goLive`` (the live box is a button),
         ``span`` (the window's length), ``stepper`` (``{"shown", "count"}``:
         "n/N" on failure n, else N), ``pastEdge`` (the past's frame round
         the view), and the boxes of the bar (``box``) and of its ``parts``
-        (transport, stepper, live, clock, span, overview)."""
+        (transport, stepper, live, span, overview)."""
         return self.page.evaluate(_READ_BAR)
+
+    def flag(self):
+        """The cursor flag of the view shown (``FLAG``): ``None`` while it is
+        hidden (live, offline), else ``text``, ``title`` (the wall clock),
+        ``side`` ("right", or "left" flipped at the end), ``view`` ("tree":
+        the zoomed-in strip's tick row; "timeline": the ruler), and the
+        boxes of the flag (``box``), its row (``row``) and the ``ticks`` it
+        leaves shown."""
+        return self.page.evaluate(FLAG)
+
+    def scrollbar(self):
+        """The long strip's scrollbar as drawn: ``shown`` (opacity 1: the
+        pointer is over the strip), ``track`` and ``thumb`` (``None``
+        without one) boxes, and the strip's debug (``ov``)."""
+        return self.page.evaluate("""() => {
+          const el = document.getElementById('overview');
+          const box = (sel) => { const e = el.querySelector(sel);
+                                 return e.hidden ? null : e.getBoundingClientRect().toJSON(); };
+          return { shown: getComputedStyle(el.querySelector('[data-part="scrollbar"]')).opacity === '1',
+                   track: box('[data-part="scrollbar"]'), thumb: box('[data-part="thumb"]'),
+                   ov: strips.bar.debug() }; }""")
 
     def type_span(self, text, key="Enter"):
         """Type ``text`` into the bar's window length, as a person does

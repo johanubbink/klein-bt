@@ -692,6 +692,50 @@ class TimelineTest(DashboardCase):
                                  "Esc in the field is the field's")
                 b.clear_selection()
 
+    def test_the_cursor_flag_says_the_time_in_the_past_and_flips_at_the_edges(self):
+        """Live there is no time shown. Paused, the cursor flag at the cursor
+        says its time from the session's start (the wall clock its tooltip):
+        in the Tree view in the zoomed-in strip's tick row, in the Timeline
+        view in the ruler. It runs right of the cursor, flipped to end on it
+        at the right edge, never past either edge, and hides the tick labels
+        under it."""
+        b, page = self.browser, self.page
+        self.addCleanup(self.set_span, 30_000_000)
+        self.set_span(2_000_000)
+        self.frame()
+        self.assertEqual((b.bar()["time"], b.flag()), ("", None), "live: no time")
+        page.wait_for_function("kleinDebug().head - kleinDebug().tMin > 6e6", timeout=15000)
+        head = page.evaluate("KleinCursor.headTime(shownRecording())")
+        t = head - 3_000_000
+        page.evaluate("(t) => seek(KleinCursor.pauseAt(shownRecording(), t))", t)
+        t = page.evaluate("KleinCursor.cursorPos(clock, 0, shownRecording()).t")
+        origin = self.gw.require_debug_state()["t_origin"]
+        for view in ("tree", "timeline"):
+            b.view(view)
+            for where, right, side in (("mid", t + 1_000_000, "right"), ("left edge", t + 2_000_000, "right"),
+                                       ("right edge", t, "left")):
+                with self.subTest(view=view, where=where):
+                    page.evaluate("(r) => KleinWindow.set(r)", right)
+                    self.frame()
+                    flag = b.flag()
+                    self.assertIsNotNone(flag)
+                    self.assertEqual((flag["text"], flag["title"], flag["view"], flag["side"]),
+                                     (fmt_elapsed(t - origin), fmt_abs(t), view, side))
+                    box, row = flag["box"], flag["row"]
+                    x = row["left"] + (t - (right - 2_000_000)) * row["width"] / 2_000_000
+                    self.assertAlmostEqual(box["left"] if side == "right" else box["right"],
+                                           max(row["left"], min(x - 1, row["right"] - box["width"]))
+                                           if side == "right" else min(x + 1, row["right"]), delta=1)
+                    self.assertGreaterEqual(box["left"], row["left"] - 0.5, "never past the left edge")
+                    self.assertLessEqual(box["right"], row["right"] + 0.5, "never past the right edge")
+                    self.assertFalse([tick for tick in flag["ticks"]
+                                      if tick["left"] < box["right"] and tick["right"] > box["left"]],
+                                     "a tick label under the flag")
+                    self.assertEqual(b.bar()["time"], flag["text"])
+        b.go_live()
+        self.frame()
+        self.assertIsNone(b.flag(), "live again: none")
+
     def test_the_overview_box_is_the_window(self):
         """In the Timeline view the bar's box is the brush: the Timeline's
         window. Live, it ends at the strip's right edge, and it follows the
@@ -875,8 +919,9 @@ class TimelineAcrossASwapTest(DashboardCase):
             view = page.evaluate(_READ)
             self.assertIn(view["state"], AT_HEAD)
             shown = Model(self.gw.require_debug_state()).head_time()
-            self.assertIn(view["timeTip"], (fmt_abs(shown), f"Last seen {fmt_abs(shown)}"),
-                          "the head's time (or its sample's)")
+            self.assertEqual((view["time"], view["timeTip"]), ("", ""), "at the head no time is shown")
+            self.assertEqual(page.evaluate("KleinCursor.shownTime(KleinTimeline.debug().pos, shownRecording())"),
+                             shown, "the head's time (or its sample's)")
             self.assertGreater(took, 0.4, "played at 1x, not jumped")
             # Live, pause pauses at the moment shown: the head's state, the same
             # moment; play from there is at the head, so live again at once.

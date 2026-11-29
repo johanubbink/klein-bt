@@ -2,7 +2,7 @@
 import functools
 import unittest
 
-from tests.harness.model import fuzzy_score
+from tests.harness.model import fuzzy_score, long_strip
 from tests.harness.probes import BrowserProbe, GatewayProbe
 from tests.harness.targets import MockTarget
 
@@ -391,20 +391,29 @@ class DashboardCase(unittest.TestCase):
 
     def assert_box(self, v, what=""):
         """The strips in ``v`` (``BrowserProbe.overview``) show the Timeline's window: the
-        bar's box spans it, and the zoomed-in strip is it (in the Tree view;
-        offline both shifted on to now). The bar's strip runs from the
-        oldest kept moment (or the window's start, if earlier) to now. Live
-        and following the head, the box and the zoomed-in strip's cursor end
-        at their strips' right edges."""
+        bar's box spans it (cut to the strip), and the zoomed-in strip is it
+        (in the Tree view; offline both shifted on to now). The bar's long
+        strip lies where ``long_strip`` says: the whole recording, from the
+        oldest kept moment to now, while that is at most 8 windows long (an
+        opened file always), else 8 windows of it placed by the window.
+        Live and following the head, the box and the zoomed-in strip's
+        cursor end at their strips' right edges."""
         bar, tl = v["bar"]["ov"], v["tl"]
         off = bar["end"] - bar["tMax"]
         win = [tl["t0"] + off, tl["t1"] + off]
         self.assertEqual(bar["win"], win, what)
-        self.assertEqual((bar["t0"], bar["t1"]), (min(bar["tMin"], win[0]), bar["end"]), what)
+        file = self.page.evaluate("shownRecording().source") == "file"
+        want = long_strip(bar["tMin"], bar["end"], win[0], win[1] - win[0], file)
+        self.assertEqual(bar["t0"], want[0], what)
+        self.assertAlmostEqual(bar["t1"], want[1], delta=1e-6 * want[1], msg=what)
+        self.assertEqual(bar["fits"], want[2], what)
         box = v["bar"]["box"]
         self.assertIsNotNone(box, what)
-        self.assertAlmostEqual(box["left"], overview_x(v, win[0]), delta=1, msg=what)
-        self.assertAlmostEqual(box["right"], overview_x(v, win[1]), delta=1, msg=what)
+        right = bar["left"] + bar["width"]
+        clip = lambda x: min(max(x, bar["left"]), right)        # noqa: E731
+        self.assertAlmostEqual(box["left"], clip(overview_x(v, win[0])), delta=1, msg=what)
+        self.assertAlmostEqual(box["right"], max(clip(overview_x(v, win[1])), box["left"] + 2),
+                               delta=1, msg=what)
         zoomed = v["zoomed"]["ov"]
         if self.page.evaluate("KleinRail.view()") == "tree":
             self.assertEqual((zoomed["t0"], zoomed["t1"]), tuple(win), f"{what}: the zoomed-in strip")

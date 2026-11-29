@@ -29,7 +29,7 @@ checks the contrast below and that the two Crisp blocks agree.
 2. `--font-mono`: `ui-monospace, "SF Mono", "Cascadia Mono", "DejaVu Sans Mono", monospace`, for keys, values, times, `#uid`, ports.
 3. `--fs-1` 11 px / 16: meta (uid, axis ticks, counts, tooltips).
 4. `--fs-2` 12 px / 16: default (controls, rows, values).
-5. `--fs-3` 14 px / 18, weight 600: emphasis (node names, the clock, the one view title).
+5. `--fs-3` 14 px / 18, weight 600: emphasis (node names, the one view title).
 6. Weights 400 and 500 in chrome, 600 for emphasis only. Numbers always `tabular-nums`.
 
 **Size:**
@@ -192,16 +192,14 @@ Rules:
 
 ## 7. Time and mode
 
-*Interim, until the cursor flag ships:* the bar keeps the clock (live too, offline `12 s`) between the live box and `− 30 s +` (docs/architecture.md, "The bar and strips"). §7.3 and the table's Time column state the target.
-
 1. **Time counts up from the session's start** in `m:ss`, one decimal: `2:21.5`; from 1 h `1:02:21`. The session starts at klein's first recorded moment (a new klein process is a new session; an opened file: its start). Eviction never moves it, so a time once shown never changes.
 2. **Wall-clock time** (`10:28:06.7 · 2026-11-28`) only in tooltips, never in the bar or on axes; rounded to a tenth like the elapsed time beside it.
-3. **The cursor flag replaces the clock:** in Past and File an accent flag at the cursor shows its time, in the zoomed strip's tick row (Tree view) or the ruler (Timeline view). It flips at the edges and never covers a pin. Live shows no time; the long strip's tooltip gives the total length. Until the flag lands, the bar's clock shows the same time (a file's: `2:21.5 / 4:00.0`).
-4. **Offline:** the time since last seen, `12 s`, muted.
+3. **The cursor flag replaces the clock:** in Past and File an accent flag at the cursor shows its time (fs-1 mono, `--panel-bg` text, its corner on the cursor), in the zoomed strip's tick row (Tree view) or the ruler over the grip (Timeline view); the tick labels under it hide. It runs right of the cursor, flips to end on it at the right edge, never runs past either edge, and never covers a pin (pins stand in the band above it). Its tooltip is the wall-clock time. Live and Offline show no time; the long strip's tooltip gives the total length (`· 4:32.0 recorded`).
+4. **Offline:** the time since last seen only in the live box's tooltip (`Last seen 12 s ago`).
 5. **Log times:** from the session's start to the ms (`2:20.603`); column header `Time`.
 6. **Axes and ticks:** from the session's start (`0:05`, `2:00`, `0:12.5` when the span needs it); none before the start. The Timeline numbers the root's runs above its ticks (no `#`).
 7. **Durations:** `340 ms` below 1 s, `9.6 s` below 1 min, `2:03` above.
-8. **The bar**, one 32 px row, the same in both views: boxed transport · boxed failure stepper (pin-shaped arrows; reserved with no failures) · the live box · `− 30 s +` · overview strip to the right edge; 4 px gaps, 24 px buttons. `− 30 s +`: − and + step the ladder; the value is a field: `45`, `45s`, `500ms`, `2m`, `1h`, `1:30`, held to 200 µs … 1 h; Enter applies, anything it can't read puts the old value back, Esc cancels (the field's own, never the Esc chain); each leaves the field. The bar's window box always equals the zoomed-in strip's range; in the Timeline view it is the brush. The zoomed-in strip spans the whole width above the bar (Tree view only). The stepper reads `n/N` only while the cursor is on failure n, else `N`. A cursor moved out of the window in the past or a file (a step, a failure, a Log row) brings the window along with the cursor two thirds into it, so a stepped-to pin is never on the edge; playing re-centres it. A failure's pin stands for the last leaf that failed in that root run (docs/architecture.md, "Failures").
+8. **The bar**, one row of 24 px controls, the same in both views: boxed transport · boxed failure stepper (pin-shaped arrows; reserved with no failures) · the live box · `− 30 s +` · the long strip to the right edge, its thin scrollbar in the 8 px under it; 4 px gaps, 24 px buttons. Both strips are a 24 px band on one solid background, the waveform starting at a dashed start mark where the recording starts. The long strip shows the whole recording while it is at most 8 windows long (an opened file always); longer, it shows 8 windows and scrolls, the box sweeping it as a minimap's does; a scrub holds it still. The scrollbar, shown while the pointer is over the strip, is the whole recording: its thumb the long strip's stretch (drag it to pan, press beside it to jump), its tick the cursor. `− 30 s +`: − and + step the ladder; the value is a field: `45`, `45s`, `500ms`, `2m`, `1h`, `1:30`, held to 200 µs … 1 h; Enter applies, anything it can't read puts the old value back, Esc cancels (the field's own, never the Esc chain); each leaves the field. The bar's window box always equals the zoomed-in strip's range; in the Timeline view it is the brush. The zoomed-in strip spans the whole width above the bar (Tree view only). The stepper reads `n/N` only while the cursor is on failure n, else `N`. A cursor moved out of the window in the past or a file (a step, a failure, a Log row) brings the window along with the cursor two thirds into it, so a stepped-to pin is never on the edge; playing re-centres it. A failure's pin stands for the last leaf that failed in that root run (docs/architecture.md, "Failures").
 9. **The recorder lives in the rail**, a fixed-height stack above `?` and settings: dot (steady muted red, `--rec`, while recording: the one red that isn't Failure) · Save icon. No length readout: the recorder's tooltip and Save's give the length kept, Save's the size too. Offline: slashed ring, tooltip "Not recording · 2:27". File: file icon (name in the tooltip), the Save row blank but reserved.
 10. **The live box:** one fixed 94 px box, in the same place in every mode, that is both the mode and the action to leave it. A word plus a mark, so colour is never the only cue. Live and End are success-tinted and inert; Go live and Go to end are filled accent (the primary button). The past is drawn in the accent, never in Running's amber.
 
@@ -209,7 +207,7 @@ Rules:
 |---|---|---|---|
 | Live | `● Live`, success tint, inert | none | running caps spin |
 | Past | **Go live** (tooltip "Paused · End", playing "Playing · End") | flag `2:21.5` | accent inset frame round the view shown (the canvas, or the Timeline and Log); spin stops |
-| Offline | `Offline` with the slashed ring, neutral | none (tooltip "Last seen 12 s ago", then the connection) | canvas stale styling; outage hatch grows; rail recorder shows the slashed ring; at the head the play button stays ⏸ (the cursor still follows the head, and pausing there works) |
+| Offline | `Offline` with the slashed ring, neutral | none (the live box's tooltip "Last seen 12 s ago", then the connection) | canvas stale styling; outage hatch grows; rail recorder shows the slashed ring; at the head the play button stays ⏸ (the cursor still follows the head, and pausing there works) |
 | File | `● End` at the end (success tint, inert), else **Go to end** | flag `2:21.5` | opens at the start, ▶ ready; no spin; no recorder |
 
 ## 8. Feedback and states
@@ -231,7 +229,7 @@ Rules:
 6. **Animate only to show cause and effect** (unfolded, camera moved, value changed). Nothing animates at rest.
 7. **Pulse and spin only for genuinely running things** (a running cap, the `+N` hiding one), only live with fresh data. They stop in past, offline, file and stale states.
 8. `prefers-reduced-motion`: all durations 0, static ¾ arc, fade off.
-9. **No layout shift:** changing numbers (clock, window length, counts) get tabular figures and a fixed `min-width`; hover and state never change a control's width; optional parts reserve their space or appear at the end of a row.
+9. **No layout shift:** changing numbers (the cursor flag, window length, counts) get tabular figures and a fixed `min-width`; hover and state never change a control's width; optional parts reserve their space or appear at the end of a row.
 10. **Undo, not confirm:** klein has no destructive actions; never a confirmation dialog. Save writes immediately; its tooltip or banner names the file.
 
 ## 9. Copy

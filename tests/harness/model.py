@@ -191,6 +191,43 @@ def fmt_span(us):
     return f"{minutes // 60} h" + (f" {minutes % 60} min" if minutes % 60 else "")
 
 
+# The bar's long strip (docs/architecture.md, "The bar and strips"): this
+# many of the window's lengths.
+STRIP_WINDOWS = 8
+
+
+def long_strip(t_min, end, t0, span, file=False):
+    """Where the bar's long strip lies, ``(r0, r1, fits)``: the whole
+    recording, ``t_min`` to now (``end``), while that is at most
+    STRIP_WINDOWS windows long, and always for an opened file; longer, a
+    stretch STRIP_WINDOWS windows long that the window (from ``t0``,
+    ``span`` long) sweeps as a minimap's box does: its place on the strip
+    is its place in the recording."""
+    length, s = end - t_min, STRIP_WINDOWS * span
+    if file or length <= s:
+        return t_min, max(end, t_min + 1), True
+    r0 = t_min + min(max((t0 - t_min) / (length - span), 0), 1) * (length - s)
+    return r0, r0 + s, False
+
+
+def strip_window(t_min, end, span, r0):
+    """The window's right end that puts the long strip (scrolling) at
+    ``r0``: ``long_strip`` read backwards, held to the recording."""
+    length = end - t_min
+    f = min(max((r0 - t_min) / (length - STRIP_WINDOWS * span), 0), 1)
+    return t_min + f * (length - span) + span
+
+
+def flag_place(x, w, width):
+    """The cursor flag, ``w`` px wide, for a cursor ``x`` px along a row
+    ``width`` px wide (docs/ui-rules.md §7.3): ``(left, side)``, its left
+    edge on the cursor and running right, or where that would pass the
+    row's end, flipped to end on it ("left"); never past either end."""
+    flip = x - 1 + w > width
+    left = x + 1 - w if flip else x - 1
+    return min(max(left, 0), max(0, width - w)), "left" if flip else "right"
+
+
 def _leaves(tree):
     """The uids of a layout tree's nodes without children."""
     if not tree["children"]:

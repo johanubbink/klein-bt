@@ -34,8 +34,8 @@ from unittest import mock
 from klein import recording
 from klein.recording import BlackboardTrack, Recording, apply_transition, decode_state
 from klein.streaming import Streamer
-from tests.harness.model import (BB_RECENT, BB_STREAMING, Model, change_words, fmt_abs, fmt_elapsed, fmt_log, fmt_range,
-                                 fmt_span, fmt_wall, transitions)
+from tests.harness.model import (BB_RECENT, BB_STREAMING, Model, change_words, flag_place, fmt_abs, fmt_elapsed, fmt_log,
+                                 fmt_range, fmt_span, fmt_wall, long_strip, strip_window, transitions)
 from tests.helpers import layout
 
 STATIC = Path(__file__).resolve().parents[1] / "klein" / "static"
@@ -473,6 +473,44 @@ def _span_cases():
     """``parseSpan``: a typed window length, as the bar's `− 30 s +` reads it."""
     return [{"name": f"parseSpan: {text!r}", "call": "KleinWindow.parseSpan", "args": [text],
              "expect": want} for text, want in SPAN_TYPED]
+
+
+def _strip_cases():
+    """``longStrip`` and ``stripWindow``: the bar's long strip, from
+    ``long_strip`` / ``strip_window`` (tests/harness/model.py). A recording
+    1 s long (from 1000 µs) under windows of 100 ms (it fits: exactly 8
+    windows, then shorter ones it doesn't), the window at either end and
+    between; an opened file always fits; a scrub hands its strip back
+    unchanged; a recording of no length still has one µs."""
+    t_min, sec = 1000, 1_000_000
+    table = [
+        ("8 windows long: it fits", t_min + sec, t_min + sec - 125_000, 125_000, False),
+        ("shorter than a window: it fits", t_min + sec, t_min + sec - 30 * sec, 30 * sec, False),
+        ("9 windows long, following: the strip ends at the head", t_min + 9 * 100_000,
+         t_min + 8 * 100_000, 100_000, False),
+        ("at the oldest: the strip starts there", t_min + sec, t_min, 100_000, False),
+        ("before the oldest: held there", t_min + sec, t_min - 5000, 100_000, False),
+        ("a third along: the box a third along too", t_min + sec, t_min + 300_000, 100_000, False),
+        ("past the head (offline): held at the end", t_min + sec, t_min + sec, 100_000, False),
+        ("an opened file fits however long", t_min + 60 * sec, t_min + 30 * sec, 100_000, True),
+        ("no length yet", t_min, t_min - 30 * sec, 30 * sec, False),
+    ]
+    cases = []
+    for what, end, t0, span, file in table:
+        r0, r1, fits = long_strip(t_min, end, t0, span, file)
+        cases.append({"name": f"longStrip: {what}", "call": "KleinWindow.longStrip",
+                      "args": [{"tMin": t_min, "end": end, "t0": t0, "span": span, "file": file}],
+                      "expect": {"r0": r0, "r1": r1, "fits": fits}})
+    held = {"r0": 5, "r1": 6, "fits": False}
+    cases.append({"name": "longStrip: a scrub holds it still", "call": "KleinWindow.longStrip",
+                  "args": [{"tMin": t_min, "end": t_min + sec, "t0": t_min, "span": 100_000, "held": held}],
+                  "expect": held})
+    for what, r0 in (("at the oldest", t_min), ("a third along", t_min + 66_666),
+                     ("before the oldest: the oldest", 0), ("past the end: the end", t_min + sec)):
+        cases.append({"name": f"stripWindow: {what}", "call": "KleinWindow.stripWindow",
+                      "args": [{"tMin": t_min, "end": t_min + sec, "span": 100_000}, r0],
+                      "expect": strip_window(t_min, t_min + sec, 100_000, r0)})
+    return cases
 
 
 # --------------------------------------------------------------------------- #
@@ -1874,14 +1912,28 @@ def _shortfall_cases():
 def canvas_vectors():
     """The canvas's rules (``runningPath``, ``cardGeometry``,
     ``defaultFolds``, ``foldCount``, ``columnLefts``, the camera's
-    ``shortfall``, the search's ``matchesBelow``, a fold's ``foldSummary``) and the Timeline rows' (``foldWorst``, ``keyLevels``),
+    ``shortfall``, the search's ``matchesBelow``, a fold's ``foldSummary``, the cursor flag's ``flagPlace``) and the Timeline rows' (``foldWorst``, ``keyLevels``),
     each as a hand-written table."""
     return {"modules": {"KleinView": str(STATIC / "view.js"),
                         "Measure": str(Path(__file__).parent / "js" / "measure.js")},
             "cases": _running_path_cases() + _card_geometry_cases() + _default_fold_cases()
             + _fold_pill_cases() + _shortfall_cases() + _folds_to_ran_cases()
             + _matches_below_cases() + _fold_summary_cases() + _failure_step_cases()
-            + _timeline_row_cases()}
+            + _timeline_row_cases() + _flag_cases()}
+
+
+def _flag_cases():
+    """``flagPlace``: the cursor flag (60 px wide on a 500 px row) from
+    ``flag_place`` (tests/harness/model.py): right of the cursor, flipped
+    near the right end, never past either end."""
+    table = [("mid-row: right of the cursor", 200), ("at the left end", 0),
+             ("1 px in", 1), ("just fits", 441), ("one more px: flipped", 442),
+             ("at the right end: flipped", 500), ("past it: held inside", 520)]
+    cases = [{"name": f"flagPlace: {what}", "call": "KleinView.flagPlace", "args": [x, 60, 500],
+              "expect": dict(zip(("left", "side"), flag_place(x, 60, 500)))} for what, x in table]
+    cases.append({"name": "flagPlace: wider than its row: at the left end", "call": "KleinView.flagPlace",
+                  "args": [10, 60, 40], "expect": dict(zip(("left", "side"), flag_place(10, 60, 40)))})
+    return cases
 
 
 # The selection (selection.js) and the inspector's ports (view.js), by hand
@@ -2009,7 +2061,7 @@ def vectors():
                  + _visited_scenario() + _node_change_cases()
                  + _failure_and_ran_cases("named", build_named()[0]) + _failure_scenario()
                  + _count_cases("live", rec) + _count_cases("late", rec)
-                 + _window_cases("live", rec) + _growing_cases() + _span_cases())
+                 + _window_cases("live", rec) + _growing_cases() + _span_cases() + _strip_cases())
     return {"modules": {"KleinRecording": str(STATIC / "recording.js"),
                         "KleinCursor": str(STATIC / "cursor.js"),
                         "KleinWindow": str(STATIC / "window.js")},

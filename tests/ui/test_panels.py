@@ -25,7 +25,8 @@ from tests.ui import FOLD, DashboardCase
 
 SHOTS = "panels"                    # screenshot group (KLEIN_SHOTS=1)
 WIDTH, HEIGHT = 1400, 900
-BAR = 33                            # the bar: its 32 px row and its top border
+BAR = 41                            # the bar in the Timeline view: its 40 px row and its top border
+TREE_BAR = 36                       # in the Tree view: its row, 4 px shorter, under the zoomed-in strip
 LOG_STRIP = 33                      # the collapsed Log: its 32 px header and its top border
 
 # Per panel: its view, default, sizes to drag to, the clamps (and a drag past
@@ -427,7 +428,7 @@ class CameraTest(_PanelsCase):
             self.fresh()
             for layout in ("vertical", "horizontal"):
                 b.set_layout(layout)
-                self.assertAlmostEqual(self.geometry()["barHeight"], BAR, delta=1)
+                self.assertAlmostEqual(self.geometry()["barHeight"], TREE_BAR, delta=1)
                 self.assert_framed(layout)
                 b.screenshot(SHOTS, f"{layout}_layout")
             b.set_layout("vertical")
@@ -642,7 +643,7 @@ class RecorderTest(_PanelsCase):
     def fits(self):
         """Per view, live and paused: the page's scroll width, the window's,
         the boxes of the bar's parts in order (transport, the stepper's slot,
-        the live box, the clock, the window's length, the overview) and the
+        the live box, the window's length, the overview) and the
         bar's box."""
         b, out = self.browser, []
         for view in ("timeline", "tree"):
@@ -655,16 +656,16 @@ class RecorderTest(_PanelsCase):
                 bar = b.bar()
                 widths = b.page.evaluate("() => [document.scrollingElement.scrollWidth, innerWidth]")
                 out.append([view, past, *widths,
-                            [bar["parts"][name] for name in ("transport", "stepper", "live", "clock",
-                                                             "span", "overview")], bar["box"]])
+                            [bar["parts"][name] for name in ("transport", "stepper", "live", "span",
+                                                             "overview")], bar["box"]])
         return out
 
     def test_one_width_whatever_it_says_and_the_bar_stays_one_row(self):
         """A 12 h capped recording: the recorder keeps its one size, which
         hovering doesn't change either; the tooltip holds it all, the
         size-limit notes on a line of their own. In a 700 px window the bar
-        stays one row in both views, live and in the past, its live box,
-        clock and window length in one place at one width, and the page
+        stays one row in both views, live and in the past, its live box and
+        window length in one place at one width, and the page
         never scrolls sideways."""
         b = self.browser
         try:
@@ -693,9 +694,9 @@ class RecorderTest(_PanelsCase):
                                         "blackboard history: last 3 min (size limit)")
         for part, got in hovered.items():
             self.assertEqual(got["boxes"], rest["boxes"], f"hovering {part} moved the recorder")
-        # The live box, the clock and the window's length keep their place
-        # and width, live or not.
-        slots = {tuple((i["left"], i["width"]) for i in items[2:5]) for *_, items, _ in fits}
+        # The live box and the window's length keep their place and width,
+        # live or not.
+        slots = {tuple((i["left"], i["width"]) for i in items[2:4]) for *_, items, _ in fits}
         self.assertEqual(len(slots), 1, slots)
         self.assertEqual(slots.pop()[0][1], 94, "the live box's width")
         for view, past, page_width, window, items, bar in fits:
@@ -703,8 +704,7 @@ class RecorderTest(_PanelsCase):
                 self.assertLessEqual(page_width, window, "the page scrolls sideways")
                 for a, b_ in zip(items, items[1:]):
                     self.assertLessEqual(a["right"], b_["left"] + 0.5, "side by side, no overlap")
-                    self.assertAlmostEqual(a["top"] + a["height"] / 2,
-                                           b_["top"] + b_["height"] / 2, delta=1, msg="one row")
+                    self.assertAlmostEqual(a["top"], b_["top"], delta=1, msg="one row")
                 self.assertLessEqual(items[-1]["right"], bar["right"] + 0.5)
                 self.assertGreaterEqual(items[-1]["width"], 24, "the overview keeps 24 px")
 

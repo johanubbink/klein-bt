@@ -1392,7 +1392,9 @@ goes round all the panes, the docked inspector's too.
   (`KleinSearch.nameFilter`, see [Search](#search)): `door` matches the
   `DoorClosed` subtree's rows and `IsDoorClosed`, `dc` both too, `Door`
   only names with that capital. The Timeline keeps a key's row when the
-  key's name matches; the tree map dims the nodes it doesn't keep.
+  key's name matches; the tree map dims the nodes it doesn't keep. There
+  is no click-a-subtree-name filter in the Log: the field is the one
+  filter.
 - **The shared cursor.** Clicking a Log row selects its node and pauses the
   cursor just after that transition, at `(seg, seq + 1)`: the tree shows
   `stateAtSeq`, and the
@@ -1477,7 +1479,8 @@ goes round all the panes, the docked inspector's too.
     the hierarchy). A row folds by its chevron or its `+N` (ringed in the
     most urgent status it hides, `KleinView.foldWorst`; counted as the
     canvas counts, `KleinView.foldCount`), or a double-click on a
-    container's row (which keeps the selection its first click made); the
+    container's row, its label or a bar (which keeps the selection its
+    first click made, and a bar the first click's seek); the
     map by its pill; each through app.js to `KleinTree.toggleFold`. The
     first folds are the canvas's (`defaultFolds`), and **V** folds the one
     set down to what ran in the zoomed-in strip's window in either view

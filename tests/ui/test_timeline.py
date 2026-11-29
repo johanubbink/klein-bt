@@ -337,13 +337,17 @@ class TimelineTest(DashboardCase):
             b.click_row(5, "fold")
             # A bar's click selects its node; a bar's double-click (away
             # from the playhead the click left) puts back the selection its
-            # first click replaced, as a label's does.
+            # first click replaced and, on a container's row, folds it, as a
+            # label's does; the first click's seek stays.
             # Live, the bars to click are whatever ran in the last window:
-            # wait (5 s at most) for two wide enough and 20 px apart.
+            # wait (5 s at most) for two wide enough and 20 px apart, the
+            # second a container's.
+            expandable = {r["uid"] for r in self.rows() if r["expandable"]}
+
             def wide_bars():
                 found = [(r["uid"], (bar[0] + bar[1]) / 2, r["y"]) for r in b.timeline_shapes()
                          if r["uid"] not in (None, PICKLOCK) for bar in r["bars"] if bar[1] - bar[0] >= 8]
-                return found if any(abs(f[1] - found[0][1]) > 20 for f in found) else []
+                return found if any(f[0] in expandable and abs(f[1] - found[0][1]) > 20 for f in found) else []
             deadline = time.monotonic() + 5
             while not (bars := wide_bars()) and time.monotonic() < deadline:
                 self.page.wait_for_timeout(100)
@@ -353,11 +357,17 @@ class TimelineTest(DashboardCase):
             self.page.mouse.click(x, y)
             self.frame()
             self.assertEqual(b.selection(), {"kind": "node", "uid": uid}, "a bar's click selects")
-            _uid, x2, y2 = next(bar for bar in bars if abs(bar[1] - x) > 20)
+            uid, x, y = next(bar for bar in bars if bar[0] in expandable and abs(bar[1] - x) > 20)
             b.select(PICKLOCK)
-            self.page.mouse.dblclick(x2, y2)
+            self.page.mouse.dblclick(x, y)
             self.frame()
             self.assertEqual(b.selection(), {"kind": "node", "uid": PICKLOCK}, "its double-click restores")
+            self.assertTrue(next(r for r in self.rows() if r["uid"] == uid)["folded"], "and folds its row")
+            tl = self.page.evaluate("() => KleinTimeline.debug()")
+            self.assertFalse(tl["pos"]["live"])
+            self.assertLessEqual(abs(tl["pos"]["t"] - (tl["t0"] + (x - tl["left"]) * tl["span"] / tl["width"])),
+                                 tl["span"] / tl["width"], "the cursor at the bar's time")
+            b.click_row(uid, "fold")
             # Selecting a node a fold hides unfolds its ancestors, once, on
             # the rows, the map and the canvas alike.
             b.click_row(DOOR_CLOSED, "chevron")

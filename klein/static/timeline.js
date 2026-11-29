@@ -198,7 +198,8 @@ lanes.addEventListener("pointerdown", (event) => {
 
 // A click on a lane without a drag: on a bar (or a key's lane) it selects
 // its row's node (key), as a click its double-click undoes; a double-click's
-// second click puts back the selection its first one replaced (rules §4).
+// second click puts back the selection its first one replaced and, on a
+// container's bar, folds its row, as a label's double-click does (rules §4).
 lanes.addEventListener("click", (event) => {
     const pressed = press;
     press = null;
@@ -209,10 +210,12 @@ lanes.addEventListener("click", (event) => {
     if (event.detail < 2) {
         pressSelected = Boolean(sel);
         if (sel) hooks.select(sel, { click: true });
-    } else if (pressSelected) {
-        pressSelected = false;
-        hooks.restoreSelection();
+        return;
     }
+    if (event.detail > 2) return;
+    if (pressSelected) hooks.restoreSelection();
+    pressSelected = false;
+    if (on && row.item.expandable) toggleFold(row.item.id);
 });
 
 // A label's click selects its node or key; its chevron (or +N) folds the

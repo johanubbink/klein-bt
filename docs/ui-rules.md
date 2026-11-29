@@ -125,7 +125,7 @@ The basic split: **data items select, containers fold.** Data items: nodes, keys
 | Gesture | Means | Tree node | Blackboard key | Log row | Timeline row / bar | Overview strip | Container (`+N`, chevron, group header) |
 |---|---|---|---|---|---|---|---|
 | **Click** | Select what's under the pointer; if it's a moment, the cursor goes there too | select node | select key | select node + seek | label: select node; bar: select + seek; empty lane: seek | seek; pin: select failing node + seek | fold / unfold |
-| **Double-click** | Fold/unfold the item if it has children, keeping the previous selection; otherwise as click | toggle fold, selection unchanged | — | — | toggle fold | — | — |
+| **Double-click** | Fold/unfold the item if it has children, keeping the previous selection; otherwise as click | toggle fold, selection unchanged | — | — | label or bar: toggle fold (a bar keeps its seek) | — | — |
 | **Hover** | Preview, never commit: outline linked items wherever visible; tooltip after 500 ms | outline its keys; show its `−` toggle; full name if truncated | outline writers and readers | outline its node | outline its node | tooltip (range, transitions, failures; "Tree reloaded" on a reload tab) | tooltip "+6 hidden" |
 | **Click empty space** | Clear the selection | canvas background | — | — | — | — | — |
 | **Drag** | Move the view; on a time axis, scrub | pan canvas | — | — | lanes: pan time; ruler/playhead: scrub | box: pan window; elsewhere: scrub | — |

@@ -492,17 +492,16 @@ class Model:
         """The inspector's facts about ``uid`` with the cursor at (seg, seq,
         t) and the window [t0, t1]: ``{"lead", "ok", "bad"}``, the lead by
         ``node_lead`` from its last three changes up to seq (``changes``),
-        and the Successes and Failures it entered in (t0, min(t1, t)], in
-        every segment of seg's tree (the state a segment begins in is no
-        entry)."""
+        and the Successes and Failures it entered in (t0, t1], the whole
+        window, past t too, in every segment of seg's tree (the state a
+        segment begins in is no entry)."""
         s, _records = self.segments[seg]
         recent = [(self.record(seg, c - 1)[0], self.state_at_seq(seg, c)[uid])
                   for c in [c for c in self.changes(seg, uid) if c <= seq][-3:]]
         if len(recent) < 3:
             recent.insert(0, (None, s["start_state"][uid]))
-        b = min(t1, t)
-        ivs = [iv for o, _ in self.segments.values() if o["layout_id"] == s["layout_id"] and t0 <= b
-               for iv in self.intervals(o["id"], uid, t0, b)[1:]]
+        ivs = [iv for o, _ in self.segments.values() if o["layout_id"] == s["layout_id"] and t0 <= t1
+               for iv in self.intervals(o["id"], uid, t0, t1)[1:]]
         return {"lead": node_lead(recent, t, self.state["t_origin"]),
                 "ok": sum(1 for iv in ivs if iv[2] == 2), "bad": sum(1 for iv in ivs if iv[2] == 3)}
 

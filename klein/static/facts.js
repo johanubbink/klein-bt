@@ -28,11 +28,11 @@ const WORDS = ["Idle", "Running", "Success", "Failure", "Skipped"];
 //            at 2:20.0" (the last run's length and end), "Last run at
 //            2:20.0" with its length unknown (one tick, or begun before the
 //            kept records), "Was Success" with no run kept, "Not run"
-//   ok, bad  the Successes and Failures it entered in the window up to t
-//            (a segment's first interval is the state it began in; null
-//            without ivs)
+//   ok, bad  the Successes and Failures it entered in the whole window, as
+//            its strip shows them, past t too (a segment's first interval
+//            is the state it began in; null without ivs)
 function nodeFacts(recent, ivs, t, origin) {
-    const entered = (list, status) => list.filter((iv, i) => i > 0 && iv.t0 <= t && iv.status === status);
+    const entered = (list, status) => list.filter((iv, i) => i > 0 && iv.status === status);
     const count = (status) => (ivs ? ivs.flatMap((list) => entered(list, status)).length : null);
     return { lead: nodeLead(recent, t, origin), ok: count(SUCCESS), bad: count(FAILURE) };
 }

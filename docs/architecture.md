@@ -888,8 +888,8 @@ ones, the tree map's ring and outlines, and the Log's filled rows (each
   "Running 2.3 s", "Failure after 400 ms" (or the word alone without a run
   before it), idle "Last run 1.1 s · at 2:20.0" ("Last run at 2:20.0" with
   its length unknown, "Was Success" with no run kept, "Not run"), then the
-  Successes and Failures it entered in the window up to the cursor as
-  `4 ✓ 1 ✕` with the status marks. Past `MAX_WINDOW_RECORDS` records in the
+  Successes and Failures it entered in the whole window (as its strip
+  shows them, past the cursor too) as `4 ✓ 1 ✕` with the status marks. Past `MAX_WINDOW_RECORDS` records in the
   window the strip draws no marks and the counts go, as the Timeline's bars
   do. Last the ports, each as written and, for a `{key}` pointer (or
   `{=}`), the value its entry holds at the moment shown

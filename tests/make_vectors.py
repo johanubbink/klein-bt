@@ -2139,8 +2139,8 @@ def _facts_cases():
     before the kept start, an outcome after a run or in one tick, idle after
     a run, a halt, a one-tick outcome, an outcome before the kept start,
     never run; a minute-long run; times from the session's start) and the
-    ✓ / ✕ counts in the window up to t (the first interval's status is
-    no change, a change after t not yet; none without intervals);
+    ✓ / ✕ counts over the whole window, past t too (the first interval's
+    status is no change; none without intervals);
     ``keyFacts(tChange, count, origin)``; and ``keyKind(values)``, the
     value strip's kind."""
     S = 1_000_000
@@ -2179,9 +2179,9 @@ def _facts_cases():
     ivs = [{"t0": 0, "t1": S, "status": 2}, {"t0": S, "t1": 2 * S, "status": 2},
            {"t0": 2 * S, "t1": 3 * S, "status": 1}, {"t0": 3 * S, "t1": 4 * S, "status": 3},
            {"t0": 4 * S, "t1": 5 * S, "status": 13}, {"t0": 5 * S, "t1": 6 * S, "status": 2}]
-    cases += [{"name": "nodeFacts: counts in the window up to t", "call": "KleinFacts.nodeFacts",
+    cases += [{"name": "nodeFacts: counts over the whole window, past t too", "call": "KleinFacts.nodeFacts",
                "args": [[start(13)], [ivs[:4], ivs[4:]], 4.5 * S, 0],
-               "expect": {"lead": "Was Failure", "ok": 1, "bad": 1}},
+               "expect": {"lead": "Was Failure", "ok": 2, "bad": 1}},
               {"name": "nodeFacts: no counts without intervals", "call": "KleinFacts.nodeFacts",
                "args": [[start(0)], None, 4.5 * S, 0], "expect": {"lead": "Not run", "ok": None, "bad": None}}]
     keys = [("never changed", None, 0, 0, {"lead": "Unchanged", "count": ""}),

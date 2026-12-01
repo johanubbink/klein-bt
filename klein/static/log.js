@@ -1,45 +1,69 @@
-// log.js — the drawer's Log tab: a virtual list of the recording's
-// transitions under the shared filter (below). It follows the newest row
-// while live, keeps the row at its top across a new listing, and keeps the
-// shared cursor's row selected and in view. The transport steps through its
-// rows from either tab (step, setFollow) and moves the cursor for a row's
-// click (onPick); app.js calls KleinLog.update on every render. It paints
-// only while its tab is on screen (KleinDrawer.shownTab).
-// See docs/architecture.md, "The drawer".
+// log.js — the Log, the Timeline view's top left pane (its size is
+// splits.js's): a virtual list of the recording's transitions in the
+// Timeline's window (KleinWindow) under the search field's filter (app.js
+// passes it: setFilter), its header counting them. A row is a table row
+// (docs/ui-rules.md §3 row 12): its time from the session's start
+// ("2:20.603"), its new status's mark, its node, the change ("Idle →
+// Running") and, on a segment's first row after another, why the
+// recording starts again there. It follows the newest row while live,
+// keeps the row at its top across a new listing, and keeps the shared
+// cursor's row (a 2 px accent bar; live, the newest row) in view; the
+// selected node's rows are filled. The transport steps through the whole
+// filtered list from either view, the window following (step, setFollow);
+// a row's click selects its node and moves the cursor to it (the pick
+// hook); a row hovered outlines its node (app.js's selection gestures,
+// connect). app.js calls KleinLog.update on every render. It paints only
+// while it is on screen: the Timeline view shown (KleinViews.view) and the
+// top not folded.
+// See docs/architecture.md, "The Timeline view".
 
 import * as R from "./recording.js";
 import * as V from "./view.js";
-import * as KleinDrawer from "./drawer.js";
-import { setText, formatTime, formatDelta } from "./ui.js";
+import * as W from "./window.js";
+import { droppedNote, changeWords } from "./words.js";
+import * as KleinViews from "./views.js";
+import * as KleinIcons from "./icons.js";
+import { setText } from "./ui.js";
+import { abs, logElapsed, formatCount } from "./format.js";
 
-// One row per retained transition, oldest first. Only the rows in view (plus
+// One row per retained transition in the window, oldest first. Only the rows in view (plus
 // a few either side) exist: #log-rows is as tall as all of them and a small
 // pool of fixed-height rows is placed by index, so 100k rows scroll like 100.
-// Once eviction dropped history, a first line (#log-dropped) says so and the
-// rows sit one line lower. Past MAX_SPACER px (a few million rows: 10 min at
+// Once eviction dropped history, a first line (#log-dropped) says so while
+// the window reaches back to the oldest kept row, and the rows sit one line
+// lower. Past MAX_SPACER px (a few million rows: 10 min at
 // the ~10k transitions/s ceiling is 6M) the spacer stops growing and the
 // scroll range maps linearly onto the rows instead; below it the mapping is
 // exact (scale 1).
-// Clicking a row pauses the shared cursor just after that transition
-// (through the transport: onPick); the tree and blackboard then show that
-// moment (app.js render()).
-const ROW_HEIGHT = 20;              // px, as .log-row
+// Clicking a row selects its node and pauses the shared cursor just after
+// that transition (through the transport: the pick hook); the tree and blackboard
+// then show that moment (app.js render()).
+const ROW_HEIGHT = 22;              // px, as .log-row (rules §2: --row)
 const OVERSCAN = 4;                 // rows kept beyond each edge of the view
 // Browsers cap an element's height (Chrome near 3.3e7 px, Firefox near
-// 1.8e7 px); 500k rows of 20 px stay well under both.
+// 1.8e7 px); 450k rows of 22 px stay well under both.
 const MAX_SPACER = 1e7;
 
-const drawerBody = document.getElementById("drawer-body");
+const logBody = document.getElementById("log-body");
+const logCount = document.getElementById("log-count");
 const logRowsEl = document.getElementById("log-rows");
 const logEmpty = document.getElementById("log-empty");
 const logDropped = document.getElementById("log-dropped");
-const filterInput = document.getElementById("drawer-filter");
 
 let rec = null;                     // the recording and position last shown
 let pos = null;
-let pick = () => {};                // transport.js: pause just after a row (onPick)
-let rows = R.logRows(null);         // KleinRecording.logRows
-let rowsRec = null;
+// app.js: select a row's node ({kind: "node", uid, seg}: in its segment's
+// tree), a row hovered (its uid and segment; null, null: none), and the
+// move a row's click makes, pick(segId, seq): pause just after that record
+// (KleinBar.goTo).
+let hooks = { select() {}, hover() {}, pick() {} };
+let query = "";                     // the search field's filter (setFilter)
+let filtering = false;              // whether it keeps any row out
+let selectedUid = null;             // the node selected (update), its rows filled
+let all = R.logRows(null);          // KleinRecording.logRows: the whole filtered list
+let allRec = null;
+let allKey = null;
+let rows = V.windowRows(all, 0, 0); // the rows listed: all's, in the window
 let rowsKey = null;
 let follow = true;                  // scrolled to the newest row: stay there while live
 let wasLive = true;
@@ -57,7 +81,7 @@ function virtualHeight() {
 
 // Virtual px per scrolled px: 1 unless the list outgrew MAX_SPACER.
 function scale() {
-    const range = drawerBody.scrollHeight - drawerBody.clientHeight;
+    const range = logBody.scrollHeight - logBody.clientHeight;
     const spacer = Math.min(virtualHeight(), MAX_SPACER);
     return range > 0 ? (range + virtualHeight() - spacer) / range : 1;
 }
@@ -65,12 +89,12 @@ function scale() {
 // (A scrollTop can read a fraction past its range, which scaled would
 // leave the newest row a few px short of the bottom.)
 function virtualTop() {
-    const range = Math.max(0, drawerBody.scrollHeight - drawerBody.clientHeight);
-    return Math.min(drawerBody.scrollTop, range) * scale();
+    const range = Math.max(0, logBody.scrollHeight - logBody.clientHeight);
+    return Math.min(logBody.scrollTop, range) * scale();
 }
 
 function setVirtualTop(v) {
-    drawerBody.scrollTop = v / scale();
+    logBody.scrollTop = v / scale();
 }
 
 // The record a cursor at `position` is on: the one it was paused just after.
@@ -83,63 +107,82 @@ function cursorRecord() {
     return recordOf(pos);
 }
 
+// The row marked as the cursor's: its record's, or live the newest row
+// (rules §5, "Live").
+function markedRecord() {
+    if (!pos?.live) return cursorRecord();
+    const row = all.at(all.count - 1);
+    return row && { seg: row.seg, seq: row.seq };
+}
+
 function isRow(index, record) {
-    const row = rows.at(index);
+    const row = all.at(index);
     return Boolean(row && record && row.seg === record.seg && row.seq === record.seq);
 }
 
 function makeRow() {
     const el = document.createElement("div");
     el.className = "log-row";
-    el.innerHTML = '<span class="log-time"></span><span class="log-delta"></span>'
-        + '<span class="log-subtree"></span><span class="log-node"></span>'
-        + '<span><span class="log-from"></span><span class="log-arrow"> → </span>'
-        + '<span class="log-to"></span></span>';
-    const q = (s) => el.querySelector(s);
-    el.cells = { time: q(".log-time"), delta: q(".log-delta"), subtree: q(".log-subtree"),
-                 node: q(".log-node"), from: q(".log-from"), to: q(".log-to") };
+    el.innerHTML = '<span class="log-time"></span><span class="log-mark"></span>'
+        + '<span class="log-node"></span><span class="log-change"></span>';
+    const q = (sel) => el.querySelector(sel);
+    el.cells = { time: q(".log-time"), mark: q(".log-mark"), node: q(".log-node"),
+                 change: q(".log-change") };
     logRowsEl.appendChild(el);
     return el;
 }
 
-// Row `index` into a pooled element. Δ is the gap to the row above; the first
-// row of a segment says instead why the recording starts again there.
-function fillRow(el, index, row, prev, selected, shift) {
+// Why the recording starts again at a segment's first row after another:
+// a new tree, or the same one picked up again; null on any other row.
+function boundary(row, prev) {
+    if (prev === null || prev.seg === row.seg) return null;
+    return R.sameTree(rec.segment(row.seg), rec.segment(prev.seg)) ? "resumed" : "new tree";
+}
+
+// A row's change and, at a boundary, its note after it.
+function fillChange(cell, row, note) {
+    const words = changeWords(row.from, row.to);
+    const key = `${words}|${note}`;
+    if (cell.dataset.key === key) return;
+    cell.dataset.key = key;
+    cell.textContent = words;
+    if (!note) return;
+    const span = cell.appendChild(document.createElement("span"));
+    span.className = "log-note";
+    span.textContent = note;
+    span.title = note === "new tree" ? "The robot loaded a different tree"
+        : "Recording picked up again after an outage or an overflow";
+}
+
+// Row `index` into a pooled element, `base` the session's start its
+// times count from; the cursor's record gets the accent bar (data-cursor), the
+// selected node's rows the fill (data-selected), those of the tree drawn
+// (`tree`, its layout id: another tree's uid is another node).
+function fillRow(el, index, row, prev, { cursor, base, shift, tree }) {
     const c = el.cells;
     el.hidden = false;
     el.style.transform = `translateY(${(index + lead) * ROW_HEIGHT - shift}px)`;
     el.dataset.seg = row.seg;
     el.dataset.seq = row.seq;
-    c.time.textContent = formatTime(row.t);
-    const boundary = prev !== null && prev.seg !== row.seg;
-    let delta = "";
-    if (boundary) {
-        const newTree = !R.sameTree(rec.segment(row.seg), rec.segment(prev.seg));
-        delta = newTree ? "new tree" : "resumed";
-        c.delta.title = newTree ? "The robot loaded a different tree"
-                                : "Recording picked up again after an outage or an overflow";
-    } else if (prev !== null) {
-        delta = formatDelta(row.t - prev.t);
-        c.delta.title = "";
+    el.dataset.uid = row.uid;
+    setText(c.time, logElapsed(row.t - base));
+    c.time.title = abs(row.t);
+    if (c.mark.dataset.status !== row.to) {
+        c.mark.dataset.status = row.to;
+        c.mark.innerHTML = KleinIcons.statusMark(row.to);
     }
-    c.delta.textContent = delta;
-    c.delta.className = "log-delta" + (boundary ? " boundary"
-                                                : prev !== null && row.t - prev.t < 1e3 ? " quiet" : "");
-    el.classList.toggle("seg-start", boundary);
-    el.classList.toggle("selected", selected !== null && row.seg === selected.seg
-                                    && row.seq === selected.seq);
-    c.subtree.textContent = row.subtree;
-    c.subtree.title = row.subtree ? `Filter by ${row.subtree}` : "";
-    c.node.textContent = row.name;
-    c.node.title = `${row.name} (uid ${row.uid})`;
-    c.from.textContent = row.from;
-    c.from.dataset.status = row.from;
-    c.to.textContent = row.to;
-    c.to.dataset.status = row.to;
+    setText(c.node, row.name);
+    c.node.title = `${row.name} · ${row.subtree} · #${row.uid}`;
+    const note = boundary(row, prev);
+    fillChange(c.change, row, note);
+    el.classList.toggle("seg-start", note !== null);
+    el.toggleAttribute("data-cursor", cursor !== null && row.seg === cursor.seg && row.seq === cursor.seq);
+    el.toggleAttribute("data-selected", row.uid === selectedUid && rec.segment(row.seg).layoutId === tree);
 }
 
+// On screen: its view shown, and the top not folded to its strip.
 function logShown() {
-    return KleinDrawer.shownTab() === "log";
+    return KleinViews.view() === "timeline" && logBody.clientHeight > 0;
 }
 
 // The cursor moved, here or in the Timeline: bring its row into view (the
@@ -164,10 +207,10 @@ function noteTopRow(index) {
     topRow = row && { seg: row.seg, seq: row.seq, index };
 }
 
-// Rows first..last-1 into the pool, placed `shift` px up; the rest of the
-// pool hidden.
-function placeRows(first, last, shift, selected) {
-    logDropped.style.transform = `translateY(${-shift}px)`;
+// Rows first..last-1 into the pool (fillRow's `at`: the cursor's record,
+// the time base and the shift up); the rest of the pool hidden.
+function placeRows(first, last, at) {
+    logDropped.style.transform = `translateY(${-at.shift}px)`;
     while (pool.length < last - first) pool.push(makeRow());
     let prev = first > 0 ? rows.at(first - 1) : null;
     for (let i = 0; i < pool.length; i++) {
@@ -176,7 +219,7 @@ function placeRows(first, last, shift, selected) {
             continue;
         }
         const row = rows.at(first + i);
-        fillRow(pool[i], first + i, row, prev, selected, shift);
+        fillRow(pool[i], first + i, row, prev, at);
         prev = row;
     }
 }
@@ -189,17 +232,20 @@ function paint() {
     // Rows are placed in virtual px less `shift`, which is 0 at scale 1; when
     // scaled, the rows follow every scrolled px.
     const top = virtualTop();
-    const shift = Math.round(top - drawerBody.scrollTop);
+    const shift = Math.round(top - logBody.scrollTop);
     const topIndex = Math.floor(top / ROW_HEIGHT) - lead;
     noteTopRow(topIndex);
     const first = Math.max(0, topIndex - OVERSCAN);
     const last = Math.min(rows.count,
-                          Math.ceil((top + drawerBody.clientHeight) / ROW_HEIGHT) - lead + OVERSCAN);
-    const selected = cursorRecord();
-    const key = `${first} ${last} ${shift} ${rowsKey} ${selected ? selected.seg + ":" + selected.seq : ""}`;
+                          Math.ceil((top + logBody.clientHeight) / ROW_HEIGHT) - lead + OVERSCAN);
+    const cursor = markedRecord();
+    const base = rec && rows.count ? rec.tOrigin : 0;
+    const tree = pos ? rec.segment(pos.seg)?.layoutId : null;
+    const key = [first, last, shift, rowsKey, cursor && `${cursor.seg}:${cursor.seq}`, base,
+                 selectedUid, tree].join(" ");
     if (key === paintKey) return;
     paintKey = key;
-    placeRows(first, last, shift, selected);
+    placeRows(first, last, { cursor, base, shift, tree });
 }
 
 // Scroll just enough that row `index` is in view, below the sticky head;
@@ -207,13 +253,13 @@ function paint() {
 function reveal(index) {
     const y = (index + lead) * ROW_HEIGHT;
     const top = virtualTop();
-    const view = drawerBody.clientHeight - logRowsEl.offsetTop;
+    const view = logBody.clientHeight - logRowsEl.offsetTop;
     if (y < top) setVirtualTop(index === 0 ? 0 : y);
     else if (y + ROW_HEIGHT > top + view) setVirtualTop(y + ROW_HEIGHT - view);
 }
 
 function scrollToNewest() {
-    drawerBody.scrollTop = drawerBody.scrollHeight;
+    logBody.scrollTop = logBody.scrollHeight;
 }
 
 // The row at the top to keep there when the rows are listed again, with
@@ -226,27 +272,41 @@ function topAnchor() {
 
 // What the Log says when it lists no row.
 function paintEmpty() {
-    const filter = filterInput.value.trim();
-    setText(logEmpty, filter ? `No transitions match “${filter}”.`
-                             : rec ? "No transitions recorded yet." : "Nothing recorded.");
+    setText(logEmpty, filtering ? "No matches" : "Nothing recorded");
     logEmpty.hidden = rows.count > 0;
 }
 
-// New records, eviction, a reconnect or the filter: list the rows again.
-// The store changes between frames, so painting checks this too. Scrolled
-// away from the newest row, the row at the top stays there, or the list
-// shows its top when that row went (KleinView.anchorAfter).
-function refreshRows() {
-    const dropped = KleinDrawer.droppedNote(rec);
-    const key = filterInput.value + "|" + dropped + "|"
+// The whole filtered list, listed again after new records, eviction, a
+// reconnect or a new filter.
+function listAll() {
+    const key = query + "|"
         + (rec ? rec.segments.map((s) => `${s.id}:${s.startSeq}:${s.headSeq}`).join(",") : "");
-    if (rec === rowsRec && key === rowsKey) return;
+    if (rec === allRec && key === allKey) return;
+    allRec = rec;
+    allKey = key;
+    all = R.logRows(rec, query);
+}
+
+// The rows in the window (KleinView.windowRows), listed again when the
+// list or the rows the window holds changed. The store and the window
+// change between frames, so painting checks this too. Scrolled away from
+// the newest row, the row at the top stays there, or the list shows its
+// top when that row went (KleinView.anchorAfter).
+function refreshRows() {
+    listAll();
+    const w = pos ? W.get() : null;
+    // Live and following, the window ends at the head: the newest row, even
+    // one that came in after the window last synced (a paint between renders).
+    const t1 = w && pos.live && w.follow ? Infinity : w?.t1;
+    const shown = w ? V.windowRows(all, w.t0, t1) : V.windowRows(R.logRows(null), 0, 0);
+    const dropped = droppedNote(rec);
+    const key = `${allKey}|${dropped}|${shown.first}:${shown.count}`;
+    if (key === rowsKey) return;
     const anchor = topAnchor();
     topRow = null;
-    rowsRec = rec;
     rowsKey = key;
-    rows = R.logRows(rec, filterInput.value);
-    lead = dropped && rows.count ? 1 : 0;
+    rows = shown;
+    lead = dropped && rows.count && rows.first === 0 ? 1 : 0;
     logDropped.hidden = !lead;
     if (lead) setText(logDropped, dropped);
     logRowsEl.style.height = `${Math.min(virtualHeight(), MAX_SPACER)}px`;
@@ -255,14 +315,17 @@ function refreshRows() {
         setVirtualTop(index === null ? 0 : (index + lead) * ROW_HEIGHT + anchor.within);
     }
     paintKey = null;
+    setText(logCount, rows.count ? formatCount(rows.count) : "");
     paintEmpty();
 }
 
 // What the dashboard shows, from app.js's render(): the recording (null
-// without one) and the cursor's position (KleinCursor.cursorPos).
-function update(recording, position) {
+// without one), the cursor's position (KleinCursor.cursorPos) and the
+// selected node's uid (null for none).
+function update(recording, position, selected = selectedUid) {
     rec = recording || null;
     pos = rec ? position : null;
+    selectedUid = selected;
     if (pos && pos.live && !wasLive) follow = true;    // back to live, however
     wasLive = !pos || pos.live;
     if (!logShown()) return;
@@ -271,26 +334,27 @@ function update(recording, position) {
     paint();
 }
 
-// The row one up (-1) or down (+1) the Log as filtered from a cursor at
-// `position`, whichever tab is shown: the transport's |◀ ▶| and ↑/↓. From
-// live, up takes the newest row. On the Log's tab it is scrolled into view.
-// Returns it ({seg, seq, …}); null at either end, where the cursor stays put;
-// false when the step does nothing here.
+// The row one up (-1) or down (+1) the whole Log as filtered (not only
+// the window's) from a cursor at `position`, whichever view is shown: the
+// transport's |◀ ▶| and ←/→, ↑/↓. From live, up takes the newest row. The
+// window then follows the cursor (KleinWindow's two-thirds rule), and the
+// next paint scrolls its row into view. Returns it ({seg, seq, …}); null
+// at either end, where the cursor stays put; false when the step does
+// nothing here.
 function step(position, dir) {
-    refreshRows();
-    if (!rows.count) return false;
+    listAll();
+    if (!all.count) return false;
     let index;
     if (position.live) {
         if (dir > 0) return false;
-        index = rows.count - 1;
+        index = all.count - 1;
     } else {
         const record = recordOf(position);
-        const at = rows.indexOf(record.seg, record.seq);
+        const at = all.indexOf(record.seg, record.seq);
         index = dir < 0 ? at - 1 : isRow(at, record) ? at + 1 : at;
-        if (index < 0 || index >= rows.count) return null;
+        if (index < 0 || index >= all.count) return null;
     }
-    if (logShown()) reveal(index);
-    return rows.at(index);
+    return all.at(index);
 }
 
 // Follow the newest row while live (true), or stay where the reader is: the
@@ -299,14 +363,14 @@ function setFollow(on) {
     follow = on;
 }
 
-function setFilter(text) {
-    filterInput.value = text;
-    filterChanged();
-}
-
-// Keep the cursor's row in view, or the newest row while live.
-function filterChanged() {
+// A new query in the search field (app.js): its text, and whether it keeps
+// any row out (a status prefix alone keeps all). Keeps the cursor's row in
+// view, or the newest row while live.
+function setFilter(text, filters) {
+    query = text;
+    filtering = filters;
     update(rec, pos);
+    if (!logShown()) return;            // listed again once shown
     refreshRows();
     if (!pos) return;
     if (pos.live) {
@@ -315,46 +379,67 @@ function filterChanged() {
     } else {
         const record = cursorRecord();
         const at = rows.indexOf(record.seg, record.seq);
-        if (isRow(at, record)) reveal(at);
+        const row = rows.at(at);
+        if (row && row.seg === record.seg && row.seq === record.seq) reveal(at);
     }
     paint();
 }
 
+// A row's click selects its node and moves the cursor to the row (rules §4).
 logRowsEl.addEventListener("click", (event) => {
     const el = event.target.closest(".log-row");
     if (!el) return;
-    if (event.target.closest(".log-subtree")) {
-        if (el.cells.subtree.textContent) setFilter(el.cells.subtree.textContent);
-        return;
-    }
-    pick(Number(el.dataset.seg), Number(el.dataset.seq));
+    hooks.select({ kind: "node", uid: Number(el.dataset.uid), seg: Number(el.dataset.seg) });
+    hooks.pick(Number(el.dataset.seg), Number(el.dataset.seq));
 });
-drawerBody.addEventListener("scroll", () => {
+// A row hovered outlines its node (rules §4, "Hover"), until the pointer
+// leaves the rows.
+logRowsEl.addEventListener("mouseover", (event) => {
+    const el = event.target.closest(".log-row");
+    if (el) hooks.hover(Number(el.dataset.uid), Number(el.dataset.seg));
+});
+logRowsEl.addEventListener("mouseleave", () => hooks.hover(null));
+logBody.addEventListener("scroll", () => {
     if (!logShown()) return;
-    follow = drawerBody.scrollTop + drawerBody.clientHeight >= drawerBody.scrollHeight - ROW_HEIGHT / 2;
+    follow = logBody.scrollTop + logBody.clientHeight >= logBody.scrollHeight - ROW_HEIGHT / 2;
     paint();
 });
-filterInput.addEventListener("input", filterChanged);
-KleinDrawer.onTab(() => {
-    paintKey = null;            // the rows were not kept current while hidden
-    revealed = null;            // and the cursor may have moved meanwhile
-});
 
-// For the tests: the rows as listed ([seg, seq] each) and the filter.
+// Shown again (its view, or the top unfolded): the rows were not kept
+// current while hidden, and the cursor may have moved meanwhile.
+function shownAgain() {
+    paintKey = null;
+    revealed = null;
+}
+KleinViews.onView(shownAgain);
+// The reader moved the window (a pan, a zoom, R): its rows at once, with
+// no frame to wait for (an opened file, a paused robot gone quiet).
+W.onMove(() => update(rec, pos));
+// Resized (a splitter, the window) or unfolded: the rows in view again.
+let wasShown = false;
+new ResizeObserver(() => {
+    const now = logShown();
+    if (now && !wasShown) shownAgain();
+    wasShown = now;
+    update(rec, pos);
+}).observe(logBody);
+
+// For the tests: the whole filtered list ([seg, seq] each) and its count,
+// the filter, and the rows listed, the window's ({first: their index in
+// the whole list, count}).
 function debugRows() {
     refreshRows();
     const keys = [];
-    for (let i = 0; i < rows.count; i++) {
-        const row = rows.at(i);
+    for (let i = 0; i < all.count; i++) {
+        const row = all.at(i);
         keys.push([row.seg, row.seq]);
     }
-    return { count: rows.count, keys, filter: filterInput.value };
+    return { count: all.count, keys, filter: query, window: { first: rows.first, count: rows.count } };
 }
 
-// transport.js gives the move a row's click makes: fn(segId, seq) pauses the
-// shared cursor just after that record.
-function onPick(fn) {
-    pick = fn;
+// app.js gives its hooks (above).
+function connect(h) {
+    hooks = { ...hooks, ...h };
 }
 
-export { update, step, setFollow, onPick, debugRows };
+export { update, step, setFollow, setFilter, connect, debugRows };

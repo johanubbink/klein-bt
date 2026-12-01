@@ -411,7 +411,7 @@ class LogRoutesTest(unittest.TestCase):
     def test_what_is_not_there_is_404(self):
         off = serving(None)
         # A run with no blackboard has no sidecar, not a header-only one: reopened,
-        # it would show empty boards instead of "No blackboard in this file.".
+        # it would show empty boards instead of "No blackboard in this file".
         cases = [("no blackboard", self.routes, "/log.bb.jsonl?run=1",
                   b"no blackboard in this run")]
         cases += [(f"unknown run {path}", self.routes, path, None)

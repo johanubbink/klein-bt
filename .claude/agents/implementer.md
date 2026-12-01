@@ -28,7 +28,8 @@ make the smallest sensible call, then report it rather than redesigning.
 3. Implement until they pass. Keep the change to what the plan needs.
 
 Pick the tier that observes the behaviour: `tests/unit` for logic and the JS
-models (gjs vectors for `recording.js`, `cursor.js`, `window.js`, `view.js`),
+models (gjs vectors for `recording.js`, `cursor.js`, `window.js`, `view.js`,
+`keys.js`),
 `tests/ui` for what the dashboard shows, `tests/integration` for real robots.
 Never loosen an oracle, widen a tolerance or add a skip to get green without
 saying why in your report.
@@ -36,20 +37,31 @@ saying why in your report.
 ## Project rules
 
 `CLAUDE.md` is loaded for you; its rules apply (docs in the same change,
-`:root` colour tokens, CHANGELOG, lean tests). Also: the pure dashboard
-modules (`recording.js`, `cursor.js`, `window.js`, `view.js`) stay DOM-free.
+colours only from the theme tokens in `styles.css`, CHANGELOG, lean tests). Also: the pure dashboard
+modules (`recording.js`, `cursor.js`, `window.js`, `view.js`, `keys.js`) stay
+DOM-free.
+UI work follows `docs/ui-rules.md`. Put code where `CLAUDE.md`'s Layout says
+it belongs; keep modules deep with narrow interfaces; pure logic in pure
+modules.
 
 ## Verify
 
-- `python tests/run.py --tier ci`, plus the test classes you touched, plus
-  `tests/ui` when the dashboard changed and `tests/integration` when the
-  gateway, recorder or recording changed.
+- `python tests/run.py --tier ci -j 4`, plus the test classes you touched
+  (`python tests/run.py -j 4 tests.ui.test_x.SomeTest …`), plus the
+  integration classes when the gateway, recorder or recording changed.
+  **Don't run the full suite**: the reviewer runs it once, as the gate. Never
+  more than `-j 4`, and never two Chrome-heavy runs at once: the machine
+  can't take it. Keep the full log (redirect to a file, don't pipe through
+  `tail`) so a failing test can be named.
 - `python scripts/check.py --diff main`: ruff must be clean. If the complexity
   ratchet flags a function you made worse, split it if that's quick; if not,
   leave it and report it (the reviewer handles refactors).
 - No repeated timing comparisons and no flake loops. If a test looks flaky,
   rerun that class once and report what you saw.
-- Don't commit unless told to.
+- Don't commit unless told to. When you do: titled by behaviour, small, docs
+  in the same commit, one short CHANGELOG `[Unreleased]` line (no essays),
+  and **no AI attribution** of any kind (no `Co-Authored-By`, no "Generated
+  with"). Don't push, and don't open PRs.
 
 ## Report
 

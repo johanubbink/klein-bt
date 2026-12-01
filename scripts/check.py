@@ -1,21 +1,24 @@
 """Lint and complexity gate for klein: ruff on the Python, cognitive complexity
 (complexipy) on klein's own Python, cyclomatic complexity (lizard) on the
-dashboard's JS. Tools come from ``pip install -e '.[dev]'``; see
+dashboard's JS, and colour literals outside the theme blocks of styles.css
+(docs/ui-rules.md). Tools come from ``pip install -e '.[dev]'``; see
 docs/testing.md, "Lint and complexity".
 
-    .venv/bin/python scripts/check.py                 # ruff + hotspot report
+    .venv/bin/python scripts/check.py                 # ruff + hotspots + colour literals
     .venv/bin/python scripts/check.py --diff main     # gate a branch against main
 
 Without ``--diff`` it fails only on ruff and lists the functions over the
 limits (hotspots: candidates for a refactor, not failures). With ``--diff
 REF`` the complexity limits are a ratchet on the changed files: a function
 over its limit fails if it is new or got more complex than at the merge base
-with REF. Functions that got simpler are listed too.
+with REF. Functions that got simpler are listed too. A colour literal outside
+the theme blocks fails in both modes.
 """
 import argparse
 import csv
 import io
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -31,6 +34,16 @@ LINT_PATHS = ["klein", "tests", "scripts"]
 PY_COMPLEXITY_DIRS = ("klein/", "scripts/")      # tests are long on purpose
 JS_DIR = "klein/static/"
 JS_EXCLUDE = ("d3.",)                             # vendored
+
+# A colour literal (docs/ui-rules.md §10.2). A hex colour is 3, 4, 6 or 8 hex
+# digits not followed by a name character, so ids like #add-key or #bb-groups
+# don't count.
+COLOUR = re.compile(r"#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\w-])"
+                    r"|\brgba?\(|\bhsla?\(")
+# A theme block's selector: :root, optionally qualified by data-theme.
+THEME_SELECTOR = re.compile(r":root(?:\[data-theme[^\]]*\]|:not\(\[data-theme[^\]]*\]\))*")
+CSS_COMMENT = re.compile(r"/\*.*?\*/", re.S)
+CSS_PART = re.compile(r"[^{};]*[{};]?")
 
 
 def tool(name):
@@ -81,6 +94,56 @@ def scores(paths, cwd):
         for row in csv.reader(io.StringIO(text)):
             keep((row[6], row[7]), int(row[1]))
     return out
+
+
+def is_static(path):
+    name = path.rsplit("/", 1)[-1]
+    return (path.startswith(JS_DIR) and path.endswith((".css", ".js", ".html"))
+            and not name.startswith(JS_EXCLUDE))
+
+
+def _is_theme(selector):
+    parts = [p.strip() for p in selector.split(",")]
+    return all(THEME_SELECTOR.fullmatch(p) for p in parts)
+
+
+def _css_declarations(text):
+    """(offset, text) of each piece of CSS outside selectors and theme
+    blocks: the declarations a colour literal must not appear in."""
+    stack = []
+    for m in CSS_PART.finditer(text):
+        part, end = m.group(), m.group()[-1:]
+        if end == "{":
+            stack.append(_is_theme(part[:-1].strip()))
+        else:
+            if not any(stack):
+                yield m.start(), part
+            if end == "}" and stack:
+                stack.pop()
+
+
+def colour_literals(path, text):
+    """[(line, literal)] for the colour literals in a static file that sit
+    outside the theme blocks (CSS comments and selectors don't count)."""
+    if path.endswith(".css"):
+        text = CSS_COMMENT.sub(lambda m: re.sub(r"[^\n]", " ", m.group()), text)
+        pieces = _css_declarations(text)
+    else:
+        pieces = [(0, text)]
+    return [(text.count("\n", 0, start + m.start()) + 1, m.group())
+            for start, piece in pieces for m in COLOUR.finditer(piece)]
+
+
+def colours():
+    """Fail on any colour literal outside the theme blocks, listing each."""
+    paths = [p for p in git("ls-files", "--cached", "--others", "--exclude-standard",
+                            JS_DIR).split() if is_static(p) and (ROOT / p).exists()]
+    found = [(p, line, lit) for p in paths
+             for line, lit in colour_literals(p, (ROOT / p).read_text())]
+    print(f"\nColour literals outside the theme blocks: {len(found)}")
+    for path, line, lit in found:
+        print(f"  FAIL {path}:{line}  {lit}")
+    return not found
 
 
 def limit(path):
@@ -154,6 +217,7 @@ def main():
         ok = ratchet(args.diff) and ok
     else:
         hotspots()
+    ok = colours() and ok
     sys.exit(0 if ok else 1)
 
 

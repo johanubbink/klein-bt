@@ -26,25 +26,51 @@ class BrowserProbeTest(DashboardCase):
         return b
 
     def test_snapshot_reads_the_card_text_so_tampering_is_caught(self):
-        # Hand-edit one card's pill in the same JS task as the read: the probe's
-        # state comes from the text the user sees, not from the d3 datum, so it
-        # no longer equals what the page says it painted.
-        with MockTarget() as robot, GatewayProbe(robot.port) as gw:
-            tampered = self._open(gw).snapshot(
-                "const g = [...document.querySelectorAll('#canvas g.node')]"
+        # Hand-edit one card in the same JS task as the read: the state it is
+        # painted in (its data-status, which styles.css paints its outline
+        # and cap by), or only the words its cap says. The probe's state
+        # comes from what the user sees, not from the d3 datum, so it no
+        # longer equals what the page says it painted. Each edit is undone
+        # before the next, since a card is repainted only when its status
+        # changes: a leftover edit would catch the next one's read for it.
+        card = ("const g = [...document.querySelectorAll('#canvas g.node')]"
                 ".find(n => n.__data__.data.uid === 13);"
-                "const t = g.querySelector('.node-status-text');"
-                "t.textContent = t.textContent === 'FAILURE' ? 'SUCCESS' : 'FAILURE'")
-        self.assertIsNotNone(tampered["displayed"])
-        failed = state_matches(tampered["state"], tampered["displayed"])
-        self.assertFalse(failed)
-        self.assertIn("uid 13", failed.detail)
+                "const c = g.querySelector('.node-cap');"
+                "const was = [g.dataset.status, g.dataset.from, c.getAttribute('aria-label')];"
+                "window.__undo = () => { g.dataset.status = was[0];"
+                " if (was[1] === undefined) delete g.dataset.from; else g.dataset.from = was[1];"
+                " c.setAttribute('aria-label', was[2]); };")
+        tampers = {
+            "painted": card + "g.dataset.status = g.dataset.status === 'FAILURE' ? 'SUCCESS'"
+                              " : 'FAILURE'; delete g.dataset.from",
+            "words": card + "c.setAttribute('aria-label', c.getAttribute('aria-label') === 'Failure'"
+                            " ? 'Success' : 'Failure')",
+        }
+        with MockTarget() as robot, GatewayProbe(robot.port) as gw:
+            b = self._open(gw)
+            for what, js in tampers.items():
+                with self.subTest(what):
+                    tampered = b.snapshot(js)
+                    b.page.evaluate("() => window.__undo()")
+                    self.assertIsNotNone(tampered["displayed"])
+                    failed = state_matches(tampered["state"], tampered["displayed"])
+                    self.assertFalse(failed)
+                    self.assertIn("uid 13", failed.detail)
+
+    def test_the_mock_with_no_tree_shows_the_barista(self):
+        with MockTarget(tree=None) as robot, GatewayProbe(robot.port) as gw:
+            b = self.browser
+            b.base_url = gw.url
+            b.open(wait_nodes=1)
+            b.wait_connected()
+            nodes = {n["uid"]: n["name"] for n in b.snapshot()["nodes"]}
+        self.assertEqual(nodes[1], "barista")
 
     def test_t11_shows_thirteen_cards_online(self):
         with T11Target() as robot, GatewayProbe(robot.port) as gw:
             snap = self._open(gw).snapshot()
         self.assertEqual(sorted(n["uid"] for n in snap["nodes"]), list(range(1, 14)))
-        self.assertEqual(snap["connection"]["state"], "online", snap["connection"])
+        self.assertEqual(snap["connection"]["mode"], "live", snap["connection"])
 
 
 if __name__ == "__main__":

@@ -6,29 +6,50 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-### Added
-- **V shows what ran**: it folds the tree down to the nodes that have run
-  in the recording (or on screen, without one) and the way to them, folding
-  every branch where nothing ran. The camera stays put.
-- **`klein-bt-mock --tree nested`**: a third mock tree, with a subtree
-  inside a subtree and branches that never run.
+A redesign of the dashboard.
 
-### Changed
-- **`--open` is now `--open-log`**, to say what it opens. `--open` still
-  works.
-- **A tree opens with its subtrees folded**, nested ones too: click a
-  SubTree card to open it, and the subtrees inside it are still folded.
-- **R fits any tree, however big**: the zoom-out limit follows the tree.
-- **Folding on a tree of hundreds of cards no longer animates**: the cards
-  jump to their places.
+### Look and layout
+- Tree and Timeline are two views on a rail (`1`, `2`), with settings (theme, layout) and a `?` key sheet in place of the legend and hint line.
+- New Dim (dark) and Crisp (light) themes, following the system setting.
+- Compact cards: as wide as their name, a status mark and a type glyph; fold toggles on the branch, `+N` ringed in the worst state inside.
+- A click selects, a double-click folds; the wheel pans, Ctrl+wheel or a pinch zooms; zoom buttons in the canvas's corner.
+- Big trees open with their subtrees folded; R fits any tree.
 
-### Fixed
-- **Reconnecting to klein running the same tree keeps your folds and
-  camera**; klein restarted with another tree no longer leaves the old
-  tree's names on its cards.
-- **A subtree used twice shows each copy's own nodes and statuses**: before,
-  every copy showed the last one's, on the canvas, the Timeline, the Log and
-  in a log opened with `--open-log`.
+### Time and the bar
+- One bottom bar: transport with failure stepping (Shift+←/→), the live box (Live, Go live, Offline, End), the window's length, and a strip of the whole recording with failure pins.
+- Times count up from the session's start; the time of day is in the tooltips. A cursor flag shows the time in the past.
+- A zoomed-in strip across the Tree view; V folds the tree to what ran in its window.
+- The recorder and Save move to the rail.
+
+### Timeline view
+- The Log and a tree map on top, the Timeline full width below, with remembered splitters.
+- Blackboard keys as rows under their board's node; run numbers on the axis.
+- One set of folds for the canvas, the Timeline's rows and the tree map.
+- The Log lists the window, quieter: time, status, node, change.
+
+### Inspector
+- The selected node or key: path, an activity strip over the window, a line of facts, ports with their values at the cursor; a key's value, writers and readers.
+- `[` and `]` step to the selection's changes.
+
+### Search and keys
+- `/` finds nodes and keys by fuzzy match; in the Timeline view it filters.
+- Keys work wherever the focus is; Esc steps back one thing at a time.
+- `--open` is now `--open-log` (`--open` still works).
+
+### Mock and recording
+- `klein-bt-mock` runs a 76-node robot barista by default; `--tree crossdoor` and `--tree nested` too.
+- Run numbers go on counting across a restart or resume of the same tree.
+
+### Fixes
+- A subtree used twice shows each copy's own nodes and statuses.
+- Reconnecting to the same tree keeps the folds and camera; another tree no longer keeps the old names.
+- Folding a tree of hundreds of cards jumps instead of animating.
+- A recording cut by an outage, or an opened file, ends at its last blackboard sample.
+- A robot restarting between two requests no longer records into the old tree, and a refused baseline no longer stalls recording.
+- A subtree named after its own tree ID links its ports to its blackboard.
+- A blackboard value that never changes shows on its lane when the window starts before the first sample.
+- A click on the live Timeline lands on the moment under the pointer while its bars wait to redraw.
+- A dashboard left open across a gateway restart drops the old recording, and a paused cursor goes live.
 
 ## [0.8.2] - 2026-11-07
 

@@ -5,13 +5,14 @@ stopped so the recording stops growing and the zip can equal the per-run
 routes read afterwards:
 
 * with one tree, it offers one tree run, one click gives exactly one download,
-  ``klein_<date>_<time>.zip``, and the "Saved …zip" pill names it;
+  ``klein_<date>_<time>.zip``, and the "Saved …zip" banner names it;
   ``klein-bt --open-log`` on the unzipped ``.btlog`` gives the original's states
-  and blackboard at 10 moments, and Save works there too;
+  and blackboard at 10 moments; there the rail keeps Save's row blank, and
+  the gateway's ``/log.zip`` still holds the file's runs;
 * after tree swaps (mock ``--switch-every``), the zip holds one ``.btlog`` per
   tree run (plus its ``.bb.jsonl``), each equal to its route and opening to its
   own tree with the original's states; a ``.btlog`` opened without its sidecar
-  says there is no blackboard (live and paused) and saves a zip with no
+  says there is no blackboard (live and paused) and its zip has no
   ``.bb.jsonl``;
 * a failed fetch (gateway gone, or an error status) shows "Save failed";
 * disabled while nothing is recorded, the tooltip saying so; the tooltip
@@ -40,10 +41,11 @@ POLL = 0.02                     # s: the mock steps once per status poll
 MOMENTS = 10
 ZIP_NAME = re.compile(r"klein_\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d\.zip")
 
-# The Save button as shown.
-_SAVE = """() => { const b = document.getElementById('drawer-save');
+# The Save button as shown, and the recorder's state.
+_SAVE = """() => { const b = document.getElementById('rec-save');
   return { shown: b.getClientRects().length > 0, disabled: b.disabled, title: b.title,
-           chip: document.getElementById('drawer-chip').dataset.state }; }"""
+           recorder: document.getElementById('recorder').dataset.state }; }"""
+SAVE_TITLE = re.compile(r"^Save recording · \d+:\d\d · 1 tree run · \d+ kB$")
 
 # Per segment: its tree and the span of its records, and its blackboard start.
 _SEGMENTS = """() => { const R = KleinRecording, rec = shownRecording();
@@ -57,12 +59,11 @@ _AT = """(ask) => { const R = KleinRecording, rec = shownRecording();
   return ask.map(([i, t]) => { const s = rec.segments[i];
     return { state: Array.from(R.stateAt(s, t)), bb: R.bbAt(s, t) }; }); }"""
 
-# The blackboard panel: its empty-state text, its boards, the past-moment note.
+# The blackboard panel: its empty-state text and its boards.
 _PANEL = """() => ({
   empty: (e => e.hidden ? null : e.textContent)(document.getElementById('bb-empty')),
-  groups: document.querySelectorAll('#bb-groups .bb-group').length,
-  pastNote: getComputedStyle(document.getElementById('bb-past-note')).display !== 'none' })"""
-NO_BOARD = {"empty": "No blackboard in this file.", "groups": 0, "pastNote": False}
+  groups: document.querySelectorAll('#bb-groups .bb-group').length })"""
+NO_BOARD = {"empty": "No blackboard in this file", "groups": 0}
 
 _PILLS = """() => [...document.querySelectorAll('#banner-stack .banner')]
   .map(b => ({ key: b.dataset.key, text: b.textContent }))"""
@@ -71,6 +72,12 @@ _PILLS = """() => [...document.querySelectorAll('#banner-stack .banner')]
 def moments(lo, hi, n=MOMENTS):
     """``n`` whole-µs times from ``lo`` to ``hi``, both included."""
     return [lo + (hi - lo) * i // (n - 1) for i in range(n)]
+
+
+def unzip(body):
+    """``{entry: bytes}`` of a zip's bytes."""
+    with zipfile.ZipFile(io.BytesIO(body)) as archive:
+        return {entry: archive.read(entry) for entry in archive.namelist()}
 
 
 def routes(gw, runs):
@@ -111,7 +118,7 @@ class _SaveCase(DashboardCase):
         on the way), then stop the robot and wait until the gateway and the
         page both see the last segment end."""
         cls.show(gw)
-        cls.page.wait_for_function("!document.getElementById('drawer-save').disabled")
+        cls.page.wait_for_function("!document.getElementById('rec-save').disabled")
         cls.browser.screenshot(SHOTS, shot)
         deadline = time.monotonic() + 30
         while not until(json.loads(gw.fetch("/log/runs")[2] or b"[]")):
@@ -129,14 +136,14 @@ class _SaveCase(DashboardCase):
     @classmethod
     def save(cls, name, shot=None):
         """Click Save once. Returns (the downloads' file names, the zip's
-        ``{entry: bytes}``, the pills shown). The zip is kept as
+        ``{entry: bytes}``, the banners shown). The zip is kept as
         ``<files>/<name>.zip`` and unzipped into ``<files>/<name>/``."""
         got = []
         def on_download(download):
             got.append(download)
         cls.page.on("download", on_download)
         try:
-            cls.page.click("#drawer-save")
+            cls.page.click("#rec-save")
             deadline = time.monotonic() + 10
             while not got and time.monotonic() < deadline:
                 cls.page.wait_for_timeout(50)
@@ -164,7 +171,7 @@ class _SaveCase(DashboardCase):
         gw = GatewayProbe(1, extra_args=["--open-log", str(path)]).start()
         self.addCleanup(gw.stop)
         self.show(gw, nodes=1)
-        self.page.wait_for_function("KleinDrawer.debugRows().count > 0")
+        self.page.wait_for_function("KleinLog.debugRows().count > 0")
         self.frame()
         return gw
 
@@ -181,27 +188,30 @@ class SaveOneTreeTest(_SaveCase):
             "live_one_tree")
         cls.segments = cls.page.evaluate(_SEGMENTS)
         cls.controls = cls.page.evaluate(_SAVE)
-        cls.names, cls.entries, cls.pills = cls.save("one_tree", shot="saved_pill")
+        cls.names, cls.entries, cls.pills = cls.save("one_tree", shot="saved_banner")
 
     def test_a_failed_save_says_so(self):
-        """The gateway gone (fetch rejects) or an error status: a pill, no page error."""
+        """The gateway gone (fetch rejects) or an error status: a banner that
+        stays until dismissed, no page error."""
         for stub in ("() => Promise.reject(new TypeError('Failed to fetch'))",
                      "() => Promise.resolve(new Response('', {status: 500}))"):
             with self.subTest(stub):
                 self.page.evaluate(
                     f"() => {{ window._fetch = window.fetch; window.fetch = {stub}; }}")
                 try:
-                    self.page.click("#drawer-save")
+                    self.page.click("#rec-save")
                     self.page.wait_for_function(
                         "[...document.querySelectorAll('#banner-stack .banner')]"
                         ".some(b => b.textContent === 'Save failed')")
+                    self.assertIn({"key": "saved", "text": "Save failed", "fades": False},
+                                  self.browser.banners(), "it stays until dismissed")
                 finally:
                     self.page.evaluate("() => { window.fetch = window._fetch; hideBanner('saved'); }")
 
-    def test_one_click_is_one_zip_named_in_the_pill(self):
-        self.assertEqual(self.controls, {
-            "shown": True, "disabled": False, "chip": "on",
-            "title": "Save everything kept as one .zip · 1 tree run"})
+    def test_one_click_is_one_zip_named_in_the_banner(self):
+        # The robot stopped: not recording, and what was kept can be saved.
+        self.assertRegex(self.controls.pop("title"), SAVE_TITLE)
+        self.assertEqual(self.controls, {"shown": True, "disabled": False, "recorder": "offline"})
         self.assertEqual(len(self.names), 1)
         self.assertRegex(self.names[0], ZIP_NAME)
         self.assertIn({"key": "saved", "text": f"Saved {self.names[0]}"}, self.pills)
@@ -225,12 +235,11 @@ class SaveOneTreeTest(_SaveCase):
         for (_, t), w, g in zip(ask_bb, want[MOMENTS:], got[MOMENTS:]):
             self.assertIsNotNone(w["bb"])
             self.assertEqual(g["bb"], w["bb"], f"blackboard at {t}")
-        # In file mode, Save just works.
+        # In file mode the rail keeps Save's row blank; the gateway's zip
+        # still holds the file's run.
         self.assertEqual(self.page.evaluate(_SAVE), {
-            "shown": True, "disabled": False, "chip": "file",
-            "title": "Save everything kept as one .zip · 1 tree run"})
-        names, entries, pills = self.save("one_tree_resaved_from_file", shot="saved_pill_file_mode")
-        self.assertIn({"key": "saved", "text": f"Saved {names[0]}"}, pills)
+            "shown": False, "disabled": True, "recorder": "file", "title": ""})
+        entries = unzip(gw.fetch("/log.zip")[2])
         self.assertEqual(entries, routes(gw, json.loads(gw.fetch("/log/runs")[2])))
         self.assertEqual(len(entries), 2)
 
@@ -270,8 +279,7 @@ class SaveTreeSwapTest(_SaveCase):
         self.assertEqual([run["tree_id"] for run in self.runs],
                          ["MainTree", "PatrolTree"] * (len(self.runs) // 2)
                          + ["MainTree"] * (len(self.runs) % 2))
-        self.assertEqual(self.title,
-                         f"Save everything kept as one .zip · {len(self.runs)} tree runs")
+        self.assertRegex(self.title, f"^Save recording · \\d+:\\d\\d · {len(self.runs)} tree runs · \\d+ kB$")
 
     def test_each_opens_to_its_tree_and_states(self):
         """The first two runs, one of each tree."""
@@ -291,14 +299,14 @@ class SaveTreeSwapTest(_SaveCase):
         alone = self.files / "btlog_alone"
         alone.mkdir()
         shutil.copy(self.files / "tree_swap" / self.runs[0]["filename"], alone)
-        self.open_file(alone / self.runs[0]["filename"])
+        self.gw_alone = self.open_file(alone / self.runs[0]["filename"])
         self.assertEqual(self.page.evaluate(_PANEL), NO_BOARD)
-        _names, entries, _pills = self.save("btlog_alone_resaved")
+        entries = unzip(self.gw_alone.fetch("/log.zip")[2])
         self.assertEqual(list(entries), [self.runs[0]["filename"]])
-        self.page.click("#drawer-tab-log")
-        self.page.evaluate("() => { document.getElementById('drawer-body').scrollTop = 0; }")
+        self.browser.view("timeline")
+        self.page.evaluate("() => { document.getElementById('log-body').scrollTop = 0; }")
         self.frame()
-        self.page.click('#log-rows .log-row[data-seq="3"]:not([hidden])')
+        self.browser.click_log_row(3)
         self.frame()
         self.assertTrue(self.page.evaluate("document.body.classList.contains('viewing-past')"))
         self.assertEqual(self.page.evaluate(_PANEL), NO_BOARD)
@@ -307,22 +315,26 @@ class SaveTreeSwapTest(_SaveCase):
 
 class SaveEmptyTest(_SaveCase):
     def test_disabled_while_nothing_is_recorded_and_the_tooltip_counts_runs(self):
-        """No robot: greyed out, "Nothing recorded yet". Then a hand-made mirror:
-        segments of one layout (a restart or an outage) are one run, as
-        Recording.runs(): A, A (restart), B, A is 3 runs in 4 segments."""
-        gw = GatewayProbe(free_port()).start()          # no robot there
+        """No robot: greyed out, "Nothing recorded yet", and the canvas says
+        which robot it waits for. Then a hand-made mirror: segments of one
+        layout (a restart or an outage) are one run, as Recording.runs(): A,
+        A (restart), B, A is 3 runs in 4 segments."""
+        port = free_port()
+        gw = GatewayProbe(port).start()                 # no robot there
         self.addCleanup(gw.stop)
         self.show(gw, nodes=0)
+        self.assertEqual(self.browser.waiting_line(), f"Waiting for robot · tcp://127.0.0.1:{port}")
         self.assertEqual(self.page.evaluate(_SAVE), {
-            "shown": True, "disabled": True, "chip": "on", "title": "Nothing recorded yet"})
+            "shown": True, "disabled": True, "recorder": "offline",
+            "title": "Nothing recorded yet"})
         title = self.page.evaluate("""() => {
           const a = {root_tree_id: 'A'}, b = {root_tree_id: 'B'};
           const seg = (layout) => ({layout, layoutId: layout.root_tree_id, startSeq: 0, headSeq: 5,
                                    bb: {tStart: null}});
-          KleinDrawer.showRecording({segments: [seg(a), seg(a), seg(b), seg(a)], head: 9e6,
-                                     tMin: 1e6, bytes: [1, 1], capped: []}, "on");
-          return document.getElementById('drawer-save').title; }""")
-        self.assertEqual(title, "Save everything kept as one .zip · 3 tree runs")
+          KleinRecorder.show({segments: [seg(a), seg(a), seg(b), seg(a)], head: 9e6,
+                              tMin: 1e6, bytes: [1, 1], capped: []}, "on", true);
+          return document.getElementById('rec-save').title; }""")
+        self.assertEqual(title, "Save recording · 0:08 · 3 tree runs · <1 kB")
 
 
 if __name__ == "__main__":

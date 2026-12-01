@@ -49,6 +49,7 @@ class Mirror:
     def __init__(self, frames):
         self.segments, self.gaps, self.head, self.types = {}, [], None, []
         self.rec = None
+        self.t_origin = None
         for frame in frames:
             self.feed(frame)
 
@@ -72,7 +73,10 @@ class Mirror:
         if kind == "rec":
             self.rec = msg
             self.segments, self.gaps, self.head = {}, [], None
+            self.t_origin = msg["t_origin"]
         elif kind == "segment":
+            if self.t_origin is None:           # backfilled before the first segment
+                self.t_origin = msg["t_begin"]
             previous = list(self.segments.values())[-1] if self.segments else None
             self.segments[msg["seg"]] = {
                 "layout_id": msg["layout_id"], "t_begin": msg["t_begin"], "t_start": msg["t_begin"],
@@ -118,6 +122,7 @@ class MirrorChecks:
         self.assertEqual(list(mirror.segments), [s.id for s in rec.segments])
         self.assertEqual(mirror.gaps, rec.gaps)
         self.assertEqual(mirror.head, rec.head)
+        self.assertEqual(mirror.t_origin, rec.t_origin)
         for s in rec.segments:
             m = mirror.segments[s.id]
             self.assertEqual((m["layout_id"], m["t_begin"], m["t_start"], m["t_end"],
@@ -255,6 +260,7 @@ class MirrorTest(MirrorChecks, unittest.TestCase):
             with mock.patch.object(recording, "CHUNK_SIZE", make_vectors.CHUNK_SIZE):
                 rec, live, late = make_vectors.build()
             self.assertGreater(rec.segments[0].start_seq, 0)    # chunks were evicted
+            self.assertLess(rec.t_origin, rec.t_min)            # so the start is not the oldest kept
             self.assertEqual(len(rec.segments), 3)
             for frames in (live, late):
                 mirror = Mirror(frames)
@@ -288,6 +294,14 @@ class MirrorTest(MirrorChecks, unittest.TestCase):
             self.assertGreater(len(segment.chunks), 1)
             for client in ("live", "mid", "late"):
                 self.assertMirrors(Mirror(frames[client]), rec)
+        with self.subTest("one session per streamer"):
+            # Every backfill of one streamer names its session; another
+            # streamer (a restarted gateway) names another.
+            sessions = [json.loads(frames[client][0])["session"] for client in ("live", "late")]
+            other = Streamer(Recording(), send)
+            other.subscribe("restarted")
+            self.assertEqual(len(set(sessions)), 1)
+            self.assertNotEqual(json.loads(frames["restarted"][0])["session"], sessions[0])
 
 
 class BackfillOrderTest(MirrorChecks, unittest.IsolatedAsyncioTestCase):

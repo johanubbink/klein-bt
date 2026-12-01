@@ -262,7 +262,8 @@ class MockTarget(Target):
     """``klein.mock_robot`` on a free port, with its ``--truth-log`` as ground truth.
 
     Options map to the mock's flags: ``tree``, ``switch_every``, ``replay`` (a
-    ``.btlog`` path). ``restart()`` replaces the process on the same port — a
+    ``.btlog`` path). ``tree`` is CrossDoor unless asked otherwise, the tree
+    the tests are written against; ``None`` leaves the mock its own default. ``restart()`` replaces the process on the same port — a
     new publisher UUID, as a real robot restart gives — and keeps appending to
     the same truth log.
 
@@ -272,7 +273,7 @@ class MockTarget(Target):
 
     name = "mock"
 
-    def __init__(self, tree=None, switch_every=0, replay=None):
+    def __init__(self, tree="crossdoor", switch_every=0, replay=None):
         super().__init__()
         self.truth_path = self.workdir / "truth.log"
         self.args = []

@@ -4,7 +4,7 @@ klein lets you watch a running BehaviorTree.CPP v4 tree live in your browser.
 You see which nodes are running, succeeding or failing, plus the current
 blackboard values, as the robot ticks.
 
-![klein showing a live CrossDoor behavior tree: running nodes pulse, the blackboard updates, and the Timeline below draws each node's RUNNING spans as the robot ticks](https://raw.githubusercontent.com/johanubbink/klein-bt/main/assets/klein-demo.gif)
+![klein's Tree view: a CrossDoor tree paused on PickLock's failure, the Blackboard on the left, the inspector with PickLock's activity strip and facts on the right, and the bar's strips below](https://raw.githubusercontent.com/johanubbink/klein-bt/main/assets/klein-tree.png)
 
 ## Install
 
@@ -58,25 +58,36 @@ you trust, or use an SSH tunnel instead
 
 ## Using the dashboard
 
-- Node colours show status: green is SUCCESS, pulsing amber is RUNNING, red is
-  FAILURE, grey is IDLE.
-- Scroll to zoom and drag to pan. Click a node to fold or unfold its children.
-  A tree opens with its subtrees folded.
+- Each card's outline and mark show its status: green Success, amber
+  Running (the mark spins while live), red Failure, grey Idle.
+- Scroll to pan (Shift+scroll sideways), Ctrl+scroll or pinch to zoom, and
+  drag to pan. Double-click a node, or click the `−` under it, to fold or
+  unfold its children; a folded node shows `+N` for what it hides. A tree
+  that fits opens unfolded, a bigger one with its subtrees folded. The
+  edges to the running nodes light up.
+- Click a node to select it: the inspector on the right shows its path,
+  its activity over the window (a click on it goes to that moment) and its
+  ports, with the blackboard value each `{key}` holds at the moment shown. Click a blackboard key to select it instead: the inspector
+  shows its value, its board and the nodes that write and read it. `[` and
+  `]` step to the selection's previous and next change. Click the
+  background, or press Esc, to clear the selection. Press `/` to search
+  for a node or key by name.
 - Press `R` to see the whole tree again, or `F` to jump to whatever is running.
-  `V` folds the tree down to the part that has run.
-- Hover a node to see its ports.
-- **Layout** switches between a vertical and a horizontal tree.
-- The **Blackboards** list shows every subtree's values. A value that just
-  changed gets a thin amber edge that fades; a key that changes all the time
-  (a position, a counter) gets a steady dim edge instead. Click a
-  row to expand it, or hover a board to find its node in the tree. See
+  `V` folds the tree down to the part that ran in the zoomed-in strip's window.
+- The rail on the left switches between the **Tree** and the **Timeline**
+  (or press `1` and `2`); the selection and the moment you look at stay.
+  Its `?` lists every key, and its settings choose the theme (Auto, Light,
+  Dark) and a vertical or horizontal tree.
+- The **Blackboard** panel shows every subtree's values. A value that just
+  changed gets a thin blue edge that fades; a key that changes all the time
+  (a position, a counter) gets a steady dim edge instead. Hover a board to
+  find its node in the tree. See
   [docs/blackboards.md](https://github.com/johanubbink/klein-bt/blob/main/docs/blackboards.md) for how values are shown.
 - Hover a key to see which nodes use it: writers outlined solid, readers
-  dashed. Hover a node to ring its keys. Writers get a small amber dot when
-  the key changes.
+  dashed. Hover a node to ring its keys.
 - Drag the side panel's right edge to make it wider or narrower, or fold it
-  away with its `◂` button (or a double-click on the edge) for more room.
-  klein remembers both.
+  away by clicking the Tree icon in the rail again (or its header's button, or
+  double-clicking the edge) for more room. klein remembers both.
 
 If the robot loads a different tree, the dashboard switches to it by itself.
 
@@ -88,44 +99,53 @@ blackboard included, and keeps the last 10 minutes. Change that with
 from Groot2 against the same robot at the same time: each would get only
 some of the transitions.
 
-![klein rewinding a live robot: hover the minimap (its scrollbar shows), drag its box back, click a burst, scrub, step, hover a key, play, back to live](https://raw.githubusercontent.com/johanubbink/klein-bt/main/assets/klein-rewind.gif)
+![klein's Timeline view: the Log and the tree map on top, each node's and key's activity over the window below, and the bar](https://raw.githubusercontent.com/johanubbink/klein-bt/main/assets/klein-timeline.png)
 
-The drawer under the tree shows the recording. Its top row works in every
-tab, even with the drawer folded:
+The bar along the bottom shows the recording, in both views:
 
-- |◀ ▶| step to the previous or next transition, and ▶ plays at 1×.
-  While live it reads ❚❚: press it to freeze the tree, the blackboard and
-  the clock right where they are.
-- The green **● Live** says you are live. In the past it turns into
-  **Go live**, which takes you back; the tree gets a thin amber edge,
-  and the clock beside the bar says which moment you see. Changes are marked
-  in the past too: stepping or clicking shows which values just changed.
-- The bar is a minimap of the recording, eight of the Timeline's windows
-  long (live, now is its right edge): amber columns show how busy the robot
-  was, hatched stretches are outages, and a pink dashed line marks where
-  the robot started another tree. Click or drag it to go to that moment;
-  hover it for the time. On the Timeline tab a box on it is the Timeline's
-  window: drag it (or turn the wheel) to pan. While the pointer is over the
-  bar, a thin scrollbar for the whole recording shows underneath.
-- The keys: ←/→ step, Space plays or pauses, Home goes to the oldest moment
-  kept, End or Esc goes live, and `\` zooms the Timeline to fit everything
-  kept (also its ⤢ button).
+- The buttons on the left go to the oldest moment kept, step to the
+  previous or next failure (red) or transition, and play at 1×. While live,
+  the play button reads pause: press it to freeze the tree and the
+  blackboard right where they are.
+- Beside them, **● Live** says you are live. In the past **Go live** takes
+  its place and takes you back; the view gets a thin blue frame and a flag
+  on the cursor gives its time, counting up from when klein started
+  recording (`2:21.5`; hover it for the time of day). The robot gone reads
+  **Offline**; an opened file shows **Go to end**, or **● End** at its end.
+- `− 30 s +` sets the window: how much the zoomed-in strip, the Timeline,
+  the Log and the inspector show (type a length, or step it).
+- The strip to the right shows the whole recording (scrolling once it is
+  longer than eight windows): its waveform shows how busy the robot was,
+  red pins are failures, hatched stretches are outages, and its box is the
+  window. Click or drag it to go to that moment; hover it for the time.
+- The keys work wherever the focus is (except in a text field): ←/→ step,
+  Shift+←/→ step through failures, Space plays or pauses, Home goes to the
+  oldest moment kept, End goes live, Esc steps back one thing at a time,
+  and R fits the tree or, in the Timeline view, the Timeline. `?` lists
+  them all.
 
-Below it are two tabs, a filter and the recording pill:
+The recorder sits in the rail, above `?`: a dot and how much is kept
+(`2:27`, `1.0 h`; hover it for the rest), and **Save**, which downloads one
+`.zip` with a `.btlog` per tree run (Groot2 opens these) and its blackboard
+in a `.bb.jsonl` beside it.
 
-- **Log**: every transition. Click a row to see the tree and blackboard at
-  that moment.
-- **Timeline**: each node's running time as bars, so every retry shows. Drag
-  the playhead to go back in time; − and + change the window.
-- The **Filter** beside the tabs narrows both tabs, and stepping, to the
-  nodes and subtrees you name.
-- **Save**, on the recording pill (`● Recording 10 min · 148 kB`),
-  downloads one `.zip` with a `.btlog` per tree run (Groot2 opens these)
-  and its blackboard in a `.bb.jsonl` beside it.
+The **Timeline** view (`2`) shows the recording in full:
+
+- **Timeline**, along the bottom: each node's running time as bars, so
+  every retry shows, and each blackboard key's value under its board's
+  node. Drag the playhead to go back in time. The inspector's button opens
+  it on the selected node.
+- **Log**, top left: every transition in the window. Click a row to select
+  its node and see the tree and blackboard at that moment.
+- The **tree map**, top right: every node's status at that moment; click a
+  dot to select it. The search field above it filters the rows and the Log
+  to the nodes and subtrees you name.
+- Drag the splitters to share the room; klein remembers them.
 
 `klein-bt --open-log FILE.btlog` shows a saved recording without a robot, in the
-same Log and Timeline; **Go to end** takes you to its end. Unzip a saved
-`.zip` first; the `.bb.jsonl` beside the file brings its blackboard along.
+same Log and Timeline. It opens paused at its start, ready to play, and End
+takes you to its end. Unzip a saved `.zip` first; the `.bb.jsonl` beside the
+file brings its blackboard along.
 
 ## Set up your robot
 
@@ -149,9 +169,10 @@ klein-bt-mock --port 1777        # in one terminal
 klein-bt --robot-port 1777       # in another
 ```
 
-Add `--switch-every 200` to the mock to make it swap between two trees every
-20 seconds or so, or `--tree nested` for a tree with a subtree inside a
-subtree.
+The mock runs a robot barista: 76 nodes, seven subtrees, orders that fail now
+and then. `--tree crossdoor` publishes BehaviorTree.CPP's t11 CrossDoor tree
+instead, `--tree nested` a tree with a subtree inside a subtree, and
+`--switch-every 200` swaps between two trees every 20 seconds or so.
 
 ## Docs
 
@@ -159,8 +180,7 @@ subtree.
   adding a renderer for your own message types.
 - [docs/architecture.md](https://github.com/johanubbink/klein-bt/blob/main/docs/architecture.md): how klein works inside.
 - [docs/protocol.md](https://github.com/johanubbink/klein-bt/blob/main/docs/protocol.md): the Groot2 wire protocol klein speaks.
-- [docs/testing.md](https://github.com/johanubbink/klein-bt/blob/main/docs/testing.md): the test tiers and harness, and
-  `scripts/make_gifs.py`, which remakes the GIFs above.
+- [docs/testing.md](https://github.com/johanubbink/klein-bt/blob/main/docs/testing.md): the test tiers and harness.
 
 ## License
 

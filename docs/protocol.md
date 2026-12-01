@@ -155,7 +155,8 @@ only sees snapshots.
 ### BLACKBOARD (`B`)
 
 Frame 1 of the request is the board names to dump, joined with `;`. These are
-the `_fullpath` names from FULLTREE, or the tree ID for the root. The reply is
+the `<BehaviorTree>` blocks' `_fullpath` names from FULLTREE, or the tree ID
+for the root. The reply is
 msgpack: `board name → {key → JSON-encoded value}`.
 
 Things to know:
@@ -238,8 +239,15 @@ Per publisher:
 4. **Overflow**: a drain of exactly 1000 records means the publisher dropped
    some. klein keeps the drain and re-arms (`r start`, `S` baseline), so the
    next segment starts from a fresh snapshot rather than a patched one.
+   If the baseline `S` after an `r start` is refused, klein arms again
+   after the next good `S`.
 5. **No recording support** (`r` answers with an error): klein sends no `t`
    to that publisher. It tries again on the next handshake.
+6. **A swap between two requests**: every reply carries the tree UUID, and
+   the robot can restart between a poll's `S` and its `t` (or between `r
+   start` and the baseline). klein records a reply only when its UUID is the
+   loaded tree's; another publisher's uids index a different tree. The next
+   `S` then shows the new UUID and klein re-handshakes.
 
 **Only one client can drain a publisher.** Every `t` empties the buffer, so
 if Groot2's logging (or a second klein) runs against the same robot, each
@@ -331,7 +339,7 @@ boards, sidecar)` in [`klein/btlog.py`](../klein/btlog.py)) into the same
   Groot2 starts a file), with every whole record at `first_timestamp +
   offset`, in file order. A partial last record is ignored. The segment ends,
   and the head is, at the last record's time (`first_timestamp` if there is
-  none). No gaps; nothing is evicted.
+  none), or at the sidecar's last sample if that is later. No gaps; nothing is evicted.
 - The sidecar is `FILE.bb.jsonl` beside the file (`Path.with_suffix`), if it
   exists. Its lines are replayed into samples at `first_timestamp + t` (the
   header's `first_timestamp`), one per distinct `t`, each holding every key's
@@ -370,8 +378,10 @@ after that is the dashboard subscribed to **incremental** frames, each sent
 as the recording changes. Backfill and subscription happen in one
 synchronous step (no `await`; the frames are written with
 `websockets.broadcast`), so no incremental frame can come before or inside
-the backfill. A reconnect gets a fresh backfill, and its `rec` tells the
-browser to drop its old copy.
+the backfill. A reconnect gets a fresh backfill; the browser drops its old
+copy on every reconnect, so a gateway started with `--record-buffer 0` leaves
+none behind. The `rec` frame's `session` tells a reconnect to the same
+gateway from a restarted one, whose segment ids and seqs start over.
 
 While arming, the `robot` frame (which carries `recording`) is published
 after the new segment begins, or for a robot that can't record, after the
@@ -382,7 +392,7 @@ records into, and one told `"unsupported"` has the end of the last one.
 
 | type | when | fields |
 | --- | --- | --- |
-| `rec` | first frame of a backfill | `source` (`"robot"`, or `"file"` for an opened file), `name` (the robot endpoint, or the file's name), `keep_us` |
+| `rec` | first frame of a backfill | `source` (`"robot"`, or `"file"` for an opened file), `name` (the robot endpoint, or the file's name), `keep_us`, `t_origin` (the session's start, `Recording.t_origin`: the first segment's `t_begin`, which eviction never moves; `null` before anything was recorded, when the browser takes the first `segment`'s `t_begin`), `session` (a random id per gateway streamer: another one means a restarted gateway, and a paused cursor goes live) |
 | `segment` | a segment begins (arm, swap, resume, re-arm) | `seg`, `layout_id`, `t_begin`, `max_uid`, `uids`, `start_seq`, `state` (the state at `start_seq` as STATUS bytes, `max_uid + 1` of them: the baseline for a new segment), and `layout`, the same tree the `layout` frame carries, **left out when the previous segment has the same layout** (the browser then shares that one's) |
 | `segment_end` | the segment ends | `seg`, `t_end` |
 | `gap` | an outage or overflow | `t_from`, `t_to`, `kind` (`"outage"`/`"overflow"`) |

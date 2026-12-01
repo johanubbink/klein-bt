@@ -3,16 +3,18 @@
 While klein records, the cards show the browser's recording mirror at the
 cursor (live = the head); without a recording (``--record-buffer 0``, or a
 robot that answers ``r`` with an error) they show the latest status frames,
-the recorder pill says why, and Save is greyed out. Live, the blackboard panel marks
+the recorder says why, and Save is greyed out. Live, the blackboard panel marks
 a change softly: a key changing at every sample settles into a steady
 streaming mark, others fade in once (or, with reduced motion, hold a static
-mark), and no mark fills its row; paused, the writers of exactly the marked
-keys hold the writer pulse. Hovering a key row or a card links exactly what
-the layout's bindings name, a folded subtree standing for what it hides.
-Checked in a real browser (Playwright) against the mock; skipped when
-Playwright is missing.
+mark), and no mark fills its row; paused, exactly the Model's fresh keys
+are marked. Hovering a key row or a card links exactly what
+the layout's bindings name, a folded subtree standing for what it hides;
+a selected key stays outlined, and the inspector shows it. Checked in a
+real browser (Playwright) against the mock; skipped when Playwright is
+missing.
 """
 import contextlib
+import math
 import random
 import shutil
 import tempfile
@@ -23,11 +25,13 @@ from pathlib import Path
 from klein.routes import STATIC_DIR
 from tests.harness.oracles import state_in_frames, state_matches
 from tests.harness.model import BB_STREAMING, Model
-from tests.harness.probes import SHOTS as SHOTS_ON, GatewayProbe
+from tests.harness.probes import BOARDS, MODE, NO_FAILURES, SHOTS as SHOTS_ON, GatewayProbe
 from tests.harness.targets import PYTHON, MockTarget, _ready_robot, launch
 from klein import mock_robot
-from tests.ui import (CARD_EVENT, FOLD_MARKERS, FOLD_ORDER, LINKS, PULSES, DashboardCase,
-                      fold_summary, links, opened_folds, visited_folds)
+from tests.harness.model import fuzzy_score
+from tests.ui import (CARD_EVENT, FOLD, FOLD_MARKERS, LINKS, RUNNING_PATH, TOGGLE_BOX,
+                      DashboardCase, fold_summary, links, opened_folds, running_path,
+                      ran_folds, search_ranking)
 
 
 SHOTS = "render"                    # screenshot group (KLEIN_SHOTS=1)
@@ -68,22 +72,19 @@ class QuietBoardMock(MockTarget):
         self.quiet_path.touch()
 
 
-# Every card's running animation, and whether the body is frozen.
+# Every Running card's cap animation (its arc spins), and whether the body
+# is frozen.
 _PULSE = """() => ({
-  animations: [...document.querySelectorAll('#canvas .node-rect.running')]
+  animations: [...document.querySelectorAll('#canvas g.node[data-status="RUNNING"] .node-cap .mk-arc')]
                 .map(el => getComputedStyle(el).animationName),
   stale: document.body.classList.contains('telemetry-stale'),
 })"""
 
-# The recorder pill's state and the Save button, read in one task.
-_CHIP_AND_SAVE = """() => { const save = document.getElementById('drawer-save');
-  return { state: document.getElementById('drawer-chip').dataset.state,
-           disabled: save.disabled, title: save.title }; }"""
-
 # Log the watched blackboard rows after every change the panel makes, in the
 # task that made it (a MutationObserver's callback runs before any animation
-# could end): [ms, key, text, classes, background, segment, the change time the
-# row was painted for].
+# could end): [ms, key, text, marks (its data-mark, "changed" or "streaming",
+# and "fresh" while it fades), background, segment, the change time the row
+# was painted for].
 _WATCH_MARKS = """() => {
   if (window.__bbObserver) window.__bbObserver.disconnect();
   window.__bbMarks = [];
@@ -91,7 +92,9 @@ _WATCH_MARKS = """() => {
     const rows = bbGroupEls.MainTree.rows, now = performance.now();
     for (const key of ['tick', 'robot_position', 'mission_phase']) {
       const r = rows[key];
-      if (r) window.__bbMarks.push([now, key, r.value.textContent, [...r.row.classList],
+      if (!r) continue;
+      const marks = [r.row.dataset.mark, r.row.hasAttribute('data-fresh') && 'fresh'];
+      window.__bbMarks.push([now, key, r.value.textContent, marks.filter(Boolean),
                                     getComputedStyle(r.row).backgroundColor,
                                     recordingStore.recording?.segments.at(-1)?.id,
                                     r.tChange, frameTrack.tLast]);
@@ -99,17 +102,14 @@ _WATCH_MARKS = """() => {
   });
   window.__bbObserver.observe(document.getElementById('bb-groups'), {
     subtree: true, childList: true, characterData: true, attributes: true,
-    attributeFilter: ['class'] });
+    attributeFilter: ['class', 'data-mark'] });
 }"""
 
-# The cursor and the blackboard rows' marks, read in one task.
+# The cursor and the blackboard rows' marks (BOARDS), read in one task.
 _PAUSED_MARKS = """() => {
   const p = KleinCursor.cursorPos(clock, performance.now(), recordingStore.recording);
-  const marked = [];
-  for (const [n, g] of Object.entries(bbGroupEls))
-    for (const [k, r] of Object.entries(g.rows)) if (r.row.classList.contains('bb-mark')) marked.push([n, k]);
-  return { seg: p.seg, t: p.t, mode: clock.mode, marked, pulses: (""" + PULSES + """)(),
-           fading: document.querySelectorAll('#bb-panel .bb-fresh').length };
+  const { marked, fading } = (""" + BOARDS + """)();
+  return { seg: p.seg, t: p.t, mode: clock.mode, marked, fading };
 }"""
 
 # Hand the page a blackboard_changes frame as if klein sent it, just after the
@@ -120,11 +120,46 @@ _CHANGES = """(f) => onGatewayMessage({type: 'blackboard_changes', t: frameTrack
 _TRANSFORM = "() => document.querySelector('#canvas g.draw-group').getAttribute('transform')"
 # Whether each card on the canvas carries the mark a test put on it.
 _KEPT_CARDS = "() => [...document.querySelectorAll('#canvas g.node')].map(g => g.__kept === true)"
-# Click a card through d3's handler and read the cards back in the same task, so
+# Fold or unfold a card (FOLD) and read the cards back in the same task, so
 # no status frame or animation frame can repaint in between.
-_CLICK = ("const g = [...document.querySelectorAll('#canvas g.node')]"
-          ".find(n => n.__data__.data.uid === {uid});"
-          "g.dispatchEvent(new MouseEvent('click', {{bubbles: true}}))")
+_FOLD = "(" + FOLD + ")({uid})"
+
+
+def _nodes(layout):
+    """Every node of a layout, in tree order."""
+    yield layout
+    for child in layout["children"]:
+        yield from _nodes(child)
+
+
+def _is_pointer(text):
+    """Whether a port's value names one blackboard entry, as BT.CPP reads
+    it: ``{key}`` (outer spaces allowed), or ``{=}`` / ``=``."""
+    t = text.strip(" ")
+    return t == "=" or (len(t) >= 3 and t[0] == "{" and t[-1] == "}")
+
+
+def _ports(node, summaries):
+    """The inspector's ports for ``node``: each as written, a pointer's
+    with the value its binding's entry holds in ``summaries`` (as the
+    panel prints it)."""
+    want = []
+    for port, text in node.get("ports", {}).items():
+        bound = next((x for x in node["bindings"] if x["port"] == port), None)
+        value = summaries.get(bound["board"], {}).get(bound["key"]) if bound and _is_pointer(text) else None
+        want.append([port, value, text if value is None else f"{value} {text}"])
+    return want
+
+
+def _find_with_path(layout, uid, path=()):
+    """The layout node of ``uid`` and its ancestors, root first."""
+    if layout["uid"] == uid:
+        return layout, list(path)
+    for child in layout["children"]:
+        found = _find_with_path(child, uid, (*path, layout))
+        if found:
+            return found
+    return None
 
 
 class RenderTest(DashboardCase):
@@ -142,6 +177,7 @@ class RenderTest(DashboardCase):
         b = self.browser
         b.base_url = gw.url
         b.open(wait_nodes=1, unfold=unfold)
+        b.view("tree")                  # a test before may have left the Timeline view
         b.wait_connected()
         b.wait_for_status_frames(3)
         b.page.wait_for_function(
@@ -217,7 +253,7 @@ class RenderTest(DashboardCase):
                 self._near_status(b, snap)
                 labels = [node["label"] for node in snap["nodes"]]
                 was_seen += any(label.startswith("was ") for label in labels)
-                running_seen += "RUNNING" in labels
+                running_seen += "Running" in labels
                 time.sleep(random.uniform(0, 0.04))
             b.screenshot(SHOTS, "after_live")
         self.assertGreater(was_seen, 0, "no sample showed a 'was …' label")
@@ -225,9 +261,10 @@ class RenderTest(DashboardCase):
 
     def test_without_a_recording_the_status_frames_are_painted(self):
         """``--record-buffer 0``, and a robot too old to record: the cards are
-        the status frames, the recorder pill says why, Save is greyed out saying the
-        same, and the transport's Live button, clock and zoom are gone."""
-        for name, robot_cls, args, chip in (
+        the status frames, the recorder says why, Save is greyed out saying the
+        same, the bar says Live and now with its transport off, and there is
+        no Go live and no zoom."""
+        for name, robot_cls, args, reason in (
                 ("record_buffer_0", MockTarget, ["--record-buffer", "0"],
                  "Recording off (--record-buffer 0)"),
                 ("cannot_record", NoRecordingMock, [], "Recording needs BehaviorTree.CPP ≥ 4.3.3")):
@@ -240,26 +277,29 @@ class RenderTest(DashboardCase):
                     if robot_cls is NoRecordingMock:
                         self.assertEqual(b.klein_debug()["segments"], [])
                     b.page.wait_for_function(
-                        "(t) => document.getElementById('drawer-chip-text').textContent === t",
-                        arg=chip, timeout=10000)
-                    self.assertEqual(b.page.evaluate(_CHIP_AND_SAVE),
-                                     {"state": "off", "disabled": True, "title": chip})
-                    # The drawer's overview is a bare grey strip that ignores presses.
+                        "(t) => document.getElementById('rec-info').title === t",
+                        arg=reason, timeout=10000)
+                    r = b.recorder()
+                    self.assertEqual((r["state"], r["title"], r["save"]["disabled"], r["save"]["title"]),
+                                     ("off", reason, True, reason))
+                    # Both overview strips are bare and ignore presses; no
+                    # failures to step through.
                     b.page.click("#overview")
+                    self.assertEqual(b.strips_bare(), [[True, 0], [True, 0], None, None])
+                    self.assertEqual(b.bar()["failures"], NO_FAILURES)
+                    # ...and the transport has nothing to step through:
+                    # Live, no time (nothing recorded), no Go live and no zoom.
+                    bar = b.bar()
+                    self.assertEqual({k: bar[k] for k in ("mode", "time", "goLive", "span")},
+                                     {"mode": "live", "time": "", "goLive": False, "span": ""})
+                    self.assertEqual(bar["live"]["state"], "live")
                     self.assertEqual(b.page.evaluate(
-                        "() => [document.getElementById('overview').className,"
-                        " document.querySelectorAll('#overview i').length, KleinOverview.debug()]"),
-                        ["empty", 0, None])
-                    # ...and the transport has nothing to say: no Live
-                    # button, no clock, no zoom.
-                    self.assertEqual(b.page.evaluate(
-                        "() => ['tr-jump', 'tr-clock', 'tl-zoom'].map(id =>"
-                        " document.getElementById(id).getClientRects().length > 0)"),
-                        [False, False, False])
+                        "() => ['tr-oldest', 'tr-prev', 'tr-play', 'tr-next'].map(id =>"
+                        " document.getElementById(id).disabled)"), [True] * 4)
                     b.screenshot(SHOTS, name)
                     # Keys changing at every sample settle into the streaming
                     # mark: every row painted > 3 s into the watch is
-                    # bb-stream. Watch until two samples were painted that
+                    # streaming. Watch until two samples were painted that
                     # late; if the gateway's samples stalled (their own `t`
                     # > 1 s apart), watch once more.
                     for _attempt in range(2):
@@ -274,7 +314,7 @@ class RenderTest(DashboardCase):
                             break
                     late = [cls for ms, key, _t, cls, *_r in log
                             if key in ("tick", "robot_position") and ms > log[0][0] + 3000]
-                    self.assertTrue(late and all("bb-stream" in cls and "bb-fresh" not in cls
+                    self.assertTrue(late and all("streaming" in cls and "fresh" not in cls
                                                  for cls in late), late)
                     if robot_cls is MockTarget:
                         self._changes_frames_patch_the_panel(b)
@@ -347,16 +387,18 @@ class RenderTest(DashboardCase):
             self.assertTrue(painted, painted.detail)
 
     def test_a_fold_marks_what_it_hides_and_unfolding_shows_it_at_once(self):
-        """A folded card's marker counts every node it hides and sums up
-        their state (``fold_summary``), repainted as that state changes;
-        unfolded, the card has none and its revealed cards show the
-        displayed state at once. A fold inside a fold counts in the outer
-        one and keeps its own marker. In either layout no marker overlaps a
-        card, and each sits beyond its own card."""
+        """A folded card's toggle says +N for every node it hides, ringed in
+        the most urgent of their states (``fold_summary``), repainted as that
+        state changes; unfolded, the card shows its "−" only while hovered,
+        and its revealed cards show the displayed state at once. A click on
+        the toggle folds or unfolds exactly once (it never reaches the
+        card), with or without Alt. A fold inside a fold
+        counts in the outer one and keeps its own toggle. In either layout no
+        +N overlaps a card, and each sits beyond its own card."""
         with self.shared() as gw:
             b = self._open(gw, "recording")
             root = b.page.evaluate("() => rootNodeSnapshot.data.uid")
-            folded = b.snapshot(_CLICK.format(uid=root))     # fold: only the root stays
+            folded = b.snapshot(_FOLD.format(uid=root))     # fold: only the root stays
             hidden = {uid: s for uid, s in folded["displayed"].items() if uid != root}
             self.assert_fold_markers({root: 12}, "root folded")
             # The folded cards leave (their exit transitions end), the root stays.
@@ -373,7 +415,7 @@ class RenderTest(DashboardCase):
             else:
                 self.fail("nothing changed inside the folded tree")
             self.assert_fold_markers({root: 12}, "a hidden node changed")
-            snap = b.snapshot(_CLICK.format(uid=root))       # unfold, read in the same task
+            snap = b.snapshot(_FOLD.format(uid=root))       # unfold, read in the same task
             self.assertEqual(len(snap["nodes"]), 13)
             painted = state_matches(snap["state"], snap["displayed"], allow_was_vs_idle=False)
             self.assertTrue(painted, painted.detail)
@@ -382,6 +424,7 @@ class RenderTest(DashboardCase):
                             "every revealed card is plain IDLE: nothing to tell apart")
             b.wait_for_nodes(13)
             self.assert_fold_markers({}, "unfolded")
+            self.assert_toggle_clicks(root)
             # A fold inside a fold: the Fallback's 8, then the root's 12.
             self.fold(4)
             self.assert_fold_markers({4: 8}, "the Fallback folded")
@@ -394,60 +437,508 @@ class RenderTest(DashboardCase):
             for uid in (5, 10):
                 self.fold(uid)
             for layout in ("horizontal", "vertical"):
-                b.page.click(f'input[name="layout"][value="{layout}"] + span')
+                b.set_setting("layout", layout)
                 b.wait_for_nodes(1)
                 self.assert_fold_markers({5: 1, 10: 1}, layout, placed=layout)
                 b.screenshot(SHOTS, f"folded_{layout}")
             for uid in (10, 5):
                 self.fold(uid)
 
+    def test_search_previews_commits_and_reveals_without_unfolding_while_typing(self):
+        """/ focuses the search field (its / chip gone); typing lists the
+        nodes in search.js's ranking, then the keys that match, dims the
+        cards that don't match, underlines the matched characters and
+        never unfolds: a fold hiding matches underlines its +N. ↓ previews
+        a match hidden in a fold (its folded card outlined, nothing
+        selected or unfolded); Enter commits it: selected and revealed, and
+        the focus leaves the field, so n and N step on and back at once
+        (left to the browser before a commit); back in the field, Enter and
+        Shift+Enter step too. Enter on a key's result selects the key, and
+        on a key in a closed board opens the board, its row in view. Esc
+        clears the query from anywhere; in the field it closes the list,
+        then clears the query and leaves the field, then clears the
+        selection. Ctrl+F focuses the field too. The field never moves:
+        typing, selecting, or in the Timeline view."""
+        with self.shared() as gw:
+            b = self._open(gw, "recording")
+            try:
+                ranking, hidden, box = self._search_types_and_previews(b)
+                self._search_commits_and_steps(b, ranking, hidden, box)
+                self._search_esc_chain(b)
+            finally:
+                b.page.evaluate("() => KleinFind.clear()")
+                b.clear_selection()
+                b.view("tree")
+                b.unfold_all()
+                b.key("r")
+
+    def _search_types_and_previews(self, b):
+        b.page.evaluate("() => document.activeElement?.blur()")
+        self.fold(7)                                    # DoorClosed, holding OpenDoor and SmashDoor
+        rest = b.find()
+        self.assertTrue(rest["chip"] and not rest["focused"], rest)
+        self.assertFalse(b.key_acted("n"), "n with no search is the browser's")
+        b.key("/")
+        self.assertTrue(b.find()["focused"] and not b.find()["chip"], "/ focuses the field")
+        cards = {n["uid"] for n in b.nodes()}
+        b.page.keyboard.type("door")
+        b.next_frame()
+        layout = b.page.evaluate("() => rootNodeSnapshot.data")
+        ranking = search_ranking(layout, "door")
+        self.assertEqual(ranking[:2], [7, 9], "word starts and runs rank first")
+        got = b.find()
+        nodes = [r["uid"] for r in got["rows"] if "uid" in r]
+        keys = [r["key"] for r in got["rows"] if "key" in r]
+        self.assertEqual(nodes, ranking)
+        self.assertIn("door_open", keys)
+        self.assertTrue(all(fuzzy_score("door", k) is not None for k in keys), keys)
+        total = len(nodes) + len(keys)
+        self.assertEqual((got["count"], got["active"], got["box"]), (f"1/{total}", 0, rest["box"]))
+        self.assertEqual({n["uid"] for n in b.nodes()}, cards, "typing never unfolds")
+        self.assertIsNone(b.selection())
+        on_cards = b.card_search()
+        for uid, card in on_cards.items():
+            match = uid in ranking
+            self.assertEqual(card["match"], "yes" if match or uid == 7 else "no", uid)
+            self.assertEqual(card["opacity"], 1 if match or uid == 7 else 0.35, uid)
+            self.assertEqual(card["underlined"], 4 if match else 0, uid)
+        self.assertTrue(on_cards[7]["hidesMatches"], "the +N hiding OpenDoor and SmashDoor")
+        b.screenshot(SHOTS, "search_typed")
+        # ↓ to the first match the fold hides: previewed on the folded card.
+        hidden = next(i for i, uid in enumerate(ranking) if uid not in cards)
+        for _ in range(hidden):
+            b.key("ArrowDown")
+        b.next_frame()
+        self.assertEqual(b.find()["active"], hidden)
+        self.assertEqual([u for u, c in b.card_search().items() if c["preview"]], [7])
+        self.assertIsNone(b.selection(), "a preview selects nothing")
+        self.assertEqual({n["uid"] for n in b.nodes()}, cards, "nor unfolds")
+        return ranking, hidden, rest["box"]
+
+    def _search_commits_and_steps(self, b, ranking, i, box):
+        b.key("Enter")                                  # commit: select, reveal, leave
+        b.settle()
+        self.assertEqual(b.selection(), {"kind": "node", "uid": ranking[i]})
+        self.assertIn(ranking[i], {n["uid"] for n in b.nodes()}, "committing reveals")
+        got = b.find()
+        self.assertEqual((got["open"], got["focused"], got["committed"]), (False, False, True),
+                         "a commit closes the list and leaves the field")
+        b.key("n")
+        self.assertEqual(b.selection()["uid"], ranking[i + 1], "n steps on at once")
+        b.key("Shift+N")
+        self.assertEqual(b.selection()["uid"], ranking[i], "N steps back")
+        b.key("/")                                      # back in the field, the query kept
+        b.key("Enter")
+        self.assertEqual(b.selection()["uid"], ranking[i + 1], "Enter steps on")
+        b.key("/")
+        b.key("Shift+Enter")
+        self.assertEqual(b.selection()["uid"], ranking[i], "Shift+Enter steps back")
+        self.assertEqual(b.find()["box"], box, "the inspector open, the field stays")
+        b.screenshot(SHOTS, "search_committed")
+        b.view("timeline")
+        self.assertEqual((b.find()["box"], b.find()["placeholder"]), (box, "Filter"))
+        b.view("tree")
+        b.key("/")                                      # a key's result: the keyboard's route to it
+        b.page.keyboard.type("door_open")
+        b.next_frame()
+        b.key("Enter")
+        sel = b.selection()
+        self.assertEqual((sel["kind"], sel.get("key")), ("key", "door_open"), "Enter selects a key")
+        # A key in a closed board: committed, its board opens and its row
+        # comes into view (a list's reveal, rules §5.3).
+        panel = b.blackboard()
+        board, key = next((g, k) for g, keys in panel["boards"].items() if not panel["open"][g]
+                          for k in sorted(keys))
+        b.key("/")
+        b.page.keyboard.type(key)
+        b.next_frame()
+        b.key("Enter")
+        try:
+            self.assertEqual(b.selection(), {"kind": "key", "board": board, "key": key})
+            self.assertTrue(b.blackboard()["open"][board], "its board opens")
+            self.assertTrue(b.board_row_in_view(board, key), "its row in view")
+        finally:
+            b.toggle_board(board)
+        b.key("/")
+        b.page.keyboard.type("door_open")
+        b.next_frame()
+        b.key("Enter")
+
+    def _search_esc_chain(self, b):
+        sel = b.selection()
+        b.key("Escape")
+        self.assertEqual((b.find()["query"], b.selection()), ("", sel),
+                         "Esc clears the query from anywhere, the selection kept")
+        b.key("Control+f")
+        b.page.keyboard.type("door")
+        b.next_frame()
+        self.assertTrue(b.find()["focused"], "Ctrl+F focuses the field")
+        self.assertTrue(b.find()["open"], "the list opens with the focus")
+        b.key("Escape")
+        self.assertEqual((b.find()["open"], b.find()["query"], b.find()["focused"]),
+                         (False, "door", True), "Esc closes the list")
+        b.key("Escape")
+        self.assertEqual((b.find()["query"], b.find()["focused"], b.selection()),
+                         ("", False, sel), "Esc clears the query and leaves the field")
+        b.next_frame()
+        self.assertTrue(all(c["match"] is None and c["opacity"] == 1
+                            for c in b.card_search().values()), "nothing dimmed")
+        b.key("Escape")
+        self.assertIsNone(b.selection(), "then Esc clears the selection")
+
+    def test_click_selects_and_double_click_folds_keeping_the_selection(self):
+        """A card's click selects its node and never folds: the card wears
+        the selection's ring and shows its −, and the inspector shows its
+        name, status, path, type (only when it differs from its name) and
+        uid; a path button selects that ancestor. A double-click on a
+        container folds or unfolds it and keeps the selection its first
+        click replaced; on a leaf it is a click. The fold toggle never
+        selects. [ and ] step the cursor to the selected node's previous and
+        next change (the Model's). The wheel pans (Shift: sideways) and
+        Ctrl+wheel zooms round the pointer; the canvas's − and + zoom one
+        such notch round the visible canvas's centre (quick clicks add up),
+        stopping (disabled) at the zoom's limits, ⤢ fits as R does, and the group stays clear of
+        the inspector, the zoomed strip and the bar. A click on the background clears
+        the selection, and Esc clears it before it goes live; an open
+        popover (? opens the key sheet) Esc closes first, and a press outside
+        it or its rail button closes it too."""
+        with self.shared() as gw:
+            b = self._open(gw, "recording")
+            # PickLock has run and finished: changes for [ and ] to find.
+            b.page.wait_for_function("kleinDebug().stateAtHead['11']?.from", timeout=15000)
+            b.page.mouse.move(5, 5)
+            b.key(" ")                                  # paused: the inspector holds still
+            b.page.wait_for_function("clock.mode === 'paused'")
+            try:
+                self._click_and_double_click(b)
+                self._step_through_changes(b, gw)
+                self._wheel_pans_and_zooms(b)
+                self._zoom_buttons(b)
+                self._background_and_esc_clear(b)
+            finally:
+                b.clear_selection()
+                b.go_live()
+                b.unfold_all()
+                b.key("r")
+
+    def _settled(self, b):
+        """Painted, with no camera move, card or link transition left."""
+        b.next_frame()
+        b.settle()
+
+    def assert_selected(self, uid, what):
+        """``uid`` is the selection: only its card wears the ring, every
+        card is still there (a click never folds), and the inspector shows
+        it as the layout says, its cap saying what its card's says."""
+        b = self.browser
+        self._settled(b)
+        self.assertEqual(b.selection(), {"kind": "node", "uid": uid}, what)
+        nodes = b.nodes()
+        self.assertEqual([n["uid"] for n in nodes if n["selected"]], [uid], what)
+        layout = b.page.evaluate("() => rootNodeSnapshot.data")
+        node, path = _find_with_path(layout, uid)
+        got = b.inspector()
+        self.assertIsNotNone(got, what)
+        kind = None if node["type"] == node["name"] else node["type"]
+        self.assertEqual((got["uid"], got["name"], got["sub"], got["type"], got["path"]),
+                         (uid, node["name"], [f"#{uid}", ""], kind, [[a["uid"], a["name"]] for a in path]),
+                         what)
+        self.assertEqual(got["status"], next(n["label"] for n in nodes if n["uid"] == uid), what)
+        return nodes
+
+    def _click_and_double_click(self, b):
+        page = b.page
+        b.click_card(11)                                # PickLock, a leaf
+        self.assert_selected(11, "a leaf clicked")
+        b.click_inspector_path(8)                       # tryOpen, in its path
+        self.assert_selected(8, "a path button")
+        b.screenshot(SHOTS, "selected")
+        b.click_card(7)                                 # DoorClosed, a container
+        self.assertEqual(len(self.assert_selected(7, "a container clicked")), 13, "it folded")
+        page.mouse.move(5, 5)
+        page.wait_for_function(
+            "(" + FOLD_MARKERS + ")().cards.find(c => c.uid === 7).toggle === 1", timeout=5000)
+        camera = b.camera()
+        b.click_card(4, double=True)                    # the Fallback: folds, 7 stays selected
+        self._settled(b)
+        self.assertEqual(b.selection(), {"kind": "node", "uid": 7}, "the double-click's selection")
+        self.assertEqual(b.camera(), camera, "a double-click never zooms")
+        self.assert_fold_markers({4: 8}, "a double-click folds")
+        b.click_card(4, double=True)
+        self._settled(b)
+        self.assertEqual(len(b.nodes()), 13, "a second double-click unfolds")
+        self.assert_selected(7, "the double-clicks kept the selection")
+        b.click_card(13, double=True)                   # a leaf: as a click
+        self.assert_selected(13, "a leaf double-clicked")
+        box = page.evaluate(TOGGLE_BOX, 4)["knob"]
+        knob = (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        for what in ("the toggle folds", "the +N unfolds"):
+            page.mouse.click(*knob)
+            self._settled(b)
+            self.assertEqual(b.selection(), {"kind": "node", "uid": 13}, what)
+        self.assertEqual(len(b.nodes()), 13)
+
+    def _step_through_changes(self, b, gw):
+        """[ twice, then ]: each stop is a change of PickLock's in the
+        Model, the latest before the cursor, then the first after it."""
+        b.click_card(11)
+        self.assert_selected(11, "PickLock")
+        pos = "() => { const p = KleinCursor.cursorPos(clock, performance.now(), shownRecording());" \
+              " return [p.seg, p.seq, clock.mode]; }"
+        seg, start, _mode = b.page.evaluate(pos)
+        stops = []
+        for key in ("[", "[", "]"):
+            self.assertTrue(b.key_acted(key), key)
+            stops.append(b.page.evaluate(pos))
+        changes = Model(gw.require_debug_state()).changes(seg, 11)
+        first = max(c for c in changes if c < start)
+        second = max(c for c in changes if c < first)
+        self.assertEqual(stops, [[seg, first, "paused"], [seg, second, "paused"],
+                                 [seg, first, "paused"]])
+        self.assert_selected(11, "stepping keeps the selection")
+
+    def _empty_spot(self, b):
+        """A point on the canvas's background, left of the tree."""
+        at = b.page.evaluate("() => [sidebarWidth() + 40, visibleViewport().top + 20]")
+        self.assertTrue(b.on_canvas_background(at), at)
+        return at
+
+    def _wheel_pans_and_zooms(self, b):
+        at = self._empty_spot(b)
+        for what, kwargs, dx, dy in (("the wheel pans", {"dy": 100}, 0, -100),
+                                     ("Shift+wheel pans sideways",
+                                      {"dy": 100, "modifier": "Shift"}, -100, 0)):
+            before = b.camera()
+            b.wheel(at, **kwargs)
+            after = b.camera()
+            self.assertAlmostEqual(after["x"] - before["x"], dx, delta=0.5, msg=what)
+            self.assertAlmostEqual(after["y"] - before["y"], dy, delta=0.5, msg=what)
+            self.assertEqual(after["k"], before["k"], what)
+        before = b.camera()
+        b.wheel(at, dy=-100, modifier="Control")
+        after = b.camera()
+        self.assertGreater(after["k"], before["k"] * 1.05, "Ctrl+wheel zooms in")
+        for i in (0, 1):                                # round the pointer
+            self.assertAlmostEqual((at[i] - before["xy"[i]]) / before["k"],
+                                   (at[i] - after["xy"[i]]) / after["k"], delta=0.5)
+        # A touchpad's steps zoom in proportion to their size, with no jump
+        # between small and larger ones; a flick zooms no more than a notch.
+        factors = {}
+        for dy in (-39, -41, -400):
+            before = b.camera()["k"]
+            b.wheel(at, dy=dy, modifier="Control")
+            factors[dy] = math.log(b.camera()["k"] / before)
+        self.assertAlmostEqual(factors[-41] / factors[-39], 41 / 39, delta=0.05,
+                               msg="Ctrl+wheel zooms smoothly")
+        self.assertLessEqual(factors[-400], factors[-41] * 2, "a flick zooms one even step")
+
+    def _zoom_buttons(self, b):
+        zoom = b.zoom_buttons()
+        self.assertEqual([zoom[n]["title"] for n in ("out", "fit", "in")],
+                         ["Zoom out Ctrl+wheel", "Fit R", "Zoom in Ctrl+wheel"])
+        self._assert_zoom_clear(zoom, "inspector", "with the inspector open")
+        b.screenshot(SHOTS, "zoom-buttons")
+        b.key("r")
+        self._settled(b)
+        fitted = b.camera()
+        at = self._empty_spot(b)
+        b.wheel(at, dy=-400, modifier="Control")        # one capped notch
+        notch = math.log(b.camera()["k"] / fitted["k"])
+        centre = "() => { const v = visibleViewport(), t = d3.zoomTransform(svg.node());" \
+                 " return t.invert([v.left + v.width / 2, v.top + v.height / 2]); }"
+        for name, sign in (("in", 1), ("out", -1)):
+            before, point = b.camera()["k"], b.page.evaluate(centre)
+            b.click_zoom(name)
+            self._settled(b)
+            self.assertAlmostEqual(math.log(b.camera()["k"] / before), sign * notch, delta=1e-6,
+                                   msg=f"{name}: one notch")
+            for i in (0, 1):
+                self.assertAlmostEqual(b.page.evaluate(centre)[i], point[i], delta=0.5,
+                                       msg=f"{name}: round the centre")
+        before = b.camera()["k"]
+        b.click_zoom("in")
+        b.click_zoom("in")                              # mid-flight: adds up
+        self._settled(b)
+        self.assertAlmostEqual(math.log(b.camera()["k"] / before), 2 * notch, delta=1e-6,
+                               msg="two quick clicks: two notches")
+        # Less than a notch from each limit, a step stops at it and its
+        # button is disabled; the other one is not.
+        lo, hi = b.page.evaluate("() => zoomBehavior.scaleExtent()")
+        for name, other, limit, near in (("in", "out", hi, hi / 1.1), ("out", "in", lo, lo * 1.1)):
+            b.page.evaluate("(k) => zoomBehavior.scaleTo(svg, k)", near)
+            self.assertFalse(b.zoom_buttons()[name]["disabled"], f"{name}: short of the limit")
+            b.click_zoom(name)
+            self._settled(b)
+            self.assertAlmostEqual(b.camera()["k"], limit, delta=1e-9, msg=f"{name}: the limit")
+            zoom = b.zoom_buttons()
+            self.assertEqual((zoom[name]["disabled"], zoom[other]["disabled"]), (True, False), name)
+        b.click_zoom("fit")
+        self._settled(b)
+        for c in "xyk":
+            self.assertAlmostEqual(b.camera()[c], fitted[c], delta=1e-6, msg="⤢ fits as R does")
+        b.clear_selection()
+        b.next_frame()
+        self._assert_zoom_clear(b.zoom_buttons(), None, "with the inspector closed")
+
+    def _assert_zoom_clear(self, zoom, expected, what):
+        """The zoom group is drawn inside the window and overlaps none of
+        the inspector (when open), the zoomed strip and the bar."""
+        self.assertIsNotNone(zoom["box"], what)
+        if expected:
+            self.assertIsNotNone(zoom["clear"][expected], what)
+        g = zoom["box"]
+        self.assertLess(g["right"], self.browser.page.evaluate("innerWidth"), what)
+        for name, other in zoom["clear"].items():
+            if other is None:
+                continue
+            apart = (g["right"] <= other["left"] or other["right"] <= g["left"]
+                     or g["bottom"] <= other["top"] or other["bottom"] <= g["top"])
+            self.assertTrue(apart, f"{what}: over the {name}")
+
+    def _background_and_esc_clear(self, b):
+        b.click_card(11)
+        self.assert_selected(11, "selected again")
+        b.page.mouse.click(*self._empty_spot(b))
+        self._settled(b)
+        self.assertIsNone(b.selection(), "a click on the background clears it")
+        self.assertIsNone(b.inspector(), "and closes the inspector")
+        self.assertEqual([n["uid"] for n in b.nodes() if n["selected"]], [])
+        b.click_card(11)
+        self.assert_selected(11, "selected for Esc")
+        self.assertTrue(b.key_acted("?"))
+        self.assertEqual(b.popover(), "keys", "? opens the key sheet")
+        self.assertTrue(b.key_acted("Escape"))
+        self.assertIsNone(b.popover(), "Esc closes the popover first")
+        self.assertEqual(b.selection(), {"kind": "node", "uid": 11}, "and only the popover")
+        for close in ("its button", "a press outside"):
+            b.toggle_popover("settings")
+            self.assertEqual(b.popover(), "settings", close)
+            if close == "its button":               # beside its button, after a resize too
+                size = b.page.viewport_size
+                b.page.set_viewport_size({"width": size["width"], "height": size["height"] - 120})
+                b.next_frame()
+                boxes = b.popover_boxes()
+                b.page.set_viewport_size(size)
+                self.assertAlmostEqual(boxes["popover"]["bottom"], boxes["button"]["bottom"], delta=1)
+                self.assertAlmostEqual(boxes["popover"]["left"], boxes["button"]["right"] + 8, delta=1)
+                b.toggle_popover("settings")
+            else:                                   # (the background: it clears too)
+                b.page.mouse.click(*self._empty_spot(b))
+            self.assertIsNone(b.popover(), close)
+        b.click_card(11)
+        self.assert_selected(11, "selected for Esc again")
+        self.assertTrue(b.key_acted("Escape"))
+        self._settled(b)
+        self.assertIsNone(b.selection(), "Esc clears the selection next")
+        self.assertIsNone(b.inspector(), "and closes the inspector")
+        self.assertEqual(b.page.evaluate("() => clock.mode"), "paused", "and stays paused")
+        self.assertTrue(b.key_acted("Escape"))
+        b.page.wait_for_function("clock.mode === 'live'", timeout=5000)
+        self.assertFalse(b.key_acted("Escape"), "live with nothing selected: Esc has nothing to do")
+
     def test_subtrees_open_folded_and_v_folds_down_to_what_ran(self):
-        """A new tree opens with every SubTree card folded, nested ones too:
-        only the cards outside subtrees and the SubTree cards show, each
-        marking what it hides and standing for it in the hover links (a
-        key remapped through both subtrees included). Unfolding the outer
-        subtree shows the inner one still folded. With the root folded, V
-        gives cards to exactly the nodes that ran and their ancestors, folds
-        every branch nothing ran in (open ones too), and leaves the camera
-        where it is; a second V changes nothing. The recording alone is
-        enough: on a redrawn tree with nothing painted, V does the same."""
+        """A new tree that fits the canvas with readable names opens
+        unfolded. One that doesn't opens with every SubTree card folded,
+        nested ones too (in the horizontal layout only the innermost): only
+        the cards outside subtrees and the SubTree cards show, each marking
+        what it hides and standing for it in the hover links (a key remapped
+        through both subtrees included). Unfolding the outer subtree shows
+        the inner one still folded. With the root folded, V (live: over the
+        zoomed-in strip's last window, 30 s, laps of the fetch) gives cards
+        to exactly the nodes that ran and their ancestors, folds every other
+        container (open ones too), and refits the camera; a second V changes
+        nothing, the camera included. Paused, with a 200 ms window round
+        the drive to the shelf, V opens less: what ran in that window
+        (Model.ran_in). The recording alone is enough: on a redrawn tree
+        with nothing painted, V does the same."""
         with MockTarget(tree="nested") as robot, \
-             GatewayProbe(robot.port, poll_interval=0.05) as gw:
+             GatewayProbe(robot.port, poll_interval=0.05, debug=True) as gw:
             b = self._open(gw, "recording", unfold=False)
             b.wait_for_nodes(1)
             layout = b.page.evaluate("() => rootNodeSnapshot.data")
-            cards, folds = opened_folds(layout)
-            self.assertEqual(folds, {4: 12})
-            self.assertEqual(self.card_uids(), cards)
-            self.assert_fold_markers(folds, "on load")
-            self.assert_hover_links(layout, opened_folded=tuple(folds))
-            self.fold(4)
-            self.assertEqual(self.card_uids(), cards | {5, 6, 7, 8, 15, 16})
-            self.assert_fold_markers({8: 6}, "the outer subtree unfolded")
-            # DeliverItem is the fetch's last step: once it ran, all of it has.
-            b.page.wait_for_function("(e => e.status !== 'IDLE' || e.from)"
-                                     "(kleinDebug().stateAtHead['20'])", timeout=10000)
-            ran = {uid for _d, status, _bb in mock_robot.NESTED.timeline for uid in status}
-            self.fold(layout["uid"])
-            b.page.wait_for_function("() => !svg.node().__transition", timeout=5000)
-            camera = self.camera()
-            cards, folds = visited_folds(layout, ran)
-            self.assertEqual(folds, {13: 1, 15: 1, 17: 2})
-            for press in ("V", "V again"):
-                b.page.keyboard.press("v")
-                b.wait_for_nodes(1)
-                self.assertEqual(self.card_uids(), cards, press)
-                self.assert_fold_markers(folds, press)
-                self.assertEqual(self.camera(), camera, press)
-            # The recording alone: the tree redrawn (what the cards showed
-            # is forgotten) and nothing painted since, V still knows it all.
-            b.page.evaluate("() => { window.__paint = paintStatus; paintStatus = () => {};"
-                            " showTree(rootNodeSnapshot.data); }")
-            b.wait_for_nodes(1)
+            self.assertEqual(self.card_uids(), set(range(1, 21)), "a fitting tree opens unfolded")
+            self.assert_fold_markers({}, "fits")
+            try:
+                self._too_small_and_v(b, layout, gw)
+            finally:
+                b.page.set_viewport_size({"width": self.VIEWPORT[0], "height": self.VIEWPORT[1]})
+
+    def _redraw(self, b, layout=None):
+        """The tree drawn as new (its first folds), its cards settled."""
+        if layout:
+            b.set_setting("layout", layout)
+        b.page.evaluate("() => showTree(rootNodeSnapshot.data)")
+        b.wait_for_nodes(1)
+
+    def _too_small_and_v(self, b, layout, gw):
+        """The rest of test_subtrees_open_folded_…, in a window too small for
+        the nested tree."""
+        b.page.set_viewport_size({"width": 1000, "height": 500})
+        self._redraw(b, "horizontal")
+        self.assert_fold_markers({8: 6}, "horizontal: the innermost folded")
+        self._redraw(b, "vertical")
+        cards, folds = opened_folds(layout)
+        self.assertEqual(folds, {4: 12})
+        self.assertEqual(self.card_uids(), cards)
+        self.assert_fold_markers(folds, "on load")
+        self.assert_hover_links(layout, opened_folded=tuple(folds))
+        self.fold(4)
+        self.assertEqual(self.card_uids(), cards | {5, 6, 7, 8, 15, 16})
+        self.assert_fold_markers({8: 6}, "the outer subtree unfolded")
+        # DeliverItem is the fetch's last step: once it ran, all of it has.
+        b.page.wait_for_function("(e => e.status !== 'IDLE' || e.from)"
+                                 "(kleinDebug().stateAtHead['20'])", timeout=10000)
+        ran = {uid for _d, status, _bb in mock_robot.NESTED.timeline for uid in status}
+        self.fold(layout["uid"])
+        b.settle()
+        camera = self.camera()
+        cards, folds = ran_folds(layout, ran)
+        self.assertEqual(folds, {13: 1, 15: 1, 17: 2})
+        self._v_twice(b, cards, folds, camera, "live")
+        # Paused while the robot drives to the shelf (MoveTo running), a
+        # 200 ms window round it: less ran there.
+        model = Model(gw.require_debug_state())
+        seg = max(model.segments)
+        start, records = model.segments[seg]
+        drives = [(q, t) for q, (t, uid, status) in enumerate(records, start["start_seq"] + 1)
+                  if uid == 6 and status == 1]
+        seq, t = drives[len(drives) // 2]           # one well inside what is kept
+        b.page.evaluate("([seg, seq, t]) => { seek(KleinCursor.pause(seg, seq));"
+                        " KleinWindow.set(t + 100000, 200000); }", [seg, seq, t])
+        b.settle()
+        window = b.page.evaluate("strips.zoomed.range()")
+        self.assertEqual(window, [t - 100_000, t + 100_000])
+        narrow = model.ran_in(seg, *window)
+        self.assertLess(narrow, ran)
+        cards, folds = ran_folds(layout, narrow)
+        self._v_twice(b, cards, folds, self.camera(), "a 200 ms window")
+        b.go_live()
+        self.set_span(30_000_000)
+        cards, folds = ran_folds(layout, ran)
+        self._v_twice(b, cards, folds, self.camera(), "live again, a 30 s window")
+        # The recording alone: the tree redrawn (what the cards showed
+        # is forgotten) and nothing painted since, V still knows it all.
+        b.page.evaluate("() => { window.__paint = paintStatus; paintStatus = () => {};"
+                        " showTree(rootNodeSnapshot.data); }")
+        b.wait_for_nodes(1)
+        b.page.keyboard.press("v")
+        b.wait_for_nodes(1)
+        self.assertEqual(self.card_uids(), cards, "V from the recording alone")
+        b.page.evaluate("() => { paintStatus = __paint; }")
+
+    def _v_twice(self, b, cards, folds, camera, what):
+        """V gives cards to ``cards`` and folds ``folds``, refitting the
+        camera (from ``camera``); a second V changes nothing."""
+        for press in ("V", "V again"):
             b.page.keyboard.press("v")
             b.wait_for_nodes(1)
-            self.assertEqual(self.card_uids(), cards, "V from the recording alone")
-            b.page.evaluate("() => { paintStatus = __paint; }")
+            b.settle()
+            self.assertEqual(self.card_uids(), cards, f"{what}: {press}")
+            self.assert_fold_markers(folds, f"{what}: {press}")
+            if press == "V":
+                self.assertNotEqual(self.camera(), camera, f"{what}: the camera refits")
+                camera = self.camera()
+            self.assertEqual(self.camera(), camera, f"{what}: {press}")
 
     def card_uids(self):
         return {n["uid"] for n in self.browser.nodes()}
@@ -457,16 +948,16 @@ class RenderTest(DashboardCase):
             "() => document.querySelector('#canvas g.draw-group').getAttribute('transform')")
 
     def assert_fold_markers(self, want, what, placed=None):
-        """Exactly the cards of ``want``'s uids show a fold marker, each
-        hiding as many nodes as it says and matching ``fold_summary`` for
-        the state painted (read in the same task): its count, its ring (the
-        most urgent hidden status, pulsing when RUNNING), its strip (a
-        segment per hidden status, in order, as wide as its share) and its
-        tooltip. ``placed``, the layout ("vertical" or "horizontal") to check
-        the markers' places in: no marker overlaps another card, and each
-        starts at its own card's out-edge (below it vertical, right of it
-        horizontal), centred on it."""
+        """Exactly the cards of ``want``'s uids show +N, each hiding as many
+        nodes as it says and matching ``fold_summary`` for the state painted
+        (read in the same task): its count, its ring (the most urgent hidden
+        status), its pulse (while a Running node hides in it, live only) and
+        its tooltip. ``placed``, the layout ("vertical" or "horizontal") to check
+        the +N's places in: none overlaps another card, and each starts at
+        its own card's out-edge (below it vertical, right of it horizontal),
+        centred on it."""
         got = self.browser.page.evaluate(FOLD_MARKERS)
+        live = self.browser.page.evaluate("() => clock.mode === 'live'")
         cards = {c["uid"]: c for c in got["cards"]}
         shown = {uid for uid, c in cards.items() if c["marker"]}
         self.assertEqual(shown, set(want), what)
@@ -477,15 +968,45 @@ class RenderTest(DashboardCase):
                 self.assertEqual(oracle["count"], count)
                 self.assertEqual(m["count"], f"+{count}")
                 self.assertEqual(m["ring"], oracle["worst"])
-                self.assertEqual(m["pulse"] == "klein-pulse", oracle["worst"] == "RUNNING", m["pulse"])
+                self.assertEqual(m["pulse"] == "klein-pill-pulse",
+                                 live and bool(oracle["running"]), m["pulse"])
                 self.assertEqual(m["title"], oracle["title"])
-                self.assertEqual([s for s, _w in m["strip"]],
-                                 [s for s in FOLD_ORDER if oracle["counts"][s]])
-                total = sum(w for _s, w in m["strip"])
-                for s, w in m["strip"]:
-                    self.assertAlmostEqual(w / total, oracle["counts"][s] / count, delta=0.01, msg=s)
                 if placed:
                     self.assert_marker_placed(m["box"], card, cards, uid, placed)
+
+    def assert_toggle_clicks(self, uid):
+        """On the unfolded tree: ``uid``'s "−" shows only while its card is
+        hovered; a mouse click on it folds the card, one on its +N unfolds
+        it, each exactly once; Alt changes nothing (no Alt+click gesture)."""
+        page = self.browser.page
+        box = page.evaluate(TOGGLE_BOX, uid)
+        def shown(opacity, what):                   # once its 100 ms fade has run
+            page.wait_for_function(
+                "([u, o]) => (" + FOLD_MARKERS + ")().cards.find(c => c.uid === u).toggle === o",
+                arg=[uid, opacity], timeout=5000)
+            got = {c["uid"]: c["toggle"] for c in page.evaluate(FOLD_MARKERS)["cards"]}[uid]
+            self.assertEqual(got, opacity, what)
+
+        page.mouse.move(5, 5)
+        shown(0, "the − shows only on hover")
+        page.mouse.move(box["card"]["x"] + 10, box["card"]["y"] + 10)
+        shown(1, "hovered, the card shows its −")
+        knob = (box["knob"]["x"] + box["knob"]["width"] / 2,
+                box["knob"]["y"] + box["knob"]["height"] / 2)
+        page.mouse.click(*knob)
+        self.browser.wait_for_nodes(1)
+        self.assertEqual(len(self.browser.nodes()), 1, "the toggle folded the tree once")
+        page.mouse.click(*knob)                     # the +N, in the same spot
+        self.browser.wait_for_nodes(13)
+        self.assertEqual(len(self.browser.nodes()), 13, "the +N unfolded it once")
+        page.keyboard.down("Alt")
+        page.mouse.click(*knob)
+        page.keyboard.up("Alt")
+        self.browser.wait_for_nodes(1)
+        self.assertEqual(len(self.browser.nodes()), 1, "Alt+click folds just this card")
+        page.mouse.click(*knob)
+        self.browser.wait_for_nodes(13)
+        page.mouse.move(5, 5)
 
     def assert_marker_placed(self, box, card, cards, uid, layout):
         """A marker's ``box`` starts at its ``card``'s out-edge in ``layout``,
@@ -543,15 +1064,15 @@ class RenderTest(DashboardCase):
         with self.shared() as gw:
             b = self._open(gw, "recording")
             b.page.wait_for_function("bbGroupEls.MainTree && bbGroupEls.MainTree.rows.mission_phase")
-            for motion, fade in (("no-preference", "bb-fresh"), ("reduce", "bb-mark")):
+            for motion, fade in (("no-preference", "fresh"), ("reduce", "changed")):
                 with self.subTest(motion=motion):
                     b.page.emulate_media(reduced_motion=motion)
                     rows, model = self._watch_marks(b, gw, 3.5)
                     start = rows["tick"][0][0]
                     for key in ("tick", "robot_position"):
                         after = [cls for ms, _t, cls, *_r in rows[key] if ms > start + 3000]
-                        self.assertTrue(after and all("bb-stream" in cls for cls in after), key)
-                        self.assertFalse(any("bb-fresh" in cls or "bb-mark" in cls
+                        self.assertTrue(after and all("streaming" in cls for cls in after), key)
+                        self.assertFalse(any("fresh" in cls or "changed" in cls
                                              for cls in after), key)
                     changes = self._phase_changes(rows, model)
                     self.assertTrue(any(recent < BB_STREAMING for *_x, recent in changes),
@@ -560,19 +1081,19 @@ class RenderTest(DashboardCase):
                         if recent < BB_STREAMING:
                             self.assertIn(fade, cls, (t, recent))
                         else:
-                            self.assertIn("bb-stream", cls, (t, recent))
+                            self.assertIn("streaming", cls, (t, recent))
                             self.assertNotIn(fade, cls, (t, recent))
                     if motion == "reduce":
-                        self.assertFalse(any("bb-fresh" in r[2] for r in sum(rows.values(), [])))
+                        self.assertFalse(any("fresh" in r[2] for r in sum(rows.values(), [])))
                     self.assertEqual({r[3] for r in sum(rows.values(), [])},
                                      {"rgba(0, 0, 0, 0)"})
             b.page.emulate_media(reduced_motion="no-preference")
             if SHOTS_ON:
-                b.page.wait_for_function("!document.querySelector('#bb-panel .bb-fresh')",
+                b.page.wait_for_function("!document.querySelector('#bb-panel [data-fresh]')",
                                          timeout=15000)
                 b.screenshot("blackboard", "streaming")
                 b.page.wait_for_function(
-                    "bbGroupEls.MainTree.rows.mission_phase.row.classList.contains('bb-fresh')",
+                    "bbGroupEls.MainTree.rows.mission_phase.row.hasAttribute('data-fresh')",
                     timeout=15000)
                 b.screenshot("blackboard", "fresh_live")
 
@@ -586,11 +1107,11 @@ class RenderTest(DashboardCase):
                     GatewayProbe(robot.port, extra_args=args, poll_interval=0.05) as gw:
                 page = self._open(gw, source).page
                 page.wait_for_function(
-                    "bbGroupEls.MainTree?.rows.tick?.row.classList.contains('bb-stream')",
+                    "bbGroupEls.MainTree?.rows.tick?.row.dataset.mark === 'streaming'",
                     timeout=15000)
                 robot.quiet()
                 page.wait_for_function(
-                    "!document.querySelector('#bb-panel .bb-stream, #bb-panel .bb-mark')",
+                    "!document.querySelector('#bb-panel [data-mark]')",
                     timeout=6000)
                 paints = page.evaluate("() => boardPaints")
                 page.wait_for_timeout(1500)
@@ -609,11 +1130,11 @@ class RenderTest(DashboardCase):
                           ".map(([k, r]) => [k, r.tChange])); }")
             page.wait_for_function(
                 "Object.entries(bbGroupEls.MainTree.rows).some(([k, r]) =>"
-                " r.tChange !== window.__closedAt[k] && !r.row.classList.contains('bb-stream'))",
+                " r.tChange !== window.__closedAt[k] && r.row.dataset.mark !== 'streaming')",
                 timeout=20000)
             page.wait_for_timeout(2000)
             fading = page.evaluate("() => { const g = bbGroupEls.MainTree; g.toggle.click();"
-                                   " return [...g.body.querySelectorAll('.bb-fresh')]"
+                                   " return [...g.body.querySelectorAll('[data-fresh]')]"
                                    ".map(r => r.firstChild.textContent); }")
             self.assertEqual(fading, [])
 
@@ -622,13 +1143,11 @@ class RenderTest(DashboardCase):
         keys to stream, the static marks are exactly the keys the Model calls
         fresh and nothing fades. Half the moments are just after a change of a
         key with exactly BB_STREAMING changes in the last 3 s: streaming, so
-        unmarked. The writers of the marked keys hold the writer pulse, the
-        Fallback folded so that the ones it hides pulse on its card."""
+        unmarked."""
         with self.shared() as gw:
             b = self._open(gw, "recording")
             page = b.page
-            if page.get_attribute("#drawer-tab-timeline", "aria-selected") != "true":
-                page.click("#drawer-tab-timeline")
+            b.view("timeline")
             b.go_live()
             page.wait_for_function("KleinTimeline.debug().t1 - recordingStore.recording"
                                    ".segments.at(-1).bb.tStart > 8e6", timeout=15000)
@@ -644,11 +1163,6 @@ class RenderTest(DashboardCase):
             times = rng.sample(edges, min(10, len(edges)))
             times += [rng.uniform(lo, hi) for _ in range(20 - len(times))]
             ruler = page.locator("#tl-ruler").bounding_box()
-            # The Fallback folded: the pulses of the writers it hides
-            # (DoorClosed, PickLock) are on its card.
-            self.fold(4)
-            roles = links(page.evaluate("() => rootNodeSnapshot.data"), folded=(4,))[0]
-            pulsed = 0
             for t in times:
                 tl = page.evaluate("() => KleinTimeline.debug()")
                 page.mouse.click(tl["left"] + (t - tl["t0"]) * tl["width"] / tl["span"],
@@ -659,12 +1173,6 @@ class RenderTest(DashboardCase):
                     self.assertEqual((v["mode"], v["fading"]), ("paused", 0))
                     fresh = model.bb_fresh(v["seg"], v["t"])
                     self.assertEqual({tuple(m) for m in v["marked"]}, fresh)
-                    writers = {uid for ref in fresh for uid, role in roles.get(ref, {}).items()
-                               if role == "write"}
-                    self.assertEqual([set(v["pulses"][0]), v["pulses"][1]], [writers, []])
-                    pulsed += bool(writers)
-            self.assertTrue(pulsed, "no moment with a writer pulse")
-            self.fold(4)
             b.go_live()
 
     # -- hover links ----------------------------------------------------- #
@@ -673,12 +1181,19 @@ class RenderTest(DashboardCase):
         the folded Fallback: PickLock (under both) is outlined on the
         Fallback, the outermost, which also hides a reader (IsDoorClosed)
         and a writer (DoorClosed) of door_open. A hovered card folded by its
-        click marks the keys it now hides too. A row opens a breakdown only
-        for a value with fields: a short one opens nothing."""
+        toggle marks the keys it now hides too. Paused, each card with
+        ports, selected, lists them in the inspector as written, a
+        pointer's with the value its binding's entry holds at that moment
+        (the Model's, printed as the panel prints it); then keys are
+        selected (``_keys_in_the_inspector``)."""
         with self.shared() as gw:
             b = self._open(gw, "recording")
             b.page.wait_for_function("bbGroupEls['DoorClosed::7']"
                                      " && bbGroupEls['DoorClosed::7'].rows.lock_status")
+            # door_open has changed twice, for [ to step back over.
+            b.page.wait_for_function(
+                "(shownRecording().segments.at(-1).bb.keys.get('MainTree\\u0000door_open')"
+                "?.ts.length ?? 0) >= 3", timeout=30000)
             layout = b.page.evaluate("() => rootNodeSnapshot.data")
             self.assert_hover_links(layout)
             roles = links(layout, folded=(7, 4))[0]
@@ -692,27 +1207,250 @@ class RenderTest(DashboardCase):
             self.assertEqual(linked, links(layout, folded=(4,))[1][4])
             self.fold(4)
             page.evaluate(CARD_EVENT, [4, "mouseleave"])
-            for key, fields in (("door_open", False), ("target_pose", True)):
-                with self.subTest(breakdown=key):
-                    row = page.evaluate_handle(
-                        "(k) => bbGroupEls.MainTree.rows[k].row", key).as_element()
-                    row.click()
-                    got = page.evaluate("(k) => { const d = bbGroupEls.MainTree.rows[k].detail;"
-                                        " return [d.hidden, d.children.length > 0]; }",
-                                        key)
-                    self.assertEqual(got, [not fields, fields])
-                    row.click()
+            self._ports_in_the_inspector(b, gw, layout)
+
+    def _ports_in_the_inspector(self, b, gw, layout):
+        """The rest of test_hovering_links_keys_and_cards: the ports."""
+        b.page.mouse.move(5, 5)
+        b.key(" ")
+        b.page.wait_for_function("clock.mode === 'paused'")
+        try:
+            seg, t = b.page.evaluate("() => { const p = KleinCursor.cursorPos(clock,"
+                                     " performance.now(), shownRecording()); return [p.seg, p.t]; }")
+            summaries = b.value_summaries(Model(gw.require_debug_state()).bb_at(seg, t) or {})
+            resolved = 0
+            for node in _nodes(layout):
+                if not node.get("ports"):
+                    continue
+                with self.subTest(ports=node["name"]):
+                    b.click_card(node["uid"])
+                    self._settled(b)
+                    want = _ports(node, summaries)
+                    resolved += sum(value is not None for _port, value, _text in want)
+                    self.assertEqual(b.inspector()["ports"], want)
+            self.assertGreaterEqual(resolved, 3, "pos, door_open and goal have values")
+            self._keys_in_the_inspector(b, gw, layout, seg, t)
+        finally:
+            b.clear_selection()
+            b.go_live()
+
+    def _keys_in_the_inspector(self, b, gw, layout, seg, t):
+        """The rest of test_hovering_links_keys_and_cards, paused at (seg,
+        t): the panel's one header counts the keys. A key row's click
+        selects the key and never expands the row; the inspector shows its
+        value as the panel prints it, the value's fields (none for a plain
+        one), its board as the panel names it (the full path in the
+        tooltip) and its writers and readers, which the canvas outlines
+        (solid, dashed) while it is selected. [ and ] step to its changes
+        in the Model; a writer's click selects that node; Esc clears a
+        key."""
+        model = Model(gw.require_debug_state())
+        roles = links(layout)[0]
+        summaries = b.value_summaries(model.bb_at(seg, t) or {})
+        panel = b.blackboard()
+        self.assertEqual((panel["title"], panel["count"]),
+                         ("Blackboard", str(sum(len(keys) for keys in panel["boards"].values()))))
+        for board, key, label, fields in (("MainTree", "target_pose", "MainTree", True),
+                                          ("DoorClosed::7", "lock_status", "DoorClosed", False)):
+            with self.subTest(key=key):
+                b.click_key(board, key)
+                self.assertEqual(b.selection(), {"kind": "key", "board": board, "key": key})
+                self.assertEqual(b.board_row(board, key).bounding_box()["height"], 22,
+                                 "a click never expands the row")
+                self.assertEqual(b.blackboard()["selected"], [board, key])
+                got, want = b.inspector(), roles.get((board, key), {})
+                self.assertEqual((got["kind"], got["name"], got["sub"], got["value"]),
+                                 ("key", key, [label, board], summaries[board][key]))
+                self.assertEqual(bool(got["detail"]), fields, got["detail"])
+                self.assertEqual((sorted(got["writers"]), sorted(got["readers"])),
+                                 (sorted(u for u, r in want.items() if r == "write"),
+                                  sorted(u for u, r in want.items() if r == "read")))
+                b.page.mouse.move(5, 5)     # off the row: the selection outlines, not a hover
+                cards = {uid: role for uid, role, _dash in b.page.evaluate(LINKS)["cards"] if role}
+                self.assertEqual(cards, want, "the selected key's writers and readers, outlined")
+        b.click_key("MainTree", "door_open")
+        pos = "() => { const p = KleinCursor.cursorPos(clock, performance.now(), shownRecording());" \
+              " return [p.seg, p.t, clock.mode]; }"
+        first = model.key_change(seg, "MainTree", "door_open", t, -1)
+        second = model.key_change(seg, "MainTree", "door_open", first, -1)
+        stops = []
+        for key in ("[", "[", "]"):
+            self.assertTrue(b.key_acted(key), key)
+            stops.append(b.page.evaluate(pos))
+        self.assertEqual(stops, [[seg, first, "paused"], [seg, second, "paused"],
+                                 [seg, first, "paused"]])
+        self.assertTrue(b.inspector()["steps"][0], "◀ steps back to the second")
+        self.assertEqual(b.selection(), {"kind": "key", "board": "MainTree", "key": "door_open"})
+        b.click_key("DoorClosed::7", "lock_status")
+        b.screenshot(SHOTS, "key_selected")
+        uid = next(u for u, r in roles[("DoorClosed::7", "lock_status")].items() if r == "write")
+        b.click_inspector_link(uid)
+        self.assertEqual((b.selection(), b.inspector()["uid"]), ({"kind": "node", "uid": uid}, uid))
+        b.click_key("DoorClosed::7", "lock_status")
+        self.assertTrue(b.key_acted("Escape"))
+        b.next_frame()
+        self.assertEqual((b.selection(), b.inspector(), b.blackboard()["selected"]),
+                         (None, None, None), "Esc clears a key")
+
+    # -- the inspector's activity ---------------------------------------- #
+    def test_the_inspector_shows_activity_and_facts_at_the_cursor(self):
+        """Paused, a node's strip is its Timeline row over the window with a
+        pin per failure and the cursor line, the facts under it the Model's
+        (``node_facts``): running, at a failure (a press on its pin goes
+        exactly there, the pin current, the ports what the node saw then)
+        and idle; a press elsewhere puts the cursor there; ‹ › step to its
+        changes. A key's strip is a sparkline (a number), labelled segments
+        (a string) or change ticks (an object), its facts the Model's
+        (``key_facts``) and its writers' and readers' marks what their cards
+        say. The panel stays a full-height column, and shows all it holds."""
+        with self.shared() as gw:
+            b = self._open(gw, "recording")
+            # A whole lap: the Sequence (1) has finished and gone idle.
+            b.page.wait_for_function("kleinDebug().stateAtHead['1']?.from", timeout=30000)
+            b.page.mouse.move(5, 5)
+            b.key(" ")
+            b.page.wait_for_function("clock.mode === 'paused'")
+            try:
+                model = Model(gw.require_debug_state())
+                layout = b.page.evaluate("() => rootNodeSnapshot.data")
+                self._node_activity(b, model, layout)
+                self._key_activity(b, model)
+            finally:
+                b.clear_selection()
+                b.go_live()
+
+    _CURSOR = ("() => { const p = KleinCursor.cursorPos(clock, performance.now(), shownRecording());"
+               " const w = KleinWindow.get(); return [p.seg, p.seq, p.t, w.t0, w.t1]; }")
+
+    @staticmethod
+    def _column_end(b):
+        """Where the inspector's column ends in the Tree view: on the
+        zoomed-in strip, above the bar."""
+        return b.zoom_buttons()["clear"]["zoomed"]["y"]
+
+    def _seek(self, b, t):
+        b.page.evaluate("(t) => seek(KleinCursor.pauseAt(shownRecording(), t))", t)
+        b.next_frame()
+
+    def assert_node_activity(self, b, model, uid, what):
+        """The selected node's strip and facts at the cursor, as the Model
+        says; returns (seg, seq, t, the inspector)."""
+        seg, seq, t, t0, t1 = b.page.evaluate(self._CURSOR)
+        got = b.inspector()
+        want = model.node_facts(seg, uid, seq, t, t0, t1)
+        counts = [want["ok"], want["bad"]] if want["ok"] or want["bad"] else None
+        self.assertEqual(got["facts"], {"lead": want["lead"], "counts": counts}, what)
+        strip = got["strip"]
+        tree = model.segments[seg][0]["layout_id"]        # its row joins the segments of its tree
+        fails = [iv[0] for s, _records in model.segments.values() if s["layout_id"] == tree
+                 for iv in model.intervals(s["id"], uid, t0, t1)[1:] if iv[2] == 3]
+        self.assertEqual((strip["kind"], strip["t0"], strip["t1"]), ("node", t0, t1), what)
+        self.assertEqual(sum(1 for shape, _s in strip["shapes"] if shape == "pin"), len(fails), what)
+        self.assertEqual(strip["current"], t in fails, what)
+        self.assertAlmostEqual(strip["cursor"], (t - t0) * strip["box"]["width"] / (t1 - t0), delta=0.6)
+        self.assertTrue(got["fits"], f"{what}: all of it shown")
+        self.assertEqual(got["box"]["bottom"], self._column_end(b), f"{what}: down to the bar")
+        return seg, seq, t, got
+
+    def _node_activity(self, b, model, layout):
+        seg, _seq, t, t0, _t1 = b.page.evaluate(self._CURSOR)
+        t0 = max(t0, model.segments[seg][0]["t_begin"])     # the window's recorded part
+        ivs = model.intervals(seg, 11, t0, t)
+        script = model.intervals(seg, 2, t0, t)
+        run = max((iv for iv in ivs if iv[2] == 1), key=lambda iv: iv[1] - iv[0])
+        b.select(11)
+        with self.subTest("running"):
+            self._seek(b, (run[0] + run[1]) // 2)
+            got = self.assert_node_activity(b, model, 11, "running")[3]
+            self.assertTrue(got["facts"]["lead"].startswith("Running "), got["facts"])
+            self.assertEqual(got["sub"], ["#11", ""])
+        with self.subTest("a press on a pin: at the failure"):
+            fail = next(iv[0] for iv in reversed(ivs) if iv[2] == 3)
+            b.click_inspector_strip(fail)
+            seg, _seq, t, got = self.assert_node_activity(b, model, 11, "failed")
+            self.assertEqual(t, fail, "exactly on the failure")
+            self.assertTrue(got["facts"]["lead"].startswith("Failure after "), got["facts"])
+            node = _find_with_path(layout, 11)[0]
+            summaries = b.value_summaries(model.bb_at(seg, t) or {})
+            self.assertEqual(got["ports"], _ports(node, summaries), "what it saw then")
+            b.screenshot(SHOTS, "inspector_failed")
+        with self.subTest("‹ › step its changes"):
+            seg, seq, _t, got = self.assert_node_activity(b, model, 11, "at the failure")
+            changes = model.changes(seg, 11)
+            self.assertEqual(got["steps"], [any(c < seq for c in changes), any(c > seq for c in changes)])
+            b.click_inspector_step(-1)
+            self.assertEqual(b.page.evaluate(self._CURSOR)[1], max(c for c in changes if c < seq))
+            self.assert_node_activity(b, model, 11, "a change back")
+            b.click_inspector_step(1)
+            self.assertEqual(b.page.evaluate(self._CURSOR)[1], seq)
+        with self.subTest("a press away from the pins puts the cursor there"):
+            calm = max(ivs, key=lambda iv: iv[1] - iv[0])       # no failure inside it
+            mid = (calm[0] + calm[1]) // 2
+            b.click_inspector_strip(mid)
+            _seg, _seq, t, w0, w1 = b.page.evaluate(self._CURSOR)
+            width = b.inspector()["strip"]["box"]["width"]
+            self.assertLessEqual(abs(t - mid), (w1 - w0) / width, "within a pixel's time")
+        with self.subTest("idle"):
+            idle = next(iv for iv in reversed(script) if iv[2] >= 10 and iv[1] > iv[0])
+            b.select(2)
+            self._seek(b, (idle[0] + idle[1]) // 2)
+            got = self.assert_node_activity(b, model, 2, "idle")[3]
+            self.assertTrue(got["facts"]["lead"].startswith("Last run "), got["facts"])
+
+    def _key_activity(self, b, model):
+        for key, kind, shape in (("distance_to_goal", "number", "spark"), ("mission_phase", "enum", "seg"),
+                                 ("robot_position", "object", "tick")):
+            with self.subTest(key=key):
+                b.click_key("MainTree", key)
+                seg, _seq, t, t0, t1 = b.page.evaluate(self._CURSOR)
+                got = b.inspector()
+                want = model.key_facts(seg, "MainTree", key, t, t0, t1)
+                self.assertEqual(got["facts"], {"lead": want["lead"], "counts": want["count"]})
+                self.assertEqual(got["sub"], ["MainTree", "MainTree"])
+                self.assertEqual(got["strip"]["kind"], kind)
+                shapes = [value for s, value in got["strip"]["shapes"] if s == shape]
+                self.assertTrue(shapes, got["strip"]["shapes"])
+                if kind == "enum":
+                    self.assertIn(got["value"], shapes, "the cursor's value is a segment")
+                b.screenshot(SHOTS, f"inspector_{kind}")
+                if kind == "object":
+                    self.assertEqual(f"{len(shapes)} change{'s' * (len(shapes) != 1)}", want["count"],
+                                     "a tick per change")
+                labels = {n["uid"]: n["label"] for n in b.nodes()}
+                self.assertEqual(got["marks"], [labels[u] for u in got["writers"] + got["readers"]])
+                self.assertTrue(got["fits"], "all of it shown")
+                self.assertEqual(got["box"]["bottom"], self._column_end(b), "down to the bar")
 
     # -- pulse, outage --------------------------------------------------- #
+    def assert_running_path(self, what):
+        """The lit edges and stubs are the running path (``running_path``) of
+        the state, layout and folds painted, read in one task."""
+        got = self.browser.page.evaluate(RUNNING_PATH)
+        edges, stubs = running_path(got["layout"], got["displayed"], set(got["folded"]))
+        self.assertEqual((set(got["edges"]), set(got["stubs"])), (edges, stubs), what)
+        return edges, stubs
+
     def test_the_pulse_freezes_and_an_outage_keeps_the_last_state(self):
+        """Live, a Running card's cap spins and the edges into the Running
+        cards are lit (and the stub into a fold hiding one); in the past and
+        in an outage the caps stand still, and the last state stays painted,
+        lit path included. In the outage the bar says Offline, no time shown,
+        the live box's tooltip counting the seconds since the robot was last
+        seen, and the recorder shows the slashed ring."""
         with MockTarget() as robot:
             with GatewayProbe(robot.port) as gw:
                 b = self._open(gw, "recording")
                 b.page.wait_for_function(
-                    "document.querySelectorAll('#canvas .node-rect.running').length > 0")
+                    "document.querySelectorAll('#canvas g.node[data-status=\"RUNNING\"]').length > 1")
                 live = b.page.evaluate(_PULSE)
                 self.assertTrue(live["animations"])
-                self.assertEqual(set(live["animations"]), {"klein-pulse"})
+                self.assertEqual(set(live["animations"]), {"klein-spin"})
+                self.assertTrue(self.assert_running_path("live")[0], "nothing lit")
+                b.page.wait_for_function("kleinDebug().displayed['11']?.status === 'RUNNING'",
+                                         timeout=15000)
+                self.fold(7)                        # DoorClosed hides the Running PickLock
+                self.assert_running_path("a fold hiding a Running node")
+                self.fold(7)
                 self.assertFalse(b.page.evaluate(
                     "() => document.body.classList.contains('viewing-past')"))
 
@@ -736,6 +1474,16 @@ class RenderTest(DashboardCase):
                 stale = b.page.evaluate(_PULSE)
                 self.assertTrue(stale["stale"])
                 self.assertEqual(set(stale["animations"]) - {"none"}, set(), "still pulsing")
+                offline, rec = b.bar(), b.recorder()
+                self.assertEqual((offline["mode"], offline["goLive"]), ("offline", False))
+                self.assertEqual((offline["live"]["state"], offline["live"]["word"]), ("offline", "Offline"))
+                self.assertRegex(offline["live"]["title"], r"^Last seen \d+ s ago\n.")
+                self.assertEqual((rec["state"], rec["mark"], rec["red"]), ("offline", "slashed", False))
+                self.assertEqual((offline["time"], b.flag()), ("", None), "offline: no time shown")
+                seen = lambda title: int(title.split()[2])          # noqa: E731
+                later = b.wait_live_title_change(offline["live"]["title"])
+                self.assertGreater(seen(later["live"]["title"]), seen(offline["live"]["title"]),
+                                   "the time since seen counts on")
                 # No step back: the last state painted stays painted, and it is
                 # the recording's head.
                 painted = b.page.evaluate(f"() => __painted.slice({max(mark - 1, 0)})")
@@ -747,10 +1495,17 @@ class RenderTest(DashboardCase):
                 self.assertEqual(snap["displayed"], head)
                 same = state_matches(snap["state"], head, allow_was_vs_idle=False)
                 self.assertTrue(same, same.detail)
-                # The RUNNING cards keep their colour, just not the pulse.
+                # The RUNNING cards keep their colour, just not the spin.
                 self.assertEqual(len(stale["animations"]),
                                  sum(e["status"] == "RUNNING" for e in head.values()),
                                  "the RUNNING cards lost their colour")
+                self.assert_running_path("an outage")
+                # Desaturated, an open card's "−" still shows only on hover.
+                b.page.mouse.move(5, 5)
+                toggles = [c["toggle"] for c in b.page.evaluate(FOLD_MARKERS)["cards"]
+                           if c["toggle"] is not None and not c["marker"]]
+                self.assertTrue(toggles)
+                self.assertEqual(set(toggles), {0}, "stale, the − shows unhovered")
                 b.screenshot(SHOTS, "disconnected")
 
     @contextlib.contextmanager
@@ -771,8 +1526,7 @@ class RenderTest(DashboardCase):
 
     def _stop_until_pinged(self, b, gw, pings):
         gw.stop()
-        b.page.wait_for_function(
-            "!document.getElementById('conn-dot').classList.contains('online')")
+        b.page.wait_for_function(f"{MODE} === 'offline'")
         # Two pings, 2 s apart: past the old code's 2 s WebSocket retry.
         deadline = time.monotonic() + 8
         while len(pings) < 2 and time.monotonic() < deadline:
@@ -829,9 +1583,39 @@ class RenderTest(DashboardCase):
             for name, shown in names:               # a long name ends in "…"
                 self.assertTrue(name.startswith(shown.rstrip("…")),
                                 f"another tree's card shows {shown!r} for {name!r}")
-            b.page.wait_for_function("!document.getElementById('canvas').__transition")
+            b.settle()
             self.assertNotEqual(b.page.evaluate(_TRANSFORM), moved,
                                 "another tree kept the old tree's camera")
+
+    def test_a_restarted_gateway_replaces_the_recording_and_its_cursor(self):
+        # A new gateway process is a new session: its recording replaces the
+        # mirror and a paused cursor goes live, since its segment and seq
+        # numbers start over and would name other events; one that doesn't
+        # record (--record-buffer 0) leaves no recording to show.
+        pause = "() => { const r = shownRecording(); seek(KleinCursor.pauseAt(r, r.tMin)); }"
+        with MockTarget() as robot, GatewayProbe(robot.port) as gw:
+            b = self._open(gw, "recording")
+            for args in ([], ["--record-buffer", "0"]):
+                with self.subTest(args=args):
+                    statuses = b.page.evaluate("() => __kleinProbe.types.status || 0")
+                    gw.stop()
+                    b.page.wait_for_function(f"{MODE} === 'offline'")
+                    b.page.evaluate(pause)
+                    b.next_frame()
+                    self.assertEqual(b.page.evaluate("clock.mode"), "paused")
+                    origin = b.page.evaluate("() => shownRecording().tOrigin")
+                    gw.args += args
+                    gw.restart()
+                    b.wait_for_status_frames(statuses + 1)
+                    if not args:
+                        b.page.wait_for_function(f"shownRecording()?.backfillDone"
+                                                 f" && shownRecording().tOrigin !== {origin}")
+                    b.next_frame()
+                    if args:
+                        self.assertTrue(b.page.evaluate("shownRecording() === null"))
+                        self.assertEqual(b.page.evaluate("kleinDebug().displaySource"), "frames")
+                    else:
+                        self.assertEqual(b.page.evaluate("clock.mode"), "live")
 
     def test_a_tab_reloads_when_klein_comes_back_with_a_changed_dashboard(self):
         # Old JS must not talk to a new gateway: klein restarted with changed

@@ -1,12 +1,15 @@
 // ui.js — the dashboard's toolkit: the DOM helpers every view uses (a
-// pointer drag, a panel dragged to size and folded to a strip, writes that
-// skip what is unchanged, keyed reconciliation of a list, a restarted
-// animation, the reader's reduced-motion preference) and the words times,
-// spans, counts and sizes are written in. Generic: it knows no view and
-// keeps no state of its own. The drawer, its Log and transport, the
-// Timeline, the overview, the tree, the blackboard panel and app.js import
+// pointer drag, a panel dragged to size and folded to a strip, a stored
+// choice that survives blocked storage, writes that skip what is
+// unchanged, a new element, keyed reconciliation of a list, a restarted
+// animation, the reader's reduced-motion preference, where the focus is for
+// the keys). The words times,
+// counts and sizes are written in are format.js's. Generic: it knows no view
+// and keeps no state of its own. The bar, the recorder, the Log, the
+// Timeline, its splitters, the overview, the tree, the blackboard panel,
+// the rail, its popovers, the inspector, the cursor flag and app.js import
 // it; it imports nothing.
-// See docs/architecture.md, "The sidebar" and "The drawer".
+// See docs/architecture.md, "The sidebar", "Views" and "The bar and strips".
 
 // ------------------------------------------------------------------ //
 // Pointer drags and panels
@@ -43,20 +46,22 @@ function dragEdge(edge, axis, size, onMove, onEnd) {
     });
 }
 
-// A mouse click on a button inside el lets go of the focus, so the keys
-// (Space above all, R/F) work right away; a key press keeps it there.
+// A mouse click on a button, disclosure or choice inside el lets go of the
+// focus, so the keys (Space and the arrows above all) work right away; a key
+// press keeps it there.
 function blurOnClick(el) {
     el.addEventListener("click", (event) => {
-        const button = event.target.closest("button");
-        if (button && event.detail) button.blur();
+        const control = event.target.closest("button, summary, input[type=radio], input[type=checkbox]");
+        if (control && event.detail) control.blur();
     });
 }
 
-// A panel dragged to size on one edge and folded to a strip by its button or
-// a double-click on that edge, remembered in localStorage: the drawer
-// (drawer.js) and the sidebar (app.js). Its shown size goes in a custom
-// property on <html>, so whatever sits beside it follows in CSS alone.
-//   el, handle, button  the panel, its edge, its fold button
+// A panel dragged to size on one edge and folded by its button, a
+// double-click on that edge or toggle(), remembered in localStorage: the
+// sidebar and the Timeline view's two splitters (splits.js). Its shown
+// size goes in a custom property on <html>, so whatever sits beside it
+// follows in CSS alone.
+//   el, handle, button  the panel, its edge, its fold button (or none)
 //   key, sizeName       the storage key, holding {[sizeName]: px, collapsed}
 //   cssVar              the custom property
 //   axis, grow          the drag axis ("x" or "y"), +1 or -1: the way it grows
@@ -66,23 +71,24 @@ function blurOnClick(el) {
 //                       aria-label with ariaLabel
 //   onResize()          after every change of the shown size
 //   onFold(before)      after a fold or an unfold, with the size shown before
-// Returns {shown(), collapsed()}.
-function pane({ el, handle, button, key, sizeName, cssVar, axis, grow, initial, clamp, strip,
-                labels, ariaLabel = false, onResize = () => {}, onFold = () => {} }) {
+//   double()            what a double-click on the edge does instead of
+//                       folding (the Log | map splitter halves)
+// Returns {shown(), collapsed(), toggle(), resize(px)}: resize opens it at
+// px, clamped, and remembers that.
+function pane({ el, handle, button = null, key, sizeName, cssVar, axis, grow, initial, clamp,
+                strip, labels = ["", ""], ariaLabel = false, onResize = () => {},
+                onFold = () => {}, double = null }) {
     let size = initial;
     let collapsed = false;
-    // Storage can be missing or throw (a private window, blocked site data);
-    // the panel then just starts at its default every time.
+    let saved = null;
     try {
-        const saved = JSON.parse(localStorage.getItem(key));
-        if (saved && Number.isFinite(saved[sizeName])) size = saved[sizeName];
-        if (saved) collapsed = Boolean(saved.collapsed);
-    } catch (e) { /* defaults */ }
+        saved = JSON.parse(stored(key));
+    } catch (e) { /* a stray value: the defaults */ }
+    if (saved && Number.isFinite(saved[sizeName])) size = saved[sizeName];
+    if (saved) collapsed = Boolean(saved.collapsed);
 
     function save() {
-        try {
-            localStorage.setItem(key, JSON.stringify({ [sizeName]: size, collapsed }));
-        } catch (e) { /* not remembered, still works */ }
+        store(key, JSON.stringify({ [sizeName]: size, collapsed }));
     }
 
     const shown = () => (collapsed ? strip() : clamp(size));
@@ -90,6 +96,7 @@ function pane({ el, handle, button, key, sizeName, cssVar, axis, grow, initial, 
     function apply() {
         document.documentElement.style.setProperty(cssVar, `${shown()}px`);
         el.classList.toggle("collapsed", collapsed);
+        if (!button) return;
         const label = labels[collapsed ? 1 : 0];
         button.setAttribute("aria-expanded", String(!collapsed));
         if (ariaLabel) button.setAttribute("aria-label", label);
@@ -105,18 +112,64 @@ function pane({ el, handle, button, key, sizeName, cssVar, axis, grow, initial, 
         onFold(before);
     }
 
-    dragEdge(handle, axis, () => (axis === "x" ? el.offsetWidth : el.offsetHeight), (from, d) => {
+    function resize(px) {
         collapsed = false;
-        size = clamp(from + grow * d);
+        size = clamp(px);
         apply();
         onResize();
-    }, save);
-    handle.addEventListener("dblclick", toggle);
-    button.addEventListener("click", toggle);
-    blurOnClick(button);
+    }
+
+    dragEdge(handle, axis, () => (axis === "x" ? el.offsetWidth : el.offsetHeight),
+             (from, d) => resize(from + grow * d), save);
+    handle.addEventListener("dblclick", () => (double ? double() : toggle()));
+    if (button) {
+        button.addEventListener("click", toggle);
+        blurOnClick(button);
+    }
     window.addEventListener("resize", apply);   // the limits follow the window
     apply();
-    return { shown, collapsed: () => collapsed };
+    return {
+        shown, collapsed: () => collapsed, toggle,
+        resize: (px) => {
+            resize(px);
+            save();
+        },
+    };
+}
+
+// Where the focus is, as keys.js reads it (KleinKeys.resolve's focus): a
+// text field keeps every key (the search field all but its own and Esc), a
+// choice (a radio, a settings segment, a checkbox) its arrows and Space, a
+// button or disclosure its Space.
+function focusKind(target) {
+    if (!target.closest) return null;           // the window, for a dispatched event
+    if (target.id === "find-input") return "search";
+    if (target.closest("textarea, select, [contenteditable]")) return "text";
+    if (target.closest('[role="radio"]')) return "choice";
+    const input = target.closest("input");
+    if (input) return input.type === "radio" || input.type === "checkbox" ? "choice" : "text";
+    return target.closest("button, summary") ? "button" : null;
+}
+
+// ------------------------------------------------------------------ //
+// Stored choices
+// ------------------------------------------------------------------ //
+// localStorage can be missing or throw (a private window, blocked site
+// data): a read then finds nothing and a write is dropped, so every choice
+// starts at its default and still works, unsaved. The panels' sizes, the
+// view and the settings are kept this way.
+function stored(key) {
+    try {
+        return localStorage.getItem(key);
+    } catch (e) {
+        return null;
+    }
+}
+
+function store(key, value) {
+    try {
+        localStorage.setItem(key, value);
+    } catch (e) { /* not remembered, still works */ }
 }
 
 // ------------------------------------------------------------------ //
@@ -137,11 +190,26 @@ function setStyle(el, name, value) {
     if (el.style[name] !== value) el.style[name] = value;
 }
 
+// A new element: tag, its class (or ""), its text (or none).
+function el(tag, className, text) {
+    const e = document.createElement(tag);
+    if (className) e.className = className;
+    if (text !== undefined) e.textContent = text;
+    return e;
+}
+
 // Add cls to el, restarting its animation if one is in flight.
 function restartClass(el, cls) {
     el.classList.remove(cls);
     void el.getBoundingClientRect();
     el.classList.add(cls);
+}
+
+// The same for an attribute (a blackboard row's data-fresh fade).
+function restartAttr(el, name) {
+    el.removeAttribute(name);
+    void el.getBoundingClientRect();
+    el.setAttribute(name, "");
 }
 
 // Reconcile `container`'s children with `keys`, in that order, through
@@ -173,76 +241,13 @@ function syncKeyed(container, keys, cache, create, update) {
 }
 
 // Whether the reader asked the system for reduced motion: the camera then
-// moves at once, and nothing on the blackboard fades or pulses.
+// moves at once, and nothing on the blackboard fades.
 const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
 function reducedMotion() {
     return motion.matches;
 }
 
-// ------------------------------------------------------------------ //
-// Words
-// ------------------------------------------------------------------ //
-// Robot time of day (the recording's timestamps are absolute wall-clock µs,
-// as in the saved file names): "14:03:22" and `digits` (0 to 6) of the second,
-// the µs grouped in threes: "14:03:22.201 030" at 6. Without `hours`, from
-// the minutes on: "03:22.5".
-function formatClock(t, digits, hours = true) {
-    const d = new Date(Math.floor(t / 1000));
-    const two = (n) => String(n).padStart(2, "0");
-    const fraction = String(t % 1e6).padStart(6, "0").slice(0, digits);
-    return (hours ? `${two(d.getHours())}:` : "") + `${two(d.getMinutes())}:${two(d.getSeconds())}`
-        + (digits ? "." : "")
-        + (fraction.length > 3 ? `${fraction.slice(0, 3)} ${fraction.slice(3)}` : fraction);
-}
-
-// A transition's time in the Log and the transport's clock: "14:03:22.201 030".
-function formatTime(t) {
-    return formatClock(t, 6);
-}
-
-// The gap to the previous row: "16 µs", "2.5 ms", "500 ms", "1.20 s", "3.5 min".
-function formatDelta(us) {
-    if (us < 1e3) return `${us} µs`;
-    if (us < 1e4) return `${(us / 1e3).toFixed(1)} ms`;
-    if (us < 1e6) return `${Math.round(us / 1e3)} ms`;
-    if (us < 6e7) return `${(us / 1e6).toFixed(us < 1e7 ? 2 : 1)} s`;
-    return `${(us / 6e7).toFixed(1)} min`;
-}
-
-// The Timeline's window length: "10 s", "500 ms", "1.25 s", "200 µs", "10 min".
-function formatWindow(us) {
-    const short = (v) => String(Number(v.toPrecision(3)));
-    if (us < 1e3) return `${Math.round(us)} µs`;
-    if (us < 1e6) return `${short(us / 1e3)} ms`;
-    if (us < 6e7) return `${short(us / 1e6)} s`;
-    return `${short(us / 6e7)} min`;
-}
-
-// How much is kept, as the recorder pill says it: "42 s", "10 min", "1 h 5 min".
-function formatKept(us) {
-    const seconds = us / 1e6;
-    if (seconds < 60) return `${Math.floor(seconds)} s`;
-    const minutes = Math.round(seconds / 60);
-    if (minutes < 60) return `${minutes} min`;
-    return `${Math.floor(minutes / 60)} h` + (minutes % 60 ? ` ${minutes % 60} min` : "");
-}
-
-function formatCount(n) {
-    if (n < 1000) return String(n);
-    if (n < 1e4) return `${(n / 1e3).toFixed(1)}k`;
-    if (n < 1e6) return `${Math.round(n / 1e3)}k`;
-    return `${(n / 1e6).toFixed(1)}M`;
-}
-
-function formatBytes(bytes) {
-    if (bytes < 500) return "<1 kB";        // rounds to 0 kB: there is something
-    if (bytes < 1e6) return `${Math.round(bytes / 1e3)} kB`;
-    if (bytes < 1e7) return `${(bytes / 1e6).toFixed(1)} MB`;
-    return `${Math.round(bytes / 1e6)} MB`;
-}
-
 export {
-    drag, dragEdge, blurOnClick, pane, setText, setAttr, setStyle, restartClass, syncKeyed,
-    reducedMotion, formatClock, formatTime, formatDelta, formatWindow, formatKept, formatCount,
-    formatBytes,
+    drag, blurOnClick, focusKind, pane, stored, store, setText, setAttr, setStyle, el, restartClass, restartAttr,
+    syncKeyed, reducedMotion,
 };

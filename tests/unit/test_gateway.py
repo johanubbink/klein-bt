@@ -204,7 +204,8 @@ class RobotStateTest(GatewayTestCase):
     def test_initial_state_is_disconnected(self):
         self.assertEqual(self.gw.robot_state,
                          {"connected": False, "recording": "off",      # --record-buffer 0
-                          "detail": "Connecting to robot at tcp://127.0.0.1:1667…"})
+                          "detail": "Connecting to robot at tcp://127.0.0.1:1667…",
+                          "endpoint": "tcp://127.0.0.1:1667"})
         recording = new_gateway(self, recording=Recording())
         self.assertEqual(recording.robot_state["recording"], "on")
 
@@ -432,7 +433,7 @@ class TreeSwapTest(unittest.IsolatedAsyncioTestCase):
         # so the canvas has already redrawn by the time it explains why. Only
         # the next poll's status, under the UUID the handshake adopted, streams.
         self.assertEqual(self.types(), ["layout", "notice", "status"])
-        self.assertIn("new behaviour tree", self.frames[1]["text"])
+        self.assertEqual(self.frames[1]["text"], "New behaviour tree loaded")
         # A dashboard that connects now gets the new layout, but not the old
         # tree's values (stale), nor the notice: unlike every other frame it
         # is never cached, since it reports something the client didn't see.
@@ -523,11 +524,18 @@ class TreeSwapTest(unittest.IsolatedAsyncioTestCase):
         # The blackboard poller does not detect swaps, so one can land while its
         # request is in flight. See the guard in blackboard_poller for why the
         # reply must then be dropped rather than cached.
+        # Or the reply comes from the new publisher before the status poller
+        # has seen it: its UUID says so.
         swap = parse_layout(MODEL_LESS_XML, 2)
-        self.robot.on_request[1] = lambda _r: setattr(self.gw, "tree", swap)
-        await self.run_poller(limit=1, poller=self.gw.blackboard_poller)
-        self.assertEqual(self.types(), [])
-        self.assertEqual(await self.connect(), ["layout", "robot"])
+        cases = [("swapped in flight", lambda _r: setattr(self.gw, "tree", swap)),
+                 ("another publisher's reply", lambda r: setattr(r, "uuid", UUID_B))]
+        for label, change in cases:
+            with self.subTest(label):
+                await self.fresh_gateway()
+                self.robot.on_request[1] = change
+                await self.run_poller(limit=1, poller=self.gw.blackboard_poller)
+                self.assertEqual(self.types(), [])
+                self.assertEqual(await self.connect(), ["layout", "robot"])
 
 
 class RecordingGatewayTest(unittest.IsolatedAsyncioTestCase):
@@ -595,6 +603,13 @@ class RecordingGatewayTest(unittest.IsolatedAsyncioTestCase):
         self.assertLessEqual(ts[-1], time.monotonic() * 1e6)
 
     async def test_a_tree_swap_starts_a_segment_with_a_new_layout(self):
+        # Between two polls, or between a poll's S and its t: the drain that
+        # reaches the new publisher is dropped, not recorded into the old tree.
+        for label, at, drained in (("between polls", 6, 1), ("between S and t", 5, 0)):
+            with self.subTest(label):
+                await self.check_tree_swap(at, drained)
+
+    async def check_tree_swap(self, at, drained):
         robot = FakeRobot(limit=11)
         gw = self.make_gateway(robot)
 
@@ -605,7 +620,7 @@ class RecordingGatewayTest(unittest.IsolatedAsyncioTestCase):
             # the handshake arms, before the layout goes out.
             r.on_letter["r"] = lambda _r: gw._take_blackboard({"MainTree": {"x": 1}},
                                                               time.monotonic())
-        robot.on_request[6] = swap
+        robot.on_request[at] = swap
         robot.drains = [[(5, 1, 1)], [(7, 3, 1)]]
         gw.clients = {object()}
         frames = await self.run_gateway(gw)
@@ -615,6 +630,7 @@ class RecordingGatewayTest(unittest.IsolatedAsyncioTestCase):
         self.assertIs(second.layout, gw.tree)
         self.assertEqual([[s.id for s in run] for run in rec.runs()], [[0], [1]])
         self.assertEqual(rec.gaps, [])
+        self.assertEqual(first.head_seq, drained)
         self.assertEqual(second.head_seq, 1)            # drained after the swap
         # Recording adds no frame types for the browser.
         types = [f["type"] for f in frames]
@@ -679,7 +695,7 @@ class RecordingGatewayTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.seq(plain), "TSSSSS")
         self.assertEqual([f for f in frames if f["type"] == "status"],
                          [f for f in plain_frames if f["type"] == "status"])
-        # The drawer is told why there is no recording.
+        # The recorder is told why there is no recording.
         self.assertEqual([f["recording"] for f in frames if f["type"] == "robot"],
                          ["on", "unsupported"])
         self.assertEqual({f["recording"] for f in plain_frames if f["type"] == "robot"}, {"off"})

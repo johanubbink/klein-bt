@@ -52,7 +52,7 @@ from .btlog import BtlogError, load_btlog, read_btlog
 from .layout import parse_layout
 from .recorder import Recorder
 from .recording import BlackboardDiff
-from .robot_link import REQUEST_TIMEOUT, RobotLink, RobotRefused, RobotTimeout
+from .robot_link import REQUEST_TIMEOUT, RobotLink, RobotRefused, RobotTimeout, tree_changed
 from .routes import STATIC_DIR, Routes, is_loopback
 from .streaming import Streamer
 
@@ -62,18 +62,6 @@ from .streaming import Streamer
 POLL_INTERVAL = 0.1
 BLACKBOARD_POLL_INTERVAL = 0.5  # 2 Hz blackboard poll — values change slower than status
 LAYOUT_RETRY_MAX = 5.0          # cap on handshake retry backoff
-
-
-def tree_changed(loaded, uuid):
-    """True when a reply's tree ``uuid`` differs from ``loaded``, the UUID the
-    loaded tree came from. ``None`` on either side (a header too short to
-    carry one, or no tree loaded yet) is never a change.
-
-    Deliberately *pure*: ``fetch_layout`` is the only writer of the loaded
-    UUID, so a re-handshake that fails keeps mismatching instead of leaving
-    the gateway believing a tree it never loaded.
-    """
-    return uuid is not None and loaded is not None and uuid != loaded
 
 
 class LiveBlackboard:
@@ -198,11 +186,15 @@ class KleinGateway:
 
     @property
     def robot_state(self):
-        """The ``robot`` frame's fields: reachability, and what the drawer says
-        about recording: the recorder's ``"on"``, ``"off"`` (--record-buffer
-        0) or ``"unsupported"``, or ``"file"`` (an opened file: no robot)."""
+        """The ``robot`` frame's fields: reachability in words and the robot's
+        address (the canvas waits for it; none for an opened file), and what
+        the dashboard's recorder says about recording: the recorder's
+        ``"on"``, ``"off"`` (--record-buffer 0) or ``"unsupported"``, or
+        ``"file"`` (an opened file: no robot)."""
+        file = self._file is not None
         return {"connected": self._robot_connected, "detail": self._robot_detail,
-                "recording": "file" if self._file is not None else self.recorder.state}
+                "endpoint": "" if file else self.robot_endpoint,
+                "recording": "file" if file else self.recorder.state}
 
     def _publish_robot_state(self):
         """Push the ``robot`` frame to dashboards when it changed.
@@ -234,8 +226,7 @@ class KleinGateway:
         if await self.fetch_layout():   # False when the tree came back unchanged
             # After the layout, so the canvas has already redrawn by the time the
             # note explains why.
-            self._broadcast_notice(
-                "The robot loaded a new behaviour tree — reloaded.")
+            self._broadcast_notice("New behaviour tree loaded")
 
     def open_file(self, path):
         """Show a saved ``.btlog`` instead of a robot. Its
@@ -295,8 +286,10 @@ class KleinGateway:
                 # place and the mismatch keeps driving the retry.
                 self._tree_uuid = reply.tree_uuid
                 self._mark_connected()
-                await self.recorder.arm(self.tree)  # every handshake, the unchanged-XML one too
-                # The drawer says whether klein records. After the arm, so that a
+                # Every handshake, the unchanged-XML one too; only replies from
+                # the publisher this tree came from are recorded.
+                await self.recorder.arm(self.tree, self._tree_uuid)
+                # The recorder says whether klein records. After the arm, so that a
                 # dashboard told "on" already has the segment it records into,
                 # and one told "unsupported" the end of the last one.
                 self._publish_robot_state()
@@ -365,10 +358,12 @@ class KleinGateway:
                 # adding it would fill the fresh LiveBlackboard that
                 # fetch_layout just made, leaving the next dashboard to connect
                 # a list of dead boards that no later frame would ever clear.
+                # Likewise a reply from a new publisher the status poller has
+                # not seen yet: its boards are another tree's.
                 tree = self.tree
                 reply = await self.link.request(REQ_BLACKBOARD, tree.blackboard_request)
                 received = time.monotonic()
-                if self.tree is tree:
+                if self.tree is tree and not tree_changed(self._tree_uuid, reply.tree_uuid):
                     self._take_blackboard(parse_blackboard(reply.body, tree.blackboard_names),
                                           received)
             except RobotRefused:

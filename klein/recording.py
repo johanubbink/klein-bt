@@ -264,6 +264,7 @@ class BlackboardTrack:
 
     def __init__(self):
         self.t_start = None         # the first sample, moved up by eviction
+        self.t_last = None          # the newest sample
         self.nbytes = 0
         self._boards = {}           # board -> time first seen, in tree order
         self._current = BlackboardDiff()    # the values as of the newest sample
@@ -280,6 +281,7 @@ class BlackboardTrack:
         ``[(board, key, json_or_None)]``."""
         if self.t_start is None:
             self.t_start = t
+        self.t_last = t
         for board in boards:
             self._boards.setdefault(board, t)
         changes = self._current.update(boards)
@@ -335,7 +337,7 @@ class BlackboardTrack:
     def snapshot(self):
         """A copy that later samples and evictions leave as it is."""
         copy = BlackboardTrack()
-        copy.t_start, copy.nbytes = self.t_start, self.nbytes
+        copy.t_start, copy.t_last, copy.nbytes = self.t_start, self.t_last, self.nbytes
         copy._boards = dict(self._boards)
         copy._current = self._current.copy()
         copy._ts = {name: list(times) for name, times in self._ts.items()}
@@ -362,9 +364,13 @@ class Recording:
         self.segments = []
         self.gaps = []
         self.head = None
+        # The session's start: the first segment's t_begin. Eviction never
+        # moves it, so the dashboard's elapsed times hold still; a new klein
+        # process is a new session (an opened file: the file's start).
+        self.t_origin = None
         self._next_id = 0
         # True while a size cap, not the time window, decides how far back
-        # that history reaches (shown in the drawer).
+        # that history reaches (shown by the rail's recorder).
         self.transitions_capped = False
         self.blackboard_capped = False
         # Called as listener(event, *args) after each change, for streaming to
@@ -404,6 +410,8 @@ class Recording:
         if self.open_segment is not None:
             self.end_segment(t_begin)
         segment = Segment(self._next_id, layout, t_begin, baseline)
+        if self.t_origin is None:
+            self.t_origin = t_begin
         self._next_id += 1
         self.segments.append(segment)
         self._notify("segment", segment)
@@ -415,11 +423,13 @@ class Recording:
         self._notify("segment_end", segment)
 
     def end_at_head(self):
-        """End the open segment, if any, at the head (or at its begin, before
-        the head reaches it)."""
+        """End the open segment, if any, when klein last heard from the robot:
+        at the head or at its newest blackboard sample, whichever is later (a
+        ``B`` answered after the last drain), and never before its begin."""
         segment = self.open_segment
         if segment is not None:
-            self.end_segment(max(self.head or segment.t_begin, segment.t_begin))
+            heard = [t for t in (self.head, segment.blackboard.t_last) if t is not None]
+            self.end_segment(max(heard + [segment.t_begin]))
 
     def append(self, records):
         segment = self.open_segment
@@ -465,6 +475,7 @@ class Recording:
         return {
             "head": self.head,
             "t_min": self.t_min,
+            "t_origin": self.t_origin,
             "segments": [{"id": s.id, "t_begin": s.t_begin, "t_end": s.t_end,
                           "start_seq": s.start_seq, "head_seq": s.head_seq,
                           "start_state": list(s.state_at_seq(s.start_seq)),

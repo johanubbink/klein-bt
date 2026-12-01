@@ -3,8 +3,8 @@ klein in tests. Verifies the status animation, blackboard content, reply
 framing and the answer to each request (``handle``), and round-trips its
 output through the real gateway parser.
 
-Most classes here are about CrossDoor, the mission the mock publishes by
-default. ``EveryTreeTest`` holds the invariants that must be true of *any* tree
+Most classes here are about CrossDoor, the mission the tests run the mock
+on. ``EveryTreeTest`` holds the invariants that must be true of *any* tree
 the mock can publish, so the patrol tree it swaps to stays as honest as the one
 it swaps from.
 """
@@ -17,6 +17,7 @@ import unittest
 import xml.etree.ElementTree as ET
 
 from klein import layout, mock_robot
+from klein.mock_robot import FAILURE, IDLE, RUNNING, SUCCESS
 from tests.harness import btlog_ref
 from tests.helpers import collect_uids, status_record
 from klein.groot2_protocol import (
@@ -33,6 +34,16 @@ from klein.groot2_protocol import (
     parse_status,
 )
 
+
+
+def barista_nodes():
+    """The barista's unrolled nodes by uid (``klein.layout``'s dicts)."""
+    found, nodes = {}, [layout.parse_layout(mock_robot.BARISTA.xml, 1).tree]
+    while nodes:
+        node = nodes.pop()
+        nodes.extend(node["children"])
+        found[node["uid"]] = node
+    return found
 
 class StatusBufferTest(unittest.TestCase):
     def parse(self, tick):
@@ -501,6 +512,119 @@ class EveryTreeTest(unittest.TestCase):
         self.assertIs(mock_robot._next_tree(patrol), crossdoor)
         # The nested tree is published on request only, never swapped to.
         self.assertIs(mock_robot._next_tree(mock_robot.NESTED), crossdoor)
+        self.assertIs(mock_robot._next_tree(mock_robot.BARISTA), crossdoor)
+
+    def test_the_barista_tree_unrolls_its_shared_rinse_once_per_use(self):
+        # Rinse is used by Brew and by Clean: two instances, each with its
+        # own instance path (its board) and its own node uids.
+        parsed = layout.parse_layout(mock_robot.BARISTA.xml, 1)
+        uids = collect_uids(parsed.tree)
+        self.assertEqual(len(uids), len(set(uids)))
+        self.assertEqual(sorted(uids), list(range(1, 77)))
+        rinses, nodes = [], [parsed.tree]
+        while nodes:
+            node = nodes.pop()
+            nodes.extend(node["children"])
+            if node.get("subtree_id") == "Rinse":
+                rinses.append(node)
+        self.assertEqual(sorted(r["board"] for r in rinses),
+                         ["Brew::31/Rinse::33", "Clean::64/Rinse::67"])
+        inner = [set(collect_uids(r)) for r in rinses]
+        self.assertEqual(len(inner[0]), 5)
+        self.assertFalse(inner[0] & inner[1])
+        self.assertEqual(len(parsed.blackboard_names), 10)     # the root and 9 subtree instances
+
+    def test_the_barista_runs_legal_status_sequences(self):
+        # Over two laps of its script, from an all-IDLE tree: every
+        # transition names a node of the tree, and each node goes IDLE ->
+        # RUNNING -> SUCCESS or FAILURE, then IDLE again (reset by its
+        # parent: "was …") or (a retry) RUNNING. An Action always runs
+        # first; a Condition, or a control node whose children all answered
+        # in one tick, goes IDLE -> SUCCESS or FAILURE in that tick (a
+        # frame is one tick). Nothing is halted.
+        tree = mock_robot.BARISTA
+        actions = {uid for uid, node in barista_nodes().items() if node["category"] == "Action"}
+        legal = {IDLE: {RUNNING}, RUNNING: {SUCCESS, FAILURE},
+                 SUCCESS: {IDLE, RUNNING}, FAILURE: {IDLE, RUNNING}}
+        instant = {**legal, IDLE: {RUNNING, SUCCESS, FAILURE}}
+        truth = []
+        recorder = mock_robot.TransitionRecorder(clock=FakeClock(), truth=truth.extend)
+        before = {}
+        for tick in range(2 * tree.cycle_ticks):
+            after = mock_robot._frame_at(tick, tree)[0]
+            recorder.record(before, after, tree.uids)
+            before = after
+        state = dict.fromkeys(tree.uids, IDLE)
+        for _t, uid, status in truth:
+            self.assertIn(uid, state)
+            table = legal if uid in actions else instant
+            self.assertIn(status, table[state[uid]], f"uid {uid}: {state[uid]} -> {status}")
+            state[uid] = status
+        self.assertEqual({uid for _t, uid, _s in truth}, set(tree.uids), "every node runs")
+
+    def test_the_barista_resets_finished_children_and_answers_conditions_at_once(self):
+        # As BT.CPP does: a node that finishes resets its children
+        # (ControlNode::resetChildren, SubTreeNode and RetryNode's
+        # resetChild), so from the tick after it finished every child is
+        # IDLE, and STATUS reports it as "was" its result (10 + X); the
+        # finished node keeps its own colour until its parent finishes. A
+        # Condition answers in the tick it is ticked: never RUNNING.
+        tree = mock_robot.BARISTA
+        nodes = barista_nodes()
+        children = {uid: [c["uid"] for c in node["children"]] for uid, node in nodes.items()}
+        conditions = {uid for uid, node in nodes.items() if node["category"] == "Condition"}
+        self.assertTrue(conditions)
+        was, kept, before = set(), set(), {}
+        for tick in range(2 * tree.cycle_ticks):
+            status = mock_robot._frame_at(tick, tree)[0]
+            shown = parse_status(mock_robot.build_status_buffer(tick, tree))
+            for uid in conditions:
+                self.assertNotEqual(status.get(uid), RUNNING, f"Condition {uid} at tick {tick}")
+            for uid, s in status.items():
+                if s not in (SUCCESS, FAILURE) or before.get(uid) != s:
+                    continue
+                kept.add(uid)
+                for child in children[uid]:
+                    self.assertNotIn(child, status, f"uid {child} under finished {uid}, tick {tick}")
+                    if shown[child]["from"]:
+                        was.add(shown[child]["from"])
+            before = status
+        self.assertEqual(was, {"SUCCESS", "FAILURE"}, "reset children read was Success / was Failure")
+        self.assertTrue(kept & {u for u, c in children.items() if c and u != 1},
+                        "a finished control node keeps its colour while its parent runs")
+        boards = [bb for _dur, _status, bb in tree.timeline]
+        self.assertTrue(any(bb["TakeOrder::13"]["payment"] == "paid" for bb in boards)
+                        and any(bb["PlaceCup::19"]["cup_present"] for bb in boards),
+                        "a Condition answering at once still writes its board")
+
+    def test_the_barista_fails_now_and_then_and_skips_milk_for_black_coffee(self):
+        # Its orders, one root run each: some succeed; one fails at the root
+        # when the cup regrasp's second attempt fails too; the Milk subtree's
+        # steaming runs for a milk drink only, IsBlackCoffee answering for a
+        # black one.
+        runs, run, retried = [], None, set()
+        for _dur, status, _bb in mock_robot.BARISTA.timeline:
+            if status.get(1) == RUNNING and run is None:
+                run = {}
+                runs.append(run)
+            if run is not None:
+                if run.get(24) == FAILURE and status.get(24) == RUNNING:
+                    retried.add(len(runs) - 1)          # GraspCup's next attempt
+                run.update(status)
+            if 1 not in status:
+                run = None
+        outcomes = [run[1] for run in runs]
+        self.assertIn(SUCCESS, outcomes)
+        self.assertIn(FAILURE, outcomes)
+        self.assertTrue(any(run[1] == FAILURE and run.get(22) == FAILURE and i in retried
+                            for i, run in enumerate(runs)),
+                        "a root failure when pickCupRetry's second attempt fails too")
+        reached_milk = [run for run in runs if 46 in run]
+        self.assertTrue(any(47 in run for run in reached_milk), "a milk drink steams milk")
+        black = [run for run in reached_milk if 47 not in run]
+        self.assertTrue(black, "a black coffee skips the milk")
+        for run in black:
+            self.assertEqual((run[46], run[57]), (SUCCESS, SUCCESS))
 
     def test_the_nested_tree_leaves_a_branch_unrun_at_every_subtree_level(self):
         # Two levels of <SubTree>, and at each level (the main tree's, the

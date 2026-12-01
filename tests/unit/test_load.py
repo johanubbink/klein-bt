@@ -128,6 +128,18 @@ class SidecarTest(ScratchDirTest):
             self.assertIsNone(track.at(first + 499_999))
             self.assertEqual(track.at(first + 500_000),
                              {"MainTree": {"door_open": True}, "DoorClosed::7": {}})
+        with self.subTest("a line after the last record: the segment ends at it"):
+            path = self.copy(T11)
+            late = btlog_ref.read(T11).records[-1][0] + 2_000_000
+            lines = [{"klein_blackboard": 1, "first_timestamp": first},
+                     {"t": 0, "board": "MainTree", "key": "door_open", "value": False},
+                     {"t": late, "board": "MainTree", "key": "door_open", "value": True}]
+            sidecar.write_text("".join(json.dumps(line) + "\n" for line in lines))
+            rec = opened(path).recording
+            segment = rec.segments[0]
+            self.assertEqual((segment.t_end, rec.head), (first + late, first + late))
+            self.assertEqual(segment.blackboard.at(segment.t_end)["MainTree"],
+                             {"door_open": True})
 
     def test_saving_an_opened_file_and_opening_that_gives_the_same_recording(self):
         gw = self.open_t11()
@@ -146,15 +158,15 @@ class SidecarTest(ScratchDirTest):
     def test_the_stream_says_file_and_no_robot(self):
         gw = self.open_t11()
         self.assertEqual(gw.robot_state,
-                         {"connected": False, "recording": "file",
+                         {"connected": False, "recording": "file", "endpoint": "",
                           "detail": "No robot — viewing t11_filelogger2.btlog"})
         # The streamer's own backfill, as a dashboard gets it.
         sent = []
         gw.streamer.send = lambda clients, frame: sent.append(frame)
         gw.streamer.subscribe(object())
         rec = json.loads(sent[0])
-        self.assertEqual((rec["type"], rec["source"], rec["name"]),
-                         ("rec", "file", "t11_filelogger2.btlog"))
+        self.assertEqual((rec["type"], rec["source"], rec["name"], rec["t_origin"]),
+                         ("rec", "file", "t11_filelogger2.btlog", btlog_ref.read(T11).first_timestamp_us))
         types = [json.loads(f)["type"] for f in sent if isinstance(f, str)]
         self.assertEqual(types[-4:], ["segment_end", "head", "evict", "backfill_done"])
         self.assertIn("bb", types)

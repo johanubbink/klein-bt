@@ -392,7 +392,7 @@ class EvictionTest(unittest.TestCase):
 
     def test_capped_says_which_limit_decides_the_history(self):
         """``*_capped``: a size cap cut that history short, until the time
-        window's cutoff passes the cut (the drawer's "(size limit)" note)."""
+        window's cutoff passes the cut (the recorder's "(size limit)" note)."""
         rec = Recording(keep_us=1_000_000, max_bytes=50_000)
         rec.begin_segment(None, 0, bytes(4))
         rec.append([(i, i % 4, 1 + i % 4) for i in range(20_000)])
@@ -444,6 +444,8 @@ class SegmentsTest(unittest.TestCase):
             rec.add_gap(10, 20, "outage")
             rec.evict(2000)
             self.assertEqual((rec.segments, rec.gaps, rec.t_min), ([], [], None))
+            rec.begin_segment(None, 3000, bytes(2))
+            self.assertEqual(rec.t_origin, 0, "the session's start outlives its segments")
         with self.subTest("fully evicted ended segments"):
             rec = Recording(keep_us=1000)
             a = rec.begin_segment(None, 0, bytes(2))
@@ -460,6 +462,7 @@ class SegmentsTest(unittest.TestCase):
             self.assertEqual(rec.gaps, [(10, 20, "outage")])  # still ends after b's start
             rec.evict(1100)
             self.assertEqual(rec.segments, [b])               # the open segment always stays
+            self.assertEqual((rec.t_origin, rec.t_min), (0, 20), "eviction never moves the start")
             self.assertEqual(b.state_at(1100), bytes([0, 1]))
 
     def test_begin_end_and_gaps(self):

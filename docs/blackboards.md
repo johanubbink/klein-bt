@@ -5,15 +5,15 @@ while the tree runs.
 
 ## The list
 
-The **Blackboards** section follows the tree. Boards appear in tree order,
-nested ones indented under their parent, each labelled with its subtree name
-and node UID. The root board opens on load; click the others to open them.
+The **Blackboard** panel follows the tree. Its header counts the keys; the
+button at its right folds the panel away (the Tree icon in the rail brings it
+back). Boards appear in tree order, nested ones indented under their parent,
+each labelled with its subtree name (the full path in the tooltip) and its
+number of keys. The root board opens on load; click the others to open them.
+Hover a board to highlight its node in the tree.
 
-Hover a board to highlight its node in the tree. Click the `uid NN` badge to
-jump to it; any collapsed subtree on the way opens up.
-
-A value that just changed gets a soft mark: a thin amber edge at the row's
-left and the value tinted amber. While live or playing, the mark fades out
+A value that just changed gets a soft mark: a thin blue (accent) edge at the
+row's left and the value tinted blue. While live or playing, the mark fades out
 over about two seconds; paused on a moment (a Log row, the Timeline's
 playhead), the keys that changed within the last sample (0.5 s) keep a steady
 mark. A key that changes at nearly every sample (4 or more changes in 3 s,
@@ -28,19 +28,19 @@ With reduced motion turned on, nothing fades: a fresh change keeps the
 steady mark.
 
 Hover a key to see which nodes use it: the cards that write it get a solid
-cyan outline, the ones that read it a dashed one, and the key is picked out
-on their port lines. A node folded away is outlined on the folded card that
-hides it. Hover a card to ring the rows of the keys it reads and writes.
-When a key changes, the cards that write it get a small amber dot at their
-corner, with the same rules as the row's mark: it fades while live or
-playing, holds while paused, and stays off for a streaming key. Which node
+blue outline, the ones that read it a dashed one. A node folded away is
+outlined on the folded card that hides it. Hover a card to ring the rows of
+the keys it reads and writes. Which node
 writes what comes from the robot's port directions and BT.CPP's remapping
 rules (scripts best-effort); a key in an autoremapped subtree is linked to
 that subtree's own board (a robot's tree XML doesn't carry `_autoremap`).
 
-Click a row to see a long value in full, or a field-by-field breakdown for
-message types klein knows. A subtree whose ports are all remapped to its
-parent has no values of its own; it stays in the list, dimmed.
+Click a row to select the key: the inspector on the right shows its value in
+full (a field-by-field breakdown for message types klein knows), its board,
+and the nodes that write and read it, each a button that selects the node;
+`[` and `]` step to its previous and next change. Its writers and readers stay
+outlined on the canvas while it is selected. A subtree whose ports are all
+remapped to its parent has no values of its own; it stays in the list, dimmed.
 
 ## How values are shown
 

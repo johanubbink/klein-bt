@@ -35,6 +35,19 @@ REQUEST_TIMEOUT = 2.0           # seconds to wait for a robot reply
 Reply = collections.namedtuple("Reply", "tree_uuid body")
 
 
+def tree_changed(loaded, uuid):
+    """True when a reply's tree ``uuid`` differs from ``loaded``, the UUID the
+    loaded tree came from: the reply is a different publisher's. ``None`` on
+    either side (a header too short to carry one, or no tree loaded yet) is
+    never a change.
+
+    Deliberately *pure*: the gateway's ``fetch_layout`` is the only writer of
+    the loaded UUID, so a re-handshake that fails keeps mismatching instead of
+    leaving the gateway believing a tree it never loaded.
+    """
+    return uuid is not None and loaded is not None and uuid != loaded
+
+
 class RobotTimeout(Exception):
     """No reply within the timeout, or the REQ socket faulted."""
 

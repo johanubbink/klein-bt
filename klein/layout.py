@@ -266,28 +266,22 @@ def _category_for(element, node_categories):
 
 
 def extract_blackboard_names(root):
-    """Return the blackboard names to ask the robot for, in tree order.
+    """Return the blackboard names to ask the robot for, in tree order (the
+    order BT.CPP writes the blocks in: creation order, depth first).
 
     Every subtree instance owns a blackboard, and the publisher registers it
-    under the subtree's *instance path* — which BehaviorTree.CPP stamps as
-    ``_fullpath`` on each ``<BehaviorTree>`` block and on the ``<SubTree>``
-    element referencing it. The root subtree's path is empty (it registers
-    under its tree ID instead), and older robots omit ``_fullpath``
-    altogether, hence the ``ID`` fallback. Names may repeat across a block
-    and its reference, so duplicates are dropped.
+    under the subtree's *instance path*, or its tree ID when that is empty
+    (groot2_publisher.cpp, constructor) — which BehaviorTree.CPP stamps as
+    ``_fullpath`` on each ``<BehaviorTree>`` block. The root subtree's path
+    is empty, and older robots omit ``_fullpath`` altogether, hence the
+    ``ID`` fallback; duplicates are dropped. The ``<SubTree>`` element's
+    own ``_fullpath`` is the *node's* path, which differs when the name
+    equals the ID (``Work::2`` for the instance ``Work``), so it isn't read.
 
-    Only nodes *inside* ``<BehaviorTree>`` blocks are considered: a FULLTREE
-    reply also carries a ``<TreeNodesModel>`` section that declares the node
-    types, and its ``<SubTree>`` entry is a model, not an instance.
     """
-    blocks = root.findall(".//BehaviorTree")
-    elements = list(blocks)
-    for block in blocks:
-        elements.extend(block.iter("SubTree"))
-
     names = []
     seen = set()
-    for element in elements:
+    for element in root.findall(".//BehaviorTree"):
         name = element.get("_fullpath") or element.get("ID")
         if name and name not in seen:
             seen.add(name)
@@ -376,7 +370,11 @@ class _Unroller:
         ports = extract_ports(element)
         bindings = _Bindings()
         subtree_id = element.get("ID")
-        board = element.get("_fullpath") or subtree_id
+        # The board is the instance's path, the block's _fullpath: the
+        # publisher names the board by it. It differs from the reference's
+        # own _fullpath when the name equals the ID ("Work" vs "Work::2").
+        block_path, subtree_root = self.blocks.instance(subtree_id, element.get("_fullpath"))
+        board = block_path or element.get("_fullpath") or subtree_id
         child_scope = self._subtree_scope(board, ports, scope)
         # The SubTree node itself sits on the parent's board: its hooks run
         # there, and each remap names a parent key.
@@ -398,7 +396,6 @@ class _Unroller:
             "children": [],
         }
         inner = {}
-        subtree_root = self.blocks.instance(subtree_id, element.get("_fullpath"))
         if subtree_root is not None and subtree_id not in expanding:
             node["children"] = [self.unroll_node(
                 subtree_root, child_scope, inner, expanding | {subtree_id})]
@@ -459,7 +456,7 @@ class _Blocks:
         uses = Counter(path for path, _element in entries)
         # block _fullpath -> root element. A path two blocks share (BT.CPP
         # before 4.8.4 let two instances share a name) settles nothing.
-        self.by_path = {path: element for path, element in entries
+        self.by_path = {path: (path, element) for path, element in entries
                         if path and uses[path] == 1}
 
     def first(self, tree_id):
@@ -467,7 +464,8 @@ class _Blocks:
         return self.by_id.get(tree_id, [(None, None)])[0]
 
     def instance(self, tree_id, path):
-        """The block a ``<SubTree ID=tree_id _fullpath=path>`` reference expands.
+        """``(_fullpath, root element)`` of the block a ``<SubTree
+        ID=tree_id _fullpath=path>`` reference expands, ``(None, None)`` for none.
 
         Its own ``_fullpath`` first. Without one (hand-written XML), or when it
         names no one block (a ``name`` equal to the ID, or shared before
@@ -480,7 +478,7 @@ class _Blocks:
         if path in self.by_path:
             return self.by_path[path]
         same_id = self.by_id.get(tree_id)
-        return same_id[min(nth, len(same_id) - 1)][1] if same_id else None
+        return same_id[min(nth, len(same_id) - 1)] if same_id else (None, None)
 
 
 def unroll_tree(root, node_categories, generation):

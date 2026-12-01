@@ -23,6 +23,18 @@ from tests.harness.targets import PYTHON, REPO_ROOT, Process, free_port, launch
 
 ARTIFACTS_DIR = REPO_ROOT / "tests" / "ui" / "artifacts"      # gitignored
 SHOTS = bool(os.environ.get("KLEIN_SHOTS"))     # BrowserProbe.screenshot saves PNGs
+# The system colour scheme the browser reports, which the dashboard's Auto
+# theme follows: dark (Dim) unless KLEIN_COLOR_SCHEME=light (Crisp).
+COLOR_SCHEME = os.environ.get("KLEIN_COLOR_SCHEME", "dark")
+# The theme a page shows, "dark" (Dim) or "light" (Crisp): its color-scheme.
+THEME = "() => getComputedStyle(document.documentElement).colorScheme"
+# An init script: the data-theme <html> has once the page is parsed, before any
+# deferred or module script runs (null for Auto), read by PARSED_THEME.
+RECORD_PARSED_THEME = """document.addEventListener("readystatechange", () => {
+    if (document.readyState === "interactive")
+        window.kleinParsedTheme = document.documentElement.dataset.theme || null;
+});"""
+PARSED_THEME = "() => window.kleinParsedTheme"
 
 
 # --------------------------------------------------------------------------- #
@@ -436,44 +448,361 @@ _CAPTURE_WS = """
 """
 
 # Every node card, straight from the DOM. The uid is read from the d3 datum the
-# card is bound to; everything else is what the user sees.
+# card is bound to; everything else is what the user sees: the name, the
+# state the card is painted in (its data-status and data-from, which
+# styles.css paints the outline and the cap by) with the words its cap says,
+# and whether it wears the selection's ring (data-selected).
 _READ_NODES = """
 () => [...document.querySelectorAll("#canvas g.node")].map((g) => {
   const d = (g.__data__ && g.__data__.data) || {};
-  const q = (s) => g.querySelector(s);
-  const attr = (s, a) => (q(s) ? q(s).getAttribute(a) : null);
+  const name = g.querySelector(".node-name"), cap = g.querySelector(".node-cap");
   return {
     uid: d.uid === undefined ? null : d.uid,
     id: d.id === undefined ? null : d.id,
-    name: q(".node-name") ? q(".node-name").textContent : null,
-    type: q(".node-type") ? q(".node-type").textContent : null,
-    label: q(".node-status-text") ? q(".node-status-text").textContent : null,
+    name: name ? name.textContent : null,
+    status: g.dataset.status === undefined ? null : g.dataset.status,
+    from: g.dataset.from === undefined ? null : g.dataset.from,
+    label: cap ? cap.getAttribute("aria-label") : null,
+    selected: g.hasAttribute("data-selected"),
     classes: g.getAttribute("class"),
-    rect_classes: attr(".node-rect", "class"),
-    pill_classes: attr(".status-pill", "class"),
-    stroke: q(".node-rect") ? q(".node-rect").style.stroke : null,
-    pill_fill: q(".status-pill") ? q(".status-pill").style.fill : null,
   };
 })
 """
 
-_READ_CONNECTION = """
+# The search on each card: data-match, the card's opacity, its underlined
+# characters, its +N's mark for hidden matches, the preview's outline.
+_READ_CARD_SEARCH = """
+() => [...document.querySelectorAll("#canvas g.node")].map((g) => {
+  const hits = g.querySelector(".fold-toggle.folded .fold-hits");
+  return { uid: g.__data__.data.uid, match: g.dataset.match ?? null,
+           opacity: Number(getComputedStyle(g).opacity),
+           underlined: Number(g.querySelector(".hit-u").dataset.chars || 0),
+           hidesMatches: Boolean(hits) && getComputedStyle(hits).display !== "none",
+           preview: g.hasAttribute("data-preview") };
+})
+"""
+
+# The inspector as shown, or null while it is closed: what it shows
+# (data-kind "node" or "key"), its name (a node's, or a key's) and what
+# follows it ([text, tooltip]: a node's "#uid", a key's board and its full
+# path), ‹ and › enabled, the other view's button ([view, tooltip]), its
+# box and whether it shows all it holds (no scrolling inside); with a
+# recording shown, its strip (else null): its kind (data-kind "node",
+# "number", "enum", "object"), the window it spans (data-t0, data-t1), its
+# box, each shape ([data-shape, its data-status or data-value or null]),
+# whether a pin is current and the cursor's x (null when off it); and the
+# facts under it: the lead, and a node's [✓, ✕] counts (null when none
+# shown) or a key's count of changes. A node: its uid (data-uid), the words
+# its status cap says, its path ([uid, name] per ancestor button), its type
+# (null when it is its name) and each port ([name, the value shown for it or
+# null, the row's text]). A key: its value as shown, the value's detail
+# ([label or null, text] per entry) and the uids of its writers and
+# readers, each a button, with the status each one's mark says.
+_READ_INSPECTOR = """
 () => {
-  const dot = document.getElementById("conn-dot");
-  const text = document.getElementById("conn-text");
-  return { classes: dot ? dot.getAttribute("class") : null,
-           text: text ? text.textContent : null };
+  const p = document.getElementById("inspector");
+  if (p.hidden) return null;
+  const id = (i) => document.getElementById(i);
+  const uids = (i) => [...id(i).querySelectorAll("button[data-uid]")].map((b) => Number(b.dataset.uid));
+  const strip = id("insp-strip"), counts = id("insp-counts"), on = !id("insp-activity").hidden;
+  const cursor = strip.querySelector("[data-shape=cursor]");
+  const shown = {
+    kind: p.dataset.kind, name: id("insp-name").textContent,
+    sub: [id("insp-sub").textContent, id("insp-sub").title],
+    steps: [!id("insp-prev").disabled, !id("insp-next").disabled],
+    open: [id("insp-open").dataset.view, id("insp-open").title],
+    box: p.getBoundingClientRect().toJSON(), fits: p.scrollHeight <= p.clientHeight,
+    strip: on ? { kind: strip.dataset.kind, t0: Number(strip.dataset.t0), t1: Number(strip.dataset.t1),
+                  box: strip.getBoundingClientRect().toJSON(),
+                  shapes: [...strip.querySelectorAll("[data-shape]:not([data-shape=cursor])")]
+                    .map((e) => [e.dataset.shape, e.dataset.status ?? e.dataset.value ?? null]),
+                  current: Boolean(strip.querySelector("[data-current]")),
+                  cursor: cursor ? parseFloat(cursor.style.left) : null } : null,
+    facts: on ? { lead: id("insp-lead").textContent,
+                  counts: p.dataset.kind === "key" ? counts.textContent
+                    : "ok" in counts.dataset ? [Number(counts.dataset.ok), Number(counts.dataset.bad)] : null }
+              : null,
+  };
+  if (p.dataset.kind === "key") {
+    const marks = (i) => [...id(i).querySelectorAll("button[data-uid] [aria-label]")]
+      .map((m) => m.getAttribute("aria-label"));
+    return { ...shown, value: id("insp-value").textContent,
+      detail: [...id("insp-detail").querySelectorAll("dd")].map((d) =>
+        [d.previousElementSibling?.tagName === "DT" ? d.previousElementSibling.textContent : null,
+         d.textContent]),
+      writers: uids("insp-writers"), readers: uids("insp-readers"),
+      marks: [...marks("insp-writers"), ...marks("insp-readers")] };
+  }
+  return { ...shown, uid: Number(p.dataset.uid),
+    status: p.querySelector("#insp-cap [aria-label]").getAttribute("aria-label"),
+    path: [...p.querySelectorAll("#insp-path button[data-uid]")]
+      .map((b) => [Number(b.dataset.uid), b.textContent]),
+    type: id("insp-type").hidden ? null : id("insp-type").textContent,
+    ports: [...p.querySelectorAll("#insp-port-list [data-port]")]
+      .map((d) => [d.dataset.port, d.dataset.value ?? null, d.textContent]) };
 }
 """
 
+# The Blackboard panel as shown, from its data hooks, in one task: its
+# header's title and count; per board (data-board) its count and per key
+# (data-key) the value shown; the keys marked as just changed (data-mark
+# "changed"), the rows fading (data-fresh), the selected key ([board, key],
+# aria-current), the boards open (aria-expanded) and the empty line (null
+# while hidden). Also a part of other one-task reads.
+BOARDS = """() => {
+  const boards = {}, counts = {}, open = {}, marked = [];
+  let selected = null;
+  for (const g of document.querySelectorAll("#bb-groups [data-board]")) {
+    const name = g.dataset.board;
+    boards[name] = {};
+    counts[name] = g.querySelector('[data-part="count"]').textContent;
+    open[name] = g.querySelector("[aria-expanded]").getAttribute("aria-expanded") === "true";
+    for (const r of g.querySelectorAll("[data-key]")) {
+      boards[name][r.dataset.key] = r.querySelector('[data-part="value"]').textContent;
+      if (r.dataset.mark === "changed") marked.push([name, r.dataset.key]);
+      if (r.hasAttribute("aria-current")) selected = [name, r.dataset.key];
+    }
+  }
+  const empty = document.getElementById("bb-empty");
+  return { title: document.querySelector('#sidebar [data-part="title"]').textContent,
+           count: document.getElementById("bb-count").textContent,
+           boards, counts, open, marked, selected,
+           fading: document.querySelectorAll("#bb-groups [data-fresh]").length,
+           empty: empty.hidden ? null : empty.textContent };
+}"""
+
+# The screen box of a uid's card (its body, data-part="card").
+_CARD_BOX = """(u) => [...document.querySelectorAll("#canvas g.node")]
+  .find((g) => g.__data__.data.uid === u).querySelector('[data-part="card"]')
+  .getBoundingClientRect().toJSON()"""
+
+# No card or edge has a d3 transition left: d3 deletes ``__transition`` from
+# an element when its last one ends (the enter ones run 250 ms).
+CARDS_SETTLED = ("![...document.querySelectorAll('#canvas g.node, #canvas path.link')]"
+                 ".some(el => el.__transition)")
+# The canvas is still: the cards and edges, and the camera, whose every move
+# is a d3 transition on ``#canvas``. A JS expression, for a test that waits
+# for it together with something else (``BrowserProbe.settle`` alone).
+SETTLED = f"!document.getElementById('canvas').__transition && {CARDS_SETTLED}"
+
+# The bar's mode ("live", "past", "offline", "file") and its live box's
+# tooltip.
+_READ_CONNECTION = """
+() => {
+  const box = document.getElementById("tr-live");
+  return { mode: box ? box.dataset.mode : null, detail: box ? box.title : null };
+}
+"""
+# The bar's mode as a JS expression.
+MODE = "document.getElementById('tr-live').dataset.mode"
+# Whether the live box is a button (Go live, Go to end), as a JS expression.
+GO_SHOWN = "['go-live', 'go-end'].includes(document.getElementById('tr-live').dataset.state)"
+
+
+# The Timeline's rows as listed, from their data hooks: a node's (uid) or a
+# key's (board, key), its id, whether it is a section's header, kept only
+# for the rows under it (the filter), folded, a container (its chevron), its
+# +N and that ring's status, selected, and a selected key's link to it.
+_TIMELINE_ROWS = """() => [...document.querySelectorAll('#tl-rows .tl-row')].map(r => {
+  const fold = r.querySelector('[data-part=fold]');
+  return { id: r.dataset.id, uid: r.dataset.uid === undefined ? null : Number(r.dataset.uid),
+           board: r.dataset.board ?? null, key: r.dataset.key ?? null,
+           header: r.hasAttribute('data-header'), context: r.hasAttribute('data-context'),
+           folded: r.hasAttribute('data-folded'), expandable: !!r.querySelector('[data-part=chevron]'),
+           fold: fold ? fold.textContent : null, worst: fold ? fold.dataset.worst : null,
+           selected: r.hasAttribute('data-selected'), link: r.dataset.link ?? null,
+           hover: r.hasAttribute('data-hover') };
+})"""
+
+# Every Timeline row's shapes on screen, from their data hooks: its uid, id,
+# whether it heads a section, its tint, its row's middle (y), and per kind
+# (bars, caps, marks: data-shape) [left, right, status], the changes below
+# a folded row (kids) and a header's failures inside it (fails) [left, right].
+_TIMELINE_SHAPES = """() => [...document.querySelectorAll('#tl-rows [data-id]')].map(r => {
+  const shapes = (kind) => [...r.querySelectorAll(`[data-shape="${kind}"]`)].map(e => {
+    const b = e.getBoundingClientRect();
+    return [b.left, b.right, e.dataset.status === undefined ? null : Number(e.dataset.status)]; });
+  const box = r.getBoundingClientRect();
+  return { uid: r.dataset.uid === undefined ? null : Number(r.dataset.uid), name: r.dataset.id,
+           header: r.hasAttribute('data-header'), tint: r.dataset.tint, y: box.top + box.height / 2,
+           bars: shapes('bar'), caps: shapes('cap'), marks: shapes('mark'), kids: shapes('kid'),
+           fails: shapes('fail') };
+})"""
+
+# The Log's rows in view, top to bottom, from their data hooks: record (seg,
+# seq), node uid, time text, the selected node's fill, the cursor's bar, and
+# whether the row shows whole below the sticky head; and how many Timeline
+# rows show whole below the axis.
+_ROWS_IN_VIEW = """() => {
+  const whole = (b, box) => b.top >= box.top - 0.5 && b.bottom <= box.bottom + 0.5;
+  const body = document.getElementById('log-body').getBoundingClientRect();
+  const logBox = { top: document.querySelector('.log-head').getBoundingClientRect().bottom,
+                   bottom: body.bottom };
+  const log = [...document.querySelectorAll('#log-rows .log-row:not([hidden])')].map(r => {
+    const b = r.getBoundingClientRect();
+    return { seg: Number(r.dataset.seg), seq: Number(r.dataset.seq), uid: Number(r.dataset.uid),
+             time: r.querySelector('.log-time').textContent, selected: r.hasAttribute('data-selected'),
+             cursor: r.hasAttribute('data-cursor'), top: b.top, whole: whole(b, logBox) };
+  }).filter(r => r.top < body.bottom && r.top + 1 > body.top).sort((a, b) => a.top - b.top);
+  const tlBox = { top: document.querySelector('.tl-head').getBoundingClientRect().bottom,
+                  bottom: document.getElementById('tl-panel').getBoundingClientRect().bottom };
+  const timeline = [...document.querySelectorAll('#tl-rows .tl-row')]
+    .filter(r => whole(r.getBoundingClientRect(), tlBox)).length;
+  return { log, timeline };
+}"""
+
+# The two overview strips as drawn, in one task, and the Timeline's debug
+# (its window, the cursor): per strip ("bar", the bar's; "zoomed", the
+# zoomed-in one) its own debug (place and range), the box's and the cursor
+# line's boxes (null when hidden), every gap's, offline hatch's, run tab's,
+# pin's and start mark's [left, right], the run tabs' numbers, the current
+# pin's, every pin's box, and the ticks' labels. From the strips' data hooks (data-part, data-mark).
+OVERVIEW = """() => {
+  const strip = (id, name) => {
+    const el = document.getElementById(id);
+    const box = (part) => { const e = el.querySelector(`[data-part="${part}"]`);
+                            return !e || e.hidden ? null : e.getBoundingClientRect().toJSON(); };
+    const marks = (sel) => [...el.querySelectorAll(sel)].map(e => {
+      const b = e.getBoundingClientRect(); return [b.left, b.right]; });
+    return { ov: strips[name].debug(), box: box('box'), cursor: box('cursor'),
+             gaps: marks('[data-mark="gap"]'), offline: marks('[data-mark="offline"]'),
+             runs: marks('[data-mark="run"]'),
+             numbers: [...el.querySelectorAll('[data-mark="run"]')].map(e => e.dataset.run),
+             pins: marks('[data-mark="pin"]'), current: marks('[data-mark="pin"][data-current]'),
+             start: marks('[data-mark="start"]'),
+             pinBoxes: [...el.querySelectorAll('[data-mark="pin"]')].map(e => e.getBoundingClientRect().toJSON()),
+             ticks: [...el.querySelectorAll('[data-part="tick"]')].map(t => t.textContent) };
+  };
+  return { bar: strip('overview', 'bar'), zoomed: strip('zoomed', 'zoomed'),
+           tl: KleinTimeline.debug() };
+}"""
+# The overview strips' elements, by the name the probes use.
+STRIPS = {"bar": "overview", "zoomed": "zoomed"}
+
+# The cursor flag of the view shown (data-time: the zoomed-in strip's in the
+# Tree view, the Timeline ruler's in the Timeline view), as a JS expression.
+_FLAG = ("document.querySelector(document.body.dataset.view === 'timeline'"
+         " ? '#tl-flag' : '#zoomed [data-time]')")
+# The time shown for the cursor (the flag's text, "" while it is hidden: live,
+# offline) and its tooltip (the wall clock), as JS expressions: tests read the
+# shown time only through these, ``bar()``'s ``time`` / ``timeTip`` and
+# ``flag()``.
+SHOWN_TIME = f"({_FLAG}.hidden ? '' : {_FLAG}.textContent)"
+SHOWN_TIME_TIP = f"({_FLAG}.hidden ? '' : {_FLAG}.title)"
+
+# The cursor flag as shown: null while hidden, else its text, its tooltip,
+# the side of the cursor it runs to (data-side: "right", or "left" flipped
+# at the row's end), the view it is in, its box, the box of the row it sits
+# in (its strip, or the Timeline's ruler track) and the boxes of the tick
+# labels it leaves shown.
+FLAG = f"""() => {{
+  const f = {_FLAG};
+  if (f.hidden) return null;
+  const tl = f.id === 'tl-flag';
+  const row = document.querySelector(tl ? '#tl-ruler-track' : '#zoomed [data-part="strip"]');
+  const ticks = [...document.querySelectorAll(tl ? '#tl-ruler-track [data-part="tick"]'
+                                                 : '#zoomed [data-part="tick"]')];
+  return {{ text: f.textContent, title: f.title, side: f.dataset.side, view: tl ? 'timeline' : 'tree',
+           box: f.getBoundingClientRect().toJSON(), row: row.getBoundingClientRect().toJSON(),
+           ticks: ticks.filter(t => !t.hasAttribute('data-covered'))
+                       .map(t => t.getBoundingClientRect().toJSON()) }};
+}}"""
+
+# The long strip's scrollbar as drawn (``BrowserProbe.scrollbar``).
+SCROLLBAR = """() => {
+  const el = document.getElementById('overview');
+  const box = (sel) => { const e = el.querySelector(sel);
+                         return e.hidden ? null : e.getBoundingClientRect().toJSON(); };
+  return { shown: getComputedStyle(el.querySelector('[data-part="scrollbar"]')).opacity === '1',
+           track: box('[data-part="scrollbar"]'), thumb: box('[data-part="thumb"]'),
+           ov: strips.bar.debug() }; }"""
+
+# The canvas's zoom buttons as drawn (``BrowserProbe.zoom_buttons``): the
+# group's box (null when hidden), each button's tooltip and disabled state,
+# and the boxes of what it must stay clear of (null while not shown).
+ZOOM_BUTTONS = """() => {
+  const shown = (e) => e && !e.closest('[hidden]') && getComputedStyle(e).visibility !== 'hidden';
+  const box = (e) => shown(e) ? e.getBoundingClientRect().toJSON() : null;
+  const group = document.querySelector('[data-part="zoom"]');
+  const button = (name) => { const b = group.querySelector(`[data-part="zoom-${name}"]`);
+                             return { title: b.title, disabled: b.disabled }; };
+  const id = (i) => document.getElementById(i);
+  return { box: box(group), out: button('out'), fit: button('fit'), in: button('in'),
+           clear: { inspector: box(id('inspector')), zoomed: box(id('zoomed')), bar: box(id('bar')) } };
+}"""
+
+# The bar as shown: its mode (data-mode), the live box (its data-state:
+# "live", "go-live", "offline", "end", "go-end"; its word and tooltip), the
+# time shown and its tooltip (the cursor flag's), whether the live box is a button (Go live, Go
+# to end), the window's length in − 30 s + ("" without a recording), the
+# failure buttons in the transport (each one's disabled state, tooltip and
+# whether its icon is failure-red), and the boxes of the bar and its parts
+# in order.
+_READ_BAR = f"""() => {{
+  const id = (i) => document.getElementById(i);
+  const box = (e) => e.getBoundingClientRect().toJSON();
+  const live = id('tr-live'), span = id('tr-span');
+  const red = document.createElement('span');
+  red.style.color = 'var(--color-FAILURE)';
+  id('bar').append(red);
+  const failure = getComputedStyle(red).color;
+  red.remove();
+  const fail = (i) => {{ const b = id(i);
+    return {{ disabled: b.disabled, title: b.title, red: getComputedStyle(b).color === failure }}; }};
+  return {{
+    mode: live.dataset.mode,
+    live: {{ state: live.dataset.state, word: id('tr-live-word').textContent, title: live.title }},
+    time: {SHOWN_TIME}, timeTip: {SHOWN_TIME_TIP}, goLive: {GO_SHOWN},
+    span: span.hasAttribute('data-empty') ? '' : id('tr-span-value').value,
+    failures: {{ prev: fail('tr-fail-prev'), next: fail('tr-fail-next') }},
+    pastEdge: getComputedStyle(id('past-edge')).display !== 'none',
+    box: box(id('bar')),
+    parts: Object.fromEntries([['transport', 'transport'], ['live', 'tr-live'], ['span', 'tr-span'],
+                               ['overview', 'overview']].map(([name, i]) => [name, box(id(i))])),
+  }};
+}}"""
+
+# The rail's recorder as shown: its state (data-state), its mark
+# (data-mark, or "icon" for an opened file's icon), whether the mark is the
+# recorder's red (--rec), its tooltip, Save, the heights of its two rows and
+# the boxes of the recorder, Save and the rail.
+_READ_RECORDER = """() => {
+  const id = (i) => document.getElementById(i);
+  const r = id('recorder'), save = id('rec-save');
+  const mark = id('rec-mark');
+  const box = (e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.width, b.height]; };
+  const red = document.createElement('span');
+  red.style.color = 'var(--rec)';
+  r.append(red);
+  const rec = getComputedStyle(red).color;
+  red.remove();
+  const svg = mark.querySelector('svg');
+  return {
+    state: r.dataset.state,
+    mark: mark.querySelector('[data-mark]')?.dataset.mark ?? (svg ? 'icon' : null),
+    red: Boolean(svg) && getComputedStyle(svg).color === rec,
+    title: id('rec-info').title,
+    save: { shown: save.getClientRects().length > 0, disabled: save.disabled, hidden: save.hidden,
+            title: save.title },
+    rows: ['rec-mark', 'rec-save-slot'].map(i => id(i).getBoundingClientRect().height),
+    boxes: [r, save, id('rail')].map(box),
+  };
+}"""
 
 # Resolves once the next frame has been painted (the first rAF reaches the
 # frame, the second runs after it rendered).
 NEXT_FRAME = "() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))"
 
-# The drawer's "Go live" button ("Go to end" for an opened file), in
-# its transport row.
-BACK_TO_LIVE = "#tr-jump"
+# The bar's live box: Go live in the past.
+BACK_TO_LIVE = "#tr-live"
+# The bar's − and + (a shorter, a longer window).
+SHORTER, LONGER = "#tr-shorter", "#tr-longer"
+# The transport's previous and next failure buttons, and how they read
+# (``BrowserProbe.bar``'s ``failures``) without a failure: both disabled,
+# their tooltips name and key only.
+PREV_FAILURE, NEXT_FAILURE = "#tr-fail-prev", "#tr-fail-next"
+NO_FAILURES = {"prev": {"disabled": True, "title": "Previous failure Shift+←", "red": False},
+               "next": {"disabled": True, "title": "Next failure Shift+→", "red": False}}
 
 # Recording frames handed straight to the page's store, then one render.
 _FEED = """(frames) => { for (const f of frames) {
@@ -494,20 +823,21 @@ UNFOLD_ALL = "() => KleinTree.unfoldAll()"
 
 
 def label_to_state(label):
-    """A status pill's text as ``{"status", "from"}``: "was SUCCESS" is IDLE-from-SUCCESS."""
+    """A card cap's words as ``{"status", "from"}``: "Running" is RUNNING,
+    "was Success" is IDLE-from-SUCCESS."""
     if label and label.startswith("was "):
-        return {"status": "IDLE", "from": label[4:]}
-    return {"status": label, "from": None}
+        return {"status": "IDLE", "from": label[4:].upper()}
+    return {"status": label.upper() if label else label, "from": None}
 
 
-def dot_state(classes):
-    """``"online"`` (green), ``"warn"`` (amber) or ``"offline"`` (red) from the dot's classes."""
-    names = (classes or "").split()
-    if "online" in names:
-        return "online"
-    if "warn" in names:
-        return "warn"
-    return "offline"
+def card_state(node):
+    """A card's state as painted (``nodes()``'s ``status`` and ``from``), or,
+    when its cap's words say otherwise, a status naming the disagreement, so
+    no oracle can pass it."""
+    painted = {"status": node["status"], "from": node["from"]}
+    if label_to_state(node["label"]) != painted:
+        return {"status": f"cap says {node['label']!r}, painted {painted}", "from": None}
+    return painted
 
 
 class BrowserProbe:
@@ -540,11 +870,32 @@ class BrowserProbe:
         if self.browser is None:
             self._pw.stop()
             raise unittest.SkipTest("no browser Playwright can launch: " + "; ".join(errors))
-        self.page = self.browser.new_page(viewport=self.viewport)
+        self._new_page(COLOR_SCHEME)
+        return self
+
+    def _new_page(self, color_scheme, init_script=None):
+        """A page of the browser for this probe, the WebSocket tapped, its
+        console and errors kept; ``init_script`` runs before the page's own."""
+        self.page = self.browser.new_page(viewport=self.viewport, color_scheme=color_scheme)
         self.page.add_init_script(_CAPTURE_WS)
+        if init_script:
+            self.page.add_init_script(init_script)
         self.page.on("console", lambda m: self.console.append(f"{m.type}: {m.text}"))
         self.page.on("pageerror", lambda e: self.console.append(f"pageerror: {e}"))
-        return self
+
+    def new_page(self, init_script=None, color_scheme=COLOR_SCHEME):
+        """Another page of this browser, as a probe of its own (same base
+        URL and viewport), with ``init_script`` run before the page's own
+        (storage that throws, say). End it with ``close()``, not ``stop()``,
+        which would close the shared browser."""
+        other = BrowserProbe(self.base_url, (self.viewport["width"], self.viewport["height"]))
+        other.browser = self.browser
+        other._new_page(color_scheme, init_script)
+        return other
+
+    def close(self):
+        """Close this probe's page (one from ``new_page``)."""
+        self.page.close()
 
     def stop(self):
         if self.browser is not None:
@@ -564,7 +915,7 @@ class BrowserProbe:
     def open(self, path="/", wait_nodes=1, timeout=10.0, fresh=False, unfold=False):
         """Load the dashboard and wait for ``wait_nodes`` settled cards (0:
         don't wait). ``fresh`` clears its localStorage first (panel sizes,
-        the drawer tab), so it opens as on a first visit. A tree opens with
+        the view, the settings), so it opens as on a first visit. A tree opens with
         its SubTree cards folded; ``unfold`` keeps opening every fold while
         it waits (``wait_for_nodes``), so ``wait_nodes`` can count every node."""
         if fresh:
@@ -576,7 +927,7 @@ class BrowserProbe:
         return self
 
     def unfold_all(self):
-        """Open every fold on the canvas (each folded card's click), and
+        """Open every fold on the canvas (``KleinTree.unfoldAll``), and
         wait for the cards to settle."""
         self.wait_for_nodes(1, unfold=True)
 
@@ -586,7 +937,7 @@ class BrowserProbe:
 
     def go_live(self):
         """Back to live (what "Go live" and Esc do), unless already live."""
-        self.page.evaluate("() => { if (clock.mode !== 'live') KleinDrawer.goLive(); }")
+        self.page.evaluate("() => { if (clock.mode !== 'live') KleinBar.goLive(); }")
         self.page.wait_for_function("!document.body.classList.contains('viewing-past')")
 
     def feed(self, frames):
@@ -612,15 +963,12 @@ class BrowserProbe:
         self.page.wait_for_function(
             (f"({UNFOLD_ALL})() === 0 && " if unfold else "")
             + f"document.querySelectorAll('#canvas g.node').length >= {int(count)}"
-            " && ![...document.querySelectorAll('#canvas g.node, #canvas path.link')]"
-            ".some(el => el.__transition)",
+            f" && {CARDS_SETTLED}",
             timeout=timeout * 1000)
 
     def wait_connected(self, timeout=10.0):
-        self.page.wait_for_function(
-            "(document.getElementById('conn-dot') || {}).className"
-            " && document.getElementById('conn-dot').classList.contains('online')",
-            timeout=timeout * 1000)
+        """Wait until the bar says Live: klein and the robot reachable."""
+        self.page.wait_for_function(f"{MODE} === 'live'", timeout=timeout * 1000)
 
     def wait_for_status_frames(self, count=1, timeout=10.0):
         self.page.wait_for_function(
@@ -631,12 +979,13 @@ class BrowserProbe:
         return self.page.evaluate(_READ_NODES)
 
     def state(self, nodes=None):
-        """``{uid: {"status", "from"}}`` as the cards show it."""
-        return {n["uid"]: label_to_state(n["label"])
+        """``{uid: {"status", "from"}}`` as the cards show it (``card_state``)."""
+        return {n["uid"]: card_state(n)
                 for n in (nodes if nodes is not None else self.nodes()) if n["uid"] is not None}
 
     def snapshot(self, before_js=None, painted=False):
-        """The cards, the last status frame the page received, and the dot — read
+        """The cards, the last status frame the page received, and the bar's
+        mode (``connection``: ``{"mode", "detail"}``) — read
         in one evaluate, so they are mutually consistent. ``before_js`` (a
         statement) runs first in the same task, e.g. to tamper with the DOM.
 
@@ -662,7 +1011,6 @@ class BrowserProbe:
         else:
             snap = self.page.evaluate(script)
         snap["state"] = self.state(snap["nodes"])
-        snap["connection"]["state"] = dot_state(snap["connection"]["classes"])
         last = snap.get("lastStatus") or {}
         snap["lastStatus"] = {int(k): v for k, v in last.items()}
         if snap["displayed"] is not None:
@@ -684,6 +1032,192 @@ class BrowserProbe:
         value of ``boards``, by the dashboard's own renderer."""
         return self.page.evaluate(_SUMMARIES, boards)
 
+    def selection(self):
+        """The dashboard's one selection: ``None``, ``{"kind": "node", "uid"}``
+        or ``{"kind": "key", "board", "key"}``."""
+        return self.page.evaluate("() => selection")
+
+    def select(self, uid):
+        """Select the node ``uid`` as the inspector's path does (it is
+        revealed: unfolded, brought into view)."""
+        self.page.evaluate("(u) => selectNode(u)", uid)
+
+    def clear_selection(self):
+        self.page.evaluate("() => clearSelection()")
+
+    def inspector(self):
+        """The inspector as shown (``_READ_INSPECTOR``), or ``None`` while closed."""
+        return self.page.evaluate(_READ_INSPECTOR)
+
+    def blackboard(self):
+        """The Blackboard panel as shown (``BOARDS``)."""
+        return self.page.evaluate(BOARDS)
+
+    def board_row(self, board, key):
+        """A locator for the Blackboard panel's row of ``key`` on ``board``."""
+        return self.page.locator(f'#bb-groups [data-board="{board}"] [data-key="{key}"]')
+
+    def click_log_row(self, seq, seg=None):
+        """Click the Log's row of record ``seq`` (of segment ``seg``, or
+        any), in view, with the mouse."""
+        where = "" if seg is None else f'[data-seg="{seg}"]'
+        self.page.click(f'#log-rows [data-seq="{seq}"]{where}:not([hidden])')
+
+    def click_log_row_in_view(self, nth):
+        """Click the ``nth`` Log row shown whole (or the last), found and
+        clicked in one task: the rows in view are reused as records arrive,
+        so a row found first may be another record when clicked. Returns its
+        ``(seg, seq, uid)``."""
+        return tuple(self.page.evaluate("""(nth) => {
+          const body = document.getElementById('log-body').getBoundingClientRect();
+          const head = document.querySelector('.log-head').getBoundingClientRect().bottom;
+          const rows = [...document.querySelectorAll('#log-rows [data-seq]:not([hidden])')]
+            .filter(r => { const b = r.getBoundingClientRect(); return b.top >= head && b.bottom <= body.bottom; })
+            .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
+          const pick = rows[Math.min(nth, rows.length - 1)];
+          pick.click();
+          return [Number(pick.dataset.seg), Number(pick.dataset.seq), Number(pick.dataset.uid)];
+        }""", nth))
+
+    def board_row_in_view(self, board, key):
+        """Whether the Blackboard panel shows the row of ``key`` on
+        ``board`` whole, inside its scrolled list."""
+        return self.page.evaluate("""([board, key]) => {
+          const row = document.querySelector(`#bb-groups [data-board="${board}"] [data-key="${key}"]`);
+          const list = document.getElementById("bb-panel").getBoundingClientRect();
+          const b = row && row.getBoundingClientRect();
+          return !!row && row.offsetParent !== null && b.top >= list.top - 0.5 && b.bottom <= list.bottom + 0.5;
+        }""", [board, key])
+
+    def toggle_board(self, board):
+        """Click ``board``'s group header in the Blackboard panel (it folds)."""
+        self.page.click(f'#bb-groups [data-board="{board}"] [aria-expanded]')
+        self.next_frame()
+
+    def click_key(self, board, key):
+        """Click the row of ``key`` on ``board`` with the mouse, its board
+        open, and wait for the frame that paints the selection."""
+        self.board_row(board, key).click()
+        self.next_frame()
+
+    def timeline_rows(self):
+        """The Timeline's rows as listed, in order (``_TIMELINE_ROWS``)."""
+        return self.page.evaluate(_TIMELINE_ROWS)
+
+    def short_timeline(self, px):
+        """The top made tall, so the Timeline is ``px`` high, then the next
+        frame; returns a function that puts the top's height back."""
+        old = self.page.evaluate(
+            "(px) => { const s = document.documentElement.style, old = s.getPropertyValue('--split-top');"
+            " s.setProperty('--split-top', (document.getElementById('timeline-view').clientHeight"
+            " - px) + 'px'); return old; }", px)
+        self.next_frame()
+        return lambda: self.page.evaluate(
+            "(h) => document.documentElement.style.setProperty('--split-top', h)", old)
+
+    def timeline_row_box(self, uid):
+        """``uid``'s Timeline row on screen (top, bottom), the axis's bottom
+        (below) and height (head), the panel's bottom (end) and how far it
+        is scrolled."""
+        return self.page.evaluate("""(uid) => {
+          const p = document.getElementById('tl-panel');
+          const r = document.querySelector(`#tl-rows [data-uid="${uid}"]`).getBoundingClientRect();
+          const head = p.querySelector('.tl-head').getBoundingClientRect();
+          return { top: r.top, bottom: r.bottom, below: head.bottom, head: head.bottom - p.getBoundingClientRect().top,
+                   end: p.getBoundingClientRect().top + p.clientHeight, scrolled: p.scrollTop };
+        }""", uid)
+
+    def scroll_timeline(self, by):
+        """Scroll the Timeline's rows ``by`` px (``None``: to the end), then
+        the next frame."""
+        self.page.evaluate("(by) => { const p = document.getElementById('tl-panel');"
+                           " p.scrollTop = by === null ? p.scrollHeight : p.scrollTop + by; }", by)
+        self.next_frame()
+
+    def timeline_on_top(self, uid):
+        """The uid of the row drawn just under the Timeline's axis, at the
+        label of ``uid``'s row (a sticky section header covers others)."""
+        return self.page.evaluate("""(uid) => {
+          const top = document.querySelector('#tl-panel .tl-head').getBoundingClientRect().bottom;
+          const left = document.querySelector(`#tl-rows [data-uid="${uid}"]`).getBoundingClientRect().left;
+          const row = document.elementFromPoint(left + 120, top + 8)?.closest('[data-id]');
+          return row && row.dataset.uid !== undefined ? Number(row.dataset.uid) : null;
+        }""", uid)
+
+    def timeline_shapes(self):
+        """Every Timeline row's shapes on screen (``_TIMELINE_SHAPES``)."""
+        return self.page.evaluate(_TIMELINE_SHAPES)
+
+    def timeline_row(self, row):
+        """A locator for the Timeline's row of a node (``row`` its uid) or a
+        key (``(board, key)``)."""
+        if isinstance(row, tuple):
+            return self.page.locator(f'#tl-rows .tl-row[data-board="{row[0]}"][data-key="{row[1]}"]')
+        return self.page.locator(f'#tl-rows .tl-row[data-uid="{row}"]')
+
+    def click_row(self, row, part="label", double=False):
+        """Click a Timeline row (``timeline_row``) with the mouse: its label
+        (``"label"``: the name or key), its chevron (``"chevron"``) or its
+        folded +N (``"fold"``); then wait for the next frame."""
+        target = self.timeline_row(row).locator(
+            {"label": ".tl-name, .tl-key", "chevron": "[data-part=chevron]", "fold": "[data-part=fold]"}[part])
+        (target.dblclick if double else target.click)()
+        self.next_frame()
+
+    def rows_in_view(self):
+        """What the Timeline view shows of its rows (``_ROWS_IN_VIEW``):
+        ``{"log": [the Log's rows in view, top to bottom], "timeline": how
+        many Timeline rows show whole}``."""
+        return self.page.evaluate(_ROWS_IN_VIEW)
+
+    def hover_log_row(self, seg, seq):
+        """Put the mouse on the Log's row of record ``(seg, seq)`` (in
+        view), then wait for the next frame."""
+        self.page.hover(f'#log-rows .log-row[data-seg="{seg}"][data-seq="{seq}"]')
+        self.next_frame()
+
+    def treemap(self):
+        """The tree map as drawn (``KleinTreemap.debug``): every dot shown
+        with its uid, place, status, "was" status, selected, link, hover and
+        dim flags, the name shown beside it and its fold's +N (``fold``,
+        ``None`` unfolded) and ring (``worst``); the lit edges; its box; and
+        the box of the pane it fills (``pane``, the inspector docked at its
+        right edge). ``None`` without one."""
+        return self.page.evaluate("() => { const d = KleinTreemap.debug(); return d && { ...d,"
+                                  " pane: document.getElementById('tl-map-pane').getBoundingClientRect().toJSON() }; }")
+
+    def click_map(self, uid, part="dot"):
+        """Click ``uid``'s dot on the tree map, or its fold's pill (``part``
+        ``"fold"``), then wait for the next frame."""
+        if part == "fold":
+            self.page.click(f'#tl-map .tm-node[data-uid="{uid}"] [data-part="fold"]')
+        else:
+            dot = next(n for n in self.treemap()["nodes"] if n["uid"] == uid)
+            self.page.mouse.click(dot["x"], dot["y"])
+        self.next_frame()
+
+    def hover_map(self, uid):
+        """Put the mouse on ``uid``'s dot on the tree map, then wait for the
+        next frame."""
+        self.page.hover(f'#tl-map .tm-node[data-uid="{uid}"] .tm-hit')
+        self.next_frame()
+
+    def on_canvas_background(self, at):
+        """Whether the point ``at`` (``(x, y)``) is on the canvas's bare
+        background: no card, edge or panel over it."""
+        return self.page.evaluate(
+            "([x, y]) => document.elementFromPoint(x, y) === document.getElementById('canvas')",
+            list(at))
+
+    def card_box(self, uid):
+        """The screen box (``getBoundingClientRect``) of ``uid``'s card."""
+        return self.page.evaluate(_CARD_BOX, uid)
+
+    def camera(self):
+        """The canvas's zoom transform, ``{"x", "y", "k"}``."""
+        return self.page.evaluate(
+            "() => { const t = d3.zoomTransform(svg.node()); return {x: t.x, y: t.y, k: t.k}; }")
+
     def klein_debug(self):
         """``window.kleinDebug()`` (the dashboard's read-only debug accessor), or
         ``None`` on a page that does not define it."""
@@ -703,6 +1237,57 @@ class BrowserProbe:
         target = self.card(uid) if uid is not None else self.page.locator(selector)
         target.click(**kwargs)
 
+    def click_card(self, uid, double=False):
+        """Click (or double-click) the middle of ``uid``'s card with the mouse."""
+        box = self.card_box(uid)
+        at = (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        (self.page.mouse.dblclick if double else self.page.mouse.click)(*at)
+
+    def click_inspector_path(self, uid):
+        """Click the ancestor ``uid`` in the inspector's path."""
+        self.page.click(f'#insp-path button[data-uid="{int(uid)}"]')
+
+    def click_inspector_link(self, uid):
+        """Click the writer or reader ``uid`` in a key's inspector, and wait
+        for the frame that paints the selection."""
+        self.page.click(f'#insp-links button[data-uid="{int(uid)}"]')
+        self.next_frame()
+
+    def click_inspector_open(self):
+        """Click the inspector's other-view button (``inspector()["open"]``:
+        the view it opens and its tooltip), and wait for the frame that
+        paints that view."""
+        self.page.click("#insp-open")
+        self.next_frame()
+
+    def click_inspector_strip(self, t):
+        """Press the inspector's strip where time ``t`` (µs) is on it, by the
+        window it spans (``inspector()["strip"]``), and wait for the frame
+        that paints the cursor there."""
+        strip = self.inspector()["strip"]
+        box = strip["box"]
+        x = box["x"] + (t - strip["t0"]) * box["width"] / (strip["t1"] - strip["t0"])
+        self.page.mouse.click(x, box["y"] + box["height"] / 2)
+        self.next_frame()
+
+    def click_inspector_step(self, direction):
+        """Click the inspector's ‹ (``direction`` < 0) or ›, and wait for the
+        frame that paints the cursor where it went."""
+        self.page.click("#insp-prev" if direction < 0 else "#insp-next")
+        self.next_frame()
+
+    def wheel(self, at, dx=0, dy=0, modifier=None):
+        """Turn the wheel by ``(dx, dy)`` with the pointer at ``at`` (``(x,
+        y)``), holding ``modifier`` ("Control", "Shift") if given."""
+        self.page.mouse.move(*at)
+        if modifier:
+            self.page.keyboard.down(modifier)
+        try:
+            self.page.mouse.wheel(dx, dy)
+        finally:
+            if modifier:
+                self.page.keyboard.up(modifier)
+
     def drag(self, start, end, steps=10):
         """Mouse-drag from ``(x, y)`` to ``(x, y)`` in viewport pixels."""
         mouse = self.page.mouse
@@ -713,6 +1298,294 @@ class BrowserProbe:
 
     def key(self, key):
         self.page.keyboard.press(key)
+
+    def key_acted(self, key, shift=False):
+        """Press ``key`` (an ``event.key`` value; with Shift held, if
+        ``shift``) with the focus on the page and say whether the dashboard
+        acted on it: a key with nothing to do is left to the browser, not
+        ``preventDefault``-ed."""
+        return self.page.evaluate(
+            "([key, shiftKey]) => !document.body.dispatchEvent(new KeyboardEvent('keydown',"
+            " { key, shiftKey, bubbles: true, cancelable: true }))", [key, shift])
+
+    # The panes' controls that can hold the focus, by what they are: the keys
+    # work, or the control keeps them, wherever the focus is. Each is a
+    # selector to focus or click as a person does, the popover it is in
+    # (opened first), if any, and the view it is in (shown first), if only
+    # one. The setting is the theme's chosen segment; the filter is the
+    # search field in the Timeline view, the search the same field in the
+    # Tree view.
+    CONTROLS = {
+        "transport button": ("#tr-play", None, None),
+        "rail button": ("#rail-tree", None, None),
+        "setting": ('#popover [data-setting="theme"] [aria-checked="true"]', "settings", None),
+        "board disclosure": ("#bb-groups button[aria-expanded]", None, None),
+        "filter": ("#find-input", None, "timeline"),
+        "search": ("#find-input", None, "tree"),
+    }
+
+    def _reach(self, name):
+        """The control ``name``'s locator, its view shown and popover open."""
+        selector, popover, view = self.CONTROLS[name]
+        if view:
+            self.view(view)
+        if popover and self.popover() != popover:
+            self.toggle_popover(popover)
+        return self.page.locator(selector).first
+
+    def focus_control(self, name):
+        """Give the keyboard focus to the pane control ``name`` (``CONTROLS``)."""
+        self._reach(name).focus()
+
+    def click_control(self, name):
+        """Click the pane control ``name`` (``CONTROLS``) with the mouse."""
+        self._reach(name).click()
+
+    def waiting_line(self):
+        """The canvas's line until a tree is drawn (what it waits for, and
+        where), or ``None`` while it is hidden."""
+        return self.page.evaluate(
+            "() => { const w = document.getElementById('canvas-waiting');"
+            " return w.hidden ? null : w.textContent; }")
+
+    # -- the search field --------------------------------------------------- #
+    def search(self, text):
+        """Type ``text`` into the search field (the view shown's Search or
+        Filter), replacing what it held, as a person does, and wait for the
+        frame that paints it."""
+        self.page.fill("#find-input", text)
+        self.next_frame()
+
+    def find(self):
+        """The search field as shown (``KleinFind.debug``): the query, the
+        list (open, its rows by uid or board and key, the active one), the
+        count, whether a search is committed, the key chip, the placeholder,
+        whether it has the focus; and its box."""
+        return self.page.evaluate(
+            "() => ({ ...KleinFind.debug(),"
+            " box: document.getElementById('find-field').getBoundingClientRect().toJSON() })")
+
+    def card_search(self):
+        """Per drawn card's uid, the search on it: whether it matches
+        (data-match: "yes", "no" or None), its opacity, how many characters
+        its name underlines, whether its +N says it hides matches, and
+        whether it is the previewed match."""
+        return {c["uid"]: c for c in self.page.evaluate(_READ_CARD_SEARCH)}
+
+    # -- views and the rail ------------------------------------------------ #
+    def shown_view(self):
+        """The view shown, ``"tree"`` or ``"timeline"``."""
+        return self.page.evaluate("() => document.body.dataset.view")
+
+    def view(self, name):
+        """Show the view ``name`` (``"tree"`` or ``"timeline"``) by its rail
+        icon, as a person does, and wait for the frame that paints it."""
+        if self.shown_view() != name:
+            self.page.click(f'#rail [data-view="{name}"]')
+        self.next_frame()
+
+    def toggle_panel(self, panel="sidebar"):
+        """Fold or unfold a panel, its view shown first: the Tree view's
+        side panel (``"sidebar"``) by its rail icon, again; the Timeline
+        view's top (``"top"``) by a double-click on its splitter."""
+        if panel == "top":
+            self.view("timeline")
+            self.page.dblclick("#split-top")
+            self.next_frame()
+            return
+        self.view("tree")
+        self.page.click('#rail [data-view="tree"]')
+
+    def panel_size(self, panel):
+        """A panel's size as shown, px: the side panel's width
+        (``"sidebar"``), the Log's width beside the map (``"side"``), the
+        Timeline view's top's height (``"top"``)."""
+        return self.page.evaluate(
+            "(p) => p === 'top' ? document.getElementById('tl-top').offsetHeight"
+            " : document.getElementById(p === 'side' ? 'log-panel' : 'sidebar').offsetWidth", panel)
+
+    def tree_layout(self):
+        """The tree's layout as the canvas lays it out, ``"vertical"`` or
+        ``"horizontal"``."""
+        return self.page.evaluate("() => KleinSettings.treeLayout()")
+
+    def popover(self):
+        """The rail popover open, ``"keys"`` or ``"settings"``, or ``None``."""
+        return self.page.evaluate(
+            "() => document.getElementById('popover').dataset.popover || null")
+
+    def toggle_popover(self, name):
+        """Open or close the rail popover ``name`` by its rail button."""
+        self.page.click(f'#rail [data-popover="{name}"]')
+
+    def popover_boxes(self):
+        """The open popover's box and its rail button's, ``{"popover",
+        "button"}``, or ``None`` with none open."""
+        return self.page.evaluate("""() => {
+          const p = document.getElementById('popover');
+          if (p.hidden) return null;
+          const b = document.querySelector(`#rail [data-popover="${p.dataset.popover}"]`);
+          return { popover: p.getBoundingClientRect().toJSON(),
+                   button: b.getBoundingClientRect().toJSON() }; }""")
+
+    # -- the bar and the strips -------------------------------------------- #
+    def bar(self):
+        """The bar as shown (``_READ_BAR``): ``mode``, ``live`` (the live
+        box: ``{"state", "word", "title"}``), ``time``, ``timeTip`` (the time
+        the cursor flag shows, ``SHOWN_TIME``), ``goLive`` (the live box is a button),
+        ``span`` (the window's length), ``failures`` (the transport's
+        failure buttons, ``{"prev", "next"}``, each ``{"disabled", "title",
+        "red"}``: the tooltip names the failure it goes to, "Previous
+        failure, 2 of 3 Shift+←"; ``NO_FAILURES`` without one),
+        ``pastEdge`` (the past's frame round the view), and the boxes of the
+        bar (``box``) and of its ``parts`` (transport, live, span,
+        overview)."""
+        return self.page.evaluate(_READ_BAR)
+
+    def flag(self):
+        """The cursor flag of the view shown (``FLAG``): ``None`` while it is
+        hidden (live, offline), else ``text``, ``title`` (the wall clock),
+        ``side`` ("right", or "left" flipped at the end), ``view`` ("tree":
+        the zoomed-in strip's tick row; "timeline": the ruler), and the
+        boxes of the flag (``box``), its row (``row``) and the ``ticks`` it
+        leaves shown."""
+        return self.page.evaluate(FLAG)
+
+    def scrollbar(self, shown=False):
+        """The long strip's scrollbar as drawn: ``shown`` (opacity 1: the
+        pointer is over the strip), ``track`` and ``thumb`` (``None``
+        without one) boxes, and the strip's debug (``ov``). With ``shown``,
+        once it has faded in."""
+        if shown:
+            self.page.wait_for_function(f"({SCROLLBAR})().shown", timeout=3000)
+        return self.page.evaluate(SCROLLBAR)
+
+    def zoom_buttons(self):
+        """The Tree canvas's − ⤢ + as drawn (``ZOOM_BUTTONS``): ``box``,
+        ``out``, ``fit`` and ``in`` (``{"title", "disabled"}``), and the
+        boxes it stays ``clear`` of (``inspector``, ``zoomed``, ``bar``)."""
+        return self.page.evaluate(ZOOM_BUTTONS)
+
+    def click_zoom(self, name):
+        """Click the canvas's zoom button ``name`` ("out", "fit", "in")."""
+        self.page.click(f'[data-part="zoom-{name}"]')
+
+    def wait_live_title_change(self, title):
+        """Until the live box's tooltip is no longer ``title`` (offline it
+        counts the seconds since last seen on); the bar then."""
+        self.page.wait_for_function(f"(c) => ({_READ_BAR})().live.title !== c", arg=title, timeout=3000)
+        return self.bar()
+
+    def type_span(self, text, key="Enter"):
+        """Type ``text`` into the bar's window length, as a person does
+        (click, type over it), then press ``key``; the bar afterwards."""
+        self.page.click("#tr-span-value")
+        self.page.keyboard.press("Control+a")
+        self.page.keyboard.type(text)
+        self.page.keyboard.press(key)
+        return self.bar()
+
+    def recorder(self):
+        """The rail's recorder as shown (``_READ_RECORDER``): ``state``,
+        ``mark``, ``red`` (the mark in the recorder's red), ``title`` (its
+        tooltip), ``save`` (``{"shown", "disabled", "hidden", "title"}``),
+        the heights of its ``rows`` and the ``boxes`` of the recorder, Save
+        and the rail."""
+        return self.page.evaluate(_READ_RECORDER)
+
+    def overview(self):
+        """Both overview strips as drawn, and the Timeline's debug
+        (``OVERVIEW``)."""
+        return self.page.evaluate(OVERVIEW)
+
+    def strip_box(self, where):
+        """The screen box of the bar's strip (``where="bar"``) or the
+        zoomed-in one (``"zoomed"``), and its middle height ``y``."""
+        box = self.page.locator(f'#{STRIPS[where]} [data-part="strip"]').bounding_box()
+        return {**box, "y_mid": box["y"] + box["height"] / 2}
+
+    def hover_strip(self, where, x):
+        """The pointer over a strip at ``x`` (its middle height), until its
+        tooltip shows (after its delay)."""
+        self.page.mouse.move(x, self.strip_box(where)["y_mid"])
+        self.page.wait_for_function(
+            f"!document.querySelector('#{STRIPS[where]} [data-part=\"tip\"]').hidden", timeout=3000)
+
+    def strip_tip(self, where, x=None):
+        """A strip's tooltip, ``{"text", "ov"}``: its words (``None`` while
+        hidden) with the strip's debug, read in one task. With ``x``, the
+        pointer moves there first, in the same task (offline the strip moves
+        on every second, so the words and the strip they were worded from
+        are read together)."""
+        return self.page.evaluate("""([id, x, y]) => {
+          const el = document.getElementById(id), tip = el.querySelector('[data-part="tip"]');
+          if (x !== null) el.dispatchEvent(new PointerEvent('pointermove',
+                                           {clientX: x, clientY: y, bubbles: true}));
+          return { text: tip.hidden ? null : tip.textContent,
+                   ov: strips[id === 'overview' ? 'bar' : 'zoomed'].debug() }; }""",
+            [STRIPS[where], x, self.strip_box(where)["y_mid"] if x is not None else 0])
+
+    def strips_bare(self):
+        """Whether both strips are empty: ``[[empty, marks drawn]]`` per strip
+        (bar, zoomed) and each one's debug (``None`` with nothing shown)."""
+        return self.page.evaluate("""() => ['overview', 'zoomed'].map(id => {
+          const e = document.getElementById(id);
+          return [e.hasAttribute('data-empty'), e.querySelectorAll('[data-mark]').length]; })
+          .concat([strips.bar.debug(), strips.zoomed.debug()])""")
+
+    def banners(self):
+        """The banners shown, in order: ``[{"key", "text", "fades"}]``,
+        ``fades`` whether it will clear itself."""
+        return self.page.evaluate(
+            "() => [...banners].map(([key, b]) => ({ key, text: b.text.textContent,"
+            " fades: b.timers.length > 0 }))")
+
+    def rail_icon(self, view):
+        """A view's rail icon as shown: ``{"title", "label", "pressed"}``,
+        its tooltip, its aria-label and whether it is pressed."""
+        return self.page.evaluate("""(v) => {
+          const b = document.querySelector(`#rail [data-view="${v}"]`);
+          return { title: b.title, label: b.getAttribute('aria-label'),
+                   pressed: b.getAttribute('aria-pressed') === 'true' }; }""", view)
+
+    def setting(self, setting):
+        """The value chosen for ``setting`` (``"theme"``, ``"layout"``), as
+        the settings popover shows it (opened for the read if it was not).
+        """
+        was = self.popover()
+        if was != "settings":
+            self.toggle_popover("settings")
+        value = self.page.get_attribute(
+            f'#popover [data-setting="{setting}"] [aria-checked="true"]', "data-value")
+        if was != "settings":
+            self.toggle_popover("settings")
+        return value
+
+    def set_setting(self, setting, value):
+        """Choose ``value`` for ``setting`` (``"theme"``, ``"layout"``) in the
+        settings popover, as a person does, and close it again."""
+        if self.popover() != "settings":
+            self.toggle_popover("settings")
+        self.page.click(f'#popover [data-setting="{setting}"] [data-value="{value}"]')
+        self.toggle_popover("settings")
+
+    def set_layout(self, value):
+        """The tree's layout, ``"vertical"`` or ``"horizontal"``
+        (``set_setting``), the cards settled."""
+        self.set_setting("layout", value)
+        self.settle()
+
+    def focus_released(self):
+        """Whether no element holds the keyboard focus (it is on the page)."""
+        return self.page.evaluate("document.activeElement === document.body")
+
+    def settle(self, timeout=5.0):
+        """Wait until at least one card is drawn and no card, link or camera
+        transition is left (``SETTLED``; cheaper than ``wait_settled``'s two
+        reads 150 ms apart)."""
+        self.page.wait_for_function(
+            f"document.querySelectorAll('#canvas g.node').length >= 1 && {SETTLED}",
+            timeout=timeout * 1000)
 
     def wait_settled(self, timeout=5.0):
         """Wait until the camera stops moving: the canvas group's transform is
@@ -731,12 +1604,14 @@ class BrowserProbe:
     def screenshot(self, group, name):
         """With ``KLEIN_SHOTS=1``, save a full-page PNG to
         ``tests/ui/artifacts/<group>/<name>.png`` once the camera has settled and
-        return the path; otherwise do nothing and return ``None``. The shots are
-        for looking at a change (a person or an agent), never for an assertion."""
+        return the path (``<name>-light.png`` under ``KLEIN_COLOR_SCHEME=light``);
+        otherwise do nothing and return ``None``. The shots are for looking at
+        a change (a person or an agent), never for an assertion."""
         if not SHOTS:
             return None
         self.wait_settled()
-        path = ARTIFACTS_DIR / group / f"{name}.png"
+        suffix = "-light" if COLOR_SCHEME == "light" else ""
+        path = ARTIFACTS_DIR / group / f"{name}{suffix}.png"
         path.parent.mkdir(parents=True, exist_ok=True)
         self.page.screenshot(path=str(path), full_page=True)
         return path

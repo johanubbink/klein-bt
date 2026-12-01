@@ -162,8 +162,8 @@ class MockRecordingTest(SavedRunChecks, unittest.TestCase):
                 lambda t: len(t.requests("T")) >= 3, timeout=15), tap.request_sequence())
             time.sleep(0.3)                     # well short of the next swap
             # Down for longer than a request timeout, so klein sees an outage.
-            # Frozen, not killed, so klein's next request reaches the tap
-            # unanswered.
+            # Frozen, not killed, so klein's next request (S or B) reaches
+            # the tap unanswered.
             robot.proc.send_signal(signal.SIGSTOP)
             time.sleep(OUTAGE)
             robot.proc.kill()                   # SIGTERM waits for a SIGCONT
@@ -196,23 +196,30 @@ class MockRecordingTest(SavedRunChecks, unittest.TestCase):
         self.assertEqual(layouts[2], layouts[3])
         self.assertEqual([g[2] for g in state["gaps"]], ["outage"])
         self.assertEqual(state["gaps"][0][:2], [segments[2]["t_end"], segments[3]["t_begin"]])
-        # The outage starts at klein's last answered `t` drain before the
-        # freeze, stamped on klein's clock and mapped to the robot's through
-        # the `r` round trip; the bounds come from the wire, so a loaded
-        # machine can't push it out.
-        sent = tap.requests("TrSt")             # the status poller's (B is the other's)
-        lost = next(i for i, m in enumerate(sent) if "reply" not in m)   # the freeze
-        k = max(i for i in range(lost) if sent[i]["type"] == "t")
-        drained, after = sent[k]["reply"]["wall"], sent[k + 1]["wall"]
-        a = next(i for i, m in enumerate(sent) if m["type"] == "r"
-                 and m["reply"]["payload"] == str(segments[2]["t_begin"]))
+        # The outage starts when klein last heard from the robot before the
+        # freeze: its last answered `t` drain, or a `B` answered after it,
+        # stamped on klein's clock and mapped to the robot's through the `r`
+        # round trip; the bounds come from the wire, so a loaded machine
+        # can't push it out. Requests are serial, so the freeze is the first
+        # one left unanswered, a `B` as often as an `S`.
+        wire, sent = tap.requests(), tap.requests("TrSt")
+        arms = [m.get("reply", {}).get("payload") for m in sent if m["type"] == "r"]
+        why = (f"r replies {arms}, segments "
+               f"{[(s['t_begin'], s['t_end']) for s in segments]}")
+        lost = next((i for i, m in enumerate(wire) if "reply" not in m), None)   # the freeze
+        self.assertIsNotNone(lost, f"no request went unanswered: {why}")
+        k = max(i for i in range(lost) if wire[i]["type"] in "tB")
+        heard, after = wire[k]["reply"]["wall"], wire[k + 1]["wall"]
+        a = next((i for i, m in enumerate(sent) if m["type"] == "r"
+                  and m.get("reply", {}).get("payload") == str(segments[2]["t_begin"])), None)
+        self.assertIsNotNone(a, f"no r reply is segment 2's t_begin: {why}")
         # The `r` round trip's bounds: from the FULLTREE reply before it to
         # the request after it.
         early = (sent[a]["wall"] - sent[a + 1]["wall"]) / 2
         late = (sent[a]["reply"]["wall"] - sent[a - 1]["reply"]["wall"]) / 2
-        lag = segments[2]["t_end"] / 1e6 - drained
-        self.assertTrue(early <= lag <= after - drained + late,
-                        (lag, early, after - drained + late))
+        lag = segments[2]["t_end"] / 1e6 - heard
+        self.assertTrue(early <= lag <= after - heard + late,
+                        (lag, early, after - heard + late, wire[k]["type"]))
         self.assertGreaterEqual(segments[3]["t_begin"] - segments[2]["t_end"],
                                 OUTAGE * 1e6)
         self.assertTrue(state["recording"])
@@ -236,8 +243,9 @@ class MockRecordingTest(SavedRunChecks, unittest.TestCase):
         self.assertTrue(any(results), [r.detail for r in results])
 
         # Blackboard samples are stamped inside their segment: from its arm to
-        # its end, or for the open one to the head (plus the B poll that may
-        # have landed after the last drain, before the dump).
+        # its end (an outage ends it at a B answered after the last drain),
+        # or for the open one to the head (plus the B poll that may have
+        # landed after the last drain, before the dump).
         samples = 0
         for board in state["blackboard"]:
             segment = next(s for s in segments if s["id"] == board["seg"])
@@ -245,8 +253,8 @@ class MockRecordingTest(SavedRunChecks, unittest.TestCase):
                      else state["head"] + 50_000)
             times = [change[0] for change in board["changes"]]
             samples += len(times)
-            self.assertTrue(all(segment["t_begin"] <= t <= upper for t in times),
-                            (segment, times))
+            outside = [t for t in times if not segment["t_begin"] <= t <= upper]
+            self.assertEqual(outside, [], (segment["id"], segment["t_begin"], upper, why))
         self.assertGreater(samples, 0)
 
         # Saved: one file per tree run, each that tree's FULLTREE XML, each

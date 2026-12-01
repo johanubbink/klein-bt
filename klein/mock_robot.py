@@ -1,22 +1,24 @@
 """mock_robot.py — a fake BehaviorTree.CPP Groot2 publisher for testing klein.
 
 Implements just enough of that wire protocol (FULLTREE + STATUS + BLACKBOARD,
-plus TOGGLE_RECORDING + GET_TRANSITIONS, over a ZeroMQ REP socket) to drive the klein dashboard with no real robot. It
-replays the *CrossDoor* mission from BehaviorTree.CPP's
-``examples/t11_groot_howto.cpp`` — the canonical tutorial — so the dashboard
-shows the same tree a real robot running that example would publish.
-Watch RUNNING (pulsing amber), SUCCESS (green), FAILURE (red), and
-IDLE-transition ("was …") states live, plus blackboard values that evolve with
-the mission.
+plus TOGGLE_RECORDING + GET_TRANSITIONS, over a ZeroMQ REP socket) to drive the klein dashboard with no real robot. By
+default it runs a robot *barista*: 76 nodes, 7 subtrees (one used twice), a
+script of orders that fail now and then, at the root too. Watch RUNNING,
+SUCCESS, FAILURE and IDLE-transition ("was …") states live, plus blackboard
+values that evolve with each order.
 
-It can also publish a *second*, quite different tree, and swap between the two
-mid-run the way a robot loading a new mission does — a fresh publisher UUID and
-all — so klein's re-handshake can be watched with no C++ in the loop. A third
-tree, ``nested``, holds a subtree inside a subtree, for the dashboard's folds.
+``--tree crossdoor`` replays the *CrossDoor* mission from BehaviorTree.CPP's
+``examples/t11_groot_howto.cpp`` — the canonical tutorial, and the tree the
+tests use. It can also publish a *second*, quite different tree, and swap
+between the two mid-run the way a robot loading a new mission does — a fresh
+publisher UUID and all — so klein's re-handshake can be watched with no C++ in
+the loop. A fourth tree, ``nested``, holds a subtree inside a subtree, for the
+dashboard's folds.
 
 Usage:
     klein-bt-mock                       # bind tcp://*:1667 (BT.CPP's default)
     klein-bt-mock --port 1777           # use another port (e.g. real robot on 1667)
+    klein-bt-mock --tree crossdoor      # t11's CrossDoor mission instead
     klein-bt-mock --tree patrol         # publish the other tree instead
     klein-bt-mock --tree nested         # a subtree inside a subtree (for folding)
     klein-bt-mock --switch-every 200    # swap trees every 200 status polls (~20s)
@@ -59,6 +61,7 @@ from .groot2_protocol import (
     NodeStatus,
     encode_transition,
 )
+from .mock_barista import BARISTA_BLACKBOARD_NAMES, BARISTA_TIMELINE, BARISTA_UIDS, BARISTA_XML
 
 # The CrossDoor tree from examples/t11_groot_howto.cpp, with the integer _uid
 # attributes BehaviorTree.CPP stamps on every node in a FULLTREE reply. UIDs are
@@ -199,9 +202,9 @@ def _build_crossdoor_timeline():
 
     for attempt in range(1, 6):        # RetryUntilSuccessful drives PickLock, 5 attempts
         bb["pick_attempts"] = attempt
-        frame(4, [1, 4, 7, 8, 10, 11]) # PickLock working (pulsing amber)
+        frame(4, [1, 4, 7, 8, 10, 11]) # PickLock working (Running)
         if attempt < 5:
-            frame(1, [1, 4, 7, 8, 10], failed=[11])   # this attempt failed (red flash)
+            frame(1, [1, 4, 7, 8, 10], failed=[11])   # this attempt failed
     done[11] = SUCCESS                  # PickLock cracked it on the fifth try
     done[10] = SUCCESS                  # RetryUntilSuccessful -> SUCCESS
     done[8] = SUCCESS                   # Fallback "tryOpen" -> SUCCESS (door_open:=true)
@@ -600,6 +603,12 @@ def _nested_blackboard(tick):
     }
 
 
+def _barista_blackboard(tick):
+    """The barista's ten boards (``mock_barista``), as they stand at ``tick``."""
+    _status, bb = _frame_at(tick, BARISTA)
+    return {name: dict(bb[name]) for name in BARISTA_BLACKBOARD_NAMES}
+
+
 # --------------------------------------------------------------------------- #
 # The trees the mock can publish
 # --------------------------------------------------------------------------- #
@@ -621,12 +630,14 @@ PATROL = _tree("patrol", PATROL_XML, PATROL_UIDS,
                PATROL_BLACKBOARD_NAMES, PATROL_TIMELINE, _patrol_blackboard)
 NESTED = _tree("nested", NESTED_XML, NESTED_UIDS,
                NESTED_BLACKBOARD_NAMES, NESTED_TIMELINE, _nested_blackboard)
+BARISTA = _tree("barista", BARISTA_XML, BARISTA_UIDS,
+                BARISTA_BLACKBOARD_NAMES, BARISTA_TIMELINE, _barista_blackboard)
 
-TREES = {tree.name: tree for tree in (CROSSDOOR, PATROL, NESTED)}
+TREES = {tree.name: tree for tree in (CROSSDOOR, PATROL, NESTED, BARISTA)}
 
 
-# What ``--switch-every`` cycles through. The nested tree is published on
-# request only (``--tree nested``); swapping from it goes into the cycle.
+# What ``--switch-every`` cycles through. The nested and barista trees are
+# not in it; swapping from one of them goes into the cycle.
 SWAP_CYCLE = (CROSSDOOR, PATROL)
 
 
@@ -1013,12 +1024,13 @@ def _parse_args():
     ap = argparse.ArgumentParser(description="Fake BehaviorTree.CPP publisher for testing klein.")
     ap.add_argument("--host", default="*", help="bind address (default: * = all interfaces)")
     ap.add_argument("--port", type=int, default=1667, help="ZeroMQ REP port (default: 1667)")
-    ap.add_argument("--tree", choices=sorted(TREES), default="crossdoor",
-                    help="which tree to publish: crossdoor (t11's CrossDoor), "
-                         "patrol (a small second tree, what --switch-every "
-                         "swaps to), or nested (a fetch mission with a "
-                         "subtree inside a subtree, some branches never run). "
-                         "Default: crossdoor")
+    ap.add_argument("--tree", choices=sorted(TREES), default="barista",
+                    help="which tree to publish: barista (a robot barista, "
+                         "76 nodes, failing now and then), crossdoor (t11's "
+                         "CrossDoor), patrol (a small second tree, what "
+                         "--switch-every swaps to), or nested (a fetch mission "
+                         "with a subtree inside a subtree, some branches never "
+                         "run). Default: barista")
     ap.add_argument("--switch-every", type=int, default=0, metavar="TICKS",
                     help="swap between crossdoor and patrol every N status polls, publishing "
                          "a fresh tree UUID — what a robot loading a different "

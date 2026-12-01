@@ -1,369 +1,150 @@
-// timeline.js — the drawer's Timeline tab: one row per node of the tree on the
-// canvas, in tree order, with a section per subtree, and each node's RUNNING
-// spans as bars along a shared time axis; the shared cursor is its playhead.
+// timeline.js — the Timeline, the top of the Timeline view: one row per node
+// of the drawn tree, in tree order, with a section per subtree, and each
+// node's RUNNING spans as soft bars capped in their outcome along a shared
+// time axis, its ticks elapsed from the session's start; the shared cursor
+// is its playhead.
+// Blackboard keys are rows too, under the node that opens their board: a
+// step line with a dot per change. The root's runs are faint alternating
+// bands, numbered on the axis.
 //
-// The rows follow the tree's own fold (a chevron folds the node on the canvas
-// too, Alt-click folds every other subtree) and the drawer's filter. What the
-// window shows (bars, bands, the start edge) is decided from the browser's
-// recording mirror by KleinView.timelineWindow (view.js), so dragging the
-// playhead, stepping and playing only move the cursor (app.js seek hook) and
-// never ask the gateway. The window shown is KleinWindow's (window.js); this
-// module paints it. app.js calls KleinTimeline.update on every
-// render and connects its hooks (KleinTimeline.connect).
-// See docs/architecture.md, "The drawer".
+// Three parts: the rows and the selection's reveal (rows.js), their folds
+// the canvas's (one fold set: a fold asked for here goes to app.js's fold
+// hook); what is drawn along the axis for the window, tracks, bands
+// and ticks (tracks.js, with lanes.js's markup); and this module, which
+// paints both on every update and the playhead, and holds the gestures. A label's click selects; a bar's click
+// selects and moves the cursor there; a click on an empty lane only moves
+// the cursor; a drag pans, Ctrl+wheel zooms. The search field's filter
+// (app.js passes its query) keeps the rows whose node or subtree name
+// matches. What the window shows is decided from the browser's recording
+// mirror by KleinView.timelineWindow (view.js), so dragging the playhead,
+// stepping and playing only move the cursor (app.js seek hook) and never
+// ask the gateway. The window shown is KleinWindow's (window.js). app.js
+// calls KleinTimeline.update on every render and connects its hooks.
+// See docs/architecture.md, "The Timeline view".
 
-import * as R from "./recording.js";
 import * as C from "./cursor.js";
 import * as W from "./window.js";
+import * as Rows from "./rows.js";
+import * as Tracks from "./tracks.js";
+import * as F from "./format.js";
 import * as V from "./view.js";
-import * as KleinDrawer from "./drawer.js";
-import { drag, formatClock, formatWindow } from "./ui.js";
+import * as KleinViews from "./views.js";
+import { drag } from "./ui.js";
+import { paintFlag } from "./flag.js";
 
-const TICK_SPACING = 100;           // px between axis labels, about
-const MARK = 3;                     // px: an outcome cap or a single mark
-// Following live, the pause between two rebuilds of the bars, in multiples
-// of the last rebuild's script and layout time (painting it costs about half
-// as much again): see rebuildNow.
-const BUSY_FACTOR = 8;
-// The most records a window's bars are drawn for, so that rebuilding them
-// stays well inside a frame's budget (docs/testing.md). A wider window shows
-// "Zoom in to see bars" instead; its axis, bands and playhead still work.
-const MAX_WINDOW_RECORDS = 20_000;
-
-const drawerBody = document.getElementById("drawer-body");
-const panel = document.getElementById("drawer-timeline");
-const filterInput = document.getElementById("drawer-filter");
-// The window's length and its zoom, in the drawer's tab row.
-const windowLabel = document.getElementById("tl-window");
-const zoomGroup = document.getElementById("tl-zoom");
-const zoomIn = document.getElementById("tl-zoom-in");
-const zoomOut = document.getElementById("tl-zoom-out");
-const fitButton = document.getElementById("tl-fit");
+// The panel scrolls its rows under the axis.
+const panel = document.getElementById("tl-panel");
 const ruler = document.getElementById("tl-ruler");
-const rulerTrack = document.getElementById("tl-ruler-track");
 const grip = document.getElementById("tl-grip");
+const flag = document.getElementById("tl-flag");
+const rulerTrack = document.getElementById("tl-ruler-track");
 const lanes = document.getElementById("tl-lanes");
-const bandsEl = document.getElementById("tl-bands");
 const rowsEl = document.getElementById("tl-rows");
 const playhead = document.getElementById("tl-playhead");
 const empty = document.getElementById("tl-empty");
-const droppedNoteEl = document.getElementById("tl-dropped-note");
-const tooManyEl = document.getElementById("tl-too-many");
 
-// app.js: move the shared cursor, fold the canvas, and the cards' glyphs
-// (the last two tree.js's).
-let hooks = { seek() {}, toggleFold() {}, foldOthers() {}, glyphFor: () => "" };
+// app.js: move the shared cursor; select a node or a key (`click`: a
+// label's click, which a double-click undoes); put back the selection a
+// double-click's first click replaced; a row hovered (its uid, or null);
+// fold or unfold a node (its layout id); unfold what hides hierarchy nodes
+// (unfold(above, open): their folded ancestors, and `open` themselves).
+let hooks = { seek() {}, select() {}, restoreSelection() {}, hover() {}, fold() {}, unfold() {} };
 let rec = null;                     // what update() was last given
 let pos = null;
-let root = null;                    // the canvas's d3 hierarchy (its fold state)
-let rowsKey = null;
-let barsKey = null;
-let nextBarsAt = 0;                 // following live: no rebuild before this (performance.now)
-let barsTimer = null;
-let barsT1 = null;                  // the window's right edge the bars were last drawn for
-let rowEls = [];                    // [{el, track, item}] in tree order
-
-// The axis: px from the track's left edge to µs and back, for the window shown.
-function trackWidth() {
-    return Math.max(1, rulerTrack.clientWidth);
-}
-
-function timeAt(clientX) {
-    const w = W.get();
-    return w.t0 + (clientX - rulerTrack.getBoundingClientRect().left) * w.span / trackWidth();
-}
-
-// An axis label at robot time t for ticks `step` µs apart: the time of day,
-// "14:03:22" for whole seconds, else "03:22.5" with as many decimals as the
-// step needs, the µs grouped as in the Log ("03:22.201 030").
-function formatTick(t, step) {
-    if (step >= 1e6) return formatClock(t, 0);
-    return formatClock(t, Math.min(6, Math.ceil(-Math.log10(step / 1e6) - 1e-9)), false);
-}
-
-// The 1-2-5 step giving labels about TICK_SPACING px apart, for a window
-// span µs long.
-function tickStep(span) {
-    const raw = span * TICK_SPACING / trackWidth();
-    const power = 10 ** Math.floor(Math.log10(raw));
-    for (const m of [1, 2, 5, 10]) if (m * power >= raw) return Math.max(1, m * power);
-    return raw;
-}
-
-// ------------------------------------------------------------------ //
-// Rows: the tree in tree order, a section per subtree
-// ------------------------------------------------------------------ //
-function foldedIds() {
-    const out = new Set();
-    R.eachNode(root, (node) => {
-        if (node._children) out.add(node.data.id);
-    });
-    return out;
-}
-
-function makeRow(item, header) {
-    const el = document.createElement("div");
-    el.className = "tl-row" + (header ? " tl-header" : "") + (item.context ? " context" : "");
-    el.dataset.id = item.id;
-    if (item.uid !== null) el.dataset.uid = item.uid;
-    el.dataset.tint = item.tint;
-    const label = el.appendChild(document.createElement("span"));
-    label.className = "tl-label" + (item.category ? ` cat-${item.category}` : "");
-    label.style.paddingLeft = `${16 + item.depth * 14}px`;
-    label.title = `${item.type} "${item.name}"` + (item.uid !== null ? ` (uid ${item.uid})` : "");
-    if (item.expandable) {
-        const chevron = label.appendChild(document.createElement("button"));
-        chevron.type = "button";
-        chevron.className = "tl-chevron";
-        chevron.textContent = item.folded ? "▸" : "▾";
-        chevron.setAttribute("aria-expanded", String(!item.folded));
-        chevron.setAttribute("aria-label", `${item.folded ? "Unfold" : "Fold"} ${item.label}`);
-        chevron.title = (item.folded ? "Unfold" : "Fold") + " · Alt-click: fold every other subtree";
-        chevron.addEventListener("click", (event) => {
-            event.stopPropagation();
-            (event.altKey ? hooks.foldOthers : hooks.toggleFold)(item.id);
-        });
-    } else {
-        label.appendChild(document.createElement("span")).className = "tl-chevron";
-    }
-    const glyph = label.appendChild(document.createElement("span"));
-    glyph.className = "tl-glyph";
-    glyph.textContent = hooks.glyphFor(item);
-    label.appendChild(document.createElement("span")).className = "tl-name";
-    label.lastChild.textContent = item.label;
-    const meta = header ? `${item.count} nodes` : item.folded ? `+${item.hidden}` : "";
-    if (meta) {
-        const m = label.appendChild(document.createElement("span"));
-        m.className = "tl-meta";
-        m.textContent = meta;
-    }
-    const track = el.appendChild(document.createElement("div"));
-    track.className = "tl-track";
-    rowEls.push({ el, track, item });
-    return el;
-}
-
-function buildSection(item, parent) {
-    const section = parent.appendChild(document.createElement("div"));
-    section.className = "tl-section";
-    section.appendChild(makeRow(item, true));
-    for (const child of item.items) {
-        if (child.section) buildSection(child, section);
-        else section.appendChild(makeRow(child, false));
-    }
-}
-
-// A new tree, a fold or the filter: build the rows again. Cheap to call on
-// every paint; it rebuilds only when one of those changed.
-function refreshRows() {
-    const folded = root ? foldedIds() : new Set();
-    const key = (root ? root.data.id : "") + "|" + [...folded].join(",") + "|" + filterInput.value;
-    if (key === rowsKey) return;
-    rowsKey = key;
-    barsKey = null;
-    rowEls = [];
-    rowsEl.textContent = "";
-    const sections = root ? R.timelineSections(root.data, folded, filterInput.value) : null;
-    if (sections) buildSection(sections, rowsEl);
-}
-
-// ------------------------------------------------------------------ //
-// Bars
-// ------------------------------------------------------------------ //
-// One row's track as HTML: the node's bars, caps and marks, a header's
-// failure marks from inside its section, a folded row's activity below it.
-// Shapes landing on the same pixel are drawn once.
-function trackHtml(item, header, per, k, t0) {
-    const drawn = new Set();
-    const out = [];
-    const x = (t) => (t - t0) * k;
-    const put = (cls, left, width) => {
-        const key = `${cls}|${Math.round(left)}|${Math.round(width)}`;
-        if (drawn.has(key)) return;
-        drawn.add(key);
-        out.push(`<i class="${cls}" style="left:${left.toFixed(2)}px`
-                 + (width === null ? "" : `;width:${width.toFixed(2)}px`) + '"></i>');
-    };
-    const own = item.uid !== null && per.get(item.uid);
-    if (own) {
-        for (const bar of own.bars) {
-            const x0 = x(bar.t0), x1 = x(bar.t1);
-            put("tl-bar", x0, Math.max(2, x1 - x0 - (bar.end ? MARK : 0)));
-            if (bar.end) put(`tl-cap s-${bar.end}`, x1 - MARK, null);
-        }
-        for (const mark of own.marks) put(`tl-mark s-${mark.status}`, x(mark.t) - MARK / 2, null);
-    }
-    if (item.folded) {
-        for (const uid of item.inner) {
-            for (const t of (per.get(uid) || { changes: [] }).changes) put("tl-sub kid", x(t) - 1, null);
-        }
-    }
-    if (header) {
-        for (const uid of item.inner) {
-            for (const t of (per.get(uid) || { failures: [] }).failures) put("tl-sub s-3", x(t) - 1, null);
-        }
-    }
-    return out.join("");
-}
-
-// What the bars show: the window, the rows, and the recorded part inside
-// the window. Paused on a still window, new records past its right edge
-// change nothing on screen.
-function barsKeyOf(w, width, dropped) {
-    const kept = rec.segments.map((s) => `${s.id}:${R.seqAtTime(s, w.t0)}:${R.seqAtTime(s, w.t1)}:${s.tEnd}`);
-    return [w.t0, w.span, width, rowsKey, pos.seg, kept.join(","), rec.gaps.length, rec.tMin,
-            dropped].join(" ");
-}
-
-// Following live, the window moves on every drain, and a window holding
-// a busy tree's records (100k+ at a few thousand per second) costs more
-// than a frame to rebuild and paint. So leave BUSY_FACTOR times the last
-// rebuild's cost between two rebuilds: at the MAX_WINDOW_RECORDS limit
-// (~40 ms of script and layout) the bars and the axis then step about
-// every 0.3 s instead of taking the whole main thread. A quiet tree's
-// rebuild takes well under a millisecond, so it still moves with every
-// drain (10 a second). True when the bars may be rebuilt now; else the
-// timer repaints once the wait is over, in case nothing else asks.
-function rebuildNow(following) {
-    const wait = nextBarsAt - performance.now();
-    if (!following || wait <= 0) return true;
-    if (!barsTimer) barsTimer = setTimeout(() => { barsTimer = null; paint(); }, wait);
-    return false;
-}
-
-// Each row's track (trackHtml), or none and a note when the window holds
-// too many records to draw.
-function paintTracks(view, k, t0) {
-    tooManyEl.hidden = !view.tooMany;
-    if (view.tooMany) {
-        tooManyEl.textContent = `Zoom in to see bars: ${view.count.toLocaleString("en-US")} `
-            + `transitions in this window, bars are drawn for up to `
-            + `${MAX_WINDOW_RECORDS.toLocaleString("en-US")}`;
-    }
-    for (const { track, item, el } of rowEls) {
-        track.innerHTML = trackHtml(item, el.classList.contains("tl-header"), view.per, k, t0);
-    }
-}
-
-// The hatched bands over every row, cut to the track.
-function paintBands(bands, k, t0, width) {
-    bandsEl.innerHTML = bands.map((b) => {
-        const left = Math.max(0, (b.from - t0) * k);
-        const right = Math.min(width, (b.to - t0) * k);
-        return `<div class="tl-band ${b.kind}" style="left:${left.toFixed(2)}px;`
-            + `width:${Math.max(1, right - left).toFixed(2)}px"><span></span></div>`;
-    }).join("");
-    bands.forEach((b, i) => {      // labels as text, never as HTML
-        bandsEl.children[i].firstChild.textContent = b.label;
-        bandsEl.children[i].title = b.title;
-    });
-}
-
-// Where the recording starts, when that is inside the window (a window
-// longer than the recording, or panned back to its oldest record): a
-// dashed edge over the rows, its note in the name column beside the axis.
-// Once eviction dropped history, the note says what was dropped. After
-// paintBands, whose container it shares.
-function paintEdge(edge, dropped, k, t0) {
-    const note = dropped || "Recording starts";
-    if (edge !== null) {
-        const mark = bandsEl.appendChild(document.createElement("div"));
-        mark.className = "tl-dropped";
-        mark.style.left = `${((edge - t0) * k).toFixed(2)}px`;
-        mark.title = note;
-    }
-    droppedNoteEl.hidden = edge === null;
-    droppedNoteEl.textContent = edge !== null ? `⇤ ${note}` : "";
-    droppedNoteEl.title = edge !== null ? note : "";        // cut to fit the name column
-}
-
-// The axis: a tick and its label every tickStep.
-function paintAxis({ t0, t1, span }, k) {
-    const step = tickStep(span);
-    const ticks = [];
-    for (let t = Math.ceil(t0 / step) * step; t <= t1; t += step) {
-        ticks.push(`<span class="tl-tick" style="left:${((t - t0) * k).toFixed(2)}px"></span>`);
-    }
-    rulerTrack.innerHTML = ticks.join("");
-    let t = Math.ceil(t0 / step) * step;
-    for (const el of rulerTrack.children) {
-        el.textContent = formatTick(t, step);
-        t += step;
-    }
-}
-
-// The bars, the bands, the start edge and the axis for the window shown
-// (KleinView.timelineWindow), when any of them changed.
-function paintBars() {
-    const w = W.get();
-    const width = trackWidth();
-    const dropped = KleinDrawer.droppedNote(rec);
-    const key = barsKeyOf(w, width, dropped);
-    if (key === barsKey || !rebuildNow(pos.live && w.follow)) return;
-    const started = performance.now();
-    barsKey = key;
-    barsT1 = w.t1;
-    const k = width / w.span;
-    const view = V.timelineWindow(rec, rec.segment(pos.seg), w.t0, w.t1, MAX_WINDOW_RECORDS);
-    paintTracks(view, k, w.t0);
-    paintBands(view.bands, k, w.t0, width);
-    paintEdge(view.edge, dropped, k, w.t0);
-    paintAxis(w, k);
-    void lanes.offsetHeight;        // lay the new bars out now, so that counts too
-    const now = performance.now();
-    nextBarsAt = now + BUSY_FACTOR * (now - started);
-}
+let root = null;                    // the canvas's d3 hierarchy (its tree)
+let ctx = { mode: "live", status: {}, statusKey: "", selection: null, links: null, query: "" };
 
 // ------------------------------------------------------------------ //
 // Painting
 // ------------------------------------------------------------------ //
-// The Timeline is shown on its tab with the drawer open. Nothing is painted
-// otherwise; showing it asks for a render, which paints again.
+// The Timeline is shown in its view. Nothing is painted otherwise; showing
+// it renders, which paints again.
 function shown() {
-    return KleinDrawer.shownTab() === "timeline";
+    return KleinViews.view() === "timeline";
+}
+
+function paintEmpty(ready) {
+    lanes.hidden = !ready;
+    empty.hidden = ready;
+    if (!ready) empty.textContent = ctx.query && pos ? "No matches" : "Nothing recorded";
+    if (!ready) paintFlag(flag, rulerTrack, null, "", null);
 }
 
 function paint() {
     if (!shown()) return;
-    refreshRows();
-    const ready = Boolean(pos && rowEls.length);
-    lanes.hidden = !ready;
-    empty.hidden = ready;
-    if (!ready) {
-        const filter = filterInput.value.trim();
-        empty.textContent = filter && pos ? `No nodes match “${filter}”.`
-                                          : rec ? "No transitions recorded yet." : "Nothing recorded.";
-        return;
-    }
-    paintBars();
+    const target = Rows.takePending(root);
+    if (target) hooks.unfold(target.above, target.open);
+    const seg = pos && rec.segment(pos.seg);
+    const rowsKey = Rows.refresh(root, seg, ctx.query);
+    const rows = Rows.list();
+    const ready = Boolean(pos && rows.length);
+    paintEmpty(ready);
+    if (!ready) return;
+    Tracks.paint(rec, pos, rows, rowsKey, paint);
+    Rows.paintState(ctx);
+    Rows.paintValues(rec, pos);
+    if (target) Rows.scrollTo(target.scroll);
+    paintPlayhead();
+}
 
-    const w = W.get();
-    const x = (C.shownTime(pos, rec) - w.t0) * trackWidth() / w.span;     // live: at the head
-    const visible = x >= -1 && x <= trackWidth() + 1;
+// The playhead and its grip on the axis at the moment shown (live: at the
+// head), hidden outside the window; in the past and a file, the cursor
+// flag over the grip, among the ticks (rules §7.3).
+function paintPlayhead() {
+    const w = W.get(), t = C.shownTime(pos, rec), width = Tracks.trackWidth();
+    const x = (t - w.t0) * width / w.span;
+    const visible = x >= -1 && x <= width + 1;
     playhead.hidden = grip.hidden = !visible;
     playhead.style.left = grip.style.left = `${x.toFixed(2)}px`;
     playhead.classList.toggle("live", pos.live);
+    const on = (ctx.mode === "past" || ctx.mode === "file") && x >= 0 && x <= width;
+    paintFlag(flag, rulerTrack, on ? F.elapsed(t - rec.tOrigin) : null, on ? F.abs(t) : "",
+              (fw) => V.flagPlace(x, fw, width));
 }
 
 // What the dashboard shows, from app.js's render(), after KleinWindow.sync:
-// the recording (null without one), the cursor's position and the canvas's
-// hierarchy.
-function update(recording, position, hierarchy) {
+// the recording (null without one), the cursor's position, the canvas's
+// hierarchy, and {mode (the bar's), status (the state shown), statusKey (it in a word),
+// selection, links (a selected key's {writers, readers} uid sets),
+// query (the search field's filter)}.
+function update(recording, position, hierarchy, context) {
     rec = recording || null;
     pos = rec ? position : null;
     root = hierarchy || null;
-    paintZoom();
+    ctx = { ...ctx, ...context };
     paint();
 }
 
-// The zoom (− window +), on the Timeline's tab with something recorded: the
-// window's length, whatever the bars show.
-function paintZoom() {
-    zoomGroup.hidden = KleinDrawer.selectedTab() !== "timeline" || !pos;
-    const label = pos ? formatWindow(W.get().span) : "";
-    if (windowLabel.textContent !== label) windowLabel.textContent = label;
+// ------------------------------------------------------------------ //
+// Folds and reveal (rows.js)
+// ------------------------------------------------------------------ //
+// A fold asked for here (a chevron, a +N, a double-click): the shared
+// fold, through app.js, which renders it.
+function toggleFold(id) {
+    hooks.fold(id);
 }
 
+// F (the running frontier, tree.js): these nodes' rows (layout ids)
+// unfolded and scrolled into view, now.
+function revealRows(ids) {
+    Rows.revealIds(ids);
+    paint();
+}
+
+// The selection's row, once (rules §5.2), at the next paint: the render
+// the selection asks for, which has drawn its tree.
+function reveal(sel) {
+    Rows.reveal(sel);
+}
+
+// A node hovered elsewhere (a Log row; its uid, or null): its row outlined.
+function hover(uid) {
+    Rows.hover(uid);
+}
+
+// ------------------------------------------------------------------ //
+// Gestures
+// ------------------------------------------------------------------ //
 function seekTime(t) {
     hooks.seek(C.pauseAt(rec, t));
 }
@@ -375,8 +156,8 @@ function seekTime(t) {
 function scrub(el, event) {
     event.preventDefault();
     W.hold(true);
-    seekTime(timeAt(event.clientX));
-    drag(el, event, (e) => seekTime(timeAt(e.clientX)), () => W.hold(false));
+    seekTime(Tracks.timeAt(event.clientX));
+    drag(el, event, (e) => seekTime(Tracks.timeAt(e.clientX)), () => W.hold(false));
 }
 
 // The ruler: press to put the playhead there, drag to scrub.
@@ -385,10 +166,17 @@ ruler.addEventListener("pointerdown", (event) => {
     scrub(ruler, event);
 });
 
+// The press on the lanes that a click ends: the row pressed (the release's
+// target is the lanes, which hold the pointer) and whether it panned; and
+// whether the last click selected (its double-click undoes that).
+let press = null;
+let pressSelected = false;
+
 // The lanes: grab the playhead to scrub; elsewhere, drag to pan the time
-// axis, and a click without a drag puts the playhead there. The name column
-// only folds (its chevrons).
+// axis, and a release without a drag moves the cursor there. The label
+// column selects and folds (below).
 lanes.addEventListener("pointerdown", (event) => {
+    press = null;
     if (event.button !== 0 || !pos || event.target.closest(".tl-label")) return;
     if (event.target === playhead) {
         scrub(lanes, event);
@@ -396,16 +184,70 @@ lanes.addEventListener("pointerdown", (event) => {
     }
     const startX = event.clientX;
     const startT1 = W.get().t1;
-    let panned = false;
+    const pressed = press = { row: Rows.rowOf(event.target), panned: false };
     drag(lanes, event, (e) => {
-        if (!panned && Math.abs(e.clientX - startX) < 3) return;
-        panned = true;
-        W.set(startT1 - (e.clientX - startX) * W.get().span / trackWidth());
+        if (!pressed.panned && Math.abs(e.clientX - startX) < 3) return;
+        pressed.panned = true;
+        W.set(startT1 - (e.clientX - startX) * W.get().span / Tracks.trackWidth());
     }, (e) => {
-        if (!panned && e.type === "pointerup"
-            && e.clientX >= rulerTrack.getBoundingClientRect().left) seekTime(timeAt(e.clientX));
+        if (!pressed.panned && e.type === "pointerup" && e.clientX >= Tracks.trackLeft()) {
+            seekTime(Tracks.timeAt(e.clientX));
+        }
     });
 });
+
+// A click on a lane without a drag: on a bar (or a key's lane) it selects
+// its row's node (key), as a click its double-click undoes; a double-click's
+// second click puts back the selection its first one replaced and, on a
+// container's bar, folds its row, as a label's double-click does (rules §4).
+// The press's capture (drag) keeps the clicks on the lanes, so the rows'
+// dblclick below never folds a bar's row a second time.
+lanes.addEventListener("click", (event) => {
+    const pressed = press;
+    press = null;
+    if (!pressed || pressed.panned || event.clientX < Tracks.trackLeft()) return;
+    const { row } = pressed;
+    const on = row && (row.item.key !== undefined || Tracks.onBar(row.item, event.clientX));
+    const sel = on ? Rows.selectionOf(row.item) : null;
+    if (event.detail < 2) {
+        pressSelected = Boolean(sel);
+        if (sel) hooks.select(sel, { click: true });
+        return;
+    }
+    if (event.detail > 2) return;
+    if (pressSelected) hooks.restoreSelection();
+    pressSelected = false;
+    if (on && row.item.expandable) toggleFold(row.item.id);
+});
+
+// A label's click selects its node or key; its chevron (or +N) folds the
+// rows and never selects.
+rowsEl.addEventListener("click", (event) => {
+    const row = Rows.rowOf(event.target);
+    if (!row || !event.target.closest(".tl-label")) return;
+    if (event.target.closest(".tl-chevron, .tl-fold")) {
+        if (row.item.expandable) toggleFold(row.item.id);
+        return;
+    }
+    const sel = Rows.selectionOf(row.item);
+    if (sel && event.detail < 2) hooks.select(sel, { click: true });
+});
+
+// A double-click on a container's row folds it, keeping the selection the
+// first click changed (rules §4, "Double-click").
+rowsEl.addEventListener("dblclick", (event) => {
+    const row = Rows.rowOf(event.target);
+    if (!row || !row.item.expandable || event.target.closest(".tl-chevron, .tl-fold")) return;
+    if (event.target.closest(".tl-label")) hooks.restoreSelection();
+    toggleFold(row.item.id);
+});
+
+// A row hovered outlines its node on the tree map.
+rowsEl.addEventListener("mouseover", (event) => {
+    const row = Rows.rowOf(event.target);
+    hooks.hover(row?.item.uid ?? null);
+});
+rowsEl.addEventListener("mouseleave", () => hooks.hover(null));
 
 // Ctrl+wheel zooms around the pointer; a sideways wheel (or Shift+wheel)
 // pans. A plain wheel scrolls the rows.
@@ -413,49 +255,31 @@ panel.addEventListener("wheel", (event) => {
     if (!pos) return;
     if (event.ctrlKey) {
         event.preventDefault();
-        W.zoomBy(event.deltaY, timeAt(event.clientX));
+        W.zoomBy(event.deltaY, Tracks.timeAt(event.clientX));
     } else if (event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)) {
         event.preventDefault();
         const w = W.get();
-        W.set(w.t1 + (event.shiftKey ? event.deltaY : event.deltaX) * w.span / trackWidth());
+        W.set(w.t1 + (event.shiftKey ? event.deltaY : event.deltaX) * w.span / Tracks.trackWidth());
     }
 }, { passive: false });
 
-zoomIn.addEventListener("click", () => W.step(-1));
-zoomOut.addEventListener("click", () => W.step(1));
-fitButton.addEventListener("click", () => W.fit());
 // The reader's own move: rebuild the bars at once.
 W.onMove(() => {
-    nextBarsAt = 0;
-    paintZoom();
+    Tracks.noWait();
     paint();
 });
-filterInput.addEventListener("input", paint);
-window.addEventListener("resize", () => {
-    barsKey = null;
+// The axis changed width (the window resized): its bars and ticks again,
+// after the render that caused it.
+new ResizeObserver(() => {
+    Tracks.redraw();
     paint();
-});
-
-// F with the drawer open: scroll the first of these nodes' rows (the running
-// frontier, tree.js) into view, under the sticky axis and section header.
-function revealRows(ids) {
-    if (!shown()) return;
-    refreshRows();
-    const wanted = new Set(ids);
-    const row = rowEls.find((r) => wanted.has(r.item.id));
-    if (!row) return;
-    const top = row.el.getBoundingClientRect().top - drawerBody.getBoundingClientRect().top
-        + drawerBody.scrollTop;
-    // Under its section's sticky header, unless it is that header.
-    const header = row.el.classList.contains("tl-header") ? 0
-        : row.el.parentElement.firstElementChild.offsetHeight;
-    drawerBody.scrollTop = Math.max(0, top - panel.querySelector(".tl-head").offsetHeight - header);
-}
+}).observe(document.getElementById("tl-ruler-track"));
 
 // For the tests: the window (KleinWindow.get), the axis's place on screen,
-// the cursor, and the right edge the bars were last drawn for.
+// the cursor, the right edge the bars were last drawn for, and the folds
+// the rows show (layout ids: the canvas's).
 function debug() {
-    return { ...W.get(), left: rulerTrack.getBoundingClientRect().left, width: trackWidth(), pos, barsT1 };
+    return { ...W.get(), ...Tracks.debug(), pos, folds: Rows.folds() };
 }
 
 // app.js gives its hooks (above).
@@ -463,4 +287,4 @@ function connect(h) {
     hooks = { ...hooks, ...h };
 }
 
-export { update, revealRows, debug, connect };
+export { update, revealRows, reveal, hover, debug, connect };

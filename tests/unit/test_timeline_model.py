@@ -8,8 +8,14 @@
   failures and changes by the rule in docs/architecture.md, written again
   here;
 * ``timelineSections`` lists a tree as sections per subtree, with folds and
-  filters, as written again here in a different shape (a flat walk, then
-  grouping by owning section);
+  filters, and blackboard keys under the node opening their board, as
+  written again here in a different shape (a flat walk, then grouping by
+  owning section);
+* ``keyLane`` gives a key's value at a window's start and its changes in
+  it, against ``Model.bb_at`` and ``Model.bb_change``, whole and evicted;
+* ``runNumber`` counts the root's runs over everything the store saw of the
+  segment's tree run, earlier segments and evicted runs included, at every
+  kept record;
 * ``timelineWindow`` (``static/view.js``) gives a window's transition count,
   its marks per uid over every segment of the drawn tree (joined across a
   restart), the bands of other trees (another tree, or a new run of the
@@ -24,9 +30,11 @@ import unittest
 from unittest import mock
 
 from klein import recording
+from klein.recording import Recording
 from tests.harness.js import assert_vectors_pass
-from tests.harness.model import Model
-from tests.make_vectors import STATIC, build_named, dump, intervals, store_cases
+from tests.harness.model import Model, name_filter
+from tests.make_vectors import (BB_KEYS, STATIC, bb_times, bb_track_cases, build_named, dump, intervals,
+                                store_cases)
 
 RUNNING, SUCCESS, FAILURE, SKIPPED = 1, 2, 3, 4
 OUTCOMES = (SUCCESS, FAILURE, SKIPPED)
@@ -56,6 +64,7 @@ def node(id, uid, name, kind, children=(), subtree=False):
          "category": kind, "children": list(children)}
     if subtree:
         n["is_subtree_root"] = True
+        n["board"] = f"{name}::{uid}"
     return n
 
 
@@ -71,17 +80,27 @@ TREE = {**node("a", 1, "Sequence", "Control", [
                 node("i", 9, "Unlock", "SubTree", [
                     node("j", 10, "PickLock", "Action"), node("k", None, "Wait", "Action")],
                     subtree=True)])], subtree=True)]),
-    node("l", 11, "PassThroughDoor", "Action")]), "root_tree_id": "MainTree"}
+    node("l", 11, "PassThroughDoor", "Action")]), "root_tree_id": "MainTree", "board": "MainTree"}
+# Blackboard keys by board: the root's, the nested Unlock's, and a board no
+# node opens.
+KEYS = {"MainTree": ["door", "goal"], "Unlock::9": ["tries"], "Gone": ["x"]}
 
+# Filters as the search field matches (search.js's nameFilter): "pl" a
+# subsequence, "Unlock" and "UNLOCK" smart case, "open door" two words.
 CASES = [((), ""), (("d",), ""), (("f",), ""), (("c",), ""), (("a",), ""), (("d", "i"), ""),
-         ((), "door"), ((), "pick"), (("f",), "pick"), ((), "UNLOCK"), ((), "zzz"),
-         ((), "maintree"), (("c",), "script")]
+         ((), "door"), ((), "pick"), (("f",), "pick"), ((), "Unlock"), ((), "UNLOCK"), ((), "zzz"),
+         ((), "maintree"), (("c",), "script"), ((), "pl"), ((), "open door")]
+# With keys: open, under a folded section and its parent, the root folded,
+# and filtered by a key's name or a node's.
+KEY_CASES = [((), ""), (("i",), ""), (("f",), ""), (("a",), ""), ((), "tries"), ((), "door"),
+             ((), "goal")]
 
 
-def sections(tree, folded, needle):
+def sections(tree, folded, needle, keys=None):
     """``timelineSections``, from its definition: walk the whole tree once,
-    decide which nodes are listed, then group them under their sections."""
-    needle = needle.strip().lower()
+    decide which nodes (and keys, under the node opening their board) are
+    listed, then group them under their sections."""
+    keep = name_filter(needle)
     flat = []
 
     def walk(n, depth, tint, subtree, shown, owner):
@@ -92,6 +111,11 @@ def sections(tree, folded, needle):
                 "shown": shown, "owner": owner, "section": section, "below": []}
         flat.append(info)
         is_folded = n["id"] in folded and bool(n["children"])
+        info["keys"] = [{"id": f"{n['id']}#{key}", "key": key, "board": n["board"],
+                         "depth": depth + 1, "tint": min(tint, 3), "uid": None,
+                         "context": False, "items": []}
+                        for key in (keys or {}).get(n.get("board"), [])
+                        if (keep(key, "") if keep else shown and not is_folded)]
         start = len(flat)
         for child in n["children"]:
             walk(child, depth + 1, tint, subtree, shown and not is_folded,
@@ -102,10 +126,11 @@ def sections(tree, folded, needle):
 
     by_id = {i["n"]["id"]: i for i in flat}
     listed = {i["n"]["id"] for i in flat
-              if (i["shown"] or needle)
-              and (not needle or needle in i["n"]["name"].lower() or needle in i["subtree"].lower())}
+              if (i["shown"] or keep) and (not keep or keep(i["n"]["name"], i["subtree"]))}
     context = set()
-    for nid in list(listed):
+    for nid in list(listed) + [i["n"]["id"] for i in flat if i["keys"]]:
+        if nid not in listed:           # a section listed only for its keys
+            context.add(nid)
         owner = by_id[nid]["owner"]
         while owner is not None:
             if owner not in listed:
@@ -119,16 +144,86 @@ def sections(tree, folded, needle):
         out = {"id": n["id"], "uid": n["uid"], "name": n["name"], "type": n["type"],
                "category": n["category"], "depth": i["depth"], "tint": i["tint"],
                "section": i["section"],
-               "label": tree["root_tree_id"] if i["depth"] == 0 else n["name"],
                "count": len(below), "expandable": bool(n["children"]), "folded": i["folded"],
                "hidden": len(below) if i["folded"] else 0,
                "inner": [b["n"]["uid"] for b in below if b["n"]["uid"] is not None],
                "context": n["id"] in context, "items": []}
         if i["section"]:
-            out["items"] = [item(j) for j in flat
-                            if j["owner"] == n["id"] and j["n"]["id"] in listed | context]
+            out["items"] = i["keys"] + [item(j) for j in flat
+                                        if j["owner"] == n["id"] and j["n"]["id"] in listed | context]
         return out
     return item(by_id[tree["id"]])
+
+
+def key_lane(model, seg, board, key, t0, t1):
+    """``keyLane``, from ``Model.bb_at`` and ``Model.bb_change``: the key's
+    value from t0, or from the blackboard's start when the window opens
+    before it (the first sample's value is drawn, not counted as a change),
+    and each change in (t0, t1] (a time ``bb_change`` calls its last change)
+    with its value then; unset is None."""
+    value = lambda t: ((model.bb_at(seg, t) or {}).get(board) or {}).get(key)    # noqa: E731
+    e = next(b for b in model.state["blackboard"] if b["seg"] == seg)
+    times = sorted({ts for ts, b, k, _text in e["changes"] if (b, k) == (board, key) and t0 < ts <= t1})
+    start = e["t_start"]
+    begin = start if start is not None and t0 < start <= t1 else t0
+    return {"start": value(begin), "from": begin,
+            "changes": [{"t": ts, "value": value(ts)} for ts in times
+                        if model.bb_change(seg, board, key, ts)[0] == ts]}
+
+
+def lane_cases(name, evict_before=None):
+    """``keyLane`` for every key over windows between the BB_SAMPLES
+    times: each pair of neighbours, every third onward, and all of it."""
+    cases, model, seg = bb_track_cases(name, evict_before)
+    times = bb_times()
+    windows = list(zip(times, times[1:])) + list(zip(times, times[3:])) + [(times[0] - 1, times[-1])]
+    for t0, t1 in windows:
+        for board, key in BB_KEYS:
+            cases.append({"name": f"{name}: keyLane {board}/{key} ({t0}, {t1}]",
+                          "call": "KleinRecording.keyLane",
+                          "args": [{"$ref": f"{name}_track"}, board, key, t0, t1],
+                          "expect": key_lane(model, seg, board, key, t0, t1)})
+    return cases
+
+
+def build_with_history():
+    """``build_named``, and every record it appended per segment id, the
+    evicted ones included, each segment's preceded by those of the earlier
+    segments of its tree run (consecutive segments of one layout); a
+    ``(None, root, status)`` entry marks where each segment begins, with its
+    baseline's root status."""
+    history, layouts = {}, {}
+    append = Recording.append
+
+    def spy(rec, records):
+        segment = rec.segments[-1]
+        if segment.id not in history:
+            previous = list(history)[-1] if history else None
+            same = previous is not None and layouts[previous] is segment.layout
+            history[segment.id] = list(history[previous]) if same else []
+            # Where the segment begins: its baseline's root status.
+            history[segment.id].append((None, segment.layout.tree["uid"],
+                                        segment.baseline[segment.layout.tree["uid"]]))
+            layouts[segment.id] = segment.layout
+        history[segment.id].extend(records)
+        return append(rec, records)
+    with mock.patch.object(Recording, "append", spy):
+        rec, frames = build_named()
+    return rec, frames, history
+
+
+def run_number(history, root, t):
+    """``runNumber``: the root's runs started by t (each a root record
+    entering RUNNING) over the whole history of the segment's tree run: a
+    same-tree restart or resume goes on counting."""
+    count, last = 0, None
+    for ts, uid, status in history:
+        if ts is None:                  # a segment begins from its baseline
+            last = status
+        elif uid == root and ts <= t:
+            count += status == RUNNING and last != RUNNING
+            last = status
+    return count
 
 
 def tree_name(layout):
@@ -139,11 +234,12 @@ def window(rec, seg, t0, t1, most):
     """``timelineWindow``, from its definition: the transitions in the window
     (counted by the harness Model); each segment in it, to its end (else the
     next one's begin, else the head's time), as its marks per uid when it ran
-    seg's layout and the window holds at most ``most``, else as a band; the
-    gaps it overlaps; the recording's start when inside it."""
+    seg's layout and the window holds at most ``most`` (the root's bars
+    also as runs, with their segment), else as a band; the gaps it
+    overlaps; the recording's start when inside it."""
     model = Model(dump(rec))
     count = model.count_in(t0, t1)
-    per, bands = {}, []
+    per, runs, bands = {}, [], []
     for i, s in enumerate(rec.segments):
         later = rec.segments[i + 1:]
         end = s.t_end if s.t_end is not None else later[0].t_begin if later else model.head_time()
@@ -159,10 +255,12 @@ def window(rec, seg, t0, t1, most):
             for uid in s.layout.uids:
                 for kind, shapes in marks(intervals(s, uid, t0, min(t1, end))).items():
                     per.setdefault(uid, {}).setdefault(kind, []).extend(shapes)
+                    if uid == s.layout.tree["uid"] and kind == "bars":
+                        runs += [{"t0": b["t0"], "t1": b["t1"], "seg": s.id} for b in shapes]
     bands += [{"from": a, "to": b, "kind": "gap", "label": kind, "title": f"Not recorded ({kind})"}
               for a, b, kind in rec.gaps if b >= t0 and a <= t1]
     return {"count": count, "tooMany": count > most, "per": [[u, m] for u, m in sorted(per.items())],
-            "bands": bands, "edge": rec.t_min if t0 <= rec.t_min <= t1 else None}
+            "runs": runs, "bands": bands, "edge": rec.t_min if t0 <= rec.t_min <= t1 else None}
 
 
 def window_cases(rec):
@@ -235,9 +333,134 @@ def vectors():
                       "call": "KleinRecording.timelineSections",
                       "args": [TREE, list(folded), needle],
                       "expect": sections(TREE, set(folded), needle)})
+    for folded, needle in KEY_CASES:
+        cases.append({"name": f"sections with keys folded={folded} filter={needle!r}",
+                      "call": "KleinRecording.timelineSections",
+                      "args": [TREE, list(folded), needle, KEYS],
+                      "expect": sections(TREE, set(folded), needle, KEYS)})
     cases += window_cases(rec)
+    cases += lane_cases("bb") + lane_cases("bb_evicted", evict_before=5.2)
     return {"modules": {"KleinRecording": str(STATIC / "recording.js"),
                         "KleinView": str(STATIC / "view.js")}, "cases": cases}, rec
+
+
+def run_vectors():
+    """``runNumber`` at every kept record of each segment of a store that
+    saw ``build_named`` from its start, its oldest chunks evicted; and only
+    the kept runs' starts kept (eviction bounds them)."""
+    rec, frames, history = build_with_history()
+    cases = store_cases("h", frames)
+    for k, seg in enumerate(rec.segments):
+        cases.append({"name": f"segment {seg.id}", "call": "$h_rec.segments.at", "args": [k],
+                      "save": f"seg{seg.id}"})
+        root = seg.layout.tree["uid"]
+        kept = [ts for _seq, ts, _uid, _status in seg.iter_records(seg.start_seq, seg.head_seq)]
+        # The evicted runs are counted, not kept: only the kept ones' starts stay.
+        cases.append({"name": f"seg {seg.id} keeps the starts of its kept runs only",
+                      "get": f"$seg{seg.id}.runStarts.length",
+                      "expect": run_number(history[seg.id], root, kept[-1])
+                      - run_number(history[seg.id], root, kept[0] - 1)})
+        for _seq, ts, _uid, _status in seg.iter_records(seg.start_seq, seg.head_seq):
+            cases.append({"name": f"seg {seg.id} runNumber at {ts}", "call": "KleinRecording.runNumber",
+                          "args": [{"$ref": f"seg{seg.id}"}, ts],
+                          "expect": run_number(history[seg.id], root, ts)})
+    return {"modules": {"KleinRecording": str(STATIC / "recording.js")}, "cases": cases}, rec, history
+
+
+def _shape(kind, cls, left, width=None, status=None):
+    """One shape of a node's track, as lanes.js writes it."""
+    data = f'data-shape="{kind}"' + ("" if status is None else f' data-status="{status}"')
+    size = "" if width is None else f";width:{width}px"
+    return f'<i class="{cls}" {data} style="left:{left}px{size}"></i>'
+
+
+def lane_shape_vectors():
+    """``lanes.js`` by hand: a node's track (a bar ended by Success and its
+    cap, an open bar at its 2 px least, a single Failure mark, two changes
+    below it in one pixel drawn once, a failure inside it; nothing at all),
+    and a key's lane on a BlackboardTrack: numbers as levels with a removal
+    (a hollow dot, no line), a string flat with its value written beside
+    its dot (escaped) where there is room, and no dots once there are more
+    than one per 4 px."""
+    own = {"bars": [{"t0": 1000, "t1": 1500, "end": 2}, {"t0": 1200, "t1": 1210, "end": None}],
+           "marks": [{"t": 1300, "status": 3}], "failures": [], "changes": []}
+    node = [
+        ({"own": own, "kids": [1400, 1401], "fails": [1600]},
+         _shape("bar", "tl-bar s-2", "0.00", "50.00", 2) + _shape("cap", "tl-cap s-2", "47.00", status=2)
+         + _shape("bar", "tl-bar s-1", "20.00", "2.00", 1) + _shape("mark", "tl-mark s-3", "28.50", status=3)
+         + _shape("kid", "tl-sub kid", "39.00") + _shape("fail", "tl-sub s-3", "59.00", status=3)),
+        ({"own": None, "kids": [], "fails": []}, ""),
+    ]
+    cases = [{"name": f"nodeTrack {i}", "call": "KleinLanes.nodeTrack", "args": [shown, 1000, 0.1],
+              "expect": want} for i, (shown, want) in enumerate(node)]
+    cases.append({"name": "a track", "call": "KleinRecording.createTrack", "args": [], "save": "track"})
+    for t, boards in ((1000, {"B": {"n": 1, "s": "go"}}), (2000, {"B": {"n": 3, "s": "go"}}),
+                      (3000, {"B": {"s": "a<b"}})):
+        cases.append({"name": f"sample at {t}", "call": "$track.addBoards", "args": [t, boards],
+                      "save": "_"})
+    svg = '<svg class="tl-steps" width="{}" height="22"><path class="tl-step" d="{}"/>{}</svg>'
+    lanes = [
+        ("n", 40, svg.format(40, "M0.0 16H8.0M8.0 6H24.0M8.0 16V6",
+                             '<circle class="tl-dot" cx="8.0" cy="6" r="2.5"/>'
+                             '<circle class="tl-dot unset" cx="24.0" cy="16" r="2.5"/>')),
+        ("s", 400, svg.format(400, "M0.0 11H240.0M240.0 11H320.0M240.0 11V11",
+                              '<circle class="tl-dot" cx="240.0" cy="11" r="2.5"/>'
+                              '<text class="tl-vtext" x="245.0" y="8">a&lt;b</text>')),
+        ("n", 4, svg.format(4, "M0.0 16H0.8M0.8 6H2.4M0.8 16V6", "")),
+    ]
+    cases += [{"name": f"keyTrack {key} {width} px", "call": "KleinLanes.keyTrack",
+               "args": [{"$ref": "track"}, "B", key, 1500, 4000, width, 3500], "expect": want}
+              for key, width, want in lanes]
+    # A window opening before the first sample: the value is drawn from it.
+    cases.append({"name": "keyTrack from the first sample", "call": "KleinLanes.keyTrack",
+                  "args": [{"$ref": "track"}, "B", "s", 0, 2500, 25, 2500],
+                  "expect": svg.format(25, "M10.0 11H25.0", "")})
+    return {"modules": {"KleinRecording": str(STATIC / "recording.js"),
+                        "KleinLanes": str(STATIC / "lanes.js")}, "cases": cases + strip_shape_cases()}
+
+
+def strip_shape_cases():
+    """The inspector's strips by hand: a node's row with a pin per failure
+    (the cursor's current, two in one pixel drawn once unless one is
+    current); a number's step sparkline over its area, unset left blank; an
+    enum's segments, shaded by first appearance (a value back again keeps
+    its shade), the cursor's emphasised, labelled (escaped) only where the
+    label fits; an object's ticks on a base line to the head, the last one
+    at or before the cursor emphasised."""
+    marks = {"bars": [{"t0": 1000, "t1": 1400, "end": 3}], "marks": [{"t": 1600, "status": 3}],
+             "failures": [1400, 1600, 1601], "changes": []}
+    cases = [{"name": "nodeStrip", "call": "KleinLanes.nodeStrip", "args": [marks, 1000, 0.1, 1600],
+              "expect": _shape("bar", "tl-bar s-3", "0.00", "40.00", 3) + _shape("cap", "tl-cap s-3", "37.00", status=3)
+              + _shape("mark", "tl-mark s-3", "58.50", status=3)
+              + '<i class="ov-pin" data-shape="pin" style="left:40.00px"></i>'
+              + '<i class="ov-pin current" data-shape="pin" data-current style="left:60.00px"></i>'
+              + '<i class="ov-pin" data-shape="pin" style="left:60.10px"></i>'},
+             {"name": "nodeStrip with no marks", "call": "KleinLanes.nodeStrip", "args": [None, 1000, 0.1, 1600],
+              "expect": ""}]
+    svg = '<svg class="ln-strip" width="{}" height="24">{}</svg>'
+    seg = ('<rect class="ln-seg v{}{}" data-shape="seg" data-value="{}" x="{}" y="6" width="{}" height="12"'
+           ' rx="2"/>')
+    label = '<text class="ln-seg-t{}" data-shape="label" x="{}" y="16">{}</text>'
+    tick = '<line class="ln-tick{}" data-shape="tick" x1="{x}" x2="{x}" y1="6" y2="18"/>'
+    strips = [
+        ("a number", {"start": 1, "from": 1500, "changes": [{"t": 2000, "value": 3}, {"t": 3000, "value": None}]}, 40, 2500,
+         {"kind": "number", "html": svg.format(40, '<path class="ln-area" data-shape="area" '
+                                                   'd="M0.0 24V20.0H8.0V24ZM8.0 24V4.0H24.0V24Z"/>'
+                                                   '<path class="ln-spark" data-shape="spark" '
+                                                   'd="M0.0 20.0H8.0M8.0 20.0V4.0M8.0 4.0H24.0"/>')}),
+        ("a string", {"start": "go", "from": 1500, "changes": [{"t": 3000, "value": "a<b"}, {"t": 3400, "value": "go"}]}, 400,
+         3200, {"kind": "enum", "html": svg.format(400, seg.format(0, "", "go", "0.5", "239.0")
+                                                   + label.format("", "4.0", "go")
+                                                   + seg.format(1, " on", "a&lt;b", "240.5", "63.0")
+                                                   + label.format(" on", "244.0", "a&lt;b")
+                                                   + seg.format(0, "", "go", "304.5", "15.0"))}),
+        ("an object", {"start": {"x": 1}, "from": 1500, "changes": [{"t": 2000, "value": {"x": 2}}, {"t": 3000, "value": {"x": 3}}]},
+         40, 2500, {"kind": "object", "html": svg.format(40, '<line class="ln-base" x1="0" x2="32.0" y1="12" y2="12"/>'
+                                                         + tick.format(" on", x="8.0") + tick.format("", x="24.0"))}),
+    ]
+    return cases + [{"name": f"keyStrip: {what}", "call": "KleinLanes.keyStrip",
+                     "args": [lane, 1500, 4000, width, 3500, t], "expect": want}
+                    for what, lane, width, t, want in strips]
 
 
 class TimelineModelTest(unittest.TestCase):
@@ -247,13 +470,20 @@ class TimelineModelTest(unittest.TestCase):
                          {"bars": [], "marks": [{"t": 4, "status": 2}], "failures": [],
                           "changes": [4]})
         top = sections(TREE, set(), "")
-        self.assertEqual([i["label"] for i in top["items"]],
+        self.assertEqual([i["name"] for i in top["items"]],
                          ["Script", "Fallback", "Inverter", "IsDoorClosed", "DoorClosed",
                           "PassThroughDoor"])
         door = top["items"][4]
-        self.assertEqual([i["label"] for i in door["items"]], ["tryOpen", "OpenDoor", "Unlock"])
+        self.assertEqual([i["name"] for i in door["items"]], ["tryOpen", "OpenDoor", "Unlock"])
         self.assertEqual((door["tint"], door["items"][2]["tint"]), (1, 2))
         self.assertEqual(sections(TREE, {"f"}, "")["items"][4]["items"], [])
+        keyed = sections(TREE, set(), "", KEYS)
+        self.assertEqual([i.get("key", i.get("name")) for i in keyed["items"][:3]],
+                         ["door", "goal", "Script"])
+        unlock = keyed["items"][6]["items"][2]
+        self.assertEqual([i.get("key") for i in unlock["items"]], ["tries", None, None])
+        self.assertTrue(sections(TREE, set(), "tries", KEYS)["items"][0]["context"])
+        self.assertEqual(sections(TREE, {"i"}, "", KEYS)["items"][6]["items"][2]["items"], [])
         pick = sections(TREE, set(), "pick")
         self.assertTrue(pick["context"] and pick["items"][0]["context"])
         self.assertIsNone(sections(TREE, set(), "zzz"))
@@ -270,7 +500,30 @@ class TimelineModelTest(unittest.TestCase):
                           "The robot ran another tree: PatrolTree", "Not recorded (outage)"})
         self.assertEqual({w["edge"] for w in got}, {None, rec.t_min})
         self.assertEqual({bool(w["per"]) for w in got}, {True, False})
+        self.assertGreater(len({r["seg"] for w in got for r in w["runs"]}), 1, "runs in two segments")
         self.assertEqual({w["tooMany"] for w in got}, {True, False})
+        lanes = [c["expect"] for c in data["cases"] if ": keyLane " in c["name"]]
+        self.assertTrue({True, False} == {bool(lane["changes"]) for lane in lanes}
+                        and any(lane["start"] is None for lane in lanes)
+                        and any(c["value"] is None for lane in lanes for c in lane["changes"]))
+        assert_vectors_pass(self, data)
+
+    def test_lane_shapes_by_hand(self):
+        assert_vectors_pass(self, lane_shape_vectors())
+
+    @mock.patch.object(recording, "CHUNK_SIZE", 8)
+    def test_run_numbers_count_the_evicted_runs(self):
+        data, rec, history = run_vectors()
+        first = rec.segments[0]
+        self.assertGreater(first.start_seq, 0, "a chunk was evicted")
+        kept = next(first.iter_records(first.start_seq, first.start_seq + 1))[1]
+        self.assertGreater(run_number(history[first.id], first.layout.tree["uid"], kept - 1), 0,
+                           "runs were evicted before the oldest kept record")
+        restart = rec.segments[1]
+        self.assertIs(restart.layout, first.layout, "a same-tree restart")
+        start = next(restart.iter_records(restart.start_seq, restart.start_seq + 1))[1]
+        self.assertGreater(run_number(history[restart.id], first.layout.tree["uid"], start - 1), 0,
+                           "the restart goes on counting the runs before it")
         assert_vectors_pass(self, data)
 
 

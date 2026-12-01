@@ -1,17 +1,20 @@
 """The Log tab's rows (``logRows`` in ``static/recording.js``: its ``count``,
 ``at`` and ``indexOf``) and the row it keeps at its top across a new listing
-(``anchorAfter`` in ``static/view.js``), run under gjs against what the
-Python model says.
+(``anchorAfter`` in ``static/view.js``) and the rows it lists, those in the
+Timeline's window (``windowRows``), run under gjs against what the Python
+model says.
 
 A seeded Python ``Recording`` (``make_vectors.build_named``: a same-tree
 restart, a tree swap, then a new run of the first tree after an outage, small
 chunks with the oldest evicted, a subtree in each tree) is streamed through
-``klein.streaming`` into the browser store; for several filters every row
+``klein.streaming`` into the browser store; for several filters (the search
+field's matcher, smart case) every row
 must equal the Python record it stands for, with the node and subtree names
 taken from the layout and ``from`` from Python's ``state_at_seq``; a record
 kept, evicted, filtered out, past the head or of a segment that is gone,
-as the row at the top, is found again exactly when it is still listed.
-Without a recording there are no rows. Skips without gjs.
+as the row at the top, is found again exactly when it is still listed; a
+window lists exactly the rows whose time lies in it (none for a window off
+either end). Without a recording there are no rows. Skips without gjs.
 """
 import unittest
 from unittest import mock
@@ -19,20 +22,22 @@ from unittest import mock
 from klein import recording
 from klein.groot2_protocol import NodeStatus, decode_status
 from tests.harness.js import assert_vectors_pass
-from tests.harness.model import names
+from tests.harness.model import name_filter, names
 from tests.make_vectors import STATIC, build_named, store_cases
 
-FILTERS = ["", "door", "PICK", "visit", "patrol", "zzz"]
+# Lower case ignores case, an upper-case letter matches it (smart case);
+# "dr" is a subsequence, "Pick" a name in one tree, "patrol" a subtree.
+FILTERS = ["", "door", "dr", "Pick", "PICK", "visit", "patrol", "zzz"]
 
 
 def expected_rows(rec, needle):
-    needle = needle.lower()
+    keep = name_filter(needle)
     rows = []
     for seg in rec.segments:
         table = names(seg.layout.tree)
         for seq, ts, uid, status in seg.iter_records(seg.start_seq, seg.head_seq):
             name, subtree = table[uid]
-            if needle and needle not in name.lower() and needle not in subtree.lower():
+            if keep and not keep(name, subtree):
                 continue
             rows.append({"seg": seg.id, "seq": seq, "t": ts, "uid": uid, "name": name,
                          "subtree": subtree, "to": NodeStatus(status).name,
@@ -68,6 +73,7 @@ def vectors():
             cases.append({"name": f"{needle!r}: anchor {seg}:{seq}",
                           "call": "KleinView.anchorAfter", "args": [ref, {"seg": seg, "seq": seq}],
                           "expect": keys.index((seg, seq)) if (seg, seq) in keys else None})
+        cases += window_cases(needle, rows, ref)
     cases += [{"name": "no recording: rows", "call": "KleinRecording.logRows", "args": [None, ""],
                "save": "no rows"},
               {"name": "no recording: count", "get": "$no rows.count", "expect": 0},
@@ -76,6 +82,38 @@ def vectors():
                "expect": 0}]
     return {"modules": {"KleinRecording": str(STATIC / "recording.js"),
                         "KleinView": str(STATIC / "view.js")}, "cases": cases}, rec
+
+
+def window_cases(needle, rows, ref):
+    """``windowRows`` over the listed rows: windows inside, round the
+    middle row's exact time, and off either end; each slice's count, its
+    first index, its first and last row, and its rows' places."""
+    cases = []
+    if not rows:
+        return cases
+    ts = [r["t"] for r in rows]
+    mid = ts[len(ts) // 2]
+    windows = [(ts[0] - 10, ts[-1] + 10), (mid, mid), (mid - 1, ts[-1]), (ts[0], mid - 1),
+               (ts[-1] + 1, ts[-1] + 100), (ts[0] - 100, ts[0] - 1)]
+    for t0, t1 in windows:
+        inside = [i for i, t in enumerate(ts) if t0 <= t <= t1]
+        name, saved = f"{needle!r}: window {t0}..{t1}", f"$win {needle} {t0} {t1}"
+        cases.append({"name": f"{name}: slice", "call": "KleinView.windowRows", "args": [ref, t0, t1],
+                      "save": saved[1:]})
+        cases.append({"name": f"{name}: count", "get": f"{saved}.count", "expect": len(inside)})
+        cases.append({"name": f"{name}: first", "get": f"{saved}.first",
+                      "expect": inside[0] if inside else sum(t < t0 for t in ts)})
+        for i in (0, len(inside) - 1, len(inside)):
+            cases.append({"name": f"{name}: row {i}", "call": f"{saved}.at", "args": [i],
+                          "expect": rows[inside[i]] if 0 <= i < len(inside) else None})
+        if inside:
+            last = rows[inside[-1]]
+            cases.append({"name": f"{name}: index of its last row", "call": f"{saved}.indexOf",
+                          "args": [last["seg"], last["seq"]], "expect": len(inside) - 1})
+            first = rows[0]
+            cases.append({"name": f"{name}: index of the oldest row", "call": f"{saved}.indexOf",
+                          "args": [first["seg"], first["seq"]], "expect": 0})
+    return cases
 
 
 class LogRowsTest(unittest.TestCase):

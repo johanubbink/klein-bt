@@ -12,6 +12,8 @@
 // No DOM and no d3: plain functions over plain data, so it runs under gjs.
 // See docs/architecture.md, "Browser model".
 
+import { nameFilter } from "./search.js";
+
 // Groot2 status bytes, as in klein/groot2_protocol.py.
 const IDLE = 0, RUNNING = 1, SUCCESS = 2, FAILURE = 3, SKIPPED = 4;
 const IDLE_TRANSITION = 10;
@@ -198,6 +200,13 @@ class Segment {
         this.chunks = [];
         this.bb = new BlackboardTrack();
         this.bbDropped = false;             // eviction has cut its blackboard history
+        // The root's runs (runNumber): when each kept one started (its
+        // record entering RUNNING), and how many came before them (dropped
+        // by eviction, or in the tree run's earlier segments).
+        this.rootUid = layout ? layout.uid ?? null : null;
+        this.rootLast = null;               // the root's last status received
+        this.runStarts = [];
+        this.runsDropped = 0;
     }
 
     // The first retained seq (stateAtSeq answers from here to headSeq).
@@ -211,6 +220,9 @@ class Recording {
         this.source = msg.source;           // "robot", or "file" (an opened .btlog)
         this.name = msg.name;
         this.keepUs = msg.keep_us;
+        // The session's start, which elapsed times count from: eviction never
+        // moves it. Null in a backfill before the first segment, which sets it.
+        this.tOrigin = msg.t_origin ?? null;
         this.segments = [];
         this.gaps = [];                     // {tFrom, tTo, kind}
         this.head = null;
@@ -234,6 +246,12 @@ class Recording {
 class Store {
     constructor() {
         this.recording = null;              // the one recording klein streams, once it said so
+    }
+
+    // A (re)connect: the old copy goes. A gateway that records sends its
+    // backfill next; one that doesn't (--record-buffer 0) sends none.
+    reset() {
+        this.recording = null;
     }
 
     // One WebSocket message: a parsed text frame or a binary ArrayBuffer.
@@ -280,15 +298,39 @@ function ingestRecords(rec, buffer) {
         const status = view.getUint8(at + 8);
         chunk.push(base + offset, uid, status);
         applyTransition(seg.state, uid, status);
+        if (uid === seg.rootUid) noteRoot(seg, base + offset, status);
     }
     seg.headSeq += n;
+}
+
+// A root record: a new run when it enters RUNNING (runNumber).
+function noteRoot(seg, t, status) {
+    if (status === RUNNING && seg.rootLast !== RUNNING) seg.runStarts.push(t);
+    seg.rootLast = status;
+}
+
+// After eviction dropped a segment's leading chunks: its runs that started
+// before the oldest kept record are counted, not kept.
+function dropRuns(seg) {
+    const first = seg.chunks.length && seg.chunks[0].length ? seg.chunks[0].ts[0] : Infinity;
+    const n = bisectRight(seg.runStarts.length, first - 1, (j) => seg.runStarts[j]);
+    if (!n) return;
+    seg.runStarts.splice(0, n);
+    seg.runsDropped += n;
 }
 
 const INGEST = {
     segment(rec, msg) {
         const previous = rec.segments[rec.segments.length - 1];
         const layout = "layout" in msg ? msg.layout : previous.layout;
-        rec.segments.push(new Segment(msg, layout));
+        const seg = new Segment(msg, layout);
+        // A same-tree restart or resume goes on counting its tree run's runs.
+        if (previous && sameTree(previous, seg)) {
+            seg.runsDropped = previous.runsDropped + previous.runStarts.length;
+        }
+        if (seg.rootUid !== null) seg.rootLast = seg.state[seg.rootUid];
+        rec.segments.push(seg);
+        if (rec.tOrigin === null) rec.tOrigin = msg.t_begin;
     },
     segment_end(rec, msg) {
         const seg = rec.segment(msg.seg);
@@ -303,7 +345,7 @@ const INGEST = {
     },
     head(rec, msg) {
         rec.head = msg.t;
-        rec.bytes = msg.bytes;              // [transitions, blackboard], for the drawer
+        rec.bytes = msg.bytes;              // [transitions, blackboard], for the recorder
         rec.capped = msg.capped;            // histories a size cap has cut short
     },
     // Drop what the gateway dropped: whole segments, leading chunks, old
@@ -314,6 +356,7 @@ const INGEST = {
         for (const seg of rec.segments) {
             const [, startSeq, tStart, bbStart] = kept.get(seg.id);
             while (seg.chunks.length && seg.chunks[0].seq0 < startSeq) seg.chunks.shift();
+            dropRuns(seg);
             seg.tStart = tStart;
             const bbBefore = seg.bb.tStart;
             if (bbStart === null) seg.bb.clear();
@@ -436,6 +479,14 @@ function eachNode(root, fn) {
     })(root);
 }
 
+// The ids of a d3 hierarchy's folded nodes (null: none): the one fold set
+// the canvas, the Timeline's rows and the tree map share (tree.js).
+function foldedIds(root) {
+    const ids = [];
+    if (root) eachNode(root, (node) => { if (node._children) ids.push(node.data.id); });
+    return ids;
+}
+
 // What the Timeline draws for one node's intervals:
 //   bars     [{t0, t1, end}]  one per RUNNING interval; end is the outcome
 //                             (2 SUCCESS, 3 FAILURE, 4 SKIPPED) that ended it,
@@ -463,23 +514,38 @@ function timelineMarks(ivs) {
     return out;
 }
 
+// The number of the root's run going on at time t in seg (the runs that
+// started at or before t), counted over its tree run (treeRuns: a restart or
+// a resume goes on counting) from the first one this page received:
+// eviction drops kept runs but not their count. 0 before the first. The
+// Timeline labels its run bands with it.
+function runNumber(seg, t) {
+    return seg.runsDropped + bisectRight(seg.runStarts.length, t, (j) => seg.runStarts[j]);
+}
+
 // The Timeline's rows for one layout tree: one section per subtree, in tree
 // order. The root opens the main tree's section and every SubTree node a
 // section of its own; a section is its header node's row followed by the rows
-// below it, nested sections included where they occur. Each item:
-//   {id, uid, name, type, category, depth, tint, section, label, count,
+// below it, nested sections included where they occur; each row is named
+// after its node, the root's too (not the tree's ID). Each item:
+//   {id, uid, name, type, category, depth, tint, section, count,
 //    expandable, folded, hidden, inner, context, items}
 // depth is the tree depth, tint the subtree nesting (0 main tree, as the
 // canvas fills); count the nodes below it; inner the uids below it; hidden
 // how many of those a fold hides. Folded nodes (ids in `folded`) hide
-// what is below them. A filter (`needle`) keeps the nodes whose name or
-// subtree name contains it, ignoring case, as the Log does, folded or not;
-// a section kept only for what it holds is `context`. Null when nothing matches.
-function timelineSections(tree, folded, needle = "") {
+// what is below them. A filter (`query`, the search field's) keeps the
+// nodes whose name or subtree name matches it (search.js's nameFilter), as
+// the Log does, folded or not; a section kept only for what it holds is
+// `context`. Null when nothing matches.
+// `keys` ({board: [key, …]}) lists blackboard keys as rows of their own,
+// first under the node that opens their board (its `board`), one level
+// deeper: {id, key, board, depth, tint, uid: null, context: false, items}.
+// A fold of that node hides them; a filter keeps those whose key name
+// matches.
+function timelineSections(tree, folded, query = "", keys = {}) {
     folded = new Set(folded);           // the ids, as any iterable
-    needle = needle.trim().toLowerCase();
-    const matches = (name, subtree) => !needle || name.toLowerCase().includes(needle)
-                                                || subtree.toLowerCase().includes(needle);
+    const filter = nameFilter(query);
+    const matches = (name, subtree) => !filter || filter(name, subtree);
     function walk(node, depth, tint, subtree, shown) {
         if (node.is_subtree_root) {
             subtree = node.name;
@@ -494,18 +560,27 @@ function timelineSections(tree, folded, needle = "") {
             id: node.id, uid: node.uid === undefined ? null : node.uid, name: node.name,
             type: node.type, category: node.category, depth,
             tint: Math.min(tint, 3), section: depth === 0 || Boolean(node.is_subtree_root),
-            label: depth === 0 ? treeName(tree) : node.name,
             count, expandable: children.length > 0, folded: isFolded,
             hidden: isFolded ? count : 0, inner, context: false, items: [],
-            keep: matches(node.name, subtree) && (shown || Boolean(needle)),
-            // What follows this node's row: the rows below it, unless a
-            // fold hides them (a filter lists them anyway).
-            flat: needle || open ? flatten(kids) : [],
+            keep: matches(node.name, subtree) && (shown || Boolean(filter)),
+            // What follows this node's row: its keys and the rows below it,
+            // unless a fold hides them (a filter lists them anyway).
+            flat: [...keyRows(node, keys[node.board], depth + 1, Math.min(tint, 3), open, filter),
+                   ...(filter || open ? flatten(kids) : [])],
         };
         return item.section ? closeSection(item) : item;
     }
     const root = walk(tree, 0, 0, treeName(tree), true);
     return root.keep ? strip(root) : null;
+}
+
+// The key rows under a node opening a board (timelineSections): every key
+// while the node's rows below are shown, else (filtered) the matching ones.
+function keyRows(node, names, depth, tint, open, filter) {
+    return (names || []).filter((key) => (filter ? filter(key, "") : open)).map((key) => ({
+        id: `${node.id}#${key}`, key, board: node.board, depth, tint, uid: null, context: false,
+        items: [], keep: true, flat: [],
+    }));
 }
 
 // What a node's children hold below it: count, the nodes; inner, their
@@ -577,12 +652,54 @@ function bbChange(track, board, key, t) {
     return out;
 }
 
+// The time of one key's previous (dir < 0) or next (dir > 0) change in a
+// BlackboardTrack from time t: its last change before t, or its first
+// after it, as bbChange counts changes (the track's start is none); null
+// with none that way. The [ and ] keys' step for a selected key.
+function keyChange(track, board, key, t, dir) {
+    const entry = track.keys.get(board + "\0" + key);
+    if (!entry || track.tStart === null) return null;
+    const { ts } = entry;
+    if (dir < 0) {
+        const i = bisectRight(ts.length, t - 1, (j) => ts[j]) - 1;      // whole µs
+        return i >= 0 && ts[i] > track.tStart ? ts[i] : null;
+    }
+    const i = bisectRight(ts.length, Math.max(t, track.tStart), (j) => ts[j]);
+    return i < ts.length ? ts[i] : null;
+}
+
+// One key's lane in the Timeline over the window (t0, t1] of a
+// BlackboardTrack: {start, from, changes}. start is its value from `from`:
+// t0, or the track's start when the window opens before it (its first
+// value is drawn from there, not counted as a change); null is unset, or
+// before the track's start. changes [{t, value}] each change inside the
+// window as bbChange counts changes (the track's start is none), a removal
+// as value null.
+function keyLane(track, board, key, t0, t1) {
+    const entry = track.keys.get(board + "\0" + key);
+    const tStart = track.tStart;
+    const from = tStart !== null && t0 < tStart && tStart <= t1 ? tStart : t0;
+    const out = { start: null, from, changes: [] };
+    if (!entry || tStart === null) return out;
+    const { ts, values } = entry;
+    const value = (i) => (values[i] === REMOVED ? null : values[i]);
+    const i0 = bisectRight(ts.length, t0, (j) => ts[j]);
+    const iFrom = bisectRight(ts.length, from, (j) => ts[j]);
+    if (iFrom > 0 && from >= tStart) out.start = value(iFrom - 1);
+    const i1 = bisectRight(ts.length, t1, (j) => ts[j]);
+    for (let i = i0; i < i1; i++) {
+        if (ts[i] > track.tStart) out.changes.push({ t: ts[i], value: value(i) });
+    }
+    return out;
+}
+
 // ------------------------------------------------------------------ //
 // Log rows: one per retained record, optionally filtered by name
 // ------------------------------------------------------------------ //
 // uid -> {name, subtree} for one layout tree. A node's subtree is the nearest
 // SubTree node at or above it (a SubTree card belongs to the region it opens),
 // else the main tree's ID. Cached per layout: segments of one tree share it.
+// The Log's rows and the overview strips' tooltip (a pin's node) read it.
 const NAMES = new WeakMap();
 
 function nodeNames(layout) {
@@ -598,16 +715,32 @@ function nodeNames(layout) {
     return names;
 }
 
+// What the search field searches of a layout tree: its nodes with a uid,
+// in tree order, each {uid, name, type, category, subtree} (its subtree
+// as nodeNames names it).
+function searchNodes(layout) {
+    const names = nodeNames(layout);
+    const out = [];
+    (function walk(node) {
+        if (node.uid != null) {
+            out.push({ uid: node.uid, name: node.name, type: node.type, category: node.category,
+                       subtree: names.get(node.uid).subtree });
+        }
+        for (const child of node.children || []) walk(child);
+    })(layout);
+    return out;
+}
+
 function namesOf(seg, uid) {
     return nodeNames(seg.layout).get(uid) || { name: `uid ${uid}`, subtree: "" };
 }
 
-// The seqs of seg's kept records whose node or subtree name contains needle
-// (lower case).
-function seqsMatching(seg, needle) {
+// The seqs of seg's kept records whose node the filter keeps (by its name
+// and subtree name).
+function seqsMatching(seg, filter) {
     const match = new Set();
     for (const [uid, { name, subtree }] of nodeNames(seg.layout)) {
-        if (name.toLowerCase().includes(needle) || subtree.toLowerCase().includes(needle)) match.add(uid);
+        if (filter(name, subtree)) match.add(uid);
     }
     const seqs = [];
     for (const chunk of seg.chunks) {
@@ -625,6 +758,50 @@ function statusBefore(seg, seq, uid) {
         if (chunk.uid[i] === uid) applyTransition(state, uid, chunk.status[i]);
     }
     return decodeStatus(state[uid])[0];
+}
+
+// The cursor seqs just past the records of chunk, among those with seq in
+// [lo, hi), that changed uid's state (an IDLE on an idle node changes nothing).
+function changesIn(chunk, uid, lo, hi) {
+    const out = [];
+    const state = { [uid]: chunk.keyframe[uid] };
+    const end = Math.min(chunk.length, hi - chunk.seq0);
+    for (let i = 0; i < end; i++) {
+        if (chunk.uid[i] !== uid) continue;
+        const before = state[uid];
+        applyTransition(state, uid, chunk.status[i]);
+        if (state[uid] !== before && chunk.seq0 + i >= lo) out.push(chunk.seq0 + i + 1);
+    }
+    return out;
+}
+
+// [ and ]: the cursor seq at uid's next change after seq (dir > 0), or its
+// previous one before seq (dir < 0), in seg's kept records: the seq just past
+// the record that changed its state, so the cursor shows the change. Null
+// when there is none.
+function nodeChange(seg, uid, seq, dir) {
+    const chunks = dir > 0 ? seg.chunks : [...seg.chunks].reverse();
+    for (const chunk of chunks) {
+        if (dir > 0 ? chunk.seq0 + chunk.length <= seq : chunk.seq0 > seq - 2) continue;
+        const found = dir > 0 ? changesIn(chunk, uid, seq, Infinity) : changesIn(chunk, uid, 0, seq - 1);
+        if (found.length) return dir > 0 ? found[0] : found.at(-1);
+    }
+    return null;
+}
+
+// Both of uid's neighbouring changes from seq: [previous, next], each a
+// nodeChange. The inspector asks on every render whether its ◀ and ▶ have
+// one, so the last answer per segment is kept until uid, seq or what the
+// segment keeps changes.
+const NODE_CHANGES = new WeakMap();      // seg -> {key, steps}
+
+function nodeChanges(seg, uid, seq) {
+    const key = `${uid} ${seq} ${seg.startSeq} ${seg.headSeq}`;
+    const last = NODE_CHANGES.get(seg);
+    if (last?.key === key) return last.steps;
+    const steps = [nodeChange(seg, uid, seq, -1), nodeChange(seg, uid, seq, 1)];
+    NODE_CHANGES.set(seg, { key, steps });
+    return steps;
 }
 
 // The Log's rows are listed in parts, [{seg, first, seqs}]: part rows
@@ -657,8 +834,9 @@ function rowIndex(parts, count, segId, seq) {
 }
 
 // The Log's rows: every retained record of rec (none without one), oldest
-// first, or with a filter only those whose node or subtree name contains it
-// (ignoring case). Listed once, read by index:
+// first, or with a filter (the search field's query) only those whose node
+// or subtree name matches it (search.js's nameFilter). Listed once, read by
+// index:
 //   count               how many rows
 //   at(i)               row i, {seg, seq, t, uid, name, subtree, from, to},
 //                       or null past the ends; from and to are status names
@@ -666,12 +844,12 @@ function rowIndex(parts, count, segId, seq) {
 //   indexOf(segId, seq) the index of the first row at or after record
 //                       (segId, seq): the row for it when it is one, count
 //                       when nothing follows
-function logRows(rec, filter = "") {
-    const needle = filter.trim().toLowerCase();
+function logRows(rec, query = "") {
+    const filter = nameFilter(query);
     const parts = [];
     let count = 0;
     for (const seg of rec ? rec.segments : []) {
-        const seqs = needle ? seqsMatching(seg, needle) : null;
+        const seqs = filter ? seqsMatching(seg, filter) : null;
         const n = seqs ? seqs.length : seg.headSeq - seg.startSeq;
         if (n) parts.push({ seg, first: count, seqs });
         count += n;
@@ -700,21 +878,138 @@ function treeRuns(rec) {
     return runs;
 }
 
-// The uids that ran (held any status but IDLE) in the kept recording of the
-// tree with this layout id, over every kept segment of it, whatever the
-// cursor shows: the canvas's V. Each segment's state at its head says so on
-// its own, so neither its keyframes nor its records need a scan: the
-// publisher's rule never takes a node that ran back to plain IDLE (it is
-// "IDLE after X", 10 + X), and 10 + IDLE is a node idled while idle.
-function visitedUids(rec, layoutId) {
+// The uids that ran in seg over [t0, t1]: not IDLE at some point, in its
+// state at t0 (at its kept start, for a t0 before it) or set to a status
+// other than IDLE by a record in (t0, t1]. Empty for a window that ends
+// before the segment begins. The canvas's V, over the zoomed-in strip's
+// window.
+function ranIn(rec, seg, t0, t1) {
     const out = new Set();
-    for (const seg of rec ? rec.segments : []) {
-        if (seg.layoutId !== layoutId) continue;
-        seg.state.forEach((value, uid) => {
-            if (value !== IDLE && value !== IDLE_TRANSITION + IDLE) out.add(uid);
-        });
+    if (t1 < seg.tBegin) return out;
+    const a = t0 < seg.tStart ? seg.startSeq : seqAtTime(seg, t0);
+    stateAtSeq(seg, a).forEach((value, uid) => {
+        if (value !== IDLE && value < IDLE_TRANSITION) out.add(uid);
+    });
+    for (const [, , uid, status] of recordsRange(seg, a, seqAtTime(seg, t1))) {
+        if (status !== IDLE) out.add(uid);
     }
     return out;
+}
+
+// V's nodes over a window: the uids that ran in [t0, t1] (ranIn) in each
+// segment of the tree whose root id is treeId (an equal root id is the
+// same tree), but for one that ended before t0: an ended segment's last
+// state did not run in a later window.
+function ranInTree(rec, treeId, t0, t1) {
+    const ran = new Set();
+    for (const seg of rec.segments) {
+        if (seg.layout.id !== treeId || (seg.tEnd !== null && seg.tEnd < t0)) continue;
+        for (const uid of ranIn(rec, seg, t0, t1)) ran.add(uid);
+    }
+    return ran;
+}
+
+// ------------------------------------------------------------------ //
+// Failures: one per failed run of a segment's root
+// ------------------------------------------------------------------ //
+// A failure is a kept record of the segment's root node going to FAILURE:
+// {t, segId, seq, uid}, seq the cursor just past it, and uid the node to
+// pin, its cause: from the root down, the child whose FAILURE came last in
+// its parent's run (the records after the parent's previous record), to
+// the first node none of whose children failed in its run (a leaf, or a
+// decorator that failed over a success). Only what is kept counts: a run
+// whose start was evicted is read from the kept start. See
+// docs/architecture.md, "Failures".
+//
+// Read as records arrive, per segment, so a call reads only what came since
+// the last one (the overview and the failure buttons ask on every render).
+const FAILURES = new WeakMap();     // rec -> {scans: Map(segId -> scan), key, list}
+const LINKS = new WeakMap();        // layout tree -> {parent: Map(uid -> its parent's uid), inner: Set}
+
+// A layout tree's parent of each uid, and the uids with children.
+function linksOf(tree) {
+    let links = LINKS.get(tree);
+    if (!links) {
+        links = { parent: new Map(), inner: new Set() };
+        eachNode(tree, (node) => {
+            for (const kid of node.children || []) links.parent.set(kid.uid, node.uid);
+            if (node.children?.length) links.inner.add(node.uid);
+        });
+        LINKS.set(tree, links);
+    }
+    return links;
+}
+
+// One segment's reading: the next seq to read and the failures found, each
+// {t, segId, seq, at (its record's seq), uid (null until asked), from}.
+function newScan(seg) {
+    return { seq: seg.startSeq, found: [] };
+}
+
+// Read seg's records from scan.seq to the head into scan.
+function scanFailures(seg, scan) {
+    const root = seg.layout.uid;
+    for (const [seq, t, uid, status] of recordsRange(seg, scan.seq, seg.headSeq)) {
+        if (uid === root && status === FAILURE) {
+            scan.found.push({ t, segId: seg.id, seq: seq + 1, at: seq, uid: null, from: -1 });
+        }
+    }
+    scan.seq = seg.headSeq;
+}
+
+// [seq, uid, status] for the kept records in [from, to) of seg, newest first.
+function* recordsBack(seg, from, to) {
+    for (let j = chunkIndex(seg, to - 1); j >= 0; j--) {
+        const chunk = seg.chunks[j];
+        for (let i = Math.min(to, chunk.seq0 + chunk.length) - 1 - chunk.seq0; i >= 0; i--) {
+            if (chunk.seq0 + i < from) return;
+            yield [chunk.seq0 + i, chunk.uid[i], chunk.status[i]];
+        }
+    }
+}
+
+// The cause of the root's FAILURE at seq at, read back from it: a FAILURE of
+// the current node's child (the newest first) moves down to that child, and
+// a record of the node itself (the start of its run) or a leaf ends the
+// walk. Also the oldest seq it read, so the answer holds while that is kept.
+function causeOf(seg, at) {
+    const { parent, inner } = linksOf(seg.layout);
+    let node = seg.layout.uid;
+    for (const [seq, uid, status] of recordsBack(seg, seg.startSeq, at)) {
+        if (uid === node) return { uid: node, from: seq };
+        if (status !== FAILURE || parent.get(uid) !== node) continue;
+        node = uid;
+        if (!inner.has(node)) return { uid: node, from: seq };
+    }
+    return { uid: node, from: seg.startSeq };
+}
+
+// A kept failure (its root's record kept) as failures() lists it, its cause
+// read once and again only when eviction took a record it read.
+function keptFailure(seg, f) {
+    if (f.uid === null || f.from < seg.startSeq) Object.assign(f, causeOf(seg, f.at));
+    const { t, segId, seq, uid } = f;
+    return { t, segId, seq, uid };
+}
+
+// Every kept failure, oldest first: [{t, segId, seq, uid}]. The same array
+// until the recording changes.
+function failures(rec) {
+    let cache = FAILURES.get(rec);
+    if (!cache) FAILURES.set(rec, cache = { scans: new Map(), key: null, list: [] });
+    const key = rec.segments.map((s) => `${s.id}:${s.startSeq}:${s.headSeq}`).join(" ");
+    if (cache.key === key) return cache.list;
+    const scans = new Map();
+    const list = [];
+    for (const seg of rec.segments) {
+        const scan = cache.scans.get(seg.id) || newScan(seg);
+        scanFailures(seg, scan);
+        scan.found = scan.found.filter((f) => f.seq > seg.startSeq);
+        scans.set(seg.id, scan);
+        for (const f of scan.found) list.push(keptFailure(seg, f));
+    }
+    Object.assign(cache, { scans, key, list });
+    return list;
 }
 
 // The gaps that overlap [t0, t1].
@@ -803,6 +1098,7 @@ function describe(rec) {
         gaps: rec.gaps.map((g) => [g.tFrom, g.tTo, g.kind]),
         head: rec.head,
         tMin: rec.tMin,
+        tOrigin: rec.tOrigin,
         stateAtHead: last ? decodeState(last.state, last.uids) : null,
         backfillDone: rec.backfillDone,
     };
@@ -818,7 +1114,9 @@ function createTrack() {
 
 export {
     decodeState, stateAtSeq, seqAtTime, stateAt, timeAtSeq, recordsRange, intervals,
-    bbAt, bbChange, BB_RECENT, describe, logRows, intervalsAll, timelineMarks,
-    timelineSections, historyDropped, gapsIn, treeName, eachNode, sameTree, treeRuns,
-    visitedUids, countIn, busiestColumn, createStore, createTrack,
+    bbAt, bbChange, keyChange, BB_RECENT, describe, logRows, intervalsAll, timelineMarks,
+    timelineSections, historyDropped, gapsIn, treeName, eachNode, foldedIds, sameTree, treeRuns,
+    nodeChange, nodeChanges, countIn, busiestColumn, createStore, createTrack, ranIn,
+    ranInTree, failures, nodeNames, searchNodes, runNumber, keyLane,
+    RUNNING, SUCCESS, FAILURE, IDLE_TRANSITION, isOutcome,
 };

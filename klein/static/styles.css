@@ -1,64 +1,202 @@
+/* ------------------------------------------------------------------ */
+/* Tokens — docs/ui-rules.md §2                                         */
+/* ------------------------------------------------------------------ */
+/* Two themes from one set of names: Dim, the default (:root), and Crisp
+   (light). The theme setting (localStorage "klein.theme", read by
+   index.html's head script before the first paint) puts data-theme="light"
+   or "dark" on <html>; Auto leaves it off and
+   follows the system's prefers-color-scheme, so Crisp is written twice:
+   once for the attribute, once for Auto in a light system (tests/unit/
+   test_tokens.py keeps the two equal and checks every pair's contrast).
+   Only the theme blocks hold colour literals (scripts/check.py); every
+   other rule names a token. */
+
+/* Sizes, type and motion: the same in both themes. */
 :root {
-    --bg-color: #111115;
-    --panel-bg: #1a1a22;
-    --border-color: #2d3748;
-    --text-main: #f1f5f9;
-    --text-muted: #94a3b8;
-    --accent: #38bdf8;
-    --link-color: #334155;          /* the tree's edges, and a fold marker's stub */
+    --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", "DejaVu Sans Mono", monospace;
+    --fs-1: 11px;                   /* meta: uid, ticks, counts, tooltips */
+    --fs-2: 12px;                   /* default: controls, rows, values */
+    --fs-3: 14px;                   /* emphasis: node names */
+    --sp-1: 4px;
+    --sp-2: 8px;
+    --sp-3: 12px;
+    --sp-4: 16px;
+    --sp-6: 24px;
+    --ctl: 24px;                    /* every button, field and segmented control */
+    --row: 22px;                    /* list, table and Timeline rows */
+    --bar: 32px;                    /* panel headers and the bottom bar */
+    --r-1: 4px;                     /* controls */
+    --r-2: 6px;                     /* nodes, popovers, panels */
+    --t-fast: 100ms;                /* a colour or state change */
+    --t-move: 200ms;                /* a fold, a layout change, a popover */
+    --t-camera: 300ms;              /* the camera */
+    /* A change's fade: the blackboard row's (view.js BB_FADE). */
+    --fade: 1.8s;
 
-    /* Behavior Tree Status Colors */
-    --color-IDLE: #64748b;
-    --color-RUNNING: #d97706;
-    --color-SUCCESS: #16a34a;
-    --color-FAILURE: #dc2626;
-    --color-SKIPPED: #2563eb;
-    --color-TRANSITION: #475569;
+    /* The rail down the left edge (rail.js). */
+    --rail: 40px;
+    /* Set by splits.js: the sidebar's shown width (0 when folded), which the
+       banner stack and the past's edge sit right of (--side). */
+    --sidebar-width: 320px;
+    /* The bar: 8 px, its 24 px row, its long strip's 8 px scrollbar. */
+    --bar-row: 40px;
+    /* What the bar covers at the bottom: its row and its top border; in the
+       Tree view (body, below) the zoomed-in strip above has the border and
+       the row starts 4 px under it. */
+    --bar-edge: calc(var(--bar-row) + 1px);
+    /* The zoomed-in strip above the bar in the Tree view, its border
+       included: 8 px, its 24 px band, its 16 px row of ticks. */
+    --zoom-strip: 49px;
+    /* Set by splits.js: the Timeline view's Log width (beside the map) and
+       top height (over the Timeline; 32 px folded). */
+    --split-side: 620px;
+    --split-top: 340px;
+    /* The inspector's width, which the camera keeps clear while it is open
+       (inspector.js). */
+    --inspector-width: 300px;
+    /* The search field's width (find.js), the same in both views. */
+    --find-width: 276px;
+}
 
-    /* A blackboard value that just changed: the RUNNING amber, softened toward
-       the text so a tinted value stays as readable as its neighbours. */
-    --changed: color-mix(in srgb, var(--color-RUNNING) 60%, var(--text-main));
+/* Dim: the default, a soft dark grey. */
+:root {
+    color-scheme: dark;
+    --bg-color: #22272e;            /* canvas, page */
+    --panel-bg: #2b3139;            /* panels, popovers */
+    --border-color: #444c56;        /* around controls */
+    --rule: #38404a;                /* between regions */
+    --link-color: #6e7a88;          /* the tree's edges, and a fold's stub */
+    --text-main: #d5dee8;
+    --text-muted: #aab5c1;
+    --text-faint: #909ca8;
+    --accent: #5aa5f5;
 
-    /* Node type ink — the *category* channel. Deliberately pale (L .50-.68)
-       where every status colour above is mid-tone (L .06-.28), so a type colour
-       and a status colour can never be read as each other even side by side.
-       Every one clears 5.7:1 against the deepest card tint below. */
-    --type-Control: #c4b5fd;        /* violet */
-    --type-Decorator: #fcd34d;      /* amber  */
-    --type-Condition: #5eead4;      /* teal   */
-    --type-Action: #cbd5e1;         /* slate — the commonest leaf stays quiet */
-    --type-SubTree: #f9a8d4;        /* pink   */
+    /* Behavior Tree status colours */
+    --color-IDLE: #949fac;
+    --color-RUNNING: #e0913a;
+    --color-SUCCESS: #4cb865;
+    --color-FAILURE: #f47a72;
+    --color-SKIPPED: #74a2f2;
+    --rec: #d9837d;                 /* the recorder's steady dot: a muted red, not Failure */
+    --color-TRANSITION: #56606b;    /* a "was X" outline */
+    --on-status: #16191d;           /* a glyph or word on a filled status mark */
 
-    /* Subtree nesting — the *region* channel. Each step is both lighter *and*
-       tinted further toward --type-SubTree, because a ~1.13:1 step of lightness
-       alone is too quiet to answer "where does this subtree start?" across a
-       wide tree. Carrying the subtree's own hue also ties the region to the
-       pink glyph, caption and frame on the card that opens it. The lightness
-       component is what survives a colour vision deficiency; the hue is what
-       makes it obvious to everyone else. Three steps is the ceiling — a fourth
-       starts reading as a highlight. */
-    --subtree-fill-0: #23232f;      /* main tree */
-    --subtree-fill-1: #35293f;
-    --subtree-fill-2: #46324f;
-    --subtree-fill-3: #573b60;      /* depth 3 and deeper, clamped */
+    /* Node type ink, the *category* channel: on the glyph only. */
+    --type-Control: #c4b5fd;
+    --type-Decorator: #f6d06a;
+    --type-Condition: #6ce0cc;
+    --type-Action: #cbd5e1;
+    --type-SubTree: #f4a6d0;
 
-    /* No system stack guarantees symbol coverage; name the symbol fonts. */
-    --font-symbol: "DejaVu Sans", "Noto Sans Symbols 2", "Segoe UI Symbol", sans-serif;
+    /* Subtree nesting, the *region* channel: each step tinted further toward
+       the SubTree pink, three steps at most; 0 is every other node's body. */
+    --subtree-fill-0: #323943;
+    --subtree-fill-1: #41394a;
+    --subtree-fill-2: #4f3f57;
+    --subtree-fill-3: #5c4563;
 
+    --shadow: rgba(0, 0, 0, 0.35);
+}
+
+/* Crisp: light, chosen in the settings... */
+:root[data-theme=light] {
+    color-scheme: light;
+    --bg-color: #eef1f5;
+    --panel-bg: #ffffff;
+    --border-color: #d0d7de;
+    --rule: #e4e8ee;
+    --link-color: #7d8590;
+    --text-main: #1f2328;
+    --text-muted: #59636e;
+    --text-faint: #656e78;
+    --accent: #0969da;
+    --color-IDLE: #6e7781;
+    --color-RUNNING: #b35900;
+    --color-SUCCESS: #1a7f37;
+    --color-FAILURE: #cf222e;
+    --color-SKIPPED: #0550ae;
+    --rec: #b4434b;
+    --color-TRANSITION: #afb8c1;
+    --on-status: #ffffff;
+    --type-Control: #6639ba;
+    --type-Decorator: #7d4e00;
+    --type-Condition: #0b6e66;
+    --type-Action: #424a53;
+    --type-SubTree: #a3306f;
+    --subtree-fill-0: #ffffff;
+    --subtree-fill-1: #fbf0f6;
+    --subtree-fill-2: #f6e1ee;
+    --subtree-fill-3: #f0d2e5;
+    --shadow: rgba(31, 35, 40, 0.12);
+}
+
+/* ...or by Auto in a light system: the same values. */
+@media (prefers-color-scheme: light) {
+    :root:not([data-theme=dark]) {
+        color-scheme: light;
+        --bg-color: #eef1f5;
+        --panel-bg: #ffffff;
+        --border-color: #d0d7de;
+        --rule: #e4e8ee;
+        --link-color: #7d8590;
+        --text-main: #1f2328;
+        --text-muted: #59636e;
+        --text-faint: #656e78;
+        --accent: #0969da;
+        --color-IDLE: #6e7781;
+        --color-RUNNING: #b35900;
+        --color-SUCCESS: #1a7f37;
+        --color-FAILURE: #cf222e;
+        --color-SKIPPED: #0550ae;
+        --rec: #b4434b;
+        --color-TRANSITION: #afb8c1;
+        --on-status: #ffffff;
+        --type-Control: #6639ba;
+        --type-Decorator: #7d4e00;
+        --type-Condition: #0b6e66;
+        --type-Action: #424a53;
+        --type-SubTree: #a3306f;
+        --subtree-fill-0: #ffffff;
+        --subtree-fill-1: #fbf0f6;
+        --subtree-fill-2: #f6e1ee;
+        --subtree-fill-3: #f0d2e5;
+        --shadow: rgba(31, 35, 40, 0.12);
+    }
+}
+
+/* Derived from the theme's colours, so the same in both. */
+:root {
+    --hover: color-mix(in srgb, var(--text-main) 7%, transparent);
+    --pressed: color-mix(in srgb, var(--text-main) 12%, transparent);
+    --selected: color-mix(in srgb, var(--accent) 16%, transparent);
+    /* A blackboard value that just changed. */
+    --changed: var(--accent);
+    --node-fill: var(--subtree-fill-0);
+    /* The live box in Live and at a file's End (rules §2.5): success-tinted. */
+    --live-bg: color-mix(in srgb, var(--color-SUCCESS) 16%, var(--panel-bg));
+    --live-line: color-mix(in srgb, var(--color-SUCCESS) 35%, var(--panel-bg));
+    --live-ink: color-mix(in srgb, var(--color-SUCCESS) 45%, var(--text-main));
+    /* A finished Success cap, toned down so Running and Failure dominate,
+       yet dark enough (light enough in Dim) for its --on-status check. */
+    --cap-SUCCESS: color-mix(in srgb, var(--color-SUCCESS) 75%, var(--node-fill));
+    /* The overview's activity: an area and its line. */
+    --density: color-mix(in srgb, var(--text-faint) 30%, transparent);
+    --density-line: color-mix(in srgb, var(--text-faint) 85%, transparent);
     /* Not recorded: the hatch of the Timeline's gap bands and the Log's
        "dropped" line, so "nothing here" reads the same in both tabs. */
     --hatch: repeating-linear-gradient(135deg,
         color-mix(in srgb, var(--color-IDLE) 22%, transparent) 0 4px, transparent 4px 9px);
+}
 
-    /* Set by app.js: the sidebar's shown width (the 49 px strip when
-       collapsed), which the drawer and the banner stack sit right of. */
-    --sidebar-width: 320px;
-    /* Set by drawer.js: the drawer's height, which the hint line
-       (#watermark) rises by. Initially the collapsed height. */
-    --drawer-height: 49px;
-    /* A change's fade: the blackboard row's and the writer pulse's
-       (view.js BB_FADE). */
-    --fade: 1.8s;
+/* Reduced motion: every duration 0 and the change fade off. */
+@media (prefers-reduced-motion: reduce) {
+    :root {
+        --t-fast: 0ms;
+        --t-move: 0ms;
+        --t-camera: 0ms;
+        --fade: 0s;
+    }
 }
 
 body, html {
@@ -72,48 +210,48 @@ body, html {
     overflow: hidden;
 }
 
+/* What the rail and the side panel cover on the left: the Tree view's
+   sidebar, none in the Timeline view (rail.js sets body[data-view]). */
+body { --side: calc(var(--rail) + var(--sidebar-width)); }
+body[data-view="timeline"] { --side: var(--rail); }
+/* What covers the bottom of the view shown: the bar, and in the Tree view
+   the zoomed-in strip over it. The side panel, the inspector and the
+   past's edge end above it. */
+body { --bar-edge: calc(var(--bar-row) - var(--sp-1)); --bottom: calc(var(--bar-edge) + var(--zoom-strip)); }
+body[data-view="timeline"] { --bar-edge: calc(var(--bar-row) + 1px); --bottom: var(--bar-edge); }
+
 /* The attribute always hides, whatever display a rule gives the element. */
 [hidden] { display: none !important; }
-
-/* Visible to screen readers, not on screen. */
-.sr-only {
-    position: absolute;
-    width: 1px; height: 1px;
-    padding: 0; margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-    border: 0;
-}
 
 /* ------------------------------------------------------------------ */
 /* Sidebar — full-height pane over the canvas                          */
 /* ------------------------------------------------------------------ */
 /* Full height because a real robot's blackboards are far taller than any
    floating card: eight boards and seventeen root entries need the screen. It
-   overlays rather than insets so the canvas keeps the whole viewport. It
-   behaves like the drawer: its width is --sidebar-width (app.js), dragged on
-   the right edge, and collapsed it leaves a 49 px strip with its fold button,
-   as the collapsed drawer leaves its transport row. Above the drawer (z-index), so
-   the edge's grip stays whole where they meet. */
+   overlays rather than insets so the canvas keeps the whole viewport. Right
+   of the rail; its width is --sidebar-width (app.js), dragged on the right
+   edge, and folded it takes nothing (the rail's Tree icon brings it back).
+   The Tree view's only: hidden in the Timeline view. It ends above the bar
+   (docs/ui-rules.md §7.8). */
 #sidebar {
     position: absolute;
     top: 0;
-    left: 0;
-    bottom: 0;
+    left: var(--rail);
+    bottom: var(--bottom);
     width: var(--sidebar-width);
     box-sizing: border-box;     /* the stated width is the width, border included */
     z-index: 11;
     display: flex;
     flex-direction: column;
-    background: rgba(26, 26, 34, 0.85);
+    background: color-mix(in srgb, var(--panel-bg) 85%, transparent);
     backdrop-filter: blur(8px);
     border-right: 1px solid var(--border-color);
-    box-shadow: 4px 0 15px -3px rgba(0, 0, 0, 0.5);
+    box-shadow: 4px 0 15px -3px var(--shadow);
 }
-#sidebar.collapsed > :not(#sidebar-collapse, #sidebar-handle) { display: none; }
+#sidebar.collapsed { display: none; }
+body[data-view="timeline"] #sidebar { visibility: hidden; }
 
-/* The right edge is the grip, as the drawer's top edge is (shared below). */
+/* The right edge is the grip (shared with the Log's top edge below). */
 #sidebar-handle {
     position: absolute;
     top: 0;
@@ -126,419 +264,282 @@ body, html {
 }
 #sidebar-handle::after { top: 50%; left: 3px; width: 4px; height: 36px; margin-top: -18px; }
 
-/* The drawer's fold button (shared below), as far from the resize edge as the
-   drawer's is from its top edge: centred in the collapsed strip. */
-#sidebar-collapse {
+/* ------------------------------------------------------------------ */
+/* The rail (rail.js; rules §3, §6) and its popovers                    */
+/* ------------------------------------------------------------------ */
+/* Down the whole left edge: the views at the top; the recorder, ? and the
+   settings at the bottom. The shown view's icon is selected (rules §3:
+   --selected fill, accent icon). */
+#rail {
     position: absolute;
-    top: 9px;
-    right: 9px;
-    z-index: 1;
-}
-
-#sidebar-header {
-    flex-shrink: 0;
-    padding: 16px 18px 14px;
-    border-bottom: 1px solid var(--border-color);
-}
-
-h1 {
-    margin: 0;
-    padding-right: 26px;        /* clear of the fold button */
-    font-size: 1.05rem;
-    font-weight: 600;
-    letter-spacing: -0.015em;
-}
-
-.status-tracker {
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: var(--rail);
+    box-sizing: border-box;
+    z-index: 12;
     display: flex;
+    flex-direction: column;
     align-items: center;
-    font-size: 0.8rem;
-    color: var(--text-muted);
-    margin-top: 7px;
+    gap: var(--sp-1);
+    padding: var(--sp-2) 0 var(--sp-1);
+    background: var(--panel-bg);
+    border-right: 1px solid var(--rule);
 }
-
-.dot {
-    flex-shrink: 0;
-    width: 8px;
-    height: 8px;
-    background-color: #ef4444;
-    border-radius: 50%;
-    margin-right: 8px;
-    display: inline-block;
-}
-.dot.online { background-color: #22c55e; box-shadow: 0 0 8px #22c55e; }
-.dot.warn { background-color: var(--color-RUNNING); box-shadow: 0 0 8px var(--color-RUNNING); }
-.dot.file { background-color: var(--accent); }      /* an opened file: no robot, by design */
-
-/* ------------------------------------------------------------------ */
-/* Layout selector — a segmented control, not a mystery button          */
-/* ------------------------------------------------------------------ */
-.control-row {
+.rail-space { flex: 1; }
+/* The recorder (recorder.js; rules §7.9): its mark (16) and Save (24), one
+   height in every mode, Save's row kept blank for an opened file. Its
+   tooltip is #rec-info's. */
+#recorder {
+    width: 100%;
+    height: 40px;
+    flex: none;
     display: flex;
-    flex-wrap: wrap;            /* a narrow sidebar puts the control under its label */
+    flex-direction: column;
     align-items: center;
-    gap: 10px;
-    margin-top: 14px;
-}
-
-.control-label {
-    font-size: 10px;
-    font-weight: bold;
     color: var(--text-muted);
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
+}
+#rec-info { display: flex; flex-direction: column; align-items: center; width: 100%; }
+#rec-mark { height: 16px; display: flex; align-items: center; justify-content: center; }
+#rec-mark .icon { width: 14px; height: 14px; }
+#recorder[data-state="on"] .mode-mark { color: var(--rec); }
+#recorder:not([data-state="on"]) .mode-mark { color: var(--text-faint); }
+#rec-save-slot { height: var(--ctl); display: flex; }
+#rail [aria-pressed="true"], #rail [aria-expanded="true"] {
+    background: var(--selected);
+    color: var(--accent);
 }
 
-.segmented {
-    display: inline-flex;
+/* A click popover (rules §3, row 15), beside its rail button. */
+#popover {
+    position: fixed;
+    z-index: 60;
+    box-sizing: border-box;
+    padding: var(--sp-2);
+    background: var(--panel-bg);
     border: 1px solid var(--border-color);
-    border-radius: 6px;
-    overflow: hidden;
-    background: #1c1c26;
-}
-
-.segmented label { display: block; }
-.segmented label + label span { border-left: 1px solid var(--border-color); }
-
-/* The input carries state and keyboard focus; the span is what you see. */
-.segmented input {
-    position: absolute;
-    opacity: 0;
-    width: 0;
-    height: 0;
-}
-
-.segmented span {
-    display: block;
-    padding: 4px 11px;
-    font-size: 0.78rem;
-    color: var(--text-muted);
-    cursor: pointer;
-    transition: background-color 0.12s ease, color 0.12s ease;
-}
-.segmented span:hover { color: var(--text-main); }
-.segmented input:checked + span {
+    border-radius: var(--r-2);
+    box-shadow: 0 4px 16px var(--shadow);
+    font: 400 var(--fs-2)/16px var(--font-ui);
     color: var(--text-main);
-    background: var(--border-color);
-    font-weight: 500;
+    animation: popover-in var(--t-move) ease-out;   /* rules §8.5; replayed on each opening */
 }
-.segmented input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: -2px; }
-
-/* ------------------------------------------------------------------ */
-/* Legend — the three channels a card uses, named once                  */
-/* ------------------------------------------------------------------ */
-/* The swatches carry the same class names the canvas cards do, and read the
-   same custom properties, so the legend and the tree cannot drift apart. */
-#legend { margin-top: 12px; }
-#legend > summary {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    padding: 2px 0;
-    cursor: pointer;
-    list-style: none;
-}
-#legend > summary::-webkit-details-marker { display: none; }
-#legend > summary:hover .control-label { color: var(--text-main); }
-#legend > summary:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
-
-.legend-title {
-    margin: 9px 0 3px;
-    font-size: 9px;
-    font-weight: bold;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: #64748b;
-}
-.legend-title em, .legend-list em { font-style: normal; color: #64748b; }
-
-.legend-list { margin: 0; padding: 0; list-style: none; }
-.legend-list li {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 0.72rem;
-    line-height: 1.75;
-    color: var(--text-muted);
+@keyframes popover-in {
+    from { opacity: 0; }
+    to   { opacity: 1; }
 }
 
-.legend-glyph {
-    flex-shrink: 0;
-    width: 16px;
+/* A key chip (rules §3, row 8). */
+kbd {
+    display: inline-block;
+    min-width: 8px;
+    height: 14px;
+    box-sizing: border-box;
+    padding: 0 3px;
+    font: 500 var(--fs-1)/12px var(--font-mono);
     text-align: center;
-    font-size: 12px;
-    font-family: var(--font-symbol);
-    color: var(--cat-ink);      /* the .cat-* rules below the canvas cards share */
-}
-/* The refinement marks named inline in a label, not swatches in the gutter. */
-.legend-mark { font-family: var(--font-symbol); }
-
-/* A card in miniature, so the swatch is literally what the canvas draws. The
-   border stays faint: these three differ by one ~1.13:1 step of fill, and a
-   hard outline on a 16px chip is all the eye would see. */
-.legend-chip {
-    flex-shrink: 0;
-    width: 16px;
-    height: 11px;
-    border: 1px solid rgba(255, 255, 255, 0.10);
-    border-radius: 2px;
-}
-.legend-chip { background: var(--sub-fill, var(--subtree-fill-0)); }
-/* Ringed, because that is what a card in a subtree actually wears. */
-.legend-chip.sub-1, .legend-chip.sub-2 { border-color: var(--type-SubTree); }
-
-.legend-pill {
-    flex-shrink: 0;
-    width: 16px;
-    height: 11px;
+    color: var(--text-muted);
+    border: 1px solid var(--border-color);
     border-radius: 3px;
 }
-.legend-pill.st-IDLE       { background: var(--color-IDLE); }
-.legend-pill.st-RUNNING    { background: var(--color-RUNNING); }
-.legend-pill.st-SUCCESS    { background: var(--color-SUCCESS); }
-.legend-pill.st-FAILURE    { background: var(--color-FAILURE); }
-.legend-pill.st-SKIPPED    { background: var(--color-SKIPPED); }
-.legend-pill.st-TRANSITION { background: var(--color-TRANSITION); }
-/* The fold marker's pill in miniature: ringed, its count inside. */
-.legend-fold {
-    flex-shrink: 0;
-    width: 16px;
-    height: 11px;
-    box-sizing: border-box;
-    border: 1px solid var(--text-muted);
-    border-radius: 6px;
-    background: var(--panel-bg);
-    font: bold 7px/9px monospace;
-    text-align: center;
-    color: var(--text-main);
+
+/* The key sheet: a column per group, then a row of status marks and one of
+   category marks. */
+.key-sheet {
+    display: grid;
+    grid-template-columns: repeat(2, auto);
+    gap: var(--sp-2) var(--sp-6);
+    padding: var(--sp-1);
 }
+.key-group h3 { margin: 0 0 var(--sp-1); font-size: var(--fs-2); font-weight: 600; }
+.key-rows {
+    display: grid;
+    grid-template-columns: auto auto;
+    gap: var(--sp-1) var(--sp-3);
+    align-items: center;
+}
+.key-chips { display: flex; gap: 2px; justify-content: flex-end; }
+.key-marks {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-1) var(--sp-4);
+    padding-top: var(--sp-2);
+    border-top: 1px solid var(--rule);
+}
+.key-marks + .key-marks { padding-top: 0; border-top: 0; }
+.key-marks span { display: inline-flex; align-items: center; gap: 6px; }
+
+/* The settings: a label and a segmented control (rules §3, row 5) a row. */
+.settings {
+    display: grid;
+    grid-template-columns: auto auto;
+    gap: var(--sp-2) var(--sp-3);
+    align-items: center;
+}
+.settings-label { color: var(--text-muted); }
+.segmented {
+    display: inline-flex;
+    height: var(--ctl);
+    box-sizing: border-box;
+    padding: 2px;
+    gap: 2px;
+    border-radius: var(--r-1);
+    background: var(--bg-color);
+}
+.segmented button {
+    display: flex;
+    align-items: center;
+    padding: 0 var(--sp-2);
+    border: 0;
+    border-radius: 3px;
+    background: transparent;
+    font: 500 var(--fs-2)/16px var(--font-ui);
+    color: var(--text-muted);
+    cursor: pointer;
+}
+.segmented button:hover { background: var(--hover); color: var(--text-main); }
+.segmented button[aria-checked="true"] {
+    background: var(--panel-bg);
+    color: var(--text-main);
+    box-shadow: 0 0 0 1px var(--border-color);
+}
+.segmented button:focus { outline: none; }
+.segmented button:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
 
 /* ------------------------------------------------------------------ */
-/* Blackboards — a heading, then every subtree's board beneath it       */
+/* The Blackboard panel (blackboard.js; rules §3, rows 11 and 13)       */
 /* ------------------------------------------------------------------ */
-/* The heading sits outside the scroll container so it stays put while boards
-   scroll under it, and so the boards read as its contents rather than as its
-   siblings. */
-#bb-heading {
-    flex-shrink: 0;
-    display: flex;
-    align-items: baseline;
-    margin: 0;
-    padding: 12px 18px 8px;
-    font-size: 10px;
-    font-weight: bold;
-    color: var(--text-muted);
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-}
-#bb-count { margin-left: auto; font-family: monospace; font-weight: normal; color: #64748b; }
+/* One header (title, the keys' count, the collapse button) above the
+   boards, which scroll under it: a group per board, its header a list row
+   that folds it, then a 22 px list row per key, indented 14 px a level. */
+#sidebar .panel-header { color: var(--text-main); }
+#sidebar .panel-title { flex: none; }
 
 #bb-panel {
     flex: 1;
     min-height: 0;              /* let the flex child actually shrink and scroll */
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 0 12px 16px;
+    padding: var(--sp-1) 0 var(--sp-4);
     scrollbar-width: thin;
     scrollbar-color: var(--border-color) transparent;
 }
 
 #bb-empty {
-    margin: 2px 6px;
-    font-size: 0.75rem;
+    margin: 0;
+    padding: 0 var(--sp-3);
+    font: 400 var(--fs-2)/var(--row) var(--font-ui);
     color: var(--text-muted);
-    font-style: italic;
 }
 
-/* Viewing the past: the blackboard is a 2 Hz sample, not a per-transition
-   record, so say so once while the panel shows a past moment. */
-#bb-past-note {
-    display: none;
-    margin: 0 6px 8px;
-    font-size: 0.72rem;
-    color: color-mix(in srgb, var(--color-RUNNING) 40%, var(--text-main));
-}
-body.viewing-past #bb-past-note { display: block; }
-body.no-blackboard #bb-past-note { display: none; }     /* an opened file without one */
+.bb-group { --indent: calc(var(--sp-2) + var(--depth, 0) * 14px); }
 
-/* Nesting mirrors the tree: a board owned by a subtree of a subtree is indented
-   under it, with a hairline guide so the relationship survives long names. */
-.bb-group { padding-left: calc(var(--depth, 0) * 12px); }
-.bb-group[data-nested="1"] { border-left: 1px solid var(--border-color); margin-left: 5px; }
-
-/* Two actions live here, so the header is a plain row holding two buttons:
-   the wide one opens the board, the uid badge finds it on the canvas. */
-.bb-group-header {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding-right: 4px;
-}
-
+/* A board's header: chevron, the SubTree glyph (its category ink is the
+   glyph's alone, rules §2), the name, the key count at the end. */
 .bb-group-toggle {
     display: flex;
     align-items: center;
-    gap: 7px;
-    flex: 1;
-    min-width: 0;
-    padding: 4px 5px;
-    font-family: inherit;
+    gap: var(--sp-1);
+    width: 100%;
+    height: var(--row);
+    padding: 0 var(--sp-2) 0 var(--indent);
+    font: 500 var(--fs-2)/16px var(--font-ui);
     text-align: left;
+    color: var(--text-main);
     background: none;
     border: 0;
-    border-radius: 4px;
     cursor: pointer;
 }
-.bb-group-toggle:hover:not(:disabled) { background: rgba(255, 255, 255, 0.05); }
-.bb-group-toggle:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+.bb-group-toggle:hover:not(:disabled) { background: var(--hover); }
+.bb-group-toggle:active:not(:disabled) { background: var(--pressed); }
+.bb-group-toggle:focus { outline: none; }
+.bb-group-toggle:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
 
-/* Pink because it is the colour the canvas gives a subtree: its SubTree card's
-   glyph and caption, and the frame drawn around it. (--accent cyan is not a
-   type colour anywhere — it means "the UI is pointing at this".) */
 .bb-group-name {
     flex: 1;
     min-width: 0;
-    font-size: 0.78rem;
-    font-weight: 500;
-    color: var(--type-SubTree);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-/* Same treatment as .node-uid on the canvas card, so the badge and the card it
-   points at read as one label split across the panel and the tree. */
-.bb-group-locate {
-    flex-shrink: 0;
-    padding: 2px 4px;
-    font-size: 9px;
-    font-family: monospace;
-    color: #64748b;
-    background: none;
-    border: 1px solid transparent;
-    border-radius: 3px;
-    cursor: pointer;
-}
-.bb-group-locate:hover { color: var(--accent); border-color: var(--border-color); }
-.bb-group-locate:focus-visible { outline: 1px solid var(--accent); outline-offset: 0; }
-
 .bb-group-count {
-    flex-shrink: 0;
-    min-width: 1.1rem;
-    text-align: right;
-    font-size: 9px;
-    font-family: monospace;
-    color: #64748b;
+    flex: none;
+    font: 400 var(--fs-1)/16px var(--font-ui);
+    font-variant-numeric: tabular-nums;
+    color: var(--text-faint);
 }
 
-/* Shared disclosure arrow: points right when closed, down when open. */
-.bb-chevron {
-    flex-shrink: 0;
-    width: 0;
-    height: 0;
-    border-left: 4px solid currentColor;
-    border-top: 3.5px solid transparent;
-    border-bottom: 3.5px solid transparent;
-    color: var(--text-muted);
-    transition: transform 0.15s ease;
-}
-.open > .bb-chevron,
-#legend[open] > summary .bb-chevron { transform: rotate(90deg) translateX(1px); }
+/* The fold chevron: points right when closed, down when open. */
+.bb-chevron { display: flex; flex: none; color: var(--text-muted); }
+.bb-chevron .icon { width: 12px; height: 12px; transition: transform var(--t-move) ease-out; }
+.bb-group-toggle[aria-expanded="true"] .bb-chevron .icon { transform: rotate(90deg); }
 
 /* A subtree whose ports are all remapped to its parent owns nothing. It keeps
-   its row so the list still mirrors the tree, but there is nothing to open —
-   the locate badge stays live, since the subtree itself is still findable. */
-.bb-group.is-empty .bb-group-toggle { cursor: default; opacity: 0.5; }
+   its header so the list still mirrors the tree, but there is nothing to
+   open. */
+.bb-group.is-empty .bb-group-toggle { cursor: default; opacity: 0.4; }
 .bb-group.is-empty .bb-chevron { visibility: hidden; }
 
-.bb-group-body { padding: 1px 0 5px 16px; }
-
+/* A key's row: the key, then its value right-aligned, both mono. Its click
+   selects the key (aria-current: the --selected fill). */
 .bb-row {
     position: relative;     /* for the change edge */
     display: flex;
-    gap: 10px;
-    width: 100%;
-    padding: 2px 4px;
-    font-family: monospace;
-    font-size: 0.72rem;
-    line-height: 1.45;
-    text-align: left;
+    align-items: center;
+    gap: var(--sp-2);
+    height: var(--row);
+    padding: 0 var(--sp-2) 0 calc(var(--indent) + 28px);   /* under the board's name */
+    font: 400 var(--fs-2)/16px var(--font-mono);
+    font-variant-numeric: tabular-nums;
     color: var(--text-main);
-    background: none;
-    border: 0;
-    border-radius: 3px;
     cursor: pointer;
 }
-.bb-row:hover { background: rgba(255, 255, 255, 0.05); }
-/* A hovered card's keys: an accent ring, no fill (a fill is a change mark's). */
+.bb-row:hover { background: var(--hover); }
+.bb-row[aria-current] { background: var(--selected); }
+.bb-row[data-match="no"] { opacity: 0.35; }        /* a search's non-match (find.js) */
+/* A hovered card's keys: an accent ring, no fill (a fill is the selection's). */
 .bb-row.linked { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent); }
-.bb-row:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
 
-/* A shared minimum lines the values up into a scannable column, while an
-   unusually long key is still allowed to push its own value right. The cap is
-   generous because real keys get long and similar (`distance_to_end_of_path`
-   vs `..._route` must not truncate to the same thing); hover shows the rest. */
+/* The key keeps at most 60 % so a value always shows; hover shows the rest. */
 .bb-key {
-    flex-shrink: 0;
-    min-width: 6.5rem;
-    max-width: 62%;
-    color: var(--text-muted);
+    flex: 0 1 auto;
+    max-width: 60%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
 .bb-value {
-    flex: 1;
+    flex: 1 1 0;
     min-width: 0;
+    text-align: right;
+    color: var(--text-muted);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-.bb-value.bb-unset { color: #64748b; font-style: italic; }
+.bb-value.bb-unset { color: var(--text-faint); }
 
-/* Clicked open: let a long value wrap instead of being cut off. */
-.bb-row.expanded .bb-value { white-space: pre-wrap; overflow-wrap: anywhere; }
-
-/* The breakdown a renderer produces for a struct: the fields worth naming,
-   in full precision, rather than the JSON they arrived as. */
-.bb-detail {
-    display: grid;
-    grid-template-columns: auto 1fr;
-    gap: 1px 10px;
-    margin: 1px 0 4px 20px;
-    padding-left: 8px;
-    border-left: 1px solid var(--border-color);
-    font-family: monospace;
-    font-size: 0.7rem;
-    line-height: 1.5;
-}
-.bb-detail dt { color: var(--text-muted); }
-.bb-detail dd { margin: 0; color: var(--text-main); overflow-wrap: anywhere; }
-/* A value with no renderer falls back to pretty JSON, which spans both columns. */
-.bb-detail dd.bb-detail-block {
-    grid-column: 1 / -1;
-    white-space: pre-wrap;
-    color: var(--text-muted);
-}
-
-/* A value that just changed: a 2 px edge left of the row and the value
-   tinted --changed, the amber the tree uses for RUNNING. Live or playing, both
-   fade out once (bb-fresh); paused on a moment, they hold while the change is
-   under one sample old (bb-mark). A key that changes at nearly every sample
-   (bb-stream) is not news each time: a steady dim edge instead. */
+/* A value that just changed: a 2 px edge left of the key and the value
+   in --changed, the accent. Live or playing, both fade out once over
+   --fade (data-fresh); paused on a moment, they hold while the change is
+   under one sample old (data-mark="changed"). A key that changes at nearly
+   every sample (data-mark="streaming") is not news each time: a steady dim
+   edge instead. */
 .bb-row::before {
     content: "";
     position: absolute;
-    left: -5px; top: 3px; bottom: 3px;     /* in the group's indent, clear of the key */
+    left: calc(var(--indent) + 22px); top: 4px; bottom: 4px;
     width: 2px;
     border-radius: 1px;
     background: var(--changed);
     opacity: 0;
 }
-.bb-row.bb-mark::before { opacity: 1; }
-.bb-row.bb-mark .bb-value { color: var(--changed); }
-.bb-row.bb-stream::before { opacity: 0.35; }
+.bb-row[data-mark="changed"]::before { opacity: 1; }
+.bb-row[data-mark="changed"] .bb-value { color: var(--changed); }
+.bb-row[data-mark="streaming"]::before { opacity: 0.35; }
 @keyframes fade-out {
     from { opacity: 1; }
     to   { opacity: 0; }
@@ -546,19 +547,19 @@ body.no-blackboard #bb-past-note { display: none; }     /* an opened file withou
 @keyframes bb-fresh-text {
     from { color: var(--changed); }
 }
-.bb-row.bb-fresh::before { animation: fade-out var(--fade) ease-in; }
-.bb-row.bb-fresh .bb-value { animation: bb-fresh-text var(--fade) ease-in; }
+.bb-row[data-fresh]::before { animation: fade-out var(--fade) ease-in; }
+.bb-row[data-fresh] .bb-value { animation: bb-fresh-text var(--fade) ease-in; }
 
-/* Banners — one stack of pills along the top of the canvas.
+/* Banners — one stack along the top of the canvas (rules §8.3).
    ------------------------------------------------------------------
    One stack, one look, addressed from app.js by key rather than by id, so a new
    kind of message needs no markup. Centred over the visible canvas (right of
-   the sidebar at whatever width it is shown, its collapsed strip too). The camera keeps the
-   first pill's strip clear of the tree (BANNER_INSET in app.js). */
+   the rail and the sidebar at whatever width it is shown). The camera keeps the
+   first banner's strip clear of the tree (BANNER_INSET in camera.js). */
 #banner-stack {
     position: absolute;
     top: 12px;
-    left: calc(var(--sidebar-width) + (100% - var(--sidebar-width)) / 2);
+    left: calc(var(--side) + (100% - var(--side)) / 2);
     transform: translateX(-50%);
     z-index: 20;
     max-width: 80%;
@@ -569,34 +570,36 @@ body.no-blackboard #bb-past-note { display: none; }     /* an opened file withou
     pointer-events: none;       /* the canvas keeps its full drag area */
 }
 
-/* A quiet panel-coloured pill, 34px tall. These float over the tree, so the
-   state rides on a small coloured dot — the same language as the sidebar's
-   connection indicator — rather than on a saturated fill. */
+/* One line, 34 px tall, as a popover is drawn, with a dismiss ✕ at its
+   end: the kind rides on a small coloured dot rather than on a saturated
+   fill. A line too long for the canvas ends in "…" (its tooltip is the
+   whole). */
 .banner {
     display: flex;
     align-items: center;
-    gap: 12px;
-    min-height: 34px;
+    gap: var(--sp-2);
+    max-width: 100%;
+    height: 34px;
     box-sizing: border-box;
-    padding: 5px 16px 5px 14px;
-    border-radius: 999px;
-    font-size: 0.82rem;
-    font-weight: 500;
+    padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-3);
+    border-radius: var(--r-2);
+    font: 500 var(--fs-2)/16px var(--font-ui);
     color: var(--text-main);
     background: var(--panel-bg);
     border: 1px solid var(--border-color);
-    box-shadow: 0 2px 10px -4px var(--bg-color);
-    animation: banner-in 0.18s ease-out;
+    box-shadow: 0 4px 16px var(--shadow);
+    pointer-events: auto;
+    animation: banner-in var(--t-move) ease-out;
 }
 .banner::before {
     content: "";
     flex-shrink: 0;
-    width: 7px;
-    height: 7px;
-    margin-right: -4px;         /* 8px to the text, inside the 12px gap */
+    width: 8px;
+    height: 8px;
     border-radius: 50%;
     background-color: var(--banner-dot, var(--text-muted));
 }
+.banner-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Set by showBanner() before the element is removed, so a self-clearing banner
    fades rather than vanishing. */
 .banner.leaving {
@@ -608,7 +611,6 @@ body.no-blackboard #bb-past-note { display: none; }     /* an opened file withou
    `order` keeps problems above passing notes however they happened to
    arrive. */
 .banner.error { --banner-dot: var(--color-FAILURE); order: 0; }
-.banner.warn  { --banner-dot: var(--color-RUNNING); order: 0; }
 .banner.info  { --banner-dot: var(--accent);        order: 1; }
 
 @keyframes banner-in {
@@ -616,21 +618,52 @@ body.no-blackboard #bb-past-note { display: none; }     /* an opened file withou
     to   { opacity: 1; transform: none; }
 }
 
-/* Viewing the past (body.viewing-past, app.js): a thin amber edge round the
-   visible canvas, right of the sidebar and above the drawer. The drawer's
-   transport row says which moment. */
+/* The past (body[data-mode=past], app.js; rules §7.10): an accent edge
+   round the view shown, right of the side panel and above the bar: the
+   canvas, or the Timeline view. The bar's clock says which moment. */
 #past-edge {
     display: none;
     position: absolute;
     top: 0;
-    left: var(--sidebar-width);
+    left: var(--side);
     right: 0;
-    bottom: var(--drawer-height);
-    z-index: 5;
+    bottom: var(--bottom);
+    z-index: 10;
     pointer-events: none;
-    box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--color-RUNNING) 70%, transparent);
+    box-shadow: inset 0 0 0 2px var(--accent);
 }
-body.viewing-past #past-edge { display: block; }
+body[data-mode="past"] #past-edge { display: block; }
+
+/* Until a tree is drawn: one muted line, centred over the canvas (rules
+   §8.1). */
+#canvas-waiting {
+    position: absolute;
+    top: 50%;
+    left: calc(var(--side) + (100% - var(--side)) / 2);
+    transform: translate(-50%, -50%);
+    z-index: 1;
+    margin: 0;
+    font: 400 var(--fs-2)/16px var(--font-ui);
+    color: var(--text-muted);
+    pointer-events: none;
+}
+body[data-view="timeline"] #canvas-waiting { visibility: hidden; }
+
+/* The canvas's zoom, − ⤢ + (camera.js; rules §3 row 4: the one boxed group
+   outside the bar): its bottom-right corner, 8 px above the zoomed-in strip
+   and from the right edge, or from the inspector while it is open. */
+#zoom-buttons {
+    position: absolute;
+    right: var(--sp-2);
+    bottom: calc(var(--bottom) + var(--sp-2));
+    z-index: 10;
+    background: var(--panel-bg);
+}
+body:has(#inspector:not([hidden])) #zoom-buttons { right: calc(var(--inspector-width) + var(--sp-2)); }
+body[data-view="timeline"] #zoom-buttons { visibility: hidden; }
+/* The canvas is the Tree view's: laid out but hidden in the Timeline view, so
+   a tree drawn meanwhile still measures its names. */
+body[data-view="timeline"] #canvas { visibility: hidden; }
 
 /* SVG Graph Component Styling */
 svg {
@@ -640,631 +673,805 @@ svg {
 }
 svg:active { cursor: grabbing; }
 
-.node { cursor: pointer; }
+/* ---- Cards (tree.js; docs/ui-rules.md §3, "Node") ----------------------
+   28 px high and as wide as the name: a neutral body outlined in the status
+   colour, the status cap on the left, the category glyph, the name. The
+   state is the card's data-status (and data-from, "was X"), which these
+   rules paint and the tests read, so what a test reads is what is painted.
+   --st is the outline's colour, --mk the cap's. */
+.node { cursor: pointer; --st: var(--border-color); }
+.node[data-status="RUNNING"] { --st: var(--color-RUNNING); }
+.node[data-status="SUCCESS"] { --st: var(--color-SUCCESS); }
+.node[data-status="FAILURE"] { --st: var(--color-FAILURE); }
+.node[data-status="SKIPPED"] { --st: var(--color-SKIPPED); }
+.node[data-from] { --st: var(--color-TRANSITION); }
 
 .node-rect {
-    fill: var(--sub-fill, var(--subtree-fill-0));
-    stroke-width: 2px;
-    transition: stroke 0.1s ease, fill 0.2s ease;
+    fill: var(--node-fill);
+    stroke: var(--st);
+    stroke-width: 1.5px;
+    transition: stroke var(--t-fast) ease;
+}
+.node-name {
+    font: 600 var(--fs-3) var(--font-ui);
+    fill: var(--text-main);
+    dominant-baseline: central;
+}
+/* The category glyph, in its category's ink (the glyph only, §2). */
+.node-glyph { color: var(--cat-ink, var(--text-muted)); overflow: visible; }
+.cap-fill { fill: var(--mk); }
+
+/* ---- Marks (icons.js): status and category ------------------------------
+   A status mark's colour comes from the data-status (and data-from) of the
+   card or mark it sits in. A finished Success is toned (--cap-SUCCESS); a
+   "was Success" ring is not. */
+:is(.node, .mk) { --mk: var(--color-IDLE); }
+:is(.node, .mk)[data-status="RUNNING"] { --mk: var(--color-RUNNING); }
+:is(.node, .mk)[data-status="SUCCESS"] { --mk: var(--cap-SUCCESS); }
+:is(.node, .mk)[data-status="FAILURE"] { --mk: var(--color-FAILURE); }
+:is(.node, .mk)[data-status="SKIPPED"] { --mk: var(--color-SKIPPED); }
+:is(.node, .mk)[data-from="RUNNING"] { --mk: var(--color-RUNNING); }
+:is(.node, .mk)[data-from="SUCCESS"] { --mk: var(--color-SUCCESS); }
+:is(.node, .mk)[data-from="FAILURE"] { --mk: var(--color-FAILURE); }
+:is(.node, .mk)[data-from="SKIPPED"] { --mk: var(--color-SKIPPED); }
+.mk { width: 14px; height: 14px; flex-shrink: 0; }
+.mk-ring, .mk-was, .mk-track, .mk-arc { fill: none; stroke: var(--mk); }
+.mk-ring, .mk-was { stroke-width: 1.5px; }
+.mk-was { stroke-dasharray: 3.2 2.04; }
+.mk-track { stroke-width: 2px; stroke-opacity: 0.3; }
+.mk-arc { stroke-width: 2px; stroke-linecap: round; transform-box: fill-box; transform-origin: 50% 50%; }
+.mk-disc { fill: var(--mk); }
+.mk-glyph { fill: none; stroke: var(--on-status); stroke-width: 1.8px; stroke-linecap: round; stroke-linejoin: round; }
+.cat-mark { width: 12px; height: 12px; flex-shrink: 0; color: var(--cat-ink, var(--text-muted)); }
+.cat-line { fill: none; stroke: currentColor; stroke-width: 1.5px; stroke-linecap: round; stroke-linejoin: round; }
+.cat-fill { fill: currentColor; }
+
+/* A Running cap's arc spins (rules §8.7) only while telemetry is actually
+   arriving at the moment shown: once the robot or the gateway is
+   unreachable, or the cursor is in the past (or on an opened file, which no
+   robot sends), what ran is not running now. The arc then stands still. */
+@keyframes klein-spin { to { transform: rotate(360deg); } }
+.node .mk-arc { animation: klein-spin 1.1s linear infinite; }   /* only Running has one */
+body.telemetry-stale .mk-arc,
+body.viewing-past .mk-arc { animation: none; }
+
+/* Stale (offline): the data at 20 % saturation and 70 % opacity, edges and
+   folds (inside their cards) too; layout and colours unchanged (rules
+   §8.4). An opened file is not stale: it has no robot by design. */
+body.telemetry-stale:not(.viewing-file) :is(.node, .link) {
+    filter: saturate(0.2);
+    opacity: 0.7;
 }
 
-/* RUNNING nodes pulse (task spec: "Yellow/Pulse") */
-@keyframes klein-pulse {
-    0%, 100% { opacity: 1; }
-    50%      { opacity: 0.4; }
-}
-.node-rect.running,
-.status-pill.running { animation: klein-pulse 1.1s ease-in-out infinite; }
-
-/* ...but only while telemetry is actually arriving. The pulse is the canvas
-   saying "this node is running *right now*", and once the robot or the gateway
-   is unreachable there is no "right now" — a tree that keeps pulsing over a
-   dead connection is the most convincing thing on screen and the only untrue
-   one. Colours stay, so the last known state is still readable; the motion
-   stops, because motion is what reads as live. `animation: none` returns the
-   element to full opacity, so nothing is left stranded mid-fade. */
-body.telemetry-stale .node-rect.running,
-body.telemetry-stale .status-pill.running,
-/* The same for a moment in the past: what ran then is not running now. */
-body.viewing-past .node-rect.running,
-body.viewing-past .status-pill.running,
-body.telemetry-stale .fold-pill.running,
-body.viewing-past .fold-pill.running { animation: none; }
-
-/* Picked from the blackboard panel: say which card the camera just flew to,
-   without permanently recoloring a node whose status stroke means something. */
+/* F: say which cards the camera just flew to, without permanently
+   recoloring a node whose status outline means something. */
 @keyframes klein-focus {
     0%, 100% { stroke: var(--accent); stroke-width: 2px; }
     50%      { stroke: var(--accent); stroke-width: 5px; }
 }
 .node-rect.focused { animation: klein-focus 0.5s ease-in-out 2; }
 
-/* Hovering a board row in the panel: say which card it belongs to. The stroke
-   is set inline by paintStatus (tree.js), so this has to shout to be
-   heard. */
-.node-rect.highlight { stroke: var(--accent) !important; stroke-width: 4px; }
+/* Hovering a board's header in the panel: say which card it belongs to, in the
+   accent at the canvas's 1.5 px (2 px is for focus, selection and the
+   running path, rules §2). */
+.node-rect.highlight { stroke: var(--accent); }
 
-/* Hovering a key row in the panel: its writers' outline is solid, its
-   readers' dashed, just outside the card so the status stroke still shows. */
-.node-link { fill: none; stroke: var(--accent); stroke-width: 2px; opacity: 0; pointer-events: none; }
+/* A SubTree card's pink ring (subtree pink: the ring only, §2). */
+.node-subtree-ring { fill: none; stroke: var(--type-SubTree); stroke-width: 1.5px; }
+
+/* A key hovered or selected in the panel: its writers' outline is solid, its
+   readers' dashed, outside the card so the status outline still shows. */
+.node-link { fill: none; stroke: var(--accent); stroke-width: 1.5px; opacity: 0; pointer-events: none; }
 .node-link.write { opacity: 1; }
-.node-link.read { opacity: 1; stroke-dasharray: 6 4; }
-/* ...and the key itself on their port line: ink only, so nothing moves. */
-.node-ports .port-key.hl { fill: var(--accent); }
+.node-link.read { opacity: 1; stroke-dasharray: 4 3; }
 
-/* The writer pulse: a --changed dot at the card's corner when a key the node
-   writes just changed. It fades like the row's mark while live or playing and
-   holds while paused (blackboard.js, setPulses). A dot, never a stroke: on
-   the canvas amber already means RUNNING. */
-.node-pulse { fill: var(--changed); opacity: 0; pointer-events: none; }
-.node-pulse.mark { opacity: 1; }
-.node-pulse.fire { animation: fade-out var(--fade) ease-in; }
+/* The selected card (data-selected, tree.js paintSelection): a 2 px accent
+   ring, 2 px out (rules §3, "Node"). */
+.node-selected { fill: none; stroke: var(--accent); stroke-width: 2px; display: none; pointer-events: none; }
+.node[data-selected] .node-selected { display: inline; }
 
-/* A folded card's marker (tree.js, paintFold): a dashed stub off the card's
-   out-edge to a pill saying how many nodes the fold hides, its ring the most
-   urgent status among them (pulsing like a card while one runs), and a strip
-   of their statuses along its lower inside edge. */
-.fold-stub { fill: none; stroke: var(--link-color); stroke-width: 2px; stroke-dasharray: 3 4; }
-.fold-pill { fill: var(--panel-bg); stroke: var(--text-muted); stroke-width: 1.75px; }
-.fold-pill.running { animation: klein-pulse 1.1s ease-in-out infinite; }
+/* ---- The fold toggle (tree.js; rules §3, "Fold toggle") -------------------
+   On a container's outgoing connector. Open: a "−" knob, shown while the
+   card is hovered or selected. Folded: always shown, a dashed stub to a +N
+   pill ringed in the most urgent status it hides (data-worst), pulsing
+   while a Running node hides in it, live. */
+.fold-toggle { cursor: pointer; opacity: 0; transition: opacity var(--t-fast); }
+.node:hover .fold-toggle, .node[data-selected] .fold-toggle, .fold-toggle.folded { opacity: 1; }
+.tog-hit { fill: transparent; }
+.tog-knob { fill: var(--panel-bg); stroke: var(--text-faint); stroke-width: 1px; }
+.fold-toggle:hover .tog-knob { stroke: var(--text-muted); }
+.tog-minus { stroke: var(--text-main); stroke-width: 1.5px; stroke-linecap: round; }
+.fold-stub, .fold-pill, .fold-count { display: none; }
+.fold-toggle.folded :is(.fold-stub, .fold-pill, .fold-count) { display: inline; }
+.fold-toggle.folded :is(.tog-knob, .tog-minus, .tog-hit) { display: none; }
+.fold-stub { fill: none; stroke: var(--link-color); stroke-width: 1.5px; stroke-dasharray: 3 3; }
+.fold-pill { fill: var(--panel-bg); stroke: var(--border-color); stroke-width: 1.5px; }
+.fold-toggle:hover .fold-pill { fill: var(--hover); }
+.fold-toggle[data-worst="RUNNING"] .fold-pill { stroke: var(--color-RUNNING); }
+.fold-toggle[data-worst="SUCCESS"] .fold-pill { stroke: var(--color-SUCCESS); }
+.fold-toggle[data-worst="FAILURE"] .fold-pill { stroke: var(--color-FAILURE); }
+.fold-toggle[data-worst="SKIPPED"] .fold-pill { stroke: var(--color-SKIPPED); }
 .fold-count {
-    font-size: 11px;
-    font-weight: bold;
-    font-family: monospace;
+    font: 600 var(--fs-1) var(--font-ui);
+    fill: var(--text-muted);
+    dominant-baseline: central;
     text-anchor: middle;
-    fill: var(--text-main);
 }
+@keyframes klein-pill-pulse { 50% { stroke-width: 3px; } }
+.fold-toggle.running .fold-pill { animation: klein-pill-pulse 1.6s ease-in-out infinite; }
+body.telemetry-stale .fold-toggle.running .fold-pill,
+body.viewing-past .fold-toggle.running .fold-pill { animation: none; }
 
-/* Node Text Elements */
-.node-name { font-size: 13px; font-weight: 500; fill: #ffffff; }
-.node-type { font-size: 10px; font-weight: bold; fill: var(--cat-ink, var(--accent)); text-transform: uppercase; letter-spacing: 0.05em; }
-.node-uid { font-size: 9px; font-family: monospace; fill: var(--sub-muted, var(--text-muted)); }
-/* The node's ports, along the bottom of the card. Same muted monospace as
-   .node-uid: supporting detail, never competing with the name above it. */
-.node-ports { font-size: 9px; font-family: monospace; fill: var(--sub-muted, var(--text-muted)); }
-.node-status-text { font-size: 10px; font-weight: bold; fill: #ffffff; }
-
-/* ---- Type channel -------------------------------------------------------
-   A glyph in the card's left gutter and the caption beside it share one colour
-   per category. Neither touches the stroke or the pill, so the status channel
-   is untouched — and applyStatus() writes no fill on .node-rect, so these class
-   rules win on specificity alone, with no !important anywhere. */
-.node-glyph {
-    font-size: 13px;            /* sits on the 13px label row, so it matches it */
-    text-anchor: middle;
-    fill: var(--cat-ink, var(--accent));   /* unknown category */
-    font-family: var(--font-symbol);
-}
-
-/* The one category -> colour mapping, read by the canvas cards and the legend
-   alike. A node with no .cat-* class leaves --cat-ink unset, and each reader
-   below falls back to its own default ink. */
+/* The node's category, for its glyph's ink. A node with no .cat-* class
+   leaves --cat-ink unset, and each reader falls back to its own default. */
 .cat-Control   { --cat-ink: var(--type-Control); }
 .cat-Decorator { --cat-ink: var(--type-Decorator); }
 .cat-Condition { --cat-ink: var(--type-Condition); }
 .cat-Action    { --cat-ink: var(--type-Action); }
 .cat-SubTree   { --cat-ink: var(--type-SubTree); }
 
-/* "unnamed": the author never named this instance, so the big row is showing
-   the type and takes the type's ink. A card with a real name keeps it white. */
-.node.unnamed .node-name { fill: var(--cat-ink, var(--text-main)); }
-
-/* ---- Region channel -----------------------------------------------------
-   How deep in subtree nesting this card sits. The fill is the only cue painted
-   with the card's whole area, so it is the only one still readable zoomed out.
-   The one depth -> fill mapping, read by the cards and the legend chips alike;
-   each level owns its muted ink too, because --text-muted lands at 3.7:1 on the
-   deepest tint, under the 4.5:1 it clears on every shallower card. */
-.sub-1 { --sub-fill: var(--subtree-fill-1); }
-.sub-2 { --sub-fill: var(--subtree-fill-2); }
-.sub-3 { --sub-fill: var(--subtree-fill-3); --sub-muted: #aab6c6; }
-
-/* Subtree membership: a ring 3px outside every card in the region. A separate
-   element rather than a second stroke, because the card's stroke is the status
-   channel — concentric, so a card inside a subtree says "in this region" and
-   "FAILURE" at once. Lighter than the card's own 2px stroke, and solid while a
-   RUNNING card pulses, because a region marker should not blink. */
-.node-subtree-frame {
-    fill: none;
-    stroke: var(--type-SubTree);
-    stroke-width: 1.25px;
-    opacity: 0.75;
-}
-
-/* Links/Edges connecting nodes */
-.link {
-    fill: none;
-    stroke: var(--link-color);
-    stroke-width: 2px;
-    transition: stroke 0.2s ease;
-}
-
-/* The two camera keys, named in the watermark. Sized down from the surrounding
-   0.8rem so the caps do not outweigh the prose they sit in. */
-#watermark kbd {
-    font-family: inherit;
-    font-size: 0.72rem;
-    font-weight: 600;
-    color: var(--text-main);
-    background: rgba(255,255,255,0.12);
-    border: 1px solid rgba(255,255,255,0.22);
-    border-radius: 3px;
-    padding: 1px 5px;
-}
-
-/* Helper Instruction Watermark */
-#watermark {
-    position: absolute;
-    white-space: nowrap;      /* one line: the hints read as one row of controls */
-    bottom: calc(var(--drawer-height) + 20px);     /* above the drawer */
-    right: 20px;
-    font-size: 0.8rem;
-    color: var(--text-muted);
-    pointer-events: none;
-    background: rgba(0,0,0,0.3);
-    padding: 5px 10px;
-    border-radius: 4px;
-}
+/* The edges: 1.5 px, and on the running path (tree.js, paintRunningPath:
+   the edges into Running cards and the stub into a +N hiding one) 2 px in
+   the Running colour, static (rules §3, "Edge"). */
+.link { fill: none; stroke: var(--link-color); stroke-width: 1.5px; }
+/* A search (find.js, tree.js paintSearch; rules §3, "Node" and "Fold
+   toggle"): a card that doesn't match, and the edge into it, at 35 %; a
+   card's matched characters underlined in the accent; a +N hiding matches
+   underlined too (the card it is on stays at full strength); the match
+   previewed from the list outlined in the accent. */
+.node[data-match="no"], .link.dim { opacity: 0.35; }
+.hit-u { fill: var(--accent); }
+.fold-hits { display: none; fill: var(--accent); }
+.fold-toggle.folded[data-hits] .fold-hits { display: inline; }
+.node[data-preview] .node-rect { stroke: var(--accent); }
+.link.run, .fold-toggle.run .fold-stub { stroke: var(--color-RUNNING); stroke-width: 2px; }
 
 /* ------------------------------------------------------------------ */
-/* Drawer — Log and Timeline under the canvas                          */
+/* The search field — top right in both views (find.js; rules §3, rows */
+/* 6, 8, 11 and 15)                                                    */
 /* ------------------------------------------------------------------ */
-/* Beside the sidebar rather than under it, so the blackboards keep their full
-   height; its left edge follows --sidebar-width. Its height is
-   --drawer-height (drawer.js): from the transport row alone to 80% of the window. */
-#drawer {
+/* --find-width wide, 12 px from the right and centred in the top 32 px, in
+   the same place in both views and whatever is selected: the inspector
+   opens below it. A text field: the search icon, the input, the count, ✕
+   while filled, the / chip while empty and unfocused. */
+#find {
     position: absolute;
-    left: var(--sidebar-width);
-    right: 0;
-    bottom: 0;
-    height: var(--drawer-height);
+    top: var(--sp-1);
+    right: var(--sp-3);
+    width: var(--find-width);
+    z-index: 40;
+    font: 400 var(--fs-2)/16px var(--font-ui);
+}
+#find-field {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-1);
+    height: var(--ctl);
     box-sizing: border-box;
-    z-index: 10;
+    padding: 0 var(--sp-1) 0 var(--sp-2);
+    background: var(--bg-color);
+    border: 1px solid var(--border-color);
+    border-radius: var(--r-1);
+    color: var(--text-muted);
+    transition: border-color var(--t-fast);
+}
+#find-field:hover { border-color: var(--text-faint); }
+#find-field:focus-within { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+#find-icon { display: inline-flex; flex: none; color: var(--text-faint); }
+#find-icon .icon { width: 14px; height: 14px; }
+#find-input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    font: inherit;
+    color: var(--text-main);
+}
+#find-input::placeholder { color: var(--text-faint); }
+#find-count {
+    flex: none;
+    font-size: var(--fs-1);
+    font-variant-numeric: tabular-nums;
+    color: var(--text-faint);
+}
+#find-count:empty { display: none; }
+#find-clear { width: 18px; height: 18px; }
+#find-clear .icon { width: 14px; height: 14px; }
+#find-chip { flex: none; margin-right: var(--sp-1); }
+/* The Tree view's results, a click popover under the field: "Nodes" then
+   "Keys", a list row per result (the active one selected, with the
+   keyboard's accent inset), matched characters underlined in the accent. */
+#find-list {
+    margin-top: var(--sp-1);
+    max-height: min(60vh, 440px);
+    overflow-y: auto;
+    padding: var(--sp-1) 0;
+    background: var(--panel-bg);
+    border: 1px solid var(--border-color);
+    border-radius: var(--r-2);
+    box-shadow: 0 4px 16px var(--shadow);
+    animation: popover-in var(--t-move) ease-out;
+    scrollbar-width: thin;
+}
+.find-group, .find-empty {
+    padding: var(--sp-1) var(--sp-2) 2px;
+    font-size: var(--fs-1);
+    color: var(--text-faint);
+}
+.find-empty { padding: var(--sp-1) var(--sp-2); font-size: var(--fs-2); color: var(--text-muted); }
+.find-row {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    height: var(--row);
+    padding: 0 var(--sp-2);
+    color: var(--text-main);
+    white-space: nowrap;
+    cursor: pointer;
+}
+.find-row:hover { background: var(--hover); }
+.find-row[aria-selected="true"] { background: var(--selected); box-shadow: inset 0 0 0 1px var(--accent); }
+.find-blank { width: 14px; flex: none; }
+.find-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.find-key { font-family: var(--font-mono); }
+.find-name mark {
+    color: inherit;
+    background: none;
+    text-decoration: underline 2px var(--accent);
+    text-underline-offset: 3px;
+}
+.find-owner { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-muted); }
+.find-uid { flex: none; font-size: var(--fs-1); font-variant-numeric: tabular-nums; color: var(--text-faint); }
+
+/* ------------------------------------------------------------------ */
+/* Inspector — the selected node (inspector.js; rules §3, rows 1, 13)   */
+/* ------------------------------------------------------------------ */
+/* --inspector-width wide (which the camera keeps clear), a full-height
+   column from the top strip (--insp-top) down to the bar, whatever it shows;
+   sections divided by --rule, no boxes. */
+body { --insp-top: 40px; }
+#inspector {
+    position: absolute;
+    top: var(--insp-top);
+    right: 0;
+    bottom: var(--bottom);
+    width: var(--inspector-width);
+    box-sizing: border-box;
+    z-index: 15;
     display: flex;
     flex-direction: column;
+    overflow-y: auto;
     background: var(--panel-bg);
-    border-top: 1px solid var(--border-color);
-    box-shadow: 0 -4px 15px -3px rgba(0, 0, 0, 0.5);
+    border-top: 1px solid var(--rule);
+    border-left: 1px solid var(--rule);
+    box-shadow: -6px 0 20px var(--shadow);
+    font: 400 var(--fs-2)/16px var(--font-ui);
+    color: var(--text-main);
+}
+.panel-header {
+    height: var(--bar);
+    flex: none;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    padding: 0 var(--sp-1) 0 var(--sp-3);
+    border-bottom: 1px solid var(--rule);
+    font-size: var(--fs-2);
+    font-weight: 600;
+}
+#insp-cap { display: flex; flex: none; }
+#insp-cap:empty { display: none; }
+#insp-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* After the name, faint: a node's #uid (never cut), a key's board (cut). */
+#insp-sub {
+    flex: 0 1 auto;
+    min-width: 24px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--fs-1);
+    font-weight: 400;
+    color: var(--text-faint);
+}
+#insp-sub.insp-mono { flex: none; font-family: var(--font-mono); }
+.insp-space { flex: 1; }
+#inspector section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-1);
+    padding: var(--sp-2) var(--sp-3);
+    border-bottom: 1px solid var(--rule);
+}
+#inspector section:last-child { border-bottom: 0; }
+#insp-path { display: flex; flex-wrap: wrap; gap: 0 var(--sp-1); font-size: var(--fs-1); color: var(--text-muted); }
+#insp-path button {
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+}
+#insp-path button:hover { color: var(--text-main); text-decoration: underline; }
+#insp-path button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: var(--r-1); }
+.insp-slash { color: var(--text-faint); }
+#insp-type { color: var(--text-faint); font-family: var(--font-mono); font-size: var(--fs-1); }
+/* The activity strip (lanes.js's markup) over the shared window, ‹ › at
+   its ends, the cursor in the accent; the facts under it. */
+.insp-strip-row { display: flex; align-items: center; gap: var(--sp-1); margin: 0 calc(-1 * var(--sp-1)); }
+#insp-strip {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    height: var(--ctl);
+    overflow: hidden;
+    border-radius: var(--r-1);
+    background: var(--bg-color);
+    cursor: crosshair;
+}
+#insp-strip i { position: absolute; top: 6px; height: 12px; }
+#insp-strip .ov-pin { bottom: 0; height: auto; }
+#insp-strip .insp-cursor { top: 0; bottom: 0; height: auto; }
+.ln-strip { position: absolute; left: 0; top: 0; }
+.ln-area { fill: var(--density); }
+.ln-spark { fill: none; stroke: var(--density-line); stroke-width: 1.5px; }
+/* An enum or a string: one neutral shade per value. */
+.ln-seg.v0 { fill: color-mix(in srgb, var(--text-faint) 14%, transparent); }
+.ln-seg.v1 { fill: color-mix(in srgb, var(--text-faint) 26%, transparent); }
+.ln-seg.v2 { fill: color-mix(in srgb, var(--text-faint) 38%, transparent); }
+.ln-seg.v3 { fill: color-mix(in srgb, var(--text-faint) 50%, transparent); }
+.ln-seg-t { font: 400 var(--fs-1) var(--font-mono); fill: var(--text-muted); }
+.ln-seg-t.on { fill: var(--text-main); }
+.ln-base { stroke: var(--rule); stroke-width: 1px; }
+.ln-tick { stroke: var(--text-faint); stroke-width: 1.5px; }
+.ln-tick.on { stroke: var(--changed); stroke-width: 2px; }
+#insp-facts { display: flex; align-items: center; gap: var(--sp-2); min-height: 16px; color: var(--text-muted); }
+#insp-lead { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#insp-counts { display: inline-flex; align-items: center; gap: 3px; flex: none; font-variant-numeric: tabular-nums; }
+.insp-count-gap { width: var(--sp-1); }
+#insp-port-list {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 2px var(--sp-3);
+    margin: 0;
+    font-family: var(--font-mono);
+}
+#insp-port-list dt { color: var(--text-faint); }
+#insp-port-list dd { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.insp-via { color: var(--text-faint); }
+/* A key: its name and value mono, the value's fields as the ports are,
+   the board muted (the full path in its tooltip); its writers and readers
+   each a button with the node's glyph and name. */
+#insp-name.insp-mono { font-family: var(--font-mono); }
+#insp-value { font-family: var(--font-mono); overflow-wrap: anywhere; }
+#insp-value.insp-unset { color: var(--text-faint); }
+#insp-detail {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 2px var(--sp-3);
+    margin: 0;
+    font-family: var(--font-mono);
+}
+#insp-detail dt { color: var(--text-faint); }
+#insp-detail dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+#insp-detail .insp-block { grid-column: 1 / -1; white-space: pre-wrap; color: var(--text-muted); }
+.insp-label { font-size: var(--fs-1); color: var(--text-muted); }
+#insp-writers, #insp-readers { display: flex; flex-direction: column; align-items: flex-start; }
+#insp-writers + .insp-label { margin-top: var(--sp-1); }
+#insp-links button {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-1);
+    max-width: 100%;
+    height: var(--ctl);
+    padding: 0 var(--sp-2);
+    margin-left: calc(-1 * var(--sp-2));
+    border: 0;
+    border-radius: var(--r-1);
+    background: none;
+    font: inherit;
+    color: var(--text-main);
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+#insp-links button:hover { background: var(--hover); }
+#insp-links button:active { background: var(--pressed); }
+#insp-links button:focus { outline: none; }
+#insp-links button:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+.insp-none { color: var(--text-faint); }
+
+/* An icon button (rules §3, row 1): 24 × 24, a 16 px icon, no border. */
+.icon-button {
+    width: var(--ctl);
+    height: var(--ctl);
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    border-radius: var(--r-1);
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: background-color var(--t-fast), color var(--t-fast);
+}
+.icon-button:hover:not(:disabled) { background: var(--hover); color: var(--text-main); }
+.icon-button:active:not(:disabled) { background: var(--pressed); }
+.icon-button:focus { outline: none; }
+.icon-button:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+.icon-button:disabled { opacity: 0.4; cursor: default; }
+.icon {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
 }
 
-/* The whole top edge is the grip, straddling the border so it is easy to hit;
-   the pill in the middle only says so. The sidebar's right edge is the same
-   grip turned upright (#sidebar-handle). */
-#drawer-handle {
+/* ------------------------------------------------------------------ */
+/* The bar — transport, live box, − 30 s +, overview                    */
+/* ------------------------------------------------------------------ */
+/* One row along the bottom, right of the rail, in both views (the
+   Blackboard panel ends above it), packed (rules §7.8): 4 px between the
+   groups and at the ends; 8 px above the 24 px controls (4 px under the
+   zoomed-in strip in the Tree view, which has the top border then), the
+   long strip's scrollbar under them. Fixed widths, so nothing moves
+   between modes. The camera's viewport ends at its top edge. */
+#bar {
     position: absolute;
-    top: -5px;
-    left: 0;
+    left: var(--rail);
     right: 0;
-    height: 10px;
-    z-index: 1;
-    cursor: row-resize;
-    touch-action: none;
+    bottom: 0;
+    height: var(--bar-row);
+    box-sizing: border-box;
+    z-index: 12;
+    display: flex;
+    align-items: flex-start;
+    gap: var(--sp-1);
+    padding: var(--sp-2) var(--sp-1) 0;
+    background: var(--panel-bg);
+    border-top: 1px solid var(--rule);
+    font: 400 var(--fs-2)/16px var(--font-ui);
+    color: var(--text-main);
+    white-space: nowrap;
 }
-#drawer-handle::after, #sidebar-handle::after {
+body:not([data-view="timeline"]) #bar {
+    height: calc(var(--bar-row) - var(--sp-1));
+    padding-top: var(--sp-1);
+    border-top: 0;
+}
+/* A boxed group (rules §3, row 4): one 24 px box, 1 px border, r4; its
+   buttons fill it edge to edge. */
+.boxed {
+    flex: none;
+    display: flex;
+    align-items: center;
+    height: var(--ctl);
+    box-sizing: border-box;
+    border: 1px solid var(--border-color);
+    border-radius: var(--r-1);
+    overflow: hidden;
+}
+.boxed .icon-button { width: 22px; height: 22px; border-radius: 0; }
+/* The transport's failure buttons (rules §7.8): failure-red while they
+   have a failure to go to, hovered too; the red comes and goes at once. */
+#transport [data-failure] { transition: background-color var(--t-fast); }
+#transport [data-failure]:not(:disabled) { color: var(--color-FAILURE); }
+/* The live box (rules §7.10): one 94 px box in every mode, a word and a
+   mark. Live and End success-tinted and inert; Go live and Go to end the
+   primary button (rules §3, row 3), their icon after the word; Offline
+   neutral. */
+#tr-live {
+    flex: none;
+    width: 94px;
+    height: var(--ctl);
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--sp-1);
+    padding: 0 var(--sp-2);
+    border: 1px solid var(--border-color);
+    border-radius: var(--r-1);
+    background: transparent;
+    color: var(--text-muted);
+    font: 500 var(--fs-2)/16px var(--font-ui);
+    cursor: default;
+    transition: background-color var(--t-fast);
+}
+#tr-live-mark { display: inline-flex; }
+#tr-live[data-state="live"], #tr-live[data-state="end"] {
+    background: var(--live-bg);
+    border-color: var(--live-line);
+    color: var(--live-ink);
+}
+#tr-live[data-state="live"] .mode-mark, #tr-live[data-state="end"] .mode-mark {
+    color: var(--color-SUCCESS);
+}
+#tr-live[data-state^="go"] {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--panel-bg);
+    cursor: pointer;
+}
+#tr-live[data-state^="go"]:hover { background: color-mix(in srgb, var(--accent) 85%, var(--text-main)); }
+#tr-live[data-state^="go"] #tr-live-mark { order: 1; }
+#tr-live:focus { outline: none; }
+#tr-live:focus-visible { box-shadow: 0 0 0 2px var(--panel-bg), 0 0 0 4px var(--accent); }
+#tr-live .icon { width: 14px; height: 14px; }
+/* A mode mark (rules §3, row 10): Live and End a filled success dot,
+   Offline a muted slashed ring; the rail's recorder its red dot or the
+   slashed ring. */
+.mode-mark { width: 10px; height: 10px; flex: none; display: block; }
+.mode-mark[data-mark="dot"] { fill: currentColor; }
+.mode-mark[data-mark="slashed"] { fill: none; stroke: currentColor; stroke-width: 1.5px; }
+/* − 30 s +: the window's length between its buttons, a field to type
+   one; hidden, its slot kept, without a window. */
+#tr-span[data-empty] { visibility: hidden; }
+#tr-span-value {
+    width: 52px;
+    height: 22px;
+    box-sizing: border-box;
+    padding: 0 var(--sp-1);
+    border: 0;
+    border-left: 1px solid var(--border-color);
+    border-right: 1px solid var(--border-color);
+    background: transparent;
+    color: var(--text-muted);
+    font: 400 var(--fs-2)/22px var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    cursor: text;
+}
+#tr-span-value:hover { background: var(--hover); color: var(--text-main); }
+#tr-span-value:focus {
+    outline: none;
+    background: var(--bg-color);
+    color: var(--text-main);
+    box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+/* The grips: the sidebar's right edge and the Timeline view's splitters, a
+   pill in the middle that only says so. */
+.split::after, #sidebar-handle::after {
     content: "";
     position: absolute;
     border-radius: 2px;
     background: var(--color-IDLE);
 }
-#drawer-handle::after { top: 3px; left: 50%; width: 36px; height: 4px; margin-left: -18px; }
-#drawer-handle:hover::after, #sidebar-handle:hover::after { background: var(--text-muted); }
+.split:hover::after, #sidebar-handle:hover::after { background: var(--text-muted); }
 
-/* The drawer's two rows. The transport row, the collapsed strip on its
-   own: fold, |◀ ▶ ▶|, Live or Go live, the overview (overview.js)
-   taking what is left, then the clock. The tab row: the tabs, the filter,
-   the Timeline's zoom and, at the far end, the recorder pill; hidden while
-   the drawer is collapsed. */
-#drawer-transport, #drawer-toolbar {
-    flex-shrink: 0;
-    height: 48px;               /* drawer.js TAB_ROW_HEIGHT */
-    box-sizing: border-box;
-    padding: 0 16px;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    border-bottom: 1px solid var(--border-color);
-    white-space: nowrap;
-}
-#drawer.collapsed #drawer-toolbar { display: none; }
-.transport-buttons { display: flex; flex-shrink: 0; gap: 4px; }
-/* Small square buttons: the transport's and the Timeline's zoom. */
-.transport-buttons button, #tl-zoom button {
-    min-width: 30px;
-    height: 28px;
-    padding: 0 6px;
-    font-family: var(--font-symbol);
-    font-size: 12px;
-    color: var(--text-main);
-    background: var(--subtree-fill-0);
-    border: 1px solid var(--border-color);
-    border-radius: 6px;
-    cursor: pointer;
-}
-/* ▶ and ❚❚ in one width, so pausing (live too) doesn't shift the overview. */
-#tr-play { width: 36px; padding: 0; }
-.transport-buttons button:hover:not(:disabled), #tl-zoom button:hover:not(:disabled) {
-    border-color: var(--text-muted);
-}
-.transport-buttons button:disabled, #tl-zoom button:disabled { color: var(--color-IDLE); cursor: default; }
-.transport-buttons button:focus-visible, #tl-zoom button:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
-}
-/* Where the cursor is, beside the buttons, in one button of one width (the
-   longest label's), so nothing beside it moves: an inert green "● Live" (or
-   "● End" for an opened file), or in the past an amber "Go live ⏭" (or
-   "Go to end ⏭") that goes back. */
-#tr-jump {
-    flex-shrink: 0;
-    width: 86px;                /* "Go to end ⏭", the longest (81 px in Chrome) */
-    height: 28px;
-    box-sizing: border-box;
-    padding: 0 6px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    font: inherit;
-    font-size: 0.75rem;
-    white-space: nowrap;
-    border-radius: 999px;
-    border: 1px solid transparent;
-}
-#tr-jump[data-state="live"], #tr-jump[data-state="end"] {
-    cursor: default;
-    color: color-mix(in srgb, var(--color-SUCCESS) 45%, var(--text-main));
-    background: color-mix(in srgb, var(--color-SUCCESS) 16%, var(--panel-bg));
-}
-#tr-jump[data-state="live"]::before, #tr-jump[data-state="end"]::before {
-    content: "";
-    flex-shrink: 0;
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: var(--color-SUCCESS);
-}
-#tr-jump[data-state="past"] {
-    cursor: pointer;
-    color: var(--changed);
-    background: color-mix(in srgb, var(--color-RUNNING) 18%, var(--panel-bg));
-    border-color: color-mix(in srgb, var(--color-RUNNING) 45%, var(--panel-bg));
-}
-#tr-jump[data-state="past"]:hover { background: color-mix(in srgb, var(--color-RUNNING) 28%, var(--panel-bg)); }
-#tr-jump:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-#tr-clock {
-    flex-shrink: 0;
-    font-family: ui-monospace, "DejaVu Sans Mono", monospace;
-    font-size: 12px;
-    color: var(--text-main);
-}
-/* The overview (overview.js), filling the rest of the transport row: a
-   strip at 8× the Timeline's window (dark where nothing is kept; the
-   activity as amber columns; hatched gaps and pink dashed tree-run starts;
-   the window's box, faint until the pointer is over the overview), the
-   cursor's line over it, and under it a slim scrollbar over the whole
-   recording that fades in while the pointer is over the overview (or a drag
-   is on) and out 400 ms after it leaves. Hidden by opacity, so it keeps its
-   place and size. */
-#overview {
-    --ov-activity: color-mix(in srgb, var(--color-RUNNING) 62%, var(--panel-bg));
-    position: relative;
-    flex: 1;
-    min-width: 24px;
-    align-self: stretch;
-    cursor: pointer;
-    touch-action: none;
-}
-#ov-strip {
+/* The overview strips (overview.js; rules §7.8), both a 24 px band: the
+   bar's long strip, flexible to the right edge, its scrollbar under it;
+   and the zoomed-in one, the window, across the Tree view above the bar
+   (#zoomed), its ticks and the cursor flag under it. One solid background
+   (the canvas colour), grey density from the dashed start mark on, hatched
+   gaps, neutral numbered run tabs, the accent cursor and window box; red
+   failure pins are the only colour (rules §2). */
+/* Clipped sideways only: the tooltip shows above; the hidden zoomed-in
+   strip, not repainted in the Timeline view, never widens the page. */
+.ov { position: relative; cursor: crosshair; touch-action: none; overflow-x: clip; }
+.ov-strip {
     position: absolute;
     left: 0;
     right: 0;
-    top: 7px;
-    height: 28px;
-    border-radius: 3px;
-    overflow: hidden;
-    background: color-mix(in srgb, var(--bg-color) 60%, var(--panel-bg));
+    border-radius: var(--r-1);
+    background: var(--bg-color);
 }
-#ov-kept { position: absolute; top: 0; bottom: 0; background: var(--subtree-fill-0); }
-#ov-activity {
+.ov-density, .ov-marks { position: absolute; inset: 0; pointer-events: none; }
+.ov-density { width: 100%; height: 100%; overflow: visible; }
+.ov-area { fill: var(--density); stroke: var(--density-line); stroke-width: 1px; }
+.ov-marks i { position: absolute; top: 0; bottom: 0; }
+.ov-gap { background: var(--hatch); }
+/* Where the recording starts, inside a strip. */
+.ov-marks .ov-start { border-left: 1px dashed var(--text-faint); }
+/* A tree run after the first: a neutral tab, its number without "#". */
+.ov-run { border-left: 1px solid var(--text-faint); }
+.ov-run b {
     position: absolute;
-    left: 0;
+    left: 3px;
     top: 0;
-    width: 100%;
-    height: 100%;
-    fill: var(--ov-activity);
-    pointer-events: none;
+    font: 500 var(--fs-1)/12px var(--font-mono);
+    color: var(--text-faint);
 }
-#ov-strip-marks, #ov-marks { position: absolute; inset: 0; pointer-events: none; }
-#ov-strip-marks i, #ov-marks i { position: absolute; top: 0; bottom: 0; }
-.ov-gap { background: var(--hatch), var(--panel-bg); }
-#ov-strip-marks .ov-run { border-left: 1px dashed var(--type-SubTree); }
-#ov-marks .ov-run { top: -1px; bottom: -1px; border-left: 1px solid var(--type-SubTree); }
-#ov-box {
+/* A failure: a red pin with a head; the one the cursor is on is heavier,
+   with a ring. */
+:is(.ov-marks, #insp-strip) .ov-pin { top: 4px; width: 1.5px; margin-left: -0.75px; background: var(--color-FAILURE); }
+.ov-pin::before, .ov-pin.current::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 0;
+    border-radius: 999px;
+    transform: translate(-50%, -50%);
+}
+.ov-pin::before { width: 5px; height: 5px; background: var(--color-FAILURE); }
+:is(.ov-marks, #insp-strip) .ov-pin.current { width: 2.5px; margin-left: -1.25px; }
+.ov-pin.current::before { width: 7px; height: 7px; }
+.ov-pin.current::after {
+    width: 12px;
+    height: 12px;
+    box-sizing: border-box;
+    border: 1.5px solid var(--color-FAILURE);
+}
+/* The bar's window box (in the Timeline view, the brush). */
+.ov-box {
     position: absolute;
     top: 0;
     bottom: 0;
     box-sizing: border-box;
-    border: 1px solid color-mix(in srgb, var(--text-main) 32%, transparent);
-    border-radius: 3px;
-    background: color-mix(in srgb, var(--text-main) 5%, transparent);
+    border: 1.5px solid var(--accent);
+    border-radius: 2px;
+    background: var(--selected);
     cursor: grab;
 }
-#overview:hover #ov-box {
-    border-color: color-mix(in srgb, var(--text-main) 80%, transparent);
-    background: color-mix(in srgb, var(--text-main) 10%, transparent);
-}
-#overview.panning #ov-box {
-    border-color: color-mix(in srgb, var(--text-main) 95%, transparent);
-    background: color-mix(in srgb, var(--text-main) 14%, transparent);
-}
-#overview.panning, #overview.panning #ov-box { cursor: grabbing; }
-/* The cursor's line on the strip and its tick on the scrollbar: amber in
-   the past, blue live (or at an opened file's end). */
-#ov-cursor, #ov-tick {
+.ov.panning, .ov.panning .ov-box { cursor: grabbing; }
+.ov-cursor, .insp-cursor {
     position: absolute;
+    top: 0;
+    bottom: 0;
     width: 2px;
-    background: var(--changed);
+    margin-left: -1px;
+    background: var(--accent);
     pointer-events: none;
 }
-#ov-cursor.live, #ov-tick.live { background: var(--accent); }
-#ov-cursor {
-    top: 4px;
-    height: 34px;               /* 3 px past the strip either side */
-    margin-left: -1px;
-}
-#ov-cursor::before {
-    content: "";
+/* The zoomed-in strip's ticks, from the session's start, under it. */
+.ov-ticks {
     position: absolute;
-    top: -1px;
-    left: -3px;
-    width: 8px;
-    height: 5px;
-    background: inherit;
-    clip-path: polygon(0 0, 100% 0, 50% 100%);
+    left: var(--sp-1);
+    right: var(--sp-1);
+    bottom: 0;
+    height: 16px;
+    font: 400 var(--fs-1)/16px var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--text-faint);
+    pointer-events: none;
 }
-#ov-scrollbar {
+.ov-tick { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.ov-tick.start { transform: none; }
+.ov-tick.end { transform: translateX(-100%); }
+.ov-tick-labels { position: absolute; inset: 0; }
+/* A tick label under the cursor flag. */
+.ov-tick[data-covered], .tl-tick[data-covered] { visibility: hidden; }
+/* The cursor flag (rules §7.3): the cursor's time in the past and a file,
+   the accent like the cursor it hangs from, among the ticks (so it never
+   covers a pin); its corner on the cursor, flipped at the right end. Its
+   tooltip is the wall-clock time. */
+.flag {
     position: absolute;
-    left: 0;
-    right: 0;
-    top: 36px;
-    bottom: 0;                  /* the hit area: everything under the strip */
-    opacity: 0;
-    transition: opacity 120ms ease 400ms;
-}
-#overview:hover #ov-scrollbar, #overview.dragging #ov-scrollbar {
-    opacity: 1;
-    transition-delay: 0s;
-}
-/* The scrollbar's rail, its marks and its thumb: one 7 px band. */
-#ov-track, #ov-marks, #ov-thumb {
-    position: absolute;
-    top: 2px;
-    bottom: auto;
-    height: 7px;
-    border-radius: 4px;
-}
-#ov-track {
-    left: 0;
-    right: 0;
-    background: color-mix(in srgb, var(--border-color) 95%, transparent);
-}
-#ov-marks .ov-gap { min-width: 2px; }
-#ov-thumb {
-    background: color-mix(in srgb, var(--text-muted) 70%, transparent);
-    cursor: grab;
-}
-#overview.panning #ov-thumb { background: color-mix(in srgb, var(--text-muted) 90%, transparent); }
-#ov-tick { top: 0; height: 11px; }
-/* Without a recording, a bare grey strip that ignores presses. */
-#overview.empty { cursor: default; }
-#overview.empty #ov-strip { background: color-mix(in srgb, var(--color-IDLE) 30%, var(--panel-bg)); }
-#overview.empty #ov-scrollbar { display: none; }
-/* The time under the pointer, above the strip (a child of #drawer, as the
-   transport row clips what overflows it); placed by overview.js. */
-#ov-tip {
-    position: absolute;
-    bottom: calc(100% - 4px);
-    z-index: 3;
-    transform: translateX(-50%);
-    padding: 2px 7px;
-    font-family: ui-monospace, "DejaVu Sans Mono", monospace;
-    font-size: 11px;
+    top: 0;
+    height: 16px;
+    padding: 0 var(--sp-1);
+    box-sizing: border-box;
+    border-radius: 0 var(--r-1) var(--r-1) var(--r-1);
+    background: var(--accent);
+    color: var(--panel-bg);
+    font: 500 var(--fs-1)/16px var(--font-mono);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
-    color: var(--text-main);
-    background: var(--subtree-fill-0);
-    border: 1px solid var(--border-color);
-    border-radius: 5px;
+    pointer-events: auto;
+}
+.flag[data-side="left"] { border-radius: var(--r-1) 0 var(--r-1) var(--r-1); }
+/* Without a recording, a bare strip that ignores presses. */
+.ov[data-empty] { cursor: default; }
+/* The tooltip (rules §3, row 14), above the strip; placed by overview.js. */
+.ov-tip {
+    position: absolute;
+    bottom: calc(100% + var(--sp-1));
+    z-index: 3;
+    max-width: 240px;
+    box-sizing: border-box;
+    transform: translateX(-50%);
+    padding: var(--sp-1) var(--sp-2);
+    border-radius: var(--r-1);
+    font: 400 var(--fs-1)/16px var(--font-ui);
+    font-variant-numeric: tabular-nums;
+    white-space: normal;
+    width: max-content;
+    color: var(--panel-bg);
+    background: var(--text-main);
     pointer-events: none;
 }
-
-/* The fold button, the drawer's and the sidebar's alike: a chevron pointing
-   the way the panel folds, turned round while it is collapsed. */
-#drawer-collapse, #sidebar-collapse {
-    flex-shrink: 0;
-    width: 30px;
-    height: 30px;
-    padding: 0;
-    font-size: 0.85rem;
-    font-family: var(--font-symbol);    /* ◂ and ▾ from one font, the same size */
-    color: var(--text-muted);
-    background: none;
-    border: 1px solid var(--border-color);
-    border-radius: 6px;
-    cursor: pointer;
+#overview { flex: 1 1 auto; min-width: 24px; height: calc(var(--ctl) + var(--sp-2)); }
+#overview .ov-strip { top: 0; height: var(--ctl); }
+/* The long strip's scrollbar (main's): the whole recording in the 8 px
+   under it, shown while the pointer is over the strip; the strip's stretch
+   its thumb (none while the strip shows it all), the cursor its tick. */
+.ov-sb {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: var(--ctl);
+    bottom: 0;
+    opacity: 0;
+    transition: opacity var(--t-fast) ease 400ms;
 }
-#drawer-collapse:hover, #sidebar-collapse:hover {
-    color: var(--text-main);
-    border-color: var(--color-TRANSITION);
-}
-#drawer-collapse:focus-visible, #sidebar-collapse:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
-}
-.fold-chevron { display: inline-block; transition: transform 0.15s ease; }
-#drawer.collapsed .fold-chevron, #sidebar.collapsed .fold-chevron { transform: rotate(180deg); }
-
-.drawer-tabs { display: flex; flex-shrink: 0; gap: 2px; }
-.drawer-tabs [role="tab"] {
-    height: 32px;
-    padding: 0 14px;
-    font-family: inherit;
-    font-size: 0.82rem;
-    color: var(--text-muted);
-    background: none;
-    border: 0;
-    border-bottom: 2px solid transparent;
-    cursor: pointer;
-}
-.drawer-tabs [role="tab"]:hover { color: var(--text-main); }
-.drawer-tabs [role="tab"][aria-selected="true"] {
-    color: var(--text-main);
-    font-weight: 600;
-    border-bottom-color: var(--accent);
-}
-.drawer-tabs [role="tab"]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-
-/* The filter both tabs share, compact, right after the tabs. */
-#drawer-filter-label { flex-shrink: 0; display: flex; }
-#drawer-filter {
-    width: 110px;
-    height: 28px;
+#overview:hover .ov-sb, #overview.dragging .ov-sb { opacity: 1; transition-delay: 0s; }
+.ov-track, .ov-thumb { position: absolute; top: 2px; height: 4px; border-radius: 2px; }
+.ov-track { left: 0; right: 0; background: var(--border-color); }
+.ov-thumb { background: var(--text-faint); cursor: grab; }
+#overview.panning .ov-thumb { background: var(--text-muted); cursor: grabbing; }
+.ov-sb-tick { position: absolute; top: 0; height: 8px; width: 2px; background: var(--accent); pointer-events: none; }
+#overview[data-empty] .ov-sb { display: none; }
+#zoomed {
+    position: absolute;
+    left: var(--rail);
+    right: 0;
+    bottom: var(--bar-edge);
+    height: var(--zoom-strip);
     box-sizing: border-box;
-    padding: 0 8px;
-    font: inherit;
-    font-size: 0.78rem;
-    color: var(--text-main);
-    background: var(--bg-color);
-    border: 1px solid var(--border-color);
-    border-radius: 6px;
+    z-index: 12;
+    background: var(--panel-bg);
+    border-top: 1px solid var(--rule);
 }
-#drawer-filter:focus { outline: none; border-color: var(--accent); }
-#drawer-filter:not(:placeholder-shown) { border-color: var(--accent); }
+#zoomed .ov-strip { left: var(--sp-1); right: var(--sp-1); top: var(--sp-2); height: var(--ctl); }
+body[data-view="timeline"] #zoomed { visibility: hidden; }
 
-/* The Timeline's window length, between its zoom buttons (Timeline tab only). */
-#tl-zoom { display: flex; flex-shrink: 0; align-items: center; gap: 6px; }
-#tl-window {
-    min-width: 4.5em;
-    text-align: center;
-    font-family: ui-monospace, "DejaVu Sans Mono", monospace;
-    font-size: 12px;
-    color: color-mix(in srgb, var(--text-muted) 50%, var(--text-main));
-}
-
-/* A size cap, not the time window, decided how far back a history goes. */
-#drawer-note {
-    margin-left: auto;
-    min-width: 0;
-    flex-shrink: 100000;        /* the first to give way; the full text is its title */
-    overflow: hidden;
-    text-overflow: ellipsis;
-    font-size: 0.75rem;
-    color: var(--color-RUNNING);    /* the warn colour, as on the banners */
-}
-
-/* The recorder pill, at the row's far end: red while klein records (the
-   universal "rec" dot), grey when it can't or won't, the accent for an opened
-   file; all tints of the palette. Save is its right half, past a hairline. */
-#drawer-recorder {
-    margin-left: auto;
-    min-width: 0;
-    height: 28px;
+/* ------------------------------------------------------------------ */
+/* The Timeline view — the Log and the tree map over the Timeline       */
+/* ------------------------------------------------------------------ */
+/* Over the canvas, right of the rail and above the bar; laid out but hidden
+   in the Tree view, so each part keeps its scroll position. On top
+   (--split-top high, splits.js) the Log (--split-side wide) and the map
+   pane; the Timeline takes the rest, the whole width. */
+#timeline-view {
+    position: absolute;
+    top: 0;
+    left: var(--rail);
+    right: 0;
+    bottom: calc(var(--bar-row) + 1px);     /* its --bar-edge, laid out so in either view */
+    z-index: 9;
     display: flex;
-    align-items: stretch;
-    border-radius: 999px;
-    overflow: hidden;
-    font-size: 0.75rem;
-    --pill-ink: color-mix(in srgb, var(--color-FAILURE) 25%, var(--text-main));
-    --pill-bg: color-mix(in srgb, var(--color-FAILURE) 18%, var(--panel-bg));
-    --pill-dot: var(--color-FAILURE);
-    color: var(--pill-ink);
-    background: var(--pill-bg);
+    flex-direction: column;
+    visibility: hidden;
+    background: var(--panel-bg);
 }
-#drawer-note:not([hidden]) + #drawer-recorder { margin-left: 0; }
-#drawer-recorder:has(#drawer-chip[data-state="off"]) {
-    --pill-ink: var(--text-muted);
-    --pill-bg: color-mix(in srgb, var(--color-IDLE) 15%, var(--panel-bg));
-    --pill-dot: var(--color-IDLE);
-}
-/* An opened file: not recording, and nothing wrong either. */
-#drawer-recorder:has(#drawer-chip[data-state="file"]) {
-    --pill-ink: var(--text-main);
-    --pill-bg: color-mix(in srgb, var(--accent) 15%, var(--panel-bg));
-    --pill-dot: var(--accent);
-}
-#drawer-chip {
+body[data-view="timeline"] #timeline-view { visibility: visible; }
+#tl-top {
+    position: relative;
+    flex: none;
+    height: var(--split-top);
+    box-sizing: border-box;
     display: flex;
-    align-items: center;
-    gap: 8px;
-    min-width: 0;
-    padding: 0 10px 0 12px;
+    overflow: hidden;
+    border-bottom: 1px solid var(--rule);
 }
-.drawer-chip-dot {
-    flex-shrink: 0;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--pill-dot);
-}
-/* Narrow windows: the label gives way long before the numbers after it
-   (and the note beside the pill before either). */
-#drawer-chip-text { display: flex; gap: 8px; min-width: 0; overflow: hidden; }
-.drawer-chip-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.drawer-chip-label:empty { display: none; }
-.drawer-chip-stats {
-    flex-shrink: 0;             /* never ellipsised: a squeezed label goes first */
-    font-family: ui-monospace, "DejaVu Sans Mono", monospace;
-    font-size: 11px;
-    color: color-mix(in srgb, var(--pill-ink) 70%, var(--text-muted));
-}
-/* Recording off: its reason in plain text, ellipsised when squeezed. */
-#drawer-chip[data-state="off"] .drawer-chip-stats {
-    flex-shrink: 1;
+/* Folded to its 32 px strip: the Log's header alone; the map and the
+   inspector hidden, the selection kept. */
+#tl-top.collapsed #tl-map-pane, #tl-top.collapsed #split-side { visibility: hidden; }
+body[data-view="timeline"]:has(#tl-top.collapsed) #inspector { display: none; }
+#tl-map-pane {
+    position: relative;
+    flex: 1;
     min-width: 0;
     overflow: hidden;
-    text-overflow: ellipsis;
-    font-family: inherit;
-    font-size: inherit;
 }
-
-#drawer-save {
-    flex-shrink: 0;
-    padding: 0 12px 0 10px;
-    font: inherit;
-    color: var(--text-main);
-    background: none;
-    border: 0;
-    border-left: 1px solid color-mix(in srgb, var(--pill-ink) 30%, transparent);
-    cursor: pointer;
+/* The splitters: the Log's right edge and the top's bottom edge, each a
+   10 px grip straddling its border. */
+.split { position: absolute; z-index: 5; touch-action: none; }
+#split-side { top: 0; bottom: 0; left: calc(var(--split-side) - 5px); width: 10px; cursor: col-resize; }
+#split-side::after { top: 50%; left: 3px; width: 4px; height: 36px; margin-top: -18px; }
+#split-top { left: 0; right: 0; top: calc(var(--split-top) - 5px); height: 10px; cursor: row-resize; }
+#split-top::after { top: 3px; left: 50%; width: 36px; height: 4px; margin-left: -18px; }
+/* The inspector docks at the map pane's right edge, under the search field
+   and down to the Timeline. */
+body[data-view="timeline"] #inspector {
+    bottom: auto;
+    height: calc(var(--split-top) - var(--insp-top) - 1px);
+    box-shadow: none;
 }
-#drawer-save:hover:not(:disabled) { background: color-mix(in srgb, var(--text-main) 10%, transparent); }
-#drawer-save:disabled { color: var(--color-IDLE); cursor: default; }
-#drawer-save:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-
-/* A narrow drawer (≤ 820 px: a 1140 px window with the sidebar): the tabs
-   and the filter narrow, then (flex) the cap note goes, then the pill's
-   label; the clock drops its µs. The pill's numbers and the zoom stay. */
-#drawer { container: drawer / inline-size; }
-@container drawer (max-width: 820px) {
-    #drawer-transport, #drawer-toolbar { gap: 8px; padding: 0 12px; }
-    .drawer-tabs [role="tab"] { padding: 0 10px; }
-    #drawer-filter { width: 90px; }
-    .tr-micro { display: none; }
-}
-/* A very narrow one (≤ 480 px: a 800 px window with the sidebar): the clock
-   drops its ms too, the window's length its label and the recorder pill its
-   numbers, so neither row runs past the drawer's edge. */
-@container drawer (max-width: 480px) {
-    #drawer-transport, #drawer-toolbar { gap: 6px; }
-    .transport-buttons { gap: 2px; }
-    .tr-ms, #tl-window, #drawer-chip-text { display: none; }
-    .drawer-tabs [role="tab"] { padding: 0 6px; }
-    #drawer-filter { width: 72px; }
-}
-/* Whatever is still too wide is cut at the row's end, never scrolled to. */
-#drawer-transport, #drawer-toolbar { overflow: hidden; }
-
-#drawer-body {
+/* One past-mode frame round all the panes, the docked inspector's too. */
+body[data-view="timeline"] #past-edge { z-index: 16; }
+#tl-panel, #log-body {
     position: relative;         /* the offsetParent log.js measures rows from */
     flex: 1;
     min-height: 0;
@@ -1273,26 +1480,100 @@ body.viewing-past .fold-pill.running { animation: none; }
     scrollbar-width: thin;
     scrollbar-color: var(--border-color) transparent;
 }
+#log-panel {
+    flex: none;
+    width: var(--split-side);
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid var(--rule);
+}
+.panel-space { flex: 1; }
+/* A count (rules §3, row 7). */
+.badge {
+    height: 16px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--hover);
+    font: 400 var(--fs-1)/16px var(--font-ui);
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+}
+.badge:empty { display: none; }
 
-/* ---- Log tab ------------------------------------------------------------
-   One row per transition, in fixed 20 px rows so log.js can place the few
-   in view by index; the head stays put while the body scrolls under it. */
-#drawer-log { --log-columns: 128px 64px 140px minmax(120px, 220px) minmax(0, 1fr); }
+/* ---- The tree map (treemap.js) ------------------------------------------
+   A dot and a name per node, fitted to its pane left of the docked
+   inspector: the dot is the status mark at the cursor, ringed while
+   selected, outlined as a selected key's writer (solid) or reader
+   (dashed); the edges into Running nodes lit. */
+#tl-map {
+    --tm-font: 400 var(--fs-1) var(--font-ui);
+    position: absolute;
+    inset: 0;
+}
+body:has(#inspector:not([hidden])) #tl-map { right: var(--inspector-width); }
+.tm { display: block; }
+.tm-link { fill: none; stroke: var(--link-color); stroke-width: 1.5px; }
+.tm-link.run { stroke: var(--color-RUNNING); stroke-width: 2px; }
+.tm-node { cursor: pointer; }
+.tm-hit { fill: transparent; stroke: none; }
+.tm-node:hover .tm-hit { fill: var(--hover); }
+/* A row hovered (the Timeline's, the Log's) outlines its dot, as a
+   hovered key row outlines its writers (rules §4, "Hover"). */
+.tm-node.hov .tm-hit { stroke: var(--accent); stroke-width: 1.5px; }
+.tm-node[data-link] .tm-hit { stroke: var(--accent); stroke-width: 1.5px; }
+.tm-node[data-link="reader"] .tm-hit { stroke-dasharray: 3 2; }
+.tm-node[data-selected] .tm-hit { stroke: var(--accent); stroke-width: 2px; stroke-dasharray: none; }
+.tm-node.dim { opacity: 0.35; }
+.tm-label {
+    font: var(--tm-font);
+    fill: var(--text-muted);
+    dominant-baseline: central;
+    pointer-events: none;
+    paint-order: stroke;
+    stroke: var(--panel-bg);
+    stroke-width: 3px;
+    stroke-linejoin: round;
+}
+.tm-label.sel { fill: var(--text-main); font-weight: 600; }
+/* A folded node's +N pill (the canvas's folds, one set), ringed in the
+   most urgent status it hides; its click unfolds. */
+.tm-fold rect { fill: var(--panel-bg); stroke: var(--border-color); stroke-width: 1.5px; }
+.tm-fold:hover rect { fill: var(--hover); }
+.tm-fold[data-worst="RUNNING"] rect { stroke: var(--color-RUNNING); }
+.tm-fold[data-worst="SUCCESS"] rect { stroke: var(--color-SUCCESS); }
+.tm-fold[data-worst="FAILURE"] rect { stroke: var(--color-FAILURE); }
+.tm-fold[data-worst="SKIPPED"] rect { stroke: var(--color-SKIPPED); }
+.tm-fold text {
+    font: 600 var(--fs-1) var(--font-ui);
+    fill: var(--text-muted);
+    dominant-baseline: central;
+    text-anchor: middle;
+}
+
+/* ---- The Log ------------------------------------------------------------
+   One table row per transition (rules §3 row 12), in fixed --row rows so
+   log.js can place the few in view by index; the head stays put while the
+   body scrolls under it. The cursor's row has a 2 px accent bar, the
+   selected node's rows the selected fill. */
+#log-panel { --log-columns: 84px 14px minmax(96px, 180px) minmax(0, 1fr); }
 .log-head {
     position: sticky;
     top: 0;
     z-index: 1;
+    height: var(--row);
+    box-sizing: border-box;
     display: grid;
     grid-template-columns: var(--log-columns);
-    column-gap: 14px;
-    padding: 4px 16px;
-    font-size: 10px;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--color-IDLE);
+    column-gap: var(--sp-2);
+    align-items: center;
+    padding: 0 var(--sp-3);
+    font: 400 var(--fs-1)/16px var(--font-ui);
+    color: var(--text-faint);
     background: var(--panel-bg);
-    border-bottom: 1px solid var(--border-color);
+    border-bottom: 1px solid var(--rule);
 }
+.log-head span:first-child { text-align: right; }
 /* clip: rows placed past the capped spacer (the overscan below the view,
    once the list is scaled) must not make it scroll further. */
 #log-rows { position: relative; overflow: clip; }
@@ -1300,130 +1581,162 @@ body.viewing-past .fold-pill.running { animation: none; }
     position: absolute;
     left: 0;
     right: 0;
-    height: 20px;
+    height: var(--row);
     box-sizing: border-box;
     display: grid;
     grid-template-columns: var(--log-columns);
-    column-gap: 14px;
+    column-gap: var(--sp-2);
     align-items: center;
-    padding: 0 16px 0 13px;
-    border-left: 3px solid transparent;
-    font-family: ui-monospace, "DejaVu Sans Mono", monospace;
-    font-size: 12px;
+    padding: 0 var(--sp-3);
+    font: 400 var(--fs-2)/16px var(--font-ui);
     white-space: nowrap;
+    color: var(--text-main);
     cursor: pointer;
 }
 .log-row > span { overflow: hidden; text-overflow: ellipsis; }
-.log-row:hover { background: color-mix(in srgb, var(--text-main) 5%, transparent); }
-.log-row.selected {
-    background: color-mix(in srgb, var(--accent) 16%, var(--panel-bg));
-    border-left-color: var(--accent);
-}
+.log-row:hover { background: var(--hover); }
+.log-row[data-selected] { background: var(--selected); }
+.log-row[data-cursor] { box-shadow: inset 2px 0 0 var(--accent); }
+/* In the past the view's own 2 px edge (#past-edge) covers the row's left
+   2 px: the cursor's bar sits just inside it. */
+body[data-mode="past"] .log-row[data-cursor] { box-shadow: inset 4px 0 0 var(--accent); }
 /* The first row of a segment after another: a new tree, or the same tree
-   picked up again after an outage or an overflow. Its Δ cell says which. */
+   picked up again after an outage or an overflow. Its note says which. */
 .log-row.seg-start { border-top: 1px dashed var(--border-color); }
-.log-time { color: var(--text-main); }
-.log-delta { color: var(--text-main); }
-.log-delta.quiet, .log-delta.boundary { color: var(--color-IDLE); }
-.log-delta.boundary { font-family: inherit; font-style: italic; }
-.log-subtree, .log-node { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-.log-subtree { color: var(--type-SubTree); }
-.log-subtree:hover { text-decoration: underline; }
-.log-node { font-size: 13px; color: var(--text-main); }
-.log-arrow { color: var(--color-IDLE); }
-/* Status names in the status palette, lifted toward the text colour so the
-   mid-tone fills read as text on the panel. */
-.log-row [data-status="IDLE"]    { color: color-mix(in srgb, var(--color-IDLE) 60%, var(--text-main)); }
-.log-row [data-status="RUNNING"] { color: color-mix(in srgb, var(--color-RUNNING) 70%, var(--text-main)); }
-.log-row [data-status="SUCCESS"] { color: color-mix(in srgb, var(--color-SUCCESS) 70%, var(--text-main)); }
-.log-row [data-status="FAILURE"] { color: color-mix(in srgb, var(--color-FAILURE) 70%, var(--text-main)); }
-.log-row [data-status="SKIPPED"] { color: color-mix(in srgb, var(--color-SKIPPED) 70%, var(--text-main)); }
+.log-time {
+    text-align: right;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+}
+.log-mark { display: flex; }
+.log-change { color: var(--text-muted); }
+.log-note { margin-left: var(--sp-2); color: var(--text-faint); }
 /* The first line once eviction dropped history: hatched as the Timeline's
-   not-recorded bands, so "nothing before this" reads the same in both tabs. */
+   not-recorded bands, so "nothing before this" reads the same in both. */
 #log-dropped {
     position: absolute;
     left: 0;
     right: 0;
-    height: 20px;
+    height: var(--row);
     box-sizing: border-box;
-    padding: 0 16px;
-    line-height: 19px;
-    font-size: 11px;
-    font-style: italic;
+    padding: 0 var(--sp-3);
+    font: 400 var(--fs-1)/21px var(--font-ui);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
     color: var(--text-muted);
-    border-bottom: 1px dashed var(--color-IDLE);
+    border-bottom: 1px dashed var(--text-faint);
     background: var(--hatch);
 }
-#log-empty {
-    margin: 10px 16px;
-    font-size: 0.78rem;
-    font-style: italic;
+#log-empty, #tl-empty {
+    margin: var(--sp-2) var(--sp-3);
+    font: 400 var(--fs-2)/16px var(--font-ui);
     color: var(--text-muted);
 }
 
-/* ---- Timeline tab -------------------------------------------------------
-   A name column (--tl-label) and a time axis. The axis stays at the top
-   of the scrolling body; under it each section's header row sticks while its section scrolls by (a nested one covers its
-   parent's). Bars are RUNNING spans, capped in the outcome's colour; a
-   single mark is an outcome reached in the tick it started. Every colour is
-   a palette token, tinted toward the panel or the text with color-mix. */
-#drawer-timeline {
-    --tl-label: 206px;              /* the name column; the axis starts here */
+/* ---- The Timeline -------------------------------------------------------
+   A label column (--tl-label, the panel's fill) and the lanes (the
+   canvas's), under an axis that stays at the top of the scrolling body
+   beside the corner (the zoom); under it each section's header row sticks
+   while its section scrolls by (a nested one covers its parent's). Bars
+   are RUNNING spans, softly filled in the outcome that ended them and
+   capped in it; a single mark is an outcome reached in the tick it
+   started. Status colour is in the bars, caps and marks only. */
+#tl-panel {
+    --tl-label: 240px;              /* the label column; the axis starts here */
     --tl-pad: 16px;                 /* right of the axis */
-    --tl-head: 23px;                /* the axis (#tl-ruler: 22 and its border) */
-    --tl-run: color-mix(in srgb, var(--color-RUNNING) 80%, var(--panel-bg));
-    --tl-playhead: color-mix(in srgb, var(--color-RUNNING) 45%, var(--text-main));
-    position: relative;
+    --tl-head: 33px;                /* the axis (--bar) and its border */
+    /* The rows scroll a whole row at a time, so no part of one shows under
+       the stuck header (rows.js ends them on a whole row too). */
+    scroll-snap-type: y mandatory;
+    scroll-padding-top: calc(var(--tl-head) + var(--row));
 }
 .tl-head {
     position: sticky;
     top: 0;
     z-index: 4;
-    background: var(--panel-bg);
+    display: flex;
+    border-bottom: 1px solid var(--rule);
+    background: var(--bg-color);
 }
-/* The axis: press or drag anywhere on it to move the playhead. */
+#tl-corner {
+    flex: none;
+    width: var(--tl-label);
+    height: var(--bar);
+    box-sizing: border-box;
+    background: var(--panel-bg);
+    border-right: 1px solid var(--rule);
+}
+/* The axis: press or drag anywhere on it to move the playhead. The root's
+   run numbers on its top line, the ticks on its bottom one. */
 #tl-ruler {
     position: relative;
-    height: 22px;
-    border-bottom: 1px solid var(--subtree-fill-0);
+    flex: 1;
+    min-width: 0;
+    height: var(--bar);
     cursor: ew-resize;
     touch-action: none;
-    overflow-x: clip;           /* a label near the right end must not widen the drawer */
+    overflow-x: clip;           /* a label near the right end must not widen the view */
 }
-#tl-ruler-track {
+#tl-runs, #tl-ruler-track {
     position: absolute;
-    left: var(--tl-label);
+    left: 0;
     right: var(--tl-pad);
-    top: 0;
-    bottom: 0;
     pointer-events: none;
 }
-.tl-tick {
+#tl-runs { top: 2px; height: 14px; }
+#tl-ruler-track { top: 14px; bottom: 0; }
+.tl-run-number, .tl-tick {
     position: absolute;
-    top: 4px;
-    padding-left: 4px;
-    border-left: 1px solid var(--border-color);
-    font-family: ui-monospace, "DejaVu Sans Mono", monospace;
-    font-size: 11px;
-    line-height: 14px;
+    font: 400 var(--fs-1)/14px var(--font-mono);
+    font-variant-numeric: tabular-nums;
     white-space: nowrap;
-    color: var(--color-IDLE);
+    color: var(--text-faint);
 }
+.tl-run-number { top: 0; padding-left: var(--sp-1); }
+.tl-tick { top: 0; transform: translateX(-50%); }
+.tl-tick.start { transform: none; }
+.tl-tick.end { transform: translateX(-100%); }
+.tl-tick::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 14px;
+    width: 1px;
+    height: 4px;
+    background: var(--border-color);
+}
+.tl-tick.start::after { left: 0; }
+.tl-tick.end::after { left: auto; right: 0; }
+/* The cursor flag over the grip (rules §7.3). */
+#tl-flag { top: 12px; height: 14px; line-height: 14px; }
 #tl-grip {
     position: absolute;
     bottom: 0;
     width: 10px;
-    height: 8px;
-    margin-left: calc(var(--tl-label) - 5px);
-    background: var(--tl-playhead);
+    height: 6px;
+    margin-left: -5px;
+    background: var(--accent);
     clip-path: polygon(0 0, 100% 0, 50% 100%);
     pointer-events: none;
 }
 
-#tl-lanes { position: relative; cursor: grab; touch-action: pan-y; }
+#tl-lanes { position: relative; cursor: grab; touch-action: pan-y; background: var(--bg-color); }
+/* The label column's fill, under the rows. */
+#tl-lanes::before, .tl-row.tl-header .tl-label {
+    background: var(--panel-bg);
+    border-right: 1px solid var(--rule);
+}
+#tl-lanes::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: var(--tl-label);
+    box-sizing: border-box;
+}
 #tl-lanes:active { cursor: grabbing; }
 #tl-playhead {
     position: absolute;
@@ -1432,7 +1745,7 @@ body.viewing-past .fold-pill.running { animation: none; }
     width: 2px;
     margin-left: calc(var(--tl-label) - 1px);
     z-index: 3;
-    background: var(--tl-playhead);
+    background: var(--accent);
     cursor: ew-resize;
 }
 /* The playhead is grabbed anywhere along it: an invisible 8px-wide hit area. */
@@ -1446,9 +1759,10 @@ body.viewing-past .fold-pill.running { animation: none; }
 }
 #tl-playhead.live { opacity: 0.6; }
 
-/* Not recorded (a gap), or the robot ran another tree: a hatched band over
-   every row, headers too, since none of them has bars there. Clipped to the
-   axis, so the start edge near its right end can't widen the drawer. */
+/* Over every row, cut to the axis: the root's runs, every other one faintly
+   filled; not recorded (a gap) or another tree, hatched, headers too, since
+   no row has bars there. Clipped, so the start edge near the axis's right
+   end can't widen the view. */
 #tl-bands {
     position: absolute;
     left: var(--tl-label);
@@ -1459,13 +1773,14 @@ body.viewing-past .fold-pill.running { animation: none; }
     overflow: clip;
     pointer-events: none;
 }
+.tl-run { position: absolute; top: 0; bottom: 0; background: var(--hover); }
 .tl-band {
     position: absolute;
     top: 0;
     bottom: 0;
     background: var(--hatch);
-    border-left: 1px dashed var(--color-IDLE);
-    border-right: 1px dashed var(--color-IDLE);
+    border-left: 1px dashed var(--text-faint);
+    border-right: 1px dashed var(--text-faint);
     box-sizing: border-box;
     overflow: hidden;
     container-type: inline-size;
@@ -1473,9 +1788,8 @@ body.viewing-past .fold-pill.running { animation: none; }
 /* A label that doesn't fit is cut with an ellipsis; in a sliver, dropped. */
 .tl-band span {
     display: block;
-    padding: 2px 6px;
-    font-size: 10px;
-    font-style: italic;
+    padding: 2px var(--sp-2);
+    font: 400 var(--fs-1)/16px var(--font-ui);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1484,46 +1798,33 @@ body.viewing-past .fold-pill.running { animation: none; }
 @container (max-width: 40px) {
     .tl-band span { display: none; }
 }
-
 /* Where the recording starts, when that is inside the window (nothing is
-   recorded before it; once eviction dropped some, drawer.js droppedNote):
-   a dashed edge over the rows; its note (#tl-dropped-note) sits in the name
-   column beside the axis, clear of the bars. */
+   recorded before it): a dashed edge over the rows, and its mark on the
+   ruler, whose tooltip says so ("Recording starts", or what eviction
+   dropped: the Log's dropped line says it too). */
+.tl-edge {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 6px;
+    border-left: 2px dashed var(--text-faint);
+}
 .tl-dropped {
     position: absolute;
     top: 0;
     bottom: 0;
-    width: 24px;
-    border-left: 2px dashed var(--color-IDLE);
-    background: linear-gradient(90deg,
-        color-mix(in srgb, var(--color-IDLE) 18%, transparent), transparent);
-}
-#tl-dropped-note {
-    position: absolute;
-    z-index: 1;
-    top: 0;
-    left: 16px;
-    width: calc(var(--tl-label) - 24px);
-    height: 22px;
-    line-height: 22px;
-    pointer-events: auto;
-    font-size: 11px;
-    font-style: italic;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    color: var(--text-muted);
+    width: 0;
+    border-left: 2px dashed var(--text-faint);
 }
 /* A window holding more records than the bars are drawn for. */
 #tl-too-many {
     position: absolute;
-    left: calc(var(--tl-label) + 12px);
-    top: 4px;
+    left: calc(var(--tl-label) + var(--sp-3));
+    top: var(--sp-1);
     z-index: 4;
     margin: 0;
-    padding: 3px 10px;
-    font-size: 11px;
-    font-style: italic;
+    padding: 0 var(--sp-2);
+    font: 400 var(--fs-1)/20px var(--font-ui);
     color: var(--text-muted);
     background: var(--panel-bg);
     border: 1px solid var(--border-color);
@@ -1531,31 +1832,29 @@ body.viewing-past .fold-pill.running { animation: none; }
     pointer-events: none;
 }
 
-.tl-row {
-    position: relative;
-    height: 20px;
-    background: color-mix(in srgb, var(--sub-fill, transparent) 55%, var(--panel-bg));
-}
-.tl-row[data-tint="0"] { background: transparent; }
-.tl-row[data-tint="1"] { --sub-fill: var(--subtree-fill-1); }
-.tl-row[data-tint="2"] { --sub-fill: var(--subtree-fill-2); }
-.tl-row[data-tint="3"] { --sub-fill: var(--subtree-fill-3); }
-/* A section's header: its subtree's own row, in the canvas region's fill. */
+/* A row: its label over the panel's fill, its track over the canvas's; a
+   section's rows tinted as its subtree region; the selected row filled
+   (rules §3 row 11), a selected key's writers and readers outlined. */
+.tl-row { position: relative; height: var(--row); scroll-snap-align: start; }
+.tl-row[data-tint="1"] { --tint: color-mix(in srgb, var(--subtree-fill-1) 45%, transparent); }
+.tl-row[data-tint="2"] { --tint: color-mix(in srgb, var(--subtree-fill-2) 45%, transparent); }
+.tl-row[data-tint="3"] { --tint: color-mix(in srgb, var(--subtree-fill-3) 45%, transparent); }
+.tl-row[data-selected] { --tint: var(--selected); }
+.tl-row { background: var(--tint, transparent); }
+/* A section's header: its subtree's own row; it sticks, so it is opaque,
+   its tint laid over the fills. */
 .tl-row.tl-header {
     position: sticky;
     top: var(--tl-head);
     z-index: 2;
-    height: 24px;
-    background: var(--sub-fill, var(--subtree-fill-0));
-    border-top: 1px solid var(--border-color);
-    box-sizing: border-box;
-    font-weight: 700;
+    background: var(--bg-color);
+    box-shadow: inset 0 0 0 100vmax var(--tint, transparent);
 }
-#tl-rows > .tl-section > .tl-header { box-shadow: 0 3px 6px var(--bg-color); }
-/* Back in the parent section after a nested one. */
-.tl-section + .tl-row { border-top: 1px solid var(--border-color); box-sizing: border-box; }
+.tl-row.tl-header .tl-label { box-shadow: inset 0 0 0 100vmax var(--tint, transparent); }
+.tl-row.tl-header .tl-label:hover { background: color-mix(in srgb, var(--text-main) 7%, var(--panel-bg)); }
+.tl-row.tl-header .tl-name { font-weight: 600; }
 /* Kept only for the matching rows inside it (the filter). */
-.tl-row.context .tl-name { color: var(--text-muted); font-weight: 500; }
+.tl-row[data-context] .tl-label > * { opacity: 0.35; }
 
 .tl-label {
     position: absolute;
@@ -1564,34 +1863,70 @@ body.viewing-past .fold-pill.running { animation: none; }
     bottom: 0;
     width: var(--tl-label);
     box-sizing: border-box;
-    padding-right: 8px;
+    padding-right: var(--sp-2);
     display: flex;
     align-items: center;
-    gap: 5px;
-    font-size: 12px;
+    gap: var(--sp-1);
+    font: 400 var(--fs-2)/16px var(--font-ui);
     white-space: nowrap;
     overflow: hidden;
     color: var(--text-main);
-    cursor: default;
-}
-.tl-chevron {
-    flex-shrink: 0;
-    width: 12px;
-    padding: 0;
-    font-size: 10px;
-    line-height: 1;
-    font-family: var(--font-symbol);
-    color: var(--text-muted);
-    background: none;
-    border: 0;
     cursor: pointer;
 }
-span.tl-chevron { cursor: default; }
-.tl-chevron:hover { color: var(--text-main); }
-.tl-chevron:focus-visible { outline: 1px solid var(--accent); }
-.tl-glyph { flex-shrink: 0; font-family: var(--font-symbol); color: var(--cat-ink, var(--text-muted)); }
+.tl-label:hover { background: var(--hover); }
+.tl-row[data-link] .tl-label { outline: 1.5px solid var(--accent); outline-offset: -2px; }
+.tl-row[data-link="reader"] .tl-label { outline-style: dashed; }
+/* A Log row hovered outlines its node's row. */
+.tl-row[data-hover] .tl-label { outline: 1.5px solid var(--accent); outline-offset: -2px; }
+.tl-chevron {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    color: var(--text-faint);
+    background: none;
+    border: 0;
+    border-radius: var(--r-1);
+}
+button.tl-chevron { cursor: pointer; }
+button.tl-chevron:hover { color: var(--text-main); background: var(--hover); }
+button.tl-chevron:focus-visible { outline: 2px solid var(--accent); }
+.tl-chevron .icon { width: 12px; height: 12px; }
+.tl-glyph { display: inline-flex; flex: none; }
 .tl-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.tl-meta { flex-shrink: 0; font-size: 10px; font-weight: 400; color: var(--color-IDLE); }
+.tl-key { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--font-mono); color: var(--text-muted); }
+.tl-value {
+    flex: none;
+    max-width: 45%;
+    margin-left: auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-family: var(--font-mono);
+    color: var(--text-faint);
+}
+/* A folded row's +N (rules §3 row 17): ringed in the most urgent status it
+   hides; a click unfolds it. */
+.tl-fold {
+    flex: none;
+    height: 16px;
+    box-sizing: border-box;
+    padding: 0 5px;
+    border: 1.5px solid var(--border-color);
+    border-radius: 999px;
+    font: 600 var(--fs-1)/13px var(--font-ui);
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+    background: var(--panel-bg);
+    cursor: pointer;
+}
+.tl-fold:hover { background: var(--hover); }
+.tl-fold[data-worst="RUNNING"] { border-color: var(--color-RUNNING); }
+.tl-fold[data-worst="SUCCESS"] { border-color: var(--color-SUCCESS); }
+.tl-fold[data-worst="FAILURE"] { border-color: var(--color-FAILURE); }
+.tl-fold[data-worst="SKIPPED"] { border-color: var(--color-SKIPPED); }
 
 .tl-track {
     position: absolute;
@@ -1600,37 +1935,34 @@ span.tl-chevron { cursor: default; }
     top: 0;
     bottom: 0;
     overflow: hidden;
-    background: linear-gradient(var(--subtree-fill-0), var(--subtree-fill-0)) 0 9px / 100% 1px no-repeat;
 }
-.tl-header .tl-track { background-position: 0 11px; }
-.tl-track i { position: absolute; top: 5px; height: 10px; border-radius: 2px; }
-.tl-header .tl-track i { top: 6px; }
-.tl-bar { background: var(--tl-run); }
-.tl-cap, .tl-mark { width: 3px; }
-.tl-track .tl-sub { top: 16px; height: 3px; width: 3px; border-radius: 0; }
-.tl-header .tl-track .tl-sub { top: 18px; }
-.tl-track .s-2 { background: color-mix(in srgb, var(--color-SUCCESS) 55%, var(--text-main)); }
-.tl-track .s-3 { background: color-mix(in srgb, var(--color-FAILURE) 55%, var(--text-main)); }
-.tl-track .s-4 { background: color-mix(in srgb, var(--color-SKIPPED) 55%, var(--text-main)); }
-.tl-track .kid { background: var(--text-muted); }
+.tl-track i { position: absolute; top: 5px; height: 12px; }
+:is(.tl-track, #insp-strip) .s-1 { --c: var(--color-RUNNING); }
+:is(.tl-track, #insp-strip) .s-2 { --c: var(--color-SUCCESS); }
+:is(.tl-track, #insp-strip) .s-3 { --c: var(--color-FAILURE); }
+:is(.tl-track, #insp-strip) .s-4 { --c: var(--color-SKIPPED); }
+.tl-bar { border-radius: 2px; background: color-mix(in srgb, var(--c) 28%, transparent); }
+.tl-cap, .tl-mark { width: 3px; background: var(--c); }
+.tl-cap { border-radius: 0 2px 2px 0; }
+.tl-track .tl-sub { top: 18px; width: 3px; height: 3px; background: var(--c, var(--text-muted)); }
+/* A key's lane: its value as a step line, a dot at each change. */
+.tl-steps { position: absolute; left: 0; top: 0; overflow: visible; }
+.tl-step { fill: none; stroke: var(--text-faint); stroke-width: 1.5px; }
+.tl-dot { fill: var(--panel-bg); stroke: var(--text-faint); stroke-width: 1.5px; }
+.tl-dot.unset { fill: none; stroke-dasharray: 2 2; }
+.tl-row[data-selected] :is(.tl-step, .tl-dot) { stroke: var(--accent); }
+.tl-vtext { font: 400 var(--fs-1) var(--font-mono); fill: var(--text-faint); }
 
-#tl-empty {
-    margin: 10px 16px;
-    font-size: 0.78rem;
-    font-style: italic;
-    color: var(--text-muted);
-}
 
 /* Reduced motion: last in the file, so it overrides every animation and
    transition above at equal specificity. */
 @media (prefers-reduced-motion: reduce) {
-    .bb-row.bb-fresh::before, .bb-row.bb-fresh .bb-value { animation: none; }
-    .node-pulse.fire { animation: none; }
-    .bb-chevron, .segmented span { transition: none; }
-    .fold-chevron { transition: none; }
+    .bb-row[data-fresh]::before, .bb-row[data-fresh] .bb-value { animation: none; }
+    .bb-chevron .icon { transition: none; }
     .node-rect { transition: none; }
-    .node-rect.running, .status-pill.running, .fold-pill.running { animation: none; }
-    .node-rect.focused { animation: none; stroke: var(--accent) !important; }
-    .banner { animation: none; }
+    .node .mk-arc, .fold-toggle.running .fold-pill { animation: none; }
+    .fold-toggle { transition: none; }
+    .node-rect.focused { animation: none; stroke: var(--accent); }
+    .banner, #popover { animation: none; }
     .banner.leaving { transition: none; }
 }

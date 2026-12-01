@@ -58,16 +58,18 @@ def _bindable(family, kind, address):
         probe.close()
 
 
-def main_cli():
+def build_parser():
+    """The ``klein-bt`` flags; docs/usage.md's flag table is generated from it
+    (scripts/docs.py)."""
     parser = argparse.ArgumentParser(
         prog="klein-bt",
         description="Live BehaviorTree.CPP v4 telemetry dashboard over ZeroMQ.",
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     parser.add_argument("--robot-host", default="127.0.0.1",
-                        help="IP address of the C++ robot node (default: 127.0.0.1)")
+                        help="IP address of the robot (default: 127.0.0.1)")
     parser.add_argument("--robot-port", type=int, default=1667,
-                        help="ZeroMQ REQ/REP port on the robot (default: 1667)")
+                        help="the robot's Groot2 publisher port (default: 1667)")
     parser.add_argument("--host", default="127.0.0.1",
                         help="interface to serve the dashboard on; 0.0.0.0 lets other "
                              "machines open it, with no password (default: 127.0.0.1, "
@@ -86,7 +88,11 @@ def main_cli():
     parser.add_argument("--open-log", metavar="FILE.btlog", type=Path,
                         help="show a saved FileLogger2 recording (and its FILE.bb.jsonl "
                              "blackboard, if present) instead of a robot")
-    args = parser.parse_args()
+    return parser
+
+
+def main_cli():
+    args = build_parser().parse_args()
 
     recording = None
     if args.open_log is None and args.record_buffer:

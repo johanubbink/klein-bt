@@ -11,8 +11,7 @@ vectors feed both frame lists into a ``KleinRecording.createStore()`` under gjs
 Functions the Python model has (``state_at_seq``, ``seq_at_time``,
 ``iter_records``, ``BlackboardTrack.at``) give their own expectations; the
 rest (``intervals``, ``timeAtSeq``, the cursor) are written out
-here in Python from their definitions in docs/architecture.md, "Browser
-model", and the Timeline's window (``window.js``) step by step from its
+here in Python on their own, not read from the JS, and the Timeline's window (``window.js``) step by step from its
 rules in "The Timeline view".
 
 Chunks are 8 records here, not 1024, so the vectors stay small: the browser

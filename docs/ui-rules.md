@@ -24,54 +24,116 @@ off for Auto. **Only the theme blocks contain colour literals**;
 `scripts/check.py` enforces it (§10.2), and `tests/unit/test_tokens.py`
 checks the contrast below and that the two Crisp blocks agree.
 
-**Type** (one size per role, no uppercase tracking):
-1. `--font-ui`: `system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`. No web fonts.
-2. `--font-mono`: `ui-monospace, "SF Mono", "Cascadia Mono", "DejaVu Sans Mono", monospace`, for keys, values, times, `#uid`, ports.
-3. `--fs-1` 11 px / 16: meta (uid, axis ticks, counts, tooltips).
-4. `--fs-2` 12 px / 16: default (controls, rows, values).
-5. `--fs-3` 14 px / 18, weight 600: emphasis (node names, the one view title).
-6. Weights 400 and 500 in chrome, 600 for emphasis only. Numbers always `tabular-nums`.
+The values, generated from the theme blocks (`scripts/docs.py`):
+
+<!-- gen:tokens -->
+**Type, size and motion** (both themes):
+
+| Token | Value | For |
+| --- | --- | --- |
+| `--font-ui` | `system-ui, -apple-system, "Segoe UI", Roboto, sans-serif` |  |
+| `--font-mono` | `ui-monospace, "SF Mono", "Cascadia Mono", "DejaVu Sans Mono", monospace` |  |
+| `--fs-1` | `11px` | meta: uid, ticks, counts, tooltips |
+| `--fs-2` | `12px` | default: controls, rows, values |
+| `--fs-3` | `14px` | emphasis: node names |
+| `--sp-1` | `4px` |  |
+| `--sp-2` | `8px` |  |
+| `--sp-3` | `12px` |  |
+| `--sp-4` | `16px` |  |
+| `--sp-6` | `24px` |  |
+| `--ctl` | `24px` | every button, field and segmented control |
+| `--row` | `22px` | list, table and Timeline rows |
+| `--bar` | `32px` | panel headers and the bottom bar |
+| `--r-1` | `4px` | controls |
+| `--r-2` | `6px` | nodes, popovers, panels |
+| `--t-fast` | `100ms` | a colour or state change |
+| `--t-move` | `200ms` | a fold, a layout change, a popover |
+| `--t-camera` | `300ms` | the camera |
+| `--fade` | `1.8s` | A change's fade: the blackboard row's (view.js BB_FADE). |
+| `--rail` | `40px` | The rail down the left edge (rail.js). |
+| `--sidebar-width` | `320px` | Set by splits.js: the sidebar's shown width (0 when folded), which the banner stack and the past's edge sit right of (--side). |
+| `--bar-row` | `40px` | The bar: 8 px, its 24 px row, its long strip's 8 px scrollbar. |
+| `--bar-edge` | `calc(var(--bar-row) + 1px)` |  |
+| `--zoom-strip` | `49px` | The zoomed-in strip above the bar in the Tree view, its border included: 8 px, its 24 px band, its 16 px row of ticks. |
+| `--split-side` | `620px` |  |
+| `--split-top` | `340px` |  |
+| `--inspector-width` | `300px` | The inspector's width, which the camera keeps clear while it is open (inspector.js). |
+| `--find-width` | `276px` | The search field's width (find.js), the same in both views. |
+
+**Colours** (Dim is `:root`, Crisp `:root[data-theme=light]`):
+
+| Token | Dim | Crisp | For |
+| --- | --- | --- | --- |
+| `--bg-color` | `#22272e` | `#eef1f5` | canvas, page |
+| `--panel-bg` | `#2b3139` | `#ffffff` | panels, popovers |
+| `--border-color` | `#444c56` | `#d0d7de` | around controls |
+| `--rule` | `#38404a` | `#e4e8ee` | between regions |
+| `--link-color` | `#6e7a88` | `#7d8590` | the tree's edges, and a fold's stub |
+| `--text-main` | `#d5dee8` | `#1f2328` | text |
+| `--text-muted` | `#aab5c1` | `#59636e` | secondary text |
+| `--text-faint` | `#909ca8` | `#656e78` | meta text, the overview's waveform |
+| `--accent` | `#5aa5f5` | `#0969da` | focus, selection, the cursor, the past, matches, changes |
+| `--color-IDLE` | `#949fac` | `#6e7781` | status: Idle |
+| `--color-RUNNING` | `#e0913a` | `#b35900` | status: Running |
+| `--color-SUCCESS` | `#4cb865` | `#1a7f37` | status: Success |
+| `--color-FAILURE` | `#f47a72` | `#cf222e` | status: Failure |
+| `--color-SKIPPED` | `#74a2f2` | `#0550ae` | status: Skipped |
+| `--rec` | `#d9837d` | `#b4434b` | the recorder's steady dot: a muted red, not Failure |
+| `--color-TRANSITION` | `#56606b` | `#afb8c1` | a "was X" outline |
+| `--on-status` | `#16191d` | `#ffffff` | a glyph or word on a filled status mark |
+| `--type-Control` | `#c4b5fd` | `#6639ba` | category glyph only |
+| `--type-Decorator` | `#f6d06a` | `#7d4e00` | category glyph only |
+| `--type-Condition` | `#6ce0cc` | `#0b6e66` | category glyph only |
+| `--type-Action` | `#cbd5e1` | `#424a53` | category glyph only |
+| `--type-SubTree` | `#f4a6d0` | `#a3306f` | category glyph only, and the SubTree ring |
+| `--subtree-fill-0` | `#323943` | `#ffffff` | every node's body |
+| `--subtree-fill-1` | `#41394a` | `#fbf0f6` | Timeline section, depth 1 |
+| `--subtree-fill-2` | `#4f3f57` | `#f6e1ee` | Timeline section, depth 2 |
+| `--subtree-fill-3` | `#5c4563` | `#f0d2e5` | Timeline section, depth 3 |
+| `--shadow` | `rgba(0, 0, 0, 0.35)` | `rgba(31, 35, 40, 0.12)` | popovers |
+
+**Derived** (`color-mix` of the above, both themes):
+
+| Token | Value | For |
+| --- | --- | --- |
+| `--hover` | `color-mix(in srgb, var(--text-main) 7%, transparent)` |  |
+| `--pressed` | `color-mix(in srgb, var(--text-main) 12%, transparent)` |  |
+| `--selected` | `color-mix(in srgb, var(--accent) 16%, transparent)` |  |
+| `--changed` | `var(--accent)` | A blackboard value that just changed. |
+| `--node-fill` | `var(--subtree-fill-0)` |  |
+| `--live-bg` | `color-mix(in srgb, var(--color-SUCCESS) 16%, var(--panel-bg))` | The live box in Live and at a file's End (rules §2.5): success-tinted. |
+| `--live-line` | `color-mix(in srgb, var(--color-SUCCESS) 35%, var(--panel-bg))` |  |
+| `--live-ink` | `color-mix(in srgb, var(--color-SUCCESS) 45%, var(--text-main))` |  |
+| `--cap-SUCCESS` | `color-mix(in srgb, var(--color-SUCCESS) 75%, var(--node-fill))` | A finished Success cap, toned down so Running and Failure dominate, yet dark enough (light enough in Dim) for its --on-status check. |
+| `--density` | `color-mix(in srgb, var(--text-faint) 30%, transparent)` | The overview's activity: an area and its line. |
+| `--density-line` | `color-mix(in srgb, var(--text-faint) 85%, transparent)` |  |
+| `--hatch` | `repeating-linear-gradient(135deg, color-mix(in srgb, var(--color-IDLE) 22%, transparent) 0 4px, transparent 4px 9px)` | Not recorded: the hatch of the Timeline's gap bands and the Log's "dropped" line, so "nothing here" reads the same in both tabs. |
+<!-- /gen:tokens -->
+
+**Type:** one size per role (`--fs-1` meta, `--fs-2` default, `--fs-3`
+emphasis, weight 600), no uppercase tracking, no web fonts; `--font-mono` for
+keys, values, times, `#uid` and ports. Weights 400 and 500 in chrome, 600 for
+emphasis only. Numbers always `tabular-nums`.
 
 **Size:**
-1. 4 px grid: `--sp-1` to `--sp-4` and `--sp-6` = 4, 8, 12, 16, 24 (no `--sp-5`). No other padding values.
-2. `--ctl` 24: every button, field and segmented control.
-3. `--row` 22: list, table and Timeline rows.
-4. `--bar` 32: panel headers and the bottom bar row. Nodes are 28 px.
-5. Radii: `--r-1` 4 for controls, `--r-2` 6 for nodes, popovers and panels, 999 px for dots and counts only.
-6. Lines: 1 px in chrome (`--rule` between regions, `--border-color` around controls); 1.5 px on the canvas (node outline, edges); 2 px for focus, selection and the running path only.
-7. Icons: 16 px Lucide geometry, 1.75 stroke, `currentColor`, inline SVG, ISC licence in a header comment. Status marks 14 px, category glyphs 12 px, both SVG. No Unicode glyphs or emoji as icons.
-8. Category glyphs point nowhere unless they mean flow: Action is a small filled square. Triangles and chevrons are reserved for folding.
+1. The 4 px grid, `--sp-*` (no `--sp-5`). No other padding values.
+2. `--ctl` for every button, field and segmented control; `--row` for list,
+   table and Timeline rows; `--bar` for panel headers and the bottom bar row.
+   Nodes are 28 px, a layout constant in `tree.js` (no `--node`).
+3. Radii: `--r-1` for controls, `--r-2` for nodes, popovers and panels, 999 px
+   for dots and counts only.
+4. Lines: 1 px in chrome (`--rule` between regions, `--border-color` around
+   controls); 1.5 px on the canvas (node outline, edges); 2 px for focus,
+   selection and the running path only.
+5. Icons: 16 px Lucide geometry, 1.75 stroke, `currentColor`, inline SVG, ISC
+   licence in a header comment. Status marks 14 px, category glyphs 12 px,
+   both SVG. No Unicode glyphs or emoji as icons.
+6. Category glyphs point nowhere unless they mean flow: Action is a small
+   filled square. Triangles and chevrons are reserved for folding.
 
-**Colour roles** (Crisp / Dim):
-
-| Role | Tokens | Crisp | Dim |
-|---|---|---|---|
-| Canvas, page | `--bg-color` | #eef1f5 | #22272e |
-| Panels, popovers | `--panel-bg` | #ffffff | #2b3139 |
-| Node body (neutral, every node) | `--node-fill` = `--subtree-fill-0` | #fff | #323943 |
-| Subtree region fill (the Timeline's sections; on the canvas a subtree shows by its SubTree card's ring alone) | `--subtree-fill-1..3` | #fbf0f6 → #f0d2e5 | #41394a → #5c4563 |
-| Control border | `--border-color` | #d0d7de | #444c56 |
-| Region divider | `--rule` | #e4e8ee | #38404a |
-| Edges, fold stub | `--link-color` | #7d8590 | #6e7a88 |
-| Text | `--text-main` / `--text-muted` / `--text-faint` | #1f2328 / #59636e / #656e78 | #d5dee8 / #aab5c1 / #909ca8 |
-| Accent | `--accent` | #0969da | #5aa5f5 |
-| Status | `--color-RUNNING/SUCCESS/FAILURE/SKIPPED/IDLE` | #b35900 #1a7f37 #cf222e #0550ae #6e7781 | #e0913a #4cb865 #f47a72 #74a2f2 #949fac |
-| "was X" outline | `--color-TRANSITION` | #afb8c1 | #56606b |
-| Glyph on a filled mark | `--on-status` | #ffffff | #16191d |
-| Category ink | `--type-Control/Decorator/Condition/Action/SubTree` | #6639ba #7d4e00 #0b6e66 #424a53 #a3306f | #c4b5fd #f6d06a #6ce0cc #cbd5e1 #f4a6d0 |
-| Popover shadow | `--shadow` | rgba(31,35,40,.12) | rgba(0,0,0,.35) |
-
-Derived (shared by both themes, `color-mix` of the above): `--hover` = text
-7 %, `--pressed` = text 12 %, `--selected` = accent 16 %; `--changed` =
-`--accent`; `--cap-SUCCESS` = Success 75 % on `--node-fill` (so the
-`--on-status` check on it clears 3:1 in both themes); `--density` =
-`--text-faint` 30 %, `--density-line` = `--text-faint` 85 %; `--hatch` as today.
-
-- **Dropped:** `--font-symbol` (every glyph and chevron is an SVG icon); `--drawer-height` went with the drawer (the bar is `--bar`, and what it covers `--bar-edge`).
-- **Not tokens:** the node's 28 px height is a layout constant in `tree.js`, which places the cards, so there is no `--node`; gaps are hatched with `--hatch` alone (no separate `--hatch-ink` until something draws a hatch in SVG).
-- **Kept as is:** `--fade`, `--sidebar-width`. Existing token names stay; no renames.
-- **Retired:** the Classic theme (the old dark palette).
-- **Contrast:** every text and mark pair above meets 4.5:1 (text) or 3:1 (marks, density line) on its background in both themes.
+**Contrast:** every text and mark pair meets 4.5:1 (text) or 3:1 (marks, the
+density line) on its background in both themes (`tests/unit/test_tokens.py`).
+Gaps are hatched with `--hatch` alone. Existing token names stay; no renames.
 
 **Colour budget.** Only these may use saturated colour:
 1. Status: marks, node outlines, Timeline bars, failure pins, edges on the running path.
@@ -165,23 +227,54 @@ Rules:
 
 **Modifiers:** plain = next event; **Shift = next failure**; `[` `]` = next change of the selection. No Alt with arrows (Alt+← is browser Back).
 
-| Key | Action |
-|---|---|
-| ← / → (↑ / ↓ the same) | previous / next transition |
-| Shift+← / Shift+→ | previous / next failure |
-| `[` / `]` | previous / next change of the selected node or key |
-| Space | play / pause (a focused button keeps Space) |
-| Home / End | oldest / live (file: start / end) |
-| Esc | the chain in §5.6 |
-| F | follow the action (camera to the running node; Timeline view: the running rows unfolded and scrolled into view, the canvas's camera untouched) |
-| R | show everything in the current view (Tree: fit; Timeline: the whole recording) |
-| V | "What ran": fold the tree down to what ran in the zoomed-in strip's window (live: the last window; past/file: the window around the cursor). Ran = any status but Idle inside the window. Ran nodes and their ancestors stay open; every other container folds; the camera refits once. A second press with the same window changes nothing. The same in the Timeline view (the folds are shared) |
-| `/`, Ctrl/Cmd+F | focus search (Ctrl+F again in the field goes to the browser). One field, one query in both views: Search (ranked results) in the Tree view, Filter (the Timeline's and the Log's rows, by node or subtree name, with the same fuzzy matcher and smart case; `is:` filters nothing there) in the Timeline view |
-| Enter / Shift+Enter (in search) | next / previous match, which leaves the field (so n / N and every other key work at once) |
-| ↑ / ↓ (in search) | move through the list and preview |
-| n / N | next / previous match while a search is committed |
-| 1 / 2 | Tree view / Timeline view |
-| ? | the key sheet |
+The keys, generated from `KEYS` in `keys.js`, the table the `?` sheet is
+built from:
+
+<!-- gen:keys -->
+| Group | Keys | Action (the `?` sheet's words) |
+| --- | --- | --- |
+| Time | `←` `→` `↑` `↓` | Transition |
+| Time | `Shift+←` `Shift+→` | Failure |
+| Time | `[` `]` | Change |
+| Time | `Space` | Play, pause |
+| Time | `Home` | Oldest |
+| Time | `End` | Live |
+| Time | `Esc` | Close, clear, live |
+| Tree | `F` | Follow |
+| Tree | `R` | Show all |
+| Tree | `V` | What ran |
+| Tree | `1` | Tree |
+| Tree | `2` | Timeline |
+| Tree | `?` | Keys |
+| Search | `/` `Ctrl+F` | Search |
+| Search | `Enter` | Next match (in the search field) |
+| Search | `Shift+Enter` | Previous match (in the search field) |
+| Search | `↑` `↓` | Preview (in the search field) |
+| Search | `N` `Shift+N` | Next, previous |
+<!-- /gen:keys -->
+
+What some of them do exactly:
+- ←/→ (and ↑/↓) step through transitions; `[` `]` through the changes of the
+  selected node or key. Home/End: oldest/live (a file: start/end). Esc: the
+  chain in §5.6. Space keeps going to a focused button.
+- **F** follows the action: the camera to the running node; in the Timeline
+  view the running rows unfold and scroll into view, the canvas's camera
+  untouched.
+- **R** shows everything in the current view (Tree: fit; Timeline: the whole
+  recording).
+- **V**, "What ran", folds the tree down to what ran in the zoomed-in strip's
+  window (live: the last window; past/file: the window around the cursor).
+  Ran = any status but Idle inside the window. Ran nodes and their ancestors
+  stay open; every other container folds; the camera refits once. A second
+  press with the same window changes nothing. The same in the Timeline view
+  (the folds are shared).
+- **`/`, Ctrl/Cmd+F** focus search (Ctrl+F again in the field goes to the
+  browser). One field, one query in both views: Search (ranked results) in
+  the Tree view, Filter (the Timeline's and the Log's rows, by node or
+  subtree name, with the same fuzzy matcher and smart case; `is:` filters
+  nothing there) in the Timeline view. Enter / Shift+Enter in it go to the
+  next / previous match and leave the field, so n / N and every other key
+  work at once; ↑ / ↓ move through the list and preview.
 
 **Not bound:** T (theme lives in settings), P, `\` (merged into R), Ctrl+K, regex and case toggles, Alt+Enter.
 

@@ -1,7 +1,11 @@
 """Unit tests for klein.groot2_protocol — the shared wire-protocol constants,
 the NodeStatus decode rule and the node-category vocabulary."""
+import re
 import struct
 import unittest
+from pathlib import Path
+
+from klein import gateway, streaming
 
 from klein.groot2_protocol import (
     BUILTIN_CATEGORIES,
@@ -50,6 +54,32 @@ class ConstantsTest(unittest.TestCase):
         self.assertEqual(TREE_UUID_OFFSET, 6)
         self.assertEqual(TREE_UUID_SIZE, 16)
         self.assertEqual(REPLY_HEADER_SIZE, 22)
+
+    def test_protocol_doc_matches_the_constants(self):
+        # docs/protocol.md is written by hand; its tables and sizes are read
+        # back here, so the doc and groot2_protocol.py can't drift apart.
+        doc = (Path(__file__).resolve().parents[2] / "docs" / "protocol.md").read_text()
+        used = dict(re.findall(r"^\| (\w+)[^|]* \| `(\w)`[^|]* \|[^|]*\| ✅", doc, re.M))
+        self.assertEqual({name: ord(letter) for name, letter in used.items()},
+                         {"FULLTREE": REQ_FULLTREE, "STATUS": REQ_STATUS,
+                          "BLACKBOARD": REQ_BLACKBOARD, "TOGGLE_RECORDING": REQ_TOGGLE_RECORDING})
+        self.assertIn("`r` / `t`", doc)  # GET_TRANSITIONS shares TOGGLE_RECORDING's row
+        self.assertEqual(REQ_GET_TRANSITIONS, ord("t"))
+        self.assertIn(f"every {gateway.POLL_INTERVAL * 1000:.0f} ms", doc)
+        self.assertIn(f"every {gateway.BLACKBOARD_POLL_INTERVAL * 1000:.0f} ms", doc)
+        statuses = re.search(r"^\| 0–4 \| ([\w, ]+) \|", doc, re.M).group(1).split(", ")
+        self.assertEqual(statuses, [s.name for s in sorted(NodeStatus)])
+        self.assertIn(f"| ≥ {IDLE_TRANSITION} |", doc)
+        sizes = {"request header": f"{REQUEST_HEADER_SIZE}-byte little-endian\n`{HEADER_FORMAT}`",
+                 "reply header": f"Frame 0 is a {REPLY_HEADER_SIZE}-byte header",
+                 "tree UUID": f"{TREE_UUID_SIZE}-byte tree UUID",
+                 "status record": f"{STATUS_RECORD_SIZE}-byte little-endian `{STATUS_RECORD_FORMAT}`",
+                 "transition": f"list of {TRANSITION_RECORD_SIZE}-byte little-endian records",
+                 "records frame": f"`{streaming.RECORDS_HEADER_FORMAT}`, "
+                                  f"{struct.calcsize(streaming.RECORDS_HEADER_FORMAT)} bytes"}
+        for what, text in sizes.items():
+            with self.subTest(what):
+                self.assertIn(text, doc)
 
 
 class DecodeStatusTest(unittest.TestCase):

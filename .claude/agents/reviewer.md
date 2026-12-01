@@ -38,6 +38,10 @@ Read every changed hunk, with enough context to judge it. In order:
    can get into but not out of.
 2. **Docs drift**: `docs/` and `CLAUDE.md` still true, per the rules in
    `CLAUDE.md` (protocol mirrored in `docs/protocol.md`, CHANGELOG entry)?
+   Generated sections (`<!-- gen:NAME -->`) come from their sources, so
+   review the source instead: a new or changed module's header must open
+   with a clause that stands alone as its summary in the Layout list.
+   `scripts/check.py` fails on a stale section or a broken doc reference.
 3. **Tests**: does each new or changed test fail without the change? Check
    that for **new or changed tests only**, by reverting the relevant code
    hunk briefly (mutation). Tests should extend existing tables and scenarios,
@@ -51,7 +55,7 @@ Read every changed hunk, with enough context to judge it. In order:
      `CLAUDE.md`'s Layout list. Pure, DOM-free logic goes into the pure
      modules (`view.js`, `recording.js`, `cursor.js`, `window.js`, `keys.js`,
      or a new pure module) with gjs vectors, not into DOM modules. A new module is
-     justified and added to the Layout list.
+     justified, and its header summarises it for the Layout list.
    - **Deep modules, narrow interfaces:** a module exports a small interface
      that hides real work. Flag shallow pass-through wrappers, exports used
      only internally, and leaked internals that make callers depend on

@@ -67,36 +67,36 @@
     --border-color: #444c56;        /* around controls */
     --rule: #38404a;                /* between regions */
     --link-color: #6e7a88;          /* the tree's edges, and a fold's stub */
-    --text-main: #d5dee8;
-    --text-muted: #aab5c1;
-    --text-faint: #909ca8;
-    --accent: #5aa5f5;
+    --text-main: #d5dee8;           /* text */
+    --text-muted: #aab5c1;          /* secondary text */
+    --text-faint: #909ca8;          /* meta text, the overview's waveform */
+    --accent: #5aa5f5;              /* focus, selection, the cursor, the past, matches, changes */
 
     /* Behavior Tree status colours */
-    --color-IDLE: #949fac;
-    --color-RUNNING: #e0913a;
-    --color-SUCCESS: #4cb865;
-    --color-FAILURE: #f47a72;
-    --color-SKIPPED: #74a2f2;
+    --color-IDLE: #949fac;          /* status: Idle */
+    --color-RUNNING: #e0913a;       /* status: Running */
+    --color-SUCCESS: #4cb865;       /* status: Success */
+    --color-FAILURE: #f47a72;       /* status: Failure */
+    --color-SKIPPED: #74a2f2;       /* status: Skipped */
     --rec: #d9837d;                 /* the recorder's steady dot: a muted red, not Failure */
     --color-TRANSITION: #56606b;    /* a "was X" outline */
     --on-status: #16191d;           /* a glyph or word on a filled status mark */
 
     /* Node type ink, the *category* channel: on the glyph only. */
-    --type-Control: #c4b5fd;
-    --type-Decorator: #f6d06a;
-    --type-Condition: #6ce0cc;
-    --type-Action: #cbd5e1;
-    --type-SubTree: #f4a6d0;
+    --type-Control: #c4b5fd;        /* category glyph only */
+    --type-Decorator: #f6d06a;      /* category glyph only */
+    --type-Condition: #6ce0cc;      /* category glyph only */
+    --type-Action: #cbd5e1;         /* category glyph only */
+    --type-SubTree: #f4a6d0;        /* category glyph only, and the SubTree ring */
 
     /* Subtree nesting, the *region* channel: each step tinted further toward
        the SubTree pink, three steps at most; 0 is every other node's body. */
-    --subtree-fill-0: #323943;
-    --subtree-fill-1: #41394a;
-    --subtree-fill-2: #4f3f57;
-    --subtree-fill-3: #5c4563;
+    --subtree-fill-0: #323943;      /* every node's body */
+    --subtree-fill-1: #41394a;      /* Timeline section, depth 1 */
+    --subtree-fill-2: #4f3f57;      /* Timeline section, depth 2 */
+    --subtree-fill-3: #5c4563;      /* Timeline section, depth 3 */
 
-    --shadow: rgba(0, 0, 0, 0.35);
+    --shadow: rgba(0, 0, 0, 0.35);  /* popovers */
 }
 
 /* Crisp: light, chosen in the settings... */

@@ -29,8 +29,9 @@ jobs:
         run: python -m unittest discover -s tests/smoke -t .
 
   check:
-    # Lint + complexity (scripts/check.py). On a PR the complexity limits are
-    # a ratchet against the base branch, so it needs the history.
+    # Lint, complexity and docs (scripts/check.py). On a PR the complexity
+    # limits are a ratchet against the base branch, so it needs the history;
+    # docs.py reads the CLI's flags, so klein itself is installed too.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -40,8 +41,8 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install the check tools
-        run: python -m pip install --upgrade pip ruff complexipy lizard
-      - name: Lint and complexity
+        run: python -m pip install --upgrade pip ruff complexipy lizard .
+      - name: Lint, complexity and docs
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             python scripts/check.py --diff "origin/${{ github.base_ref }}"

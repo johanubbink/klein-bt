@@ -12,6 +12,7 @@ browser dashboard.
   (`groot_zmq_*_port`, 5555/5556) are Groot v1 / BT.CPP v3, a different protocol.
 - `docs/architecture.md` — gateway design: one REQ socket + two pollers,
   subtree unrolling, single-port HTTP + WebSocket serving.
+- `docs/usage.md` — the user guide: flags, both views, recording, the mock.
 - `docs/testing.md` — the test tiers, the harness, and the lint and
   complexity gate.
 - `docs/ui-rules.md` — the dashboard's UI rules (tokens, components,
@@ -20,75 +21,80 @@ browser dashboard.
 
 ## Layout
 
-- `klein/groot2_protocol.py` — protocol constants + reply decoding (status,
-  transitions, blackboards); the single source of truth shared by gateway
-  (decode) and mock robot (encode).
-- `klein/layout.py` — FULLTREE XML -> `parse_layout` -> one frozen `TreeLayout`
-  (the unrolled tree, uids, ports, categories, blackboard names); pure.
-- `klein/robot_link.py` — `RobotLink`, the one REQ socket to the robot (lock,
-  timeout, re-creation, request headers): a `Reply`, or `RobotTimeout` /
-  `RobotRefused`. Tests pass a fake as `KleinGateway(..., link=)`.
-- `klein/gateway.py` — the gateway process: the handshake, the two pollers
-  driving the recorder, the robot frame, the WebSocket and `run()`.
-- `klein/recorder.py` — the recording session: `Recorder` arms segments
-  (`r start` + S baseline), drains `t`, overflow/outage gaps, a publisher that
-  can't record.
-- `klein/routes.py` — the plain-HTTP side of the port: every file in `static/`,
-  the `/log*` downloads incl. `/log.zip`, `/debug/state`.
-- `klein/cli.py` — the `klein-bt` CLI: its flags and startup banner.
-- `klein/recording.py` — the recording model: segments, 1024-record chunks with
-  keyframes, `state_at`, blackboard track, tree runs, eviction (named
-  policies) and size caps.
-- `klein/btlog.py` — FileLogger2 `.btlog` read/write, per-run export,
-  `.bb.jsonl` blackboard sidecar, `load_btlog` for an opened file.
-- `klein/streaming.py` — streams the recording to browsers (backfill, then
-  incremental binary record frames).
-- `klein/mock_robot.py` — fake publisher (`klein-bt-mock`) for robot-free runs:
-  `ScriptedPublisher` / `ReplayPublisher` and a socket-free `handle()`.
-- `klein/mock_barista.py` — the mock's default tree, a robot barista (76 nodes,
-  Rinse used twice), and the small tick interpreter that writes its script
-  from a table of orders; no wire code.
-- `klein/static/` — dashboard, native ES modules, no build step: `index.html`
-  sets the theme and loads D3, then `app.js` (the root: the hooks, `render`, the one key listener, the one
-  selection, and the one "Page globals" block the tests and scripts use), which imports the rest:
-  `tree.js` (the canvas: cards, gestures, folds (the one fold set)), `camera.js` (its pan, zoom and
-  camera moves, aimed at the visible part of the canvas), `cardtext.js` (its
-  cards' text measure and a search's matches on them), `icons.js` (its
-  status and category marks and the buttons' icons as SVG strings, Lucide
-  geometry, ISC header), `inspector.js` (the selected node's or key's panel),
-  `rail.js` (the rail: Tree and Timeline views) over `views.js` (which view is
-  shown, for the modules that paint in one), `settings.js` and
-  `keysheet.js` (the rail's theme/layout and `?` popovers), `recorder.js`
-  (the rail's recorder and Save), `connection.js` (the WebSocket, the two
-  links, the waiting line), `banners.js`, `frames.js` (the latest frames),
-  `blackboard.js` (the Blackboard panel: boards, key rows, key-card links),
-  `find.js` (the search field, top right: its list and keys), `renderers.js`, `ui.js`
-  (toolkit: drag, panes, writes, storage, where the focus is for the keys), `log.js` (the Log: the Timeline's window's rows, top left of the Timeline view),
-  `bar.js` (the bottom bar: the transport with its failure buttons, the live box, − 30 s +, the
-  cursor keys' actions), `timeline.js` (the Timeline view's Timeline: painting
-  and gestures) over `rows.js` (its rows and reveal; the folds are the canvas's, one set with the tree map) and
-  `tracks.js` (bars, bands, axis), `treemap.js` (the Timeline view's tree map, top right, the inspector docked beside it; folded nodes as +N pills), `splits.js` (the splitters, sizes kept per browser: the sidebar's edge, which folds it, and the Timeline view's two, Log | map and top | Timeline),
-  `overview.js` (the overview strips: the bar's long strip and the zoomed-in one) over `scrollbar.js` (the long strip's scrollbar) and `flag.js` (the cursor flag, painted in the zoomed-in strip's ticks and the Timeline's ruler). Pure,
-  DOM-free and checked by gjs vectors: `recording.js` + `cursor.js` (browser
-  mirror of the recording and the fold set's ids (`foldedIds`), and the shared cursor, with `[` / `]`'s steps), `window.js` (the Timeline's
-  window and a typed length, `parseSpan`; where the bar's long strip lies: `longStrip`, with `stripWindow` its scrollbar read backwards), `view.js` (what a render shows, blackboard marks, the Timeline's
-  window contents and key levels, the Log's anchor, the Log's window rows, the splitters' sizes, card widths, first
-  folds, fold rings and tooltips, the running path, matches below a fold, a node's ports with their values, where the cursor flag sits (`flagPlace`)), `facts.js` (the inspector's activity strip and facts line: `nodeActivity`, `nodeFacts`, `keyActivity`, `keyFacts`, `keyKind`), `keys.js` (the key table, what a
-  press means and the `?` sheet: `chord`, `resolve`, `sheet`), `format.js`
-  (the words for elapsed times, durations, lengths and counts; `escapeHtml`), `search.js`
-  (what a query finds: the fuzzy matcher, ranked results, the Timeline's
-  filter), `findlist.js` (the search list's markup and ↑ / ↓), `lanes.js` (the Timeline's lanes and the inspector's strips as markup), `words.js`
-  (what is kept, the strips' tooltip, a Log row's change),
-  `selection.js` (the one selection: a
-  click, the double-click that undoes it). `styles.css` (the Dim and Crisp theme blocks: all
-  UI colours come from them), vendored D3.
-- `scripts/` — dev tools: `check.py` (lint + complexity gate).
+Generated from each module's header (`scripts/docs.py`): its first clause is
+the module's one-line summary, so write that clause to stand alone.
+
+<!-- gen:modules -->
+- `klein/btlog.py` — FileLogger2 `.btlog` files, read and written in memory.
+- `klein/cli.py` — the `klein-bt` command: parse the flags, build the gateway.
+- `klein/gateway.py` — ZeroMQ→WebSocket telemetry gateway for BehaviorTree.CPP v4.
+- `klein/groot2_protocol.py` — the Groot2 publisher wire protocol.
+- `klein/layout.py` — a FULLTREE reply's XML, unrolled into the dashboard's tree.
+- `klein/mock_barista.py` — the robot barista, `klein-bt-mock`'s default tree.
+- `klein/mock_robot.py` — a fake BehaviorTree.CPP Groot2 publisher for testing klein.
+- `klein/recorder.py` — the recording session: one publisher, recorded into a `Recording`.
+- `klein/recording.py` — the in-memory recording of a robot's transitions.
+- `klein/robot_link.py` — the one ZeroMQ REQ socket to a Groot2 publisher.
+- `klein/routes.py` — the plain-HTTP side of the gateway's one port.
+- `klein/streaming.py` — the recording, streamed to dashboards over the WebSocket.
+- `klein/static/` — the dashboard, native ES modules, no build step; `index.html` sets the theme and loads D3, then `app.js`:
+  - `app.js` — the dashboard's entry point and composition root.
+  - `banners.js` — one stack of banners along the top of the canvas.
+  - `bar.js` — the bottom bar, one row: the transport.
+  - `blackboard.js` — the Blackboard panel, the sidebar's one panel.
+  - `camera.js` — the tree canvas's camera: pan and zoom by hand, and every move the dashboard makes.
+  - `cardtext.js` — the text on the canvas's cards.
+  - `connection.js` — the two links the dashboard depends on.
+  - `cursor.js` — the shared cursor: which moment of a recording the dashboard shows.
+  - `facts.js` — the inspector's activity strip and facts line, decided without the DOM.
+  - `find.js` — the search field, top right in both views, at one place that never moves.
+  - `findlist.js` — the search field's list as markup.
+  - `flag.js` — the cursor flag in a row of tick labels.
+  - `format.js` — the words the dashboard writes times, lengths, counts and sizes in.
+  - `frames.js` — the latest frames, for when there is no recording to show.
+  - `icons.js` — klein's marks as SVG markup: the category glyph a node wears.
+  - `inspector.js` — the inspector: a panel on the right, from below the top strip down to the bar.
+  - `keys.js` — the dashboard's keys: one table of what each key does.
+  - `keysheet.js` — the key sheet (?), the rail's popover that lists the keys.
+  - `lanes.js` — the Timeline's lanes as markup.
+  - `log.js` — the Log, the Timeline view's top left pane.
+  - `overview.js` — the overview strips: create(el, {zoomed}) makes one in el.
+  - `rail.js` — the rail down the window's left edge.
+  - `recorder.js` — the rail's recorder: a stack of fixed height above the key sheet and the settings, the same in every mode.
+  - `recording.js` — the browser's mirror of the gateway's Recording.
+  - `renderers.js` — how a blackboard value is turned into something readable.
+  - `rows.js` — the Timeline's rows (timeline.js paints their tracks).
+  - `scrollbar.js` — the long strip's scrollbar, in the 8 px under the bar's overview strip.
+  - `search.js` — what a query finds: klein's own fuzzy matcher.
+  - `selection.js` — the one selection the dashboard shares.
+  - `settings.js` — the settings, the rail's popover with the reader's two choices.
+  - `splits.js` — the dashboard's splitters, each a pane.
+  - `timeline.js` — the Timeline, the top of the Timeline view.
+  - `tracks.js` — what the Timeline draws along its time axis for the window shown.
+  - `tree.js` — the tree canvas: a card per node of the tree shown.
+  - `treemap.js` — the tree map, the Timeline view's top right pane, beside the Log.
+  - `ui.js` — the dashboard's toolkit: the DOM helpers every view uses.
+  - `view.js` — what the dashboard shows, decided without the DOM.
+  - `views.js` — which of the two views is shown, "tree" or "timeline", kept across visits.
+  - `window.js` — the Timeline's window: the stretch of the recording it shows.
+  - `words.js` — the dashboard's sentences about a recording, where format.js words one number.
+<!-- /gen:modules -->
+
+- `klein/static/styles.css` — the Dim and Crisp theme blocks (all UI colours
+  come from them), then the components; `d3.v7.min.js` is vendored.
+- The DOM-free modules (their headers say so) are checked by gjs vectors
+  (`tests/make_vectors.py`); `groot2_protocol.py` is the one source of the
+  wire format, shared by the gateway (decode) and the mock (encode).
+- `scripts/` — dev tools: `check.py` (lint, complexity, colour literals and
+  `docs.py --check`) and `docs.py` (the generated doc sections, and every
+  reference to a doc's section checked).
 - `tests/` — stdlib unittest, one directory per tier: `unit/` (in-process),
   `smoke/` (one end-to-end run), `integration/` (real robots and gateways),
   `ui/` (Playwright + Chrome); `harness/` (robot targets, probes, oracles),
   `run.py` (parallel runner).
 - `.claude/` — shared Claude Code setup: the `implementer` and `reviewer`
-  agents, and a hook that runs ruff on every Python file Claude edits.
+  agents, and two hooks on every file Claude edits: ruff on Python, and
+  `scripts/docs.py` to regenerate the doc sections.
 
 ## Working on it
 
@@ -112,7 +118,11 @@ browser dashboard.
 - Protocol questions are settled by the BehaviorTree.CPP source
   (`src/loggers/groot2_publisher.cpp`), not by guessing.
 - When the protocol or gateway design changes, update `docs/` in the same
-  change; `groot2_protocol.py` and the docs must not drift apart.
+  change; `groot2_protocol.py` and the docs must not drift apart
+  (`tests/unit/test_protocol.py` checks protocol.md's tables).
+- Generated doc sections (`<!-- gen:NAME -->`) are rewritten by
+  `scripts/docs.py`: change the source (a module header, a docstring,
+  `KEYS`, a token, a CLI flag), not the section.
 - User-visible changes get a line under `## [Unreleased]` in `CHANGELOG.md`.
 - Dashboard feature modules don't import each other; `app.js` connects them
   through hooks.

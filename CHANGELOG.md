@@ -6,6 +6,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-01
+
+### Docs
+- A shorter README, with ROS 2 / Nav2 setup; the full guide moves to `docs/usage.md`.
+- `docs/architecture.md` keeps the design, not a walk through the code.
+- Generated doc sections (module list, flags, keys, tokens, test harness) and checked doc references: `scripts/docs.py`, run by `scripts/check.py` and a Claude Code hook.
+
 ## [0.9.0] - 2026-12-01
 
 A redesign of the dashboard.
@@ -341,7 +348,8 @@ Initial release.
   and the WebSocket.
 - `klein-bt-mock`: a fake Groot2 publisher for running without a robot.
 
-[Unreleased]: https://github.com/johanubbink/klein-bt/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/johanubbink/klein-bt/compare/v0.9.1...HEAD
+[0.9.1]: https://github.com/johanubbink/klein-bt/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/johanubbink/klein-bt/compare/v0.8.2...v0.9.0
 [0.8.2]: https://github.com/johanubbink/klein-bt/compare/v0.8.1...v0.8.2
 [0.8.1]: https://github.com/johanubbink/klein-bt/compare/v0.8.0...v0.8.1

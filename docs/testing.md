@@ -117,11 +117,24 @@ One interface: `start()`, `stop()`, `port`, `ground_truth()`, context manager.
 Ground truth is always what the robot did, from the robot's side, as
 `[(absolute_us, uid, live_status)]`, never anything klein reported.
 
-| Target | What runs | Ground truth |
-| --- | --- | --- |
-| `MockTarget(tree, switch_every)` | `klein.mock_robot`, on CrossDoor unless `tree` names another (`None`: the mock's own default, the barista); `restart()` gives a new publisher on the same port | the mock's `--truth-log` (every transition, recording or not, plus a `# publisher` line per start/swap/restart) |
-| `ReplayTarget(path)` | the mock in `--replay FILE.btlog` mode: the file's tree and transitions, re-emitted in real time, looping | the same truth log |
-| `T11Target()` | BehaviorTree.CPP's real `t11_groot_howto`, port-argument copy built by `build_t11.sh` into `tests/harness/.build/` (cached), in a temp cwd | its own FileLogger2 `t11_groot_howto.btlog`, whole records only |
+<!-- gen:targets -->
+- `terminate(proc, grace=3.0)`
+- `scratch_dir(owner, prefix)`: A temp directory removed when `owner` is garbage-collected (or at exit).
+- `repo_env()`: An environment whose `python -m klein.…` imports this checkout.
+- `spawn(argv, log_path, cwd=REPO_ROOT, env=None)`: Start a tracked subprocess with stdout+stderr going to `log_path`.
+- `free_port(pair=False)`: A TCP port free right now on 127.0.0.1 (and `port + 1` too, if `pair`).
+- `robot_request(port, request_type, payload=None, timeout=1.0)`: One Groot2 request straight to a publisher; returns the reply frames.
+- `wait_for_robot(port, proc=None, timeout=10.0, log_path=None)`: Block until a publisher on `port` answers FULLTREE; returns its XML.
+- `launch(owner, argv_for, pick_port, cwd=REPO_ROOT, env=None, ready=None)`: Spawn `argv_for(port)` and wait for `ready(port, proc)`, retrying with a fresh port when the process lost its port to someone else.
+- **`Process()`**: A tracked subprocess on a free port: `port`, `proc`, `log()`, `stop()`, and a context manager that starts it and stops it again. Methods: `start`, `stop`, `log`, `cleanup`.
+- **`Target()`**: Base: a publisher process with `start`/`stop`/`port`/`ground_truth`. Methods: `ground_truth`.
+- `read_truth_log(path)`: Parse a mock `--truth-log`: `([(abs_us, uid, status)], [publisher markers])`.
+- **`MockTarget(tree='crossdoor', switch_every=0, replay=None)`**: `klein.mock_robot` on a free port, with its `--truth-log` as ground truth. Methods: `start`, `restart`, `ground_truth`, `publishers`.
+- **`ReplayTarget(btlog_path)`**: The mock in `--replay` mode: a recorded `.btlog` served live, looping.
+- `find_btcpp()`: The BehaviorTree.CPP checkout: `$KLEIN_BTCPP_DIR`, or a `BehaviorTree.CPP` directory next to this repo or any parent of it.
+- `build_t11()`: Compile (or reuse) the port-argument t11; returns its path or raises SkipTest.
+- **`T11Target()`**: The real BehaviorTree.CPP `t11_groot_howto` (CrossDoor, looping forever). Methods: `start`, `btlog_bytes`, `ground_truth`.
+<!-- /gen:targets -->
 
 The live mock only advances on STATUS requests, so it makes no transitions
 unless something polls it. The mock's `r start` reply and its truth share one
@@ -131,130 +144,25 @@ Groot2 request on its own socket, for driving a target without klein.
 
 ### Probes — `probes.py`
 
-- **`WireTap(upstream_port)`**: a transparent TCP proxy that decodes ZMTP 3
-  both ways. Point klein at `tap.port`. Records every request (type, argument,
-  id, time, connection) with its reply (UUID, sizes, and decoded `status`,
-  `transitions` or `payload`). `request_sequence(ignore="B")` gives e.g.
-  `"TrSSt"`; `requests("r")` has each `arg`; `transitions()`, `wait_for()`.
-- **`GatewayProbe(robot_port, debug=False)`**: `python -m klein.cli` on a
-  free port; `restart()` gives a new gateway on the same port, and
-  `static_dir` (or `restart(static_dir=)`) serves a test's changed copy of
-  the dashboard. `fetch(path)`; `watch()` holds a dashboard WebSocket open
-  and collects frames; `debug_state()` reads `GET /debug/state`, which needs
-  `debug=True` (it 404s without `--debug`, and then returns `None`);
-  `require_debug_state()` skips instead. `poll_interval=0.01` launches the
-  same CLI with a faster status poll; the mock steps once per poll, so its
-  missions and swaps run ~10x faster while request timeouts stay real time.
-- **`BrowserProbe(url)`**: Playwright against the dashboard. `open()`,
-  `wait_for_nodes(count)` (that many cards, and no card or link left in a d3
-  transition; `unfold=True` also opens every fold it meets, with one
-  relayout (`KleinTree.unfoldAll()`), since a tree opens with its SubTree
-  cards folded, and `open(unfold=True)` and `unfold_all()` use it), `wait_connected()` (the bar's mode, `#tr-live[data-mode]`, says Live), `waiting_line()` (the canvas's line until a tree arrives), `nodes()` (each card's uid from its d3
-  datum, name, the state it is painted in, its `data-status` and
-  `data-from`, which `styles.css` paints the outline and cap by, the words
-  its cap says (`aria-label`: "Running", "was Success"), whether it wears
-  the selection's ring (`data-selected`), and its classes),
-  `state()` (`{uid: {status, from}}` as painted; a card whose cap's words
-  disagree with its paint gets a status naming that, so no oracle passes
-  it), `snapshot()` (cards, the last `status` frame the page received,
-  `statusCount`, the bar's mode and its connection words, and `kleinDebug`'s
-  `displayed`/`displaySource`, read in one JS task so they agree;
-  `painted=True` reads once no render is queued, so `displayed` is painted
-  from every frame `statusCount` counts, not an animation frame behind),
-  `status_frames(first, last)` (status frames by number; the page keeps the
-  latest 50, for checks that allow a poll of lag), `selection()` (the one
-  selection, the page global), `select(uid)` and `clear_selection()`,
-  `inspector()` (the inspector as shown, from
-  its data hooks: what it shows (`kind`), the name and what follows it
-  (`#uid`, or a key's board and its tooltip), ‹ › enabled, the
-  other-view button's view and tooltip, its box and whether it shows all
-  it holds; with a recording shown its strip (kind, window, box, shapes,
-  a current pin, the cursor's x) and facts (the lead, a node's ✓ ✕ counts
-  or a key's count of changes); for a node the uid, cap's words, path,
-  type and ports; for a key its value, detail, the uids of its writers
-  and readers and their marks' words; `None` while closed), `blackboard()` (the Blackboard panel
-  from its data hooks, `BOARDS`: the header's title and count, each
-  board's count, whether it is open and each key's value, the keys marked,
-  the rows fading, the selected key and the empty line; `BOARDS` is also a
-  part of other one-task reads), `board_row(board, key)`,
-  `board_row_in_view(board, key)`, `toggle_board(board)`, `card_box(uid)` (the card's body,
-  `data-part="card"`), `camera()` (the zoom transform `{x, y, k}`),
-  `on_canvas_background(at)`, `settle()` (no card, link or camera
-  transition left: `SETTLED`, the one copy of that check, also for a test
-  that waits for it together with something else), `klein_debug()`
-  (`window.kleinDebug()`), `click`, `click_card(uid, double=False)` (the
-  mouse on a card's middle), `click_key(board, key)` (a key row, then
-  the frame that paints it), `click_inspector_path(uid)`,
-  `click_inspector_link(uid)` (a key's writer or reader),
-  `click_inspector_open()`, `click_inspector_strip(t)` (a press where
-  time t is on the strip), `click_inspector_step(direction)` (‹ or ›),
-  `wheel(at, dx, dy, modifier)`, `drag`, `key`,
-  `key_acted(key)` (whether
-  the dashboard acted on a press: `preventDefault`ed it),
-  `focus_control(name)`, `click_control(name)` and `focus_released()` (the
-  panes' controls by what they are, `CONTROLS`, to put the focus where the
-  keys must still work; a setting opens the settings first, the filter
-  shows the Timeline view, the search the Tree view),
-  `timeline_rows()` (the Timeline's rows as listed: a node's uid or a
-  key's board and key, header, context, folded, its ringed `+N`, selected,
-  a selected key's link), `timeline_shapes()` (each row's shapes on screen
-  from their `data-shape`, with their status, and the row's middle),
-  `timeline_row(row)` and `click_row(row, part,
-  double)` (a row's label, chevron or `+N`), `timeline_row_box(uid)`,
-  `scroll_timeline(by)`, `timeline_on_top(uid)` (the row a sticky header
-  shows under the axis), `short_timeline(px)`, `treemap()` (the tree map's
-  dots: status, selected, link, hover, dim, name shown, fold pill; its lit
-  edges; its pane's box), `click_map(uid, part)` (a dot or its fold's pill)
-  and `hover_map(uid)`, `rows_in_view()` (the Log's rows in view: record,
-  node, time, filled, cursor, whole; how many Timeline rows show whole),
-  `hover_log_row(seg, seq)`, `click_log_row(seq, seg)` and
-  `click_log_row_in_view(nth)` (found and clicked in one task),
-  `search(text)` (the search field filled), `find()` (the field as shown:
-  query, list rows, active row, count, committed, chip, placeholder,
-  focus, box) and `card_search()` (per card: matched or not, opacity,
-  underlined characters, a +N hiding matches, the preview's outline),
-  `view(name)` and `shown_view()` (the Tree or the Timeline view, by its
-  rail icon), `rail_icon(view)` (its tooltip, aria-label and pressed
-  state), `toggle_panel(panel)` (the Tree view's side panel by its rail
-  icon again, or the Timeline view's top by a double-click on its
-  splitter) and `panel_size(panel)` (the sidebar, the Log's width, the
-  top's height),
-  `popover()`, `toggle_popover(name)` and `popover_boxes()` (the key sheet
-  or the settings, and where it sits by its button), `setting(name)`,
-  `set_setting(setting, value)`, `set_layout(value)` and `tree_layout()`
-  (a choice in the settings, as shown and as a person makes it), `bar()`
-  (the mode, the live box's state, word and tooltip, the time shown and its
-  tooltip, whether the live box acts, the window's length, the transport's
-  failure buttons (off or on, tooltip, red), the past's edge and the boxes of the bar's parts;
-  tests read the time shown only there, through `SHOWN_TIME` /
-  `SHOWN_TIME_TIP` or `flag()` (the shown view's cursor flag, its
-  `[data-time]` hook: text, tooltip, side, view and boxes; `None` live and
-  offline)), `wait_live_title_change(title)` (until the live box's tooltip
-  moves on), `scrollbar(shown)` (the long strip's scrollbar: shown, its
-  track and thumb; `shown=True` waits for it to fade in),
-  `zoom_buttons()` and `click_zoom(name)` (the Tree canvas's − ⤢ +: each
-  button's tooltip and disabled state, the group's box and the boxes it
-  stays clear of),
-  `type_span(text, key)` (the window's length typed into the bar, then Enter
-  or Esc), `recorder()` (the rail's recorder: state, mark, whether it is the
-  recorder's red, tooltip, Save, rows and boxes), `banners()` (key, text, whether it fades),
-  `overview()` (both strips as drawn, from their `data-part` and
-  `data-mark` hooks, with the Timeline's debug), `strip_box(where)`,
-  `hover_strip(where, x)`, `strip_tip(where, x=None)` and `strips_bare()`
-  (a strip, `"bar"` or `"zoomed"`, its tooltip and its empty state), and
-  `screenshot(group, name)`. `new_page(init_script)` opens another page of
-  the same browser as a probe of its own (storage that throws, say),
-  ended with `close()`. Also `open(fresh=True)` (localStorage cleared
-  first: the default panels, view and settings), `next_frame()` (the next frame
-  painted), `go_live()`, `feed(frames)` (recording frames, as
-  `klein.streaming` makes them, straight into the page's store),
-  `value_summaries(boards)` (how the blackboard panel prints each value) and
-  `page_errors()`. The browser reports a dark system (the theme's Auto shows
-  Dim) unless `KLEIN_COLOR_SCHEME=light`, which runs the UI tests in Crisp
-  and saves their screenshots as `<name>-light.png`; `probes.THEME` reads the
-  theme a page shows (`"dark"` or `"light"`), and `PARSED_THEME` the
-  `data-theme` it had once parsed, before any module ran (with the init
-  script `RECORD_PARSED_THEME`).
+Each probe owns its DOM or wire knowledge; a test calls its methods. The
+index below is generated from their docstrings, which say the details
+(what a read returns, what a wait waits for).
+
+The browser reports a dark system (the theme's Auto shows Dim) unless
+`KLEIN_COLOR_SCHEME=light`, which runs the UI tests in Crisp and saves
+their screenshots as `<name>-light.png`. Module-level page snippets
+(`SETTLED`, `SHOWN_TIME`, `BOARDS`, `CONTROLS`, `THEME`, …) are the one
+copy of each read, for tests that combine it with another in one JS task.
+
+<!-- gen:probes -->
+- `decode_message(direction, frames)`: One ZMTP message (all frames up to MORE=0) as a Groot2 record dict.
+- **`WireTap(upstream_port)`**: A transparent TCP proxy in front of a robot that logs every Groot2 message. Methods: `start`, `stop`, `messages`, `requests`, `request_sequence`, `transitions`, `wait_for`.
+- **`GatewayProbe(robot_port, debug=False, extra_args=(), poll_interval=None, static_dir=None)`**: klein's gateway as a subprocess (`python -m klein.cli`) on a free port. Methods: `url`, `start`, `restart`, `fetch`, `debug_state`, `require_debug_state`, `watch`.
+- **`DashboardSocket(url)`**: A WebSocket to the gateway, collecting frames on a background thread. Methods: `of_type`, `wait_for`.
+- `label_to_state(label)`: A card cap's words as `{"status", "from"}`: "Running" is RUNNING, "was Success" is IDLE-from-SUCCESS.
+- `card_state(node)`: A card's state as painted (`nodes()`'s `status` and `from`), or, when its cap's words say otherwise, a status naming the disagreement, so no oracle can pass it.
+- **`BrowserProbe(base_url, viewport=(1400, 900))`**: The dashboard in a real headless browser, via Playwright's sync API. Methods: `start`, `new_page`, `close`, `stop`, `open`, `unfold_all`, `next_frame`, `go_live`, `feed`, `page_errors`, `wait_for_nodes`, `wait_connected`, `wait_for_status_frames`, `nodes`, `state`, `snapshot`, `status_frames`, `value_summaries`, `selection`, `select`, `clear_selection`, `inspector`, `blackboard`, `board_row`, `click_log_row`, `click_log_row_in_view`, `board_row_in_view`, `toggle_board`, `click_key`, `timeline_rows`, `short_timeline`, `timeline_row_box`, `scroll_timeline`, `timeline_on_top`, `timeline_shapes`, `timeline_row`, `click_row`, `rows_in_view`, `hover_log_row`, `treemap`, `click_map`, `hover_map`, `on_canvas_background`, `card_box`, `camera`, `klein_debug`, `card`, `click`, `click_card`, `click_inspector_path`, `click_inspector_link`, `click_inspector_open`, `click_inspector_strip`, `click_inspector_step`, `wheel`, `drag`, `key`, `key_acted`, `focus_control`, `click_control`, `waiting_line`, `search`, `find`, `card_search`, `shown_view`, `view`, `toggle_panel`, `panel_size`, `tree_layout`, `popover`, `toggle_popover`, `popover_boxes`, `bar`, `flag`, `scrollbar`, `zoom_buttons`, `click_zoom`, `wait_live_title_change`, `type_span`, `recorder`, `overview`, `strip_box`, `hover_strip`, `strip_tip`, `strips_bare`, `banners`, `rail_icon`, `setting`, `set_setting`, `set_layout`, `focus_released`, `settle`, `wait_settled`, `screenshot`.
+<!-- /gen:probes -->
 
 `tests/ui/__init__.py`'s **`DashboardCase`** is the UI tests' base: class
 options `ROBOT` (`MockTarget` options, or another `ROBOT_CLASS`; `None` for
@@ -349,18 +257,14 @@ that explains a failure). `tests/unit/test_oracles.py` checks each one fails
 on known-bad input, since an oracle that wrongly passes would let every test
 that uses it pass silently.
 
-- `transitions_match(klein, truth, max_offset_us=50, from_time=None)`: same
-  (uid, status) sequence from klein's first record to its last, offset within
-  50 µs and constant (to 5 µs). `from_time` = klein's arm time: truth records
-  after it are owed, so a record dropped at the start fails too.
-- `state_matches(observed, reference, allow_was_vs_idle=True)`: node by node on
-  `{uid: {status, from}}`; "was X" and plain IDLE count as equal when allowed.
-- `state_in_frames(observed, frames)`: strictly equal to at least one of
-  `frames` (e.g. `status_frames(n - 1, n + 1)`, one poll either side).
-- `btlog_equivalent(a, b)`: version, first timestamp and XML equal, and
-  identical replayed state at every record time of either.
-- `request_sequence_matches(seq, pattern)`: full regex match over request
-  letters, e.g. `r"TrS(St)+"`.
+<!-- gen:oracles -->
+- **`OracleResult(ok, detail)`**: 
+- `transitions_match(klein_records, truth_records, max_offset_us=50, from_time=None)`: klein's recorded transitions equal the target's ground truth.
+- `state_matches(observed, reference, allow_was_vs_idle=True)`: Node-by-node equality of two `{uid: {"status", "from"}}` states.
+- `state_in_frames(observed, frames)`: `observed` equals (strictly, as `state_matches` without the was-vs-IDLE allowance) at least one of `frames`: status snapshots around the moment it was read, e.g.
+- `btlog_equivalent(a_bytes, b_bytes)`: Two `.btlog` files describe the same run.
+- `request_sequence_matches(seq, pattern)`: The whole request sequence, e.g.
+<!-- /gen:oracles -->
 
 `btlog_ref.py` is an independent `.btlog` reader/writer/replayer written from
 the BT.CPP sources, importing nothing from klein; `klein/btlog.py` is checked

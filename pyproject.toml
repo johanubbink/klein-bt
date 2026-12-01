@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "klein-bt"
-description = "Lightweight CLI telemetry dashboard for BehaviorTree.CPP v4 over ZeroMQ."
+description = "Live browser visualization for BehaviorTree.CPP v4 behavior trees (ROS 2, Nav2): tree status, blackboard, record and replay."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
@@ -12,7 +12,7 @@ license-files = ["LICENSE"]
 authors = [{ name = "Johan Ubbink", email = "25775970+johanubbink@users.noreply.github.com" }]
 keywords = [
     "behaviortree", "behaviortree.cpp", "btcpp", "behavior-tree", "behavior-trees",
-    "groot", "groot2", "ros2", "nav2", "robotics",
+    "groot", "groot2", "ros", "ros2", "nav2", "robotics", "behavior-tree-visualization",
     "zeromq", "telemetry", "monitoring", "debugger", "dashboard", "visualization",
 ]
 dynamic = ["version"]

@@ -1,4 +1,4 @@
-// bar.js — the bar (docs/ui-rules.md §7.8), one row: the transport
+// bar.js — the bottom bar (docs/ui-rules.md §7.8), one row: the transport
 // (oldest, previous failure, previous, play/pause, next, next failure; a
 // failure button off with no failure that way, its tooltip naming the one
 // it goes to: "Previous failure, 2 of 3 Shift+←"), the live box and

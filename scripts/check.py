@@ -1,7 +1,8 @@
 """Lint and complexity gate for klein: ruff on the Python, cognitive complexity
 (complexipy) on klein's own Python, cyclomatic complexity (lizard) on the
 dashboard's JS, and colour literals outside the theme blocks of styles.css
-(docs/ui-rules.md). Tools come from ``pip install -e '.[dev]'``; see
+(docs/ui-rules.md), and the docs' generated sections and references
+(scripts/docs.py --check). Tools come from ``pip install -e '.[dev]'``; see
 docs/testing.md, "Lint and complexity".
 
     .venv/bin/python scripts/check.py                 # ruff + hotspots + colour literals
@@ -12,7 +13,8 @@ limits (hotspots: candidates for a refactor, not failures). With ``--diff
 REF`` the complexity limits are a ratchet on the changed files: a function
 over its limit fails if it is new or got more complex than at the merge base
 with REF. Functions that got simpler are listed too. A colour literal outside
-the theme blocks fails in both modes.
+the theme blocks, a stale generated doc section or a broken doc reference
+fails in both modes.
 """
 import argparse
 import csv
@@ -207,6 +209,18 @@ def ratchet(ref):
     return not worse
 
 
+def docs():
+    """Fail on a stale generated doc section or a broken doc reference
+    (scripts/docs.py --check)."""
+    print("docs (scripts/docs.py --check):")
+    result = subprocess.run([sys.executable, str(ROOT / "scripts" / "docs.py"), "--check"],
+                            cwd=ROOT, capture_output=True, text=True)
+    print(result.stdout.rstrip() or "  ok: generated sections fresh, references resolve")
+    if result.returncode and result.stderr:
+        print(result.stderr.rstrip())
+    return result.returncode == 0
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--diff", metavar="REF",
@@ -218,6 +232,7 @@ def main():
     else:
         hotspots()
     ok = colours() and ok
+    ok = docs() and ok
     sys.exit(0 if ok else 1)
 
 

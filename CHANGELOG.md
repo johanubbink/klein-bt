@@ -6,6 +6,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Install
+- `.deb` packages for amd64 and arm64 on each GitHub Release: `sudo apt install ./klein-bt_<version>_<arch>.deb`, no Python or venv needed (each bundles its own Python under `/opt/klein-bt`).
+
 ## [0.9.1] - 2026-12-01
 
 ### Docs

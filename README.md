@@ -22,6 +22,14 @@ lightweight alternative to Groot2's monitor.
 uv tool install klein-bt    # or: pipx install klein-bt
 ```
 
+Or, on Debian or Ubuntu (amd64 or arm64) without Python, the `.deb` from a
+[release](https://github.com/johanubbink/klein-bt/releases): it bundles its
+own Python under `/opt/klein-bt`.
+
+```bash
+sudo apt install ./klein-bt_<version>_arm64.deb   # or _amd64
+```
+
 ## Run
 
 ```bash

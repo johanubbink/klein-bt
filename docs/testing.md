@@ -21,7 +21,10 @@ KLEIN_COLOR_SCHEME=light python tests/run.py tests/ui   # the browser in a light
 ```
 
 CI runs the unit and smoke tiers on every supported Python, with gjs on one of
-them. Run the integration and UI tiers before you push a change to the
+them. It also builds the `.deb` packages (`scripts/build_deb.py`) and installs
+each on its own architecture, amd64 and arm64, in an Ubuntu 20.04 container
+without Python, where `scripts/deb_smoke.sh` checks it records the mock robot,
+serves the dashboard and uninstalls cleanly. Run the integration and UI tiers before you push a change to the
 gateway, the recording or the dashboard.
 
 `tests/run.py` (stdlib only) runs each test class in its own worker process,

@@ -1,0 +1,47 @@
+name: Debian packages
+
+# klein's .deb for amd64 and arm64, each with its own Python bundled
+# (scripts/build_deb.py): both built on one runner, then each installed on its
+# own architecture, in a container without Python, and run against the mock
+# robot (scripts/deb_smoke.sh). Called by ci.yml and release.yml; the packages
+# are this run's "debs" artifact.
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Build the packages
+        run: python scripts/build_deb.py
+      - uses: actions/upload-artifact@v7
+        with:
+          name: debs
+          path: build/deb/*.deb
+          retention-days: 30
+
+  test:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-latest }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: debs
+          path: build/deb/
+      - name: Install and run on Ubuntu 20.04 (an old glibc, no Python)
+        run: |
+          docker run --rm -v "$PWD:/w" -w /w ubuntu:20.04 \
+            sh scripts/deb_smoke.sh build/deb/klein-bt_*_${{ matrix.arch }}.deb

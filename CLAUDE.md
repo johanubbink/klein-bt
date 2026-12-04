@@ -86,8 +86,10 @@ the module's one-line summary, so write that clause to stand alone.
   (`tests/make_vectors.py`); `groot2_protocol.py` is the one source of the
   wire format, shared by the gateway (decode) and the mock (encode).
 - `scripts/` — dev tools: `check.py` (lint, complexity, colour literals and
-  `docs.py --check`) and `docs.py` (the generated doc sections, and every
-  reference to a doc's section checked).
+  `docs.py --check`), `docs.py` (the generated doc sections, and every
+  reference to a doc's section checked), `build_deb.py` (the amd64 and arm64
+  `.deb`s, each bundling its own Python) and `deb_smoke.sh` (one installed
+  in a container without Python, run against the mock).
 - `tests/` — stdlib unittest, one directory per tier: `unit/` (in-process),
   `smoke/` (one end-to-end run), `integration/` (real robots and gateways),
   `ui/` (Playwright + Chrome); `harness/` (robot targets, probes, oracles),

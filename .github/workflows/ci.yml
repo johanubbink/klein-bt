@@ -62,3 +62,7 @@ jobs:
           python -m pip install --upgrade pip build twine
           python -m build
           python -m twine check dist/*
+
+  deb:
+    # The .deb packages, built and installed on amd64 and arm64.
+    uses: ./.github/workflows/deb.yml

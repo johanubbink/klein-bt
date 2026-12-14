@@ -392,3 +392,22 @@ the replay vectors out, to read a failure.
 `groot2_mock.btlog` (written by Groot2 against the mock, 616 records) and
 `t11_filelogger2.btlog` (the real t11's own FileLogger2, 90 records, two
 missions). See [`tests/fixtures/README.md`](../tests/fixtures/README.md).
+
+## README GIF — `scripts/make_gifs.py`
+
+The README's GIF, `assets/klein-demo.gif`, is made by a script, so it can be
+remade after a UI change. Opt-in and dev-only (Playwright from the dev extras,
+plus `ffmpeg`), not part of the suite; about a minute, most of it waiting:
+
+```bash
+python scripts/make_gifs.py          # --keep keeps the screenshots
+```
+
+It starts the barista mock (`klein-bt-mock`'s default tree) on port 1777 and a
+gateway, lets it record for 40 s (`--warm`) so the bar's strips have history,
+then films klein in a made-up browser outline: the Tree view (horizontal
+layout) for 10 s (`--seconds`), a drawn pointer clicking the rail's Timeline
+button, and the Timeline view for 10 s. Nothing else is touched and the real
+mouse leaves klein after the click, so nothing stays hovered. The mission is
+longer than the GIF, so it fades in and out to loop. `assets/klein-tree.png`
+and `assets/klein-timeline.png`, the stills in docs/usage.md, are not made by it.

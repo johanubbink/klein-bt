@@ -5,7 +5,7 @@ ROS 2 / Nav2 robots or plain C++. Watch which nodes run, succeed and fail,
 read the blackboard as it changes, and rewind or replay what happened: a
 lightweight alternative to Groot2's monitor.
 
-![klein's Tree view: a tree paused on a failure, the Blackboard on the left, the inspector on the right, and the recording's strips below](https://raw.githubusercontent.com/johanubbink/klein-bt/main/assets/klein-tree.png)
+![klein watching the barista mock live: the Tree view, the Blackboard on the left and the tree's statuses changing as it brews, then a click on the rail switches to the Timeline view, with the Log, the tree map, and each node's and key's activity scrolling by](https://raw.githubusercontent.com/johanubbink/klein-bt/main/assets/klein-demo.gif)
 
 - **Live tree:** every node's status as the robot ticks; big trees fold.
 - **Blackboard:** every subtree's values, which node writes and reads each key.

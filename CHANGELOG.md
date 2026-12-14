@@ -6,6 +6,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Docs
+- The README opens with a GIF of klein watching the barista mock, made by `scripts/make_gifs.py`.
+
 ## [0.9.1] - 2026-12-01
 
 ### Docs

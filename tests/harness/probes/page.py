@@ -47,7 +47,7 @@ _CAPTURE_WS = """
 # Every node card, straight from the DOM. The uid is read from the d3 datum the
 # card is bound to; everything else is what the user sees: the name, the
 # state the card is painted in (its data-status and data-from, which
-# styles.css paints the outline and the cap by) with the words its cap says,
+# canvas.css paints the outline and the cap by) with the words its cap says,
 # and whether it wears the selection's ring (data-selected).
 _READ_NODES = """
 () => [...document.querySelectorAll("#canvas g.node")].map((g) => {

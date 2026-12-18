@@ -1,0 +1,12 @@
+/* motion.css — reduced motion: the last stylesheet index.html loads, so it
+   overrides every animation and transition before it at equal specificity. */
+@media (prefers-reduced-motion: reduce) {
+    .bb-row[data-fresh]::before, .bb-row[data-fresh] .bb-value { animation: none; }
+    .bb-chevron .icon { transition: none; }
+    .node-rect { transition: none; }
+    .node .mk-arc, .fold-toggle.running .fold-pill { animation: none; }
+    .fold-toggle { transition: none; }
+    .node-rect.focused { animation: none; stroke: var(--accent); }
+    .banner, #popover { animation: none; }
+    .banner.leaving { transition: none; }
+}

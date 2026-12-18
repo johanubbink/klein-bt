@@ -1,0 +1,144 @@
+/* blackboard.css — the Blackboard panel in the sidebar. After rail.css in
+   the cascade (index.html). */
+/* ------------------------------------------------------------------ */
+/* The Blackboard panel (blackboard.js; rules §3, rows 11 and 13)       */
+/* ------------------------------------------------------------------ */
+/* One header (title, the keys' count, the collapse button) above the
+   boards, which scroll under it: a group per board, its header a list row
+   that folds it, then a 22 px list row per key, indented 14 px a level. */
+#sidebar .panel-header { color: var(--text-main); }
+#sidebar .panel-title { flex: none; }
+
+#bb-panel {
+    flex: 1;
+    min-height: 0;              /* let the flex child actually shrink and scroll */
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: var(--sp-1) 0 var(--sp-4);
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-color) transparent;
+}
+
+#bb-empty {
+    margin: 0;
+    padding: 0 var(--sp-3);
+    font: 400 var(--fs-2)/var(--row) var(--font-ui);
+    color: var(--text-muted);
+}
+
+.bb-group { --indent: calc(var(--sp-2) + var(--depth, 0) * 14px); }
+
+/* A board's header: chevron, the SubTree glyph (its category ink is the
+   glyph's alone, rules §2), the name, the key count at the end. */
+.bb-group-toggle {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-1);
+    width: 100%;
+    height: var(--row);
+    padding: 0 var(--sp-2) 0 var(--indent);
+    font: 500 var(--fs-2)/16px var(--font-ui);
+    text-align: left;
+    color: var(--text-main);
+    background: none;
+    border: 0;
+    cursor: pointer;
+}
+.bb-group-toggle:hover:not(:disabled) { background: var(--hover); }
+.bb-group-toggle:active:not(:disabled) { background: var(--pressed); }
+.bb-group-toggle:focus { outline: none; }
+.bb-group-toggle:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+
+.bb-group-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.bb-group-count {
+    flex: none;
+    font: 400 var(--fs-1)/16px var(--font-ui);
+    font-variant-numeric: tabular-nums;
+    color: var(--text-faint);
+}
+
+/* The fold chevron: points right when closed, down when open. */
+.bb-chevron { display: flex; flex: none; color: var(--text-muted); }
+.bb-chevron .icon { width: 12px; height: 12px; transition: transform var(--t-move) ease-out; }
+.bb-group-toggle[aria-expanded="true"] .bb-chevron .icon { transform: rotate(90deg); }
+
+/* A subtree whose ports are all remapped to its parent owns nothing. It keeps
+   its header so the list still mirrors the tree, but there is nothing to
+   open. */
+.bb-group.is-empty .bb-group-toggle { cursor: default; opacity: 0.4; }
+.bb-group.is-empty .bb-chevron { visibility: hidden; }
+
+/* A key's row: the key, then its value right-aligned, both mono. Its click
+   selects the key (aria-current: the --selected fill). */
+.bb-row {
+    position: relative;     /* for the change edge */
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    height: var(--row);
+    padding: 0 var(--sp-2) 0 calc(var(--indent) + 28px);   /* under the board's name */
+    font: 400 var(--fs-2)/16px var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--text-main);
+    cursor: pointer;
+}
+.bb-row:hover { background: var(--hover); }
+.bb-row[aria-current] { background: var(--selected); }
+.bb-row[data-match="no"] { opacity: 0.35; }        /* a search's non-match (find.js) */
+/* A hovered card's keys: an accent ring, no fill (a fill is the selection's). */
+.bb-row.linked { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent); }
+
+/* The key keeps at most 60 % so a value always shows; hover shows the rest. */
+.bb-key {
+    flex: 0 1 auto;
+    max-width: 60%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.bb-value {
+    flex: 1 1 0;
+    min-width: 0;
+    text-align: right;
+    color: var(--text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.bb-value.bb-unset { color: var(--text-faint); }
+
+/* A value that just changed: a 2 px edge left of the key and the value
+   in --changed, the accent. Live or playing, both fade out once over
+   --fade (data-fresh); paused on a moment, they hold while the change is
+   under one sample old (data-mark="changed"). A key that changes at nearly
+   every sample (data-mark="streaming") is not news each time: a steady dim
+   edge instead. */
+.bb-row::before {
+    content: "";
+    position: absolute;
+    left: calc(var(--indent) + 22px); top: 4px; bottom: 4px;
+    width: 2px;
+    border-radius: 1px;
+    background: var(--changed);
+    opacity: 0;
+}
+.bb-row[data-mark="changed"]::before { opacity: 1; }
+.bb-row[data-mark="changed"] .bb-value { color: var(--changed); }
+.bb-row[data-mark="streaming"]::before { opacity: 0.35; }
+@keyframes fade-out {
+    from { opacity: 1; }
+    to   { opacity: 0; }
+}
+@keyframes bb-fresh-text {
+    from { color: var(--changed); }
+}
+.bb-row[data-fresh]::before { animation: fade-out var(--fade) ease-in; }
+.bb-row[data-fresh] .bb-value { animation: bb-fresh-text var(--fade) ease-in; }

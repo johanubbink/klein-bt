@@ -405,7 +405,7 @@ function render() {
     if (view.playing) requestRender({ boards: true });     // playing moves on every frame
     if (view.source !== displaySource) boardsDirty = true;
     displaySource = view.source;
-    // The bar's mode: the past's accent edge (styles.css). Away from live
+    // The bar's mode: the past's accent edge (canvas.css). Away from live
     // (the past, an opened file) nothing spins. An opened file has no robot
     // by design: offline, but not stale.
     document.body.dataset.mode = view.mode;

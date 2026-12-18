@@ -15,7 +15,8 @@ if a rule has to move.
 
 ## 2. Visual tokens
 
-All tokens live in `klein/static/styles.css`. Dim is the default `:root`
+All tokens live in `klein/static/styles.css`; the components' rules are in
+the stylesheets by area beside it (`index.html` links them in cascade order). Dim is the default `:root`
 block; Crisp is the light block (`:root[data-theme=light]`), repeated for Auto
 under `@media (prefers-color-scheme: light)` as
 `:root:not([data-theme=dark])`. The theme setting (`klein.theme`: `auto`,

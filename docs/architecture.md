@@ -458,7 +458,9 @@ everywhere on every render, and connects every view to one set of gestures.
 ### Theming
 
 Two themes, Dim (dark, the default) and Crisp (light), are the token blocks
-in `styles.css` (`docs/ui-rules.md` §2); every other rule names a token, and
+in `styles.css` (`docs/ui-rules.md` §2); every other rule names a token (the
+components' stylesheets, one per area, are linked by `index.html` after it,
+in cascade order: no build step, no `@import`), and
 `scripts/check.py` fails on a colour literal anywhere else. A script in
 `index.html`'s `<head>` sets `<html data-theme>` from `localStorage` before
 the first paint, so the other theme never flashes; for Auto it leaves it

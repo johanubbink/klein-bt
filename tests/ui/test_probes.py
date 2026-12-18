@@ -27,7 +27,7 @@ class BrowserProbeTest(DashboardCase):
 
     def test_snapshot_reads_the_card_text_so_tampering_is_caught(self):
         # Hand-edit one card in the same JS task as the read: the state it is
-        # painted in (its data-status, which styles.css paints its outline
+        # painted in (its data-status, which canvas.css paints its outline
         # and cap by), or only the words its cap says. The probe's state
         # comes from what the user sees, not from the d3 datum, so it no
         # longer equals what the page says it painted. Each edit is undone

@@ -96,7 +96,7 @@ def pairs():
     name at every subtree tint, then text and marks on the chrome."""
     out = [("name on node", "text", "--text-main", "--node-fill")]
     for s in STATUSES:
-        if s in FINISHED:       # the glyph on the filled cap, as styles.css fills it
+        if s in FINISHED:       # the glyph on the filled cap, as canvas.css fills it
             cap = "--cap-SUCCESS" if s == "SUCCESS" else f"--color-{s}"
             out.append((f"cap glyph, {s}", "mark", "--on-status", cap))
         else:

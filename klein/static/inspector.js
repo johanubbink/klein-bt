@@ -1,6 +1,6 @@
 // inspector.js — the inspector (docs/ui-rules.md §3, "Inspector"): a panel
 // on the right, from below the top strip down to the bar (in the Timeline
-// view docked at the map pane's right edge, down to the Timeline: styles.css),
+// view docked at the map pane's right edge, down to the Timeline: timeline.css),
 // open only while a node or a key is selected (data-kind). Its header holds the
 // subject's status mark and name, faint after it a node's #uid or a key's
 // board (as the Blackboard panel names it, the full path in the tooltip),

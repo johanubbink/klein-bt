@@ -297,7 +297,7 @@ function appendRings(nodeEnter) {
     ring(nodeEnter.filter(subtree), "node-selected", 7);
 }
 
-// The card: its body (outlined in the status colour, styles.css; the tests
+// The card: its body (outlined in the status colour, canvas.css; the tests
 // measure the card by its data-part), the status cap on its left
 // (paintCards fills it), the category glyph and the name.
 function appendCard(nodeEnter) {
@@ -613,7 +613,7 @@ function paintFolds(statusMap) {
 }
 
 // One folded card's toggle (KleinView.foldSummary): its ring (data-worst,
-// painted by styles.css), whether it pulses (a Running node inside) and
+// painted by canvas.css), whether it pulses (a Running node inside) and
 // its tooltip.
 function paintFold(toggle, d, statusMap) {
     const { worst, running, title } = KleinView.foldSummary(d.data, statusMap);
@@ -628,7 +628,7 @@ function paintFold(toggle, d, statusMap) {
 
 // A state onto the cards there are, skipping the cards whose status is
 // unchanged, and onto the fold toggles and the running path. The status is
-// the card's data-status (and data-from, "was X"), which styles.css paints
+// the card's data-status (and data-from, "was X"), which canvas.css paints
 // its outline and cap by, and the cap's mark and words.
 function paintCards(statusMap) {
     paintFolds(statusMap);
@@ -648,7 +648,7 @@ function paintCards(statusMap) {
 }
 
 // The running path (KleinView.runningPath): the edges into Running cards and
-// the stubs into a +N hiding one, drawn lit (styles.css .run). Repainted only
+// the stubs into a +N hiding one, drawn lit (canvas.css .run). Repainted only
 // when it changed, or after a relayout redrew the edges (litKey).
 function paintRunningPath(statusMap) {
     const folded = KleinRecording.foldedIds(rootNodeSnapshot);
@@ -666,7 +666,7 @@ function paintRunningPath(statusMap) {
 // ------------------------------------------------------------------ //
 // The selected node's uid (app.js's selection, a node's), or null: its card
 // wears the accent ring and shows its fold toggle (data-selected,
-// styles.css), also when a relayout or an unfold brings it back.
+// canvas.css), also when a relayout or an unfold brings it back.
 let selectedUid = null;
 
 function selectedAttr(d) {

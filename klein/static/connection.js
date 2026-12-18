@@ -4,7 +4,7 @@
 // Either down is the bar's Offline (KleinView.frame's mode, from online()),
 // the mode word's tooltip saying which (detail), its clock counting the
 // time since (offlineFor), and the RUNNING pulse frozen
-// (body.telemetry-stale in styles.css). Until a tree is drawn, the canvas's
+// (body.telemetry-stale in canvas.css). Until a tree is drawn, the canvas's
 // one muted line says what it waits for, and where (paintWaiting;
 // docs/ui-rules.md §8.1). app.js connects a hook to hear of a change
 // (connect) and hands open() what to do with klein's frames.

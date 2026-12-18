@@ -81,7 +81,10 @@ the module's one-line summary, so write that clause to stand alone.
 <!-- /gen:modules -->
 
 - `klein/static/styles.css` — the Dim and Crisp theme blocks (all UI colours
-  come from them), then the components; `d3.v7.min.js` is vendored.
+  come from them) and the page's base; the components are in stylesheets by
+  area beside it (`rail.css`, `blackboard.css`, `canvas.css`, `find.css`,
+  `inspector.css`, `bar.css`, `timeline.css`, `motion.css`), linked by
+  `index.html` in that order, which is the cascade; `d3.v7.min.js` is vendored.
 - The DOM-free modules (their headers say so) are checked by gjs vectors
   (`tests/make_vectors/`); `groot2_protocol.py` is the one source of the
   wire format, shared by the gateway (decode) and the mock (encode).

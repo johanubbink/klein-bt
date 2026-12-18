@@ -2,8 +2,9 @@
 // splits.js's): a virtual list of the recording's transitions in the
 // Timeline's window (KleinWindow) under the search field's filter (app.js
 // passes it: setFilter), leaving out the rows of the nodes hidden in the
-// drawn tree (app.js passes them: update) in its segments, its header counting them and, faint after, the
-// rows left out in the window ("201 hidden"). A row is a table row
+// drawn tree (app.js passes them: update) in its segments, its header
+// counting them and, faint after, the rows left out in the window ("201
+// hidden"). A row is a table row
 // (docs/ui-rules.md §3 row 12): its time from the session's start
 // ("2:20.603"), its new status's mark, its node, the change ("Idle →
 // Running") and, on a segment's first row after another, why the
@@ -298,8 +299,15 @@ function listAll() {
     unhidden = hidden ? R.logRows(rec, query) : null;
 }
 
+// What the hidden nodes (`hidden`) add to listAll's key.
 function hiddenKey(h) {
     return h ? `${h.layout}:${[...h.uids].join(",")}` : "";
+}
+
+// The header's "N hidden": the window's rows of hidden nodes, left out.
+function paintHidden(w, t1, shown) {
+    const left = unhidden && w ? V.windowRows(unhidden, w.t0, t1).count - shown.count : 0;
+    setText(logHidden, left > 0 ? `${formatCount(left)} hidden` : "");
 }
 
 // The rows in the window (KleinView.windowRows), listed again when the
@@ -307,12 +315,6 @@ function hiddenKey(h) {
 // change between frames, so painting checks this too. Scrolled away from
 // the newest row, the row at the top stays there, or the list shows its
 // top when that row went (KleinView.anchorAfter).
-// The header's "N hidden": the window's rows of hidden nodes, left out.
-function paintHidden(w, t1, shown) {
-    const left = unhidden && w ? V.windowRows(unhidden, w.t0, t1).count - shown.count : 0;
-    setText(logHidden, left > 0 ? `${formatCount(left)} hidden` : "");
-}
-
 function refreshRows() {
     listAll();
     const w = pos ? W.get() : null;
@@ -341,17 +343,17 @@ function refreshRows() {
     paintEmpty();
 }
 
-// What the dashboard shows, from app.js's render(): the recording (null
-// without one), the cursor's position (KleinCursor.cursorPos), the
-// selected node's uid (null for none) and the uids the drawn tree's pills
-// hide (a Set).
-let hiddenUids = new Set();
-
 // What logRows leaves out: the uids in the segments of the cursor's layout.
 function hiddenIn(uids) {
     const layout = pos && uids.size ? rec.segment(pos.seg)?.layoutId : null;
     return layout == null ? null : { layout, uids };
 }
+
+// What the dashboard shows, from app.js's render(): the recording (null
+// without one), the cursor's position (KleinCursor.cursorPos), the
+// selected node's uid (null for none) and the uids the drawn tree's pills
+// hide (a Set).
+let hiddenUids = new Set();
 
 function update(recording, position, selected = selectedUid, hide = hiddenUids) {
     rec = recording || null;

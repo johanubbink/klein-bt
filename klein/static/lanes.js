@@ -2,7 +2,8 @@
 // row's track): a node's soft bars capped in their outcome, its single
 // marks, a folded row's or a pill's changes below it and a section
 // header's or a pill's failures inside it (nodeShapes, nodeTrack); a
-// blackboard key's value as a step line with a dot per change (keyTrack). And the inspector's 24 px strips
+// blackboard key's value as a step line with a dot per change (keyTrack).
+// And the inspector's 24 px strips
 // over the same window (inspector.js): a node's row with a pin at each
 // failure (nodeStrip); a key's value as a step sparkline, labelled
 // segments or change ticks (keyStrip). Each shape carries data-shape

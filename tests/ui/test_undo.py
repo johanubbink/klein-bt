@@ -104,9 +104,10 @@ class UndoTest(DashboardCase):
 
     def test_the_timeline_view_draws_the_shape_and_its_pills_click_as_the_canvas(self):
         """In the Timeline view H, S and the inspector's Hide change the
-        canvas, the rows, the map and the Log at once; a pill row's click
-        and a map pill's click show their nodes as the canvas's pill does,
-        one undo step each, back to nothing hidden."""
+        canvas, the rows, the map and the Log at once; a pill row hovered
+        outlines the map's pill and back; a pill row's click and a map
+        pill's click show their nodes as the canvas's pill does, one undo
+        step each, back to nothing hidden."""
         b = self.browser
         b.wait_for_nodes(1)
         b.key(" ")
@@ -121,6 +122,12 @@ class UndoTest(DashboardCase):
         soloed = [([SCRIPT, UPDATE_POSITION], 2), ([INVERTER, IS_DOOR_CLOSED], 2), ([OPEN_DOOR], 1),
                   ([SMASH_DOOR], 1), ([PASS_THROUGH], 1)]
         self.assertEqual(self.everywhere(), soloed)
+        door = self.pill_id([OPEN_DOOR])
+        b.timeline_row(door).hover()
+        b.next_frame()
+        self.assertEqual([p["id"] for p in b.treemap()["pills"] if p["hover"]], [door], "a pill row hovered")
+        b.hover_map(door)
+        self.assertEqual([r["id"] for r in b.timeline_rows() if r["hover"]], [door], "a map pill hovered")
         b.click_row(self.pill_id([SCRIPT, UPDATE_POSITION]), "pill")
         self.assertEqual(self.everywhere(), soloed[1:], "the row's pill: its nodes shown")
         b.click_map(self.pill_id([OPEN_DOOR]))

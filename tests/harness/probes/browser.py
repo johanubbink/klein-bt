@@ -490,9 +490,13 @@ class BrowserProbe:
         self.next_frame()
 
     def hover_map(self, uid):
-        """Put the mouse on ``uid``'s dot on the tree map, then wait for the
-        next frame."""
-        self.page.hover(f'#tl-map .tm-node[data-uid="{uid}"] .tm-hit')
+        """Put the mouse on ``uid``'s dot on the tree map (or on the ⋯ N pill
+        with this id, ``"pill:…"``), then wait for the next frame."""
+        if isinstance(uid, str):
+            pill = next(p for p in self.treemap()["pills"] if p["id"] == uid)
+            self.page.mouse.move(pill["x"], pill["y"])
+        else:
+            self.page.hover(f'#tl-map .tm-node[data-uid="{uid}"] .tm-hit')
         self.next_frame()
 
     def on_canvas_background(self, at):

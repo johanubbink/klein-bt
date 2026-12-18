@@ -410,10 +410,13 @@ el.addEventListener("click", (event) => {
     const node = event.target.closest(".tm-node");
     if (node && node.dataset.uid !== undefined) hooks.select({ kind: "node", uid: Number(node.dataset.uid) });
 });
-// A dot hovered outlines its Timeline row (rules §4, "Hover").
+// A dot hovered outlines its Timeline row (rules §4, "Hover"); a ⋯ N, its
+// pill's row (through a node it hides).
 el.addEventListener("mouseover", (event) => {
     const node = event.target.closest(".tm-node");
-    hooks.hover(node && node.dataset.uid !== undefined ? Number(node.dataset.uid) : null);
+    const pill = node?.classList.contains("tm-pill") && geometry.nodes.find((m) => m.id === node.dataset.id);
+    hooks.hover(pill ? pill.hidden.uids[0] ?? null
+        : node && node.dataset.uid !== undefined ? Number(node.dataset.uid) : null);
 });
 el.addEventListener("mouseleave", () => hooks.hover(null));
 

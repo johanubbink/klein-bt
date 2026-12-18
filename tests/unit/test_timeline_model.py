@@ -169,10 +169,12 @@ def sections(tree, folded, needle, keys=None, hidden=()):
     walk(shown(tree, folded, hidden), 0, 0, tree.get("root_tree_id") or tree["name"], True, None)
 
     by_id = {i["n"]["id"]: i for i in flat}
-    listed = {i["n"]["id"] for i in flat
-              if (i["shown"] and not keep) if i["n"].get("pill")} | {
-        i["n"]["id"] for i in flat if not i["n"].get("pill")
-        and (i["shown"] or keep) and (not keep or keep(i["n"]["name"], i["subtree"]))}
+    def is_listed(i):
+        if i["n"].get("pill"):          # a filter lists no pill
+            return i["shown"] and not keep
+        return (i["shown"] or keep) and (not keep or keep(i["n"]["name"], i["subtree"]))
+
+    listed = {i["n"]["id"] for i in flat if is_listed(i)}
     context = set()
     for nid in list(listed) + [i["n"]["id"] for i in flat if i["keys"]]:
         if nid not in listed:           # a section listed only for its keys

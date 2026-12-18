@@ -178,12 +178,13 @@ KleinInspector.connect({
 // Which nodes are folded and which hidden: the canvas, the Timeline's
 // rows and the tree map draw the shown tree made from it (Focus.shown),
 // and the Log leaves out the rows of the nodes its pills hide, in the
-// drawn tree's segments. Every action that changes it is one commit(): one undo step (none when
-// it changes nothing), drawn at once, and a selected node it folds away or
-// hides is selected no more. Undo and redo step through those; the
-// selection, the time and the camera are not in them. A different tree
-// arriving live starts afresh (drawTree); the cursor drawing an older
-// segment's tree keeps the steps, and each tree's nodes their state.
+// drawn tree's segments. Every action that changes it is one commit(): one
+// undo step (none when it changes nothing), drawn at once, and a selected
+// node it folds away or hides is selected no more. Undo and redo step
+// through those; the selection, the time and the camera are not in them.
+// A different tree arriving live starts afresh (drawTree); the cursor
+// drawing an older segment's tree keeps the steps, and each tree's nodes
+// their state.
 // See docs/architecture.md, "What the tree shows".
 let shape = Focus.empty();
 const shapeHistory = History.create();

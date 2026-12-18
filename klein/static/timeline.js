@@ -248,10 +248,11 @@ rowsEl.addEventListener("dblclick", (event) => {
     toggleFold(row.item.id);
 });
 
-// A row hovered outlines its node on the tree map.
+// A row hovered outlines its node on the tree map (a pill's row: a node it
+// hides, which outlines the map's pill).
 rowsEl.addEventListener("mouseover", (event) => {
-    const row = Rows.rowOf(event.target);
-    hooks.hover(row?.item.uid ?? null);
+    const item = Rows.rowOf(event.target)?.item;
+    hooks.hover((item?.pill ? item.inner[0] : item?.uid) ?? null);
 });
 rowsEl.addEventListener("mouseleave", () => hooks.hover(null));
 

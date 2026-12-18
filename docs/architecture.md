@@ -439,11 +439,11 @@ and the tree map read the same tree (a pill is a row, and a pill on the
 map), so folding or hiding a node anywhere does so everywhere. The Log
 leaves out the rows of the nodes the pills hide (`Focus.hiddenUids`), in
 the segments of the cursor's layout only: uids are renumbered between
-trees, so another tree's uid is another node. A
-fold's `+N` is its `below`, a pill's number its `count`, and both are
-ringed in the most urgent status they hide (Failure, Running, Success,
-Skipped); their tooltips are one function's (`KleinView.foldSummary`),
-which names the running and the failed nodes inside.
+trees, so another tree's uid is another node. A fold's `+N` is its
+`below`, a pill's number its `count`, and both are ringed in the most
+urgent status they hide (Failure, Running, Success, Skipped); their
+tooltips are one function's (`KleinView.foldSummary`), which names the
+running and the failed nodes inside.
 
 The transitions: a fold, **H** (the node hidden; never the root), **S**
 (a one-shot: every sibling of the node and of each ancestor hidden,
@@ -705,10 +705,11 @@ search field filters the rows and the Log ([Search](#search)).
   (↑/↓, the transport) walk what it lists.
 - **The Log's rows** are listed again from the mirror whenever records
   arrive, eviction drops some, the filter changes or other nodes are
-  hidden, so an evicted row is never shown. Scrolled up, the top row stays at the top; if eviction
-  dropped it, or the window moved past it, the list shows its top
-  (`anchorAfter`). Only the rows in view exist, and past 10M px (browsers
-  cap an element's height) the scroll range maps linearly onto the rows.
+  hidden, so an evicted row is never shown. Scrolled up, the top row
+  stays at the top; if eviction dropped it, or the window moved past it,
+  the list shows its top (`anchorAfter`). Only the rows in view exist, and
+  past 10M px (browsers cap an element's height) the scroll range maps
+  linearly onto the rows.
 - **Dropped history.** Once eviction has dropped transitions, the Log's
   first line reads "Transitions older than the kept 10 min were dropped",
   with the span actually kept.

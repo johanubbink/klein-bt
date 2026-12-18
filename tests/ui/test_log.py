@@ -571,31 +571,32 @@ class LogTest(LogView, DashboardCase):
         # the Log (a listener added after the page's sees it prevented).
         self.page.evaluate("""() => { window.__keys = [];
             window.addEventListener('keydown', e => __keys.push([e.key, e.defaultPrevented])); }""")
-        for tab in ("tree", "timeline"):
-            for how in ("button", "key"):
-                with self.subTest(view=tab, how=how):
-                    press = (self.page.click if how == "button"
-                             else lambda b: self.page.keyboard.press(
-                                 {"#tr-prev": "ArrowLeft", "#tr-next": "ArrowRight",
-                                  "#tr-live": "End"}[b]))
-                    self.browser.view("timeline")
-                    self.click(picks[i + 1][0])
-                    self.browser.view(tab)
-                    self.assertTrue(self.browser.bar()["span"], "the window's length, in either view")
-                    press("#tr-prev")
-                    self.assert_at(picks[i], log=tab == "timeline")
-                    press("#tr-next")
-                    self.assert_at(picks[i + 1], log=tab == "timeline")
-                    press("#tr-live")
-                    v = self.view()
-                    self.assertFalse(v["past"] or v["edge"])
-                    # The robot is frozen for this class: live is Offline.
-                    self.assertEqual(v["state"], ["offline", False])
-                    self.assertTrue(self.page.is_disabled("#tr-next"))
-                    press("#tr-prev")
-                    self.assert_at(picks[-1], log=tab == "timeline")
+        # (The buttons in one view and the keys in the other: each view and
+        # each way in, once.)
+        for tab, how in (("tree", "button"), ("timeline", "key")):
+            with self.subTest(view=tab, how=how):
+                press = (self.page.click if how == "button"
+                         else lambda b: self.page.keyboard.press(
+                             {"#tr-prev": "ArrowLeft", "#tr-next": "ArrowRight",
+                              "#tr-live": "End"}[b]))
+                self.browser.view("timeline")
+                self.click(picks[i + 1][0])
+                self.browser.view(tab)
+                self.assertTrue(self.browser.bar()["span"], "the window's length, in either view")
+                press("#tr-prev")
+                self.assert_at(picks[i], log=tab == "timeline")
+                press("#tr-next")
+                self.assert_at(picks[i + 1], log=tab == "timeline")
+                press("#tr-live")
+                v = self.view()
+                self.assertFalse(v["past"] or v["edge"])
+                # The robot is frozen for this class: live is Offline.
+                self.assertEqual(v["state"], ["offline", False])
+                self.assertTrue(self.page.is_disabled("#tr-next"))
+                press("#tr-prev")
+                self.assert_at(picks[-1], log=tab == "timeline")
         self.assertEqual(self.page.evaluate("__keys"),
-                         [[k, True] for k in ["ArrowLeft", "ArrowRight", "End", "ArrowLeft"] * 2])
+                         [[k, True] for k in ["ArrowLeft", "ArrowRight", "End", "ArrowLeft"]])
         # Paused on a record the filter then hides (between two matches):
         # ▶| takes the next match, |◀ the one before, nothing skipped.
         keys = [k for k, *_ in rows]

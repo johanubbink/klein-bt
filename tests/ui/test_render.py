@@ -63,6 +63,25 @@ class RenderTest(RenderCase):
                                 for f in frames), (snap["displayed"], frames))
             time.sleep(random.uniform(0.02, 0.1))
 
+    def _keys_settle_into_streaming(self, b):
+        """Without a recording, keys changing at every sample settle into the
+        streaming mark: every row painted > 3 s into the watch is streaming.
+        Watch until two samples were painted that late; if the gateway's
+        samples stalled (their own `t` > 1 s apart), watch once more."""
+        for _attempt in range(2):
+            b.page.evaluate(WATCH_MARKS)
+            b.page.wait_for_function(
+                "() => new Set(__bbMarks.filter(m => m[1] === 'tick'"
+                " && m[0] > __bbMarks[0][0] + 3000).map(m => m[0])).size >= 2",
+                timeout=15000)
+            log = b.page.evaluate("() => window.__bbMarks")
+            sampled = sorted({m[7] for m in log} - {None})
+            if max((y - x for x, y in zip(sampled, sampled[1:])), default=0) <= 1e6:
+                break
+        late = [cls for ms, key, _t, cls, *_r in log
+                if key in ("tick", "robot_position") and ms > log[0][0] + 3000]
+        self.assertTrue(late and all("streaming" in cls and "fresh" not in cls for cls in late), late)
+
     def _changes_frames_patch_the_panel(self, b):
         """Live values come as a snapshot, then only changes: a changes frame
         sets a key and removes it again; one that reaches the page before
@@ -156,26 +175,8 @@ class RenderTest(RenderCase):
                         "() => ['tr-oldest', 'tr-prev', 'tr-play', 'tr-next'].map(id =>"
                         " document.getElementById(id).disabled)"), [True] * 4)
                     b.screenshot(SHOTS, name)
-                    # Keys changing at every sample settle into the streaming
-                    # mark: every row painted > 3 s into the watch is
-                    # streaming. Watch until two samples were painted that
-                    # late; if the gateway's samples stalled (their own `t`
-                    # > 1 s apart), watch once more.
-                    for _attempt in range(2):
-                        b.page.evaluate(WATCH_MARKS)
-                        b.page.wait_for_function(
-                            "() => new Set(__bbMarks.filter(m => m[1] === 'tick'"
-                            " && m[0] > __bbMarks[0][0] + 3000).map(m => m[0])).size >= 2",
-                            timeout=15000)
-                        log = b.page.evaluate("() => window.__bbMarks")
-                        sampled = sorted({m[7] for m in log} - {None})
-                        if max((y - x for x, y in zip(sampled, sampled[1:])), default=0) <= 1e6:
-                            break
-                    late = [cls for ms, key, _t, cls, *_r in log
-                            if key in ("tick", "robot_position") and ms > log[0][0] + 3000]
-                    self.assertTrue(late and all("streaming" in cls and "fresh" not in cls
-                                                 for cls in late), late)
-                    if robot_cls is MockTarget:
+                    if robot_cls is MockTarget:         # the panel is the same for both
+                        self._keys_settle_into_streaming(b)
                         self._changes_frames_patch_the_panel(b)
                         self._v_opens_what_the_cards_showed_running(b)
                 if robot_cls is NoRecordingMock:

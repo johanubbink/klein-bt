@@ -186,6 +186,17 @@ def _store_cases(name, frames, rec):
     return cases
 
 
+def _clock_cases():
+    """The three clocks a cursor is made as; they take no recording."""
+    return [
+        {"name": "cursor: live", "call": "KleinCursor.live", "expect": {"mode": "live"}},
+        {"name": "cursor: pause", "call": "KleinCursor.pause", "args": [1, 5],
+         "expect": {"mode": "paused", "seg": 1, "seq": 5}},
+        {"name": "cursor: play", "call": "KleinCursor.play", "args": [1, 5, 1234.5],
+         "expect": {"mode": "playing", "seg": 1, "seq": 5, "startMs": 1234.5}},
+    ]
+
+
 def _cursor_cases(name, rec):
     ref = {"$ref": f"{name}_rec"}
     s0, s1, s2 = rec.segments
@@ -208,13 +219,7 @@ def _cursor_cases(name, rec):
          "t": time_at_seq(s0, mid0)},
         {"mode": "playing", "seg": 99, "seq": 3, "startMs": 1000, "t": s0.t_start - 5000},
     ]
-    cases = [
-        {"name": "cursor: live", "call": "KleinCursor.live", "expect": {"mode": "live"}},
-        {"name": "cursor: pause", "call": "KleinCursor.pause", "args": [1, 5],
-         "expect": {"mode": "paused", "seg": 1, "seq": 5}},
-        {"name": "cursor: play", "call": "KleinCursor.play", "args": [1, 5, 1234.5],
-         "expect": {"mode": "playing", "seg": 1, "seq": 5, "startMs": 1234.5}},
-    ]
+    cases = []
     for i, clock in enumerate(clocks):
         nows = [1000, 1000.2, 1001, 1003, 1010, 1100] if clock["mode"] == "playing" else [0]
         for now in nows:

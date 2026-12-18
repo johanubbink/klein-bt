@@ -8,7 +8,7 @@ from klein import recording
 from tests.make_vectors.history import (_barista_failure_cases, _count_cases, _failure_and_ran_cases, _failure_scenario,
                                         _growing_cases, _node_change_cases, _tree_run_cases, _visited_scenario)
 from tests.make_vectors.scenarios import CHUNK_SIZE, STATIC, build, build_named
-from tests.make_vectors.store import _cursor_cases, _store_cases
+from tests.make_vectors.store import _clock_cases, _cursor_cases, _store_cases
 from tests.make_vectors.window import _file_window_cases, _span_cases, _strip_cases, _window_cases
 
 
@@ -16,7 +16,7 @@ def vectors():
     with mock.patch.object(recording, "CHUNK_SIZE", CHUNK_SIZE):
         rec, live, late = build()
         cases = (_store_cases("live", live, rec) + _store_cases("late", late, rec)
-                 + _cursor_cases("live", rec) + _cursor_cases("late", rec)
+                 + _clock_cases() + _cursor_cases("live", rec) + _cursor_cases("late", rec)
                  + _tree_run_cases("live", rec) + _tree_run_cases("late", rec)
                  + _visited_scenario() + _node_change_cases()
                  + _failure_and_ran_cases("named", build_named()[0]) + _failure_scenario()

@@ -44,7 +44,7 @@ class RunnerTest(unittest.TestCase):
         cases = [
             ("a test module runs itself", ["tests/ui/test_log.py"], ["tests.ui.test_log"]),
             ("a deleted one runs nothing", [gone], []),
-            ("the dashboard: the unit and UI tiers", ["klein/static/styles.css"],
+            ("the dashboard: the unit and UI tiers", ["klein/static/css/styles.css"],
              ["tests/unit", "tests/ui"]),
             ("klein's Python: the tiers without a browser", ["klein/recording.py"], NO_BROWSER),
             ("the tests' shared code: everything", ["tests/harness/probes/browser.py"], EVERYTHING),

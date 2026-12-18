@@ -285,8 +285,8 @@ isn't `localhost`, an IP address, `--host` or this machine's own name is a
 `Host` it was sent to, so another site's page can't read the telemetry over
 `localhost`.
 
-`Routes` serves every file in `static/` at `/<name>`, so a new file needs no
-list. `/ping` answers `klein <build>`, a hash of the static files (not the
+`Routes` serves every file under `static/` at its path there (`/app.js`,
+`/css/styles.css`), so a new file needs no list. `/ping` answers `klein <build>`, a hash of the static files (not the
 version, which an editable install keeps while its files change). When its
 WebSocket closes, the page reconnects only after `/ping` has answered with
 its own build (another build: the page reloads). It doesn't retry the
@@ -586,8 +586,8 @@ everywhere on every render, and connects every view to one set of gestures.
 ### Theming
 
 Two themes, Dim (dark, the default) and Crisp (light), are the token blocks
-in `styles.css` (`docs/ui-rules.md` §2); every other rule names a token (the
-components' stylesheets, one per area, are linked by `index.html` after it,
+in `css/styles.css` (`docs/ui-rules.md` §2); every other rule names a token (the
+components' stylesheets, one per area in `css/`, are linked by `index.html` after it,
 in cascade order: no build step, no `@import`), and
 `scripts/check.py` fails on a colour literal anywhere else. A script in
 `index.html`'s `<head>` sets `<html data-theme>` from `localStorage` before

@@ -15,7 +15,9 @@ SECONDS, WARM = 3.0, 2.0
 
 
 def _files(directory):
-    return {f.name: f.read_bytes() for f in Path(directory).iterdir()}
+    """The site's files by their path in it (``css/styles.css``)."""
+    root = Path(directory)
+    return {f.relative_to(root).as_posix(): f.read_bytes() for f in root.rglob("*") if f.is_file()}
 
 
 def _frames(stream):

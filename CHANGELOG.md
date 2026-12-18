@@ -6,6 +6,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Development
+- The stylesheets move into `klein/static/css/`.
+
 ## [0.10.0] - 2026-12-18
 
 ### Added

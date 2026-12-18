@@ -95,7 +95,8 @@ the module's one-line summary, so write that clause to stand alone.
 - `scripts/` — dev tools: `check.py` (lint, complexity, colour literals and
   `docs.py --check`), `docs.py` (the generated doc sections, and every
   reference to a doc's section checked), `measure.py` (the dashboard's
-  timing budgets, opt-in), `make_gifs.py` (the README's GIF, opt-in) and
+  timing budgets, opt-in), `make_gifs.py` (the README's GIF, opt-in),
+  `shoot.py` (screenshots of named dashboard states in both themes, opt-in) and
   `make_demo.py` (the "Try it" demo's static site, which
   `.github/workflows/pages.yml` publishes).
 - `tests/` — stdlib unittest, one directory per tier: `unit/` (in-process),

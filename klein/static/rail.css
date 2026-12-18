@@ -29,7 +29,8 @@
 #sidebar.collapsed { display: none; }
 body[data-view="timeline"] #sidebar { visibility: hidden; }
 
-/* The right edge is the grip (shared with the Log's top edge below). */
+/* The right edge is the grip (its pill, shared with the Timeline view's
+   splitters, is in bar.css). */
 #sidebar-handle {
     position: absolute;
     top: 0;

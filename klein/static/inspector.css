@@ -160,7 +160,9 @@ body { --insp-top: 40px; }
 #insp-links button:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
 .insp-none { color: var(--text-faint); }
 
-/* An icon button (rules §3, row 1): 24 × 24, a 16 px icon, no border. */
+/* An icon button (rules §3, row 1): 24 × 24, a 16 px icon, no border. Every
+   view's; it keeps its place in the cascade here, after the rules for the
+   buttons above the bar and before the bar's own. */
 .icon-button {
     width: var(--ctl);
     height: var(--ctl);

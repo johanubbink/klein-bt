@@ -20,5 +20,9 @@ runs:
   ``view.js``, ``selection.js``, ``facts.js``, ``keys.js``, ``search.js``,
   ``format.js`` and ``words.js``.
 
+The parts build on each other one way: ``scenarios``, then ``store``, then
+``window``, then ``history``; the rest take from those. A leading underscore
+is private to the package, not to a module.
+
     python -m tests.make_vectors FILE.json   # write the replay vectors out, e.g. to read a failure
 """

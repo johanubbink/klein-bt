@@ -7,6 +7,7 @@ import contextlib
 import os
 import time
 import unittest
+from urllib.parse import urlsplit
 
 from tests.harness.probes.page import (BOARDS, CARDS_SETTLED, FLAG, MODE, NEXT_FRAME, OVERVIEW, SCROLLBAR, SETTLED,
                                        STRIPS, UNFOLD_ALL, ZOOM_BUTTONS, _CAPTURE_WS, _CARD_BOX, _FEED, _READ_BAR,
@@ -143,13 +144,24 @@ class BrowserProbe:
         the view, the settings), so it opens as on a first visit. A tree opens with
         its SubTree cards folded; ``unfold`` keeps opening every fold while
         it waits (``wait_for_nodes``), so ``wait_nodes`` can count every node."""
+        url = self.base_url + path
         if fresh:
-            self.page.goto(self.base_url + path)
-            self.page.evaluate("() => localStorage.clear()")
-        self.page.goto(self.base_url + path)
+            self._clear_storage(url)
+        self.page.goto(url)
         if wait_nodes:
             self.wait_for_nodes(wait_nodes, timeout, unfold=unfold)
         return self
+
+    def _clear_storage(self, url):
+        """Empty ``url``'s localStorage before it loads, at no load where
+        none is needed: a page that has loaded nothing is in a new context,
+        with no storage; one on ``url``'s origin clears it there; any other
+        loads ``url`` once to clear it."""
+        if self.page.url == "about:blank":
+            return
+        if urlsplit(self.page.url)[:2] != urlsplit(url)[:2]:
+            self.page.goto(url)
+        self.page.evaluate("() => localStorage.clear()")
 
     def unfold_all(self):
         """Open every fold on the canvas (``KleinTree.unfoldAll``), and

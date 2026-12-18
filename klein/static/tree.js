@@ -103,7 +103,7 @@ function sizeCards(root) {
     KleinRecording.eachNode(root, (node) => {
         node.below = node.data.below ?? 0;
         if (node.data.pill) {
-            node.w = pillWidth(node.data.count, true);
+            node.w = hiddenWidth(node.data.count);
             return;
         }
         const name = node.data.name;
@@ -465,12 +465,15 @@ function appendFoldToggles(enter) {
     toggle.append("rect").attr("class", "fold-hits").attr("height", 2);    // paintSearch
 }
 
-// A fold's +N pill, as wide as its count (11 px, 600) and 7 px a side; a
-// pill (`hidden`) as wide as its dots and count (12 px, 600).
-function pillWidth(count, hidden = false) {
-    if (!hidden) return Math.ceil(measureText(KleinView.foldCount(count), "600 11px")) + PILL_PAD;
-    return Math.ceil(measureText(KleinFormat.formatCount(count), "600 12px")) + DOTS_X + DOTS
-        + COUNT_GAP + PILL_RIGHT;
+// A fold's +N pill, as wide as its count (11 px, 600) and 7 px a side.
+function pillWidth(count) {
+    return Math.ceil(measureText(KleinView.foldCount(count), "600 11px")) + PILL_PAD;
+}
+
+// A pill of hidden nodes, as wide as its dots and count (12 px, 600).
+function hiddenWidth(count) {
+    return Math.ceil(measureText(KleinFormat.formatCount(count), "600 12px")) + DOTS_X + DOTS + COUNT_GAP
+        + PILL_RIGHT;
 }
 
 // The toggle's +N and its parts at their places for the orientation, round

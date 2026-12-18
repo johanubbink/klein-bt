@@ -48,13 +48,6 @@ let rowEls = [];                    // [{el, track, item, header, badge, value}]
 // ------------------------------------------------------------------ //
 // Building them
 // ------------------------------------------------------------------ //
-// The first node of the shown tree that passes `test`, or null.
-function nodeWith(test) {
-    let found = null;
-    if (root) R.eachNode(root, (node) => { if (!found && test(node)) found = node; });
-    return found;
-}
-
 // The folded nodes' ids: the shown tree's, the one fold set.
 function folds() {
     return R.foldedIds(root);
@@ -97,7 +90,6 @@ function chevron(item, label) {
 // them.
 function pillLabel(item, row) {
     const label = rowLabel(item);
-    label.title = `${item.hidden} hidden: ${item.names.join(", ")}`;
     label.appendChild(document.createElement("span")).className = "tl-chevron";
     row.badge = label.appendChild(document.createElement("span"));
     row.badge.className = "tl-fold tl-pill";
@@ -124,7 +116,6 @@ function nodeLabel(item, row) {
         row.badge.className = "tl-fold";
         row.badge.dataset.part = "fold";
         row.badge.textContent = V.foldCount(item.hidden);
-        row.badge.title = `${V.foldCount(item.hidden)} hidden`;
     }
     return label;
 }
@@ -306,10 +297,10 @@ function takePending(tree) {
     if (target.ids) return target.ids;
     const { sel } = target;
     if (sel.kind === "node") {
-        const found = nodeWith((d) => d.uid === sel.uid);
+        const found = R.findNode(root, (d) => d.uid === sel.uid);
         return found ? [found.id] : null;
     }
-    const opener = nodeWith((d) => d.board === sel.board);
+    const opener = R.findNode(root, (d) => d.board === sel.board);
     return opener ? [`${opener.id}#${sel.key}`] : null;
 }
 

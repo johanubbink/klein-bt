@@ -16,6 +16,7 @@
 // See docs/architecture.md, "What the tree shows" and "Saved views".
 
 import { foldsToRan } from "./view.js";
+import { eachNode } from "./recording.js";
 import * as NamePath from "./namepath.js";
 
 // The shape before any tree: it names no node.
@@ -23,13 +24,14 @@ function empty() {
     return { folded: new Set(), hidden: new Set(), known: new Set() };
 }
 
-// fn(node) for every node of a layout tree, parents first.
-function eachNode(node, fn) {
-    fn(node);
-    for (const child of node.children || []) eachNode(child, fn);
-}
-
 const isContainer = (node) => Boolean(node?.children?.length);
+
+// The ids of every node of a layout tree, parents first.
+function idsOf(tree) {
+    const ids = [];
+    eachNode(tree, (node) => ids.push(node.id));
+    return ids;
+}
 
 // The layout nodes from the root down to the node with id `id`, or null.
 function pathTo(node, id) {
@@ -77,6 +79,17 @@ function withSet(shape, field, changes) {
         else set.delete(id);
     }
     return set ? { ...shape, [field]: set } : shape;
+}
+
+// The shape with every node of `tree` set: hidden as isHidden(node) says,
+// and each container folded as isFolded(node) says.
+function setEvery(shape, tree, isFolded, isHidden) {
+    const folded = [], hidden = [];
+    eachNode(tree, (node) => {
+        if (isContainer(node)) folded.push([node.id, isFolded(node)]);
+        hidden.push([node.id, isHidden(node)]);
+    });
+    return withSet(withSet(shape, "folded", folded), "hidden", hidden);
 }
 
 // A fold's click (a card's toggle or double-click, a Timeline row's
@@ -134,18 +147,12 @@ function reveal(shape, tree, id) {
 // V with the same `ran` changes nothing.
 function whatRan(shape, tree, ran) {
     const folds = foldsToRan(tree, ran);
-    const folded = [], hidden = [];
-    eachNode(tree, (node) => {
-        if (isContainer(node)) folded.push([node.id, folds.has(node.id)]);
-        hidden.push([node.id, false]);
-    });
-    return withSet(withSet(shape, "folded", folded), "hidden", hidden);
+    return setEvery(shape, tree, (node) => folds.has(node.id), () => false);
 }
 
 // All: every node of `tree` shown and every fold open.
 function all(shape, tree) {
-    const ids = [];
-    eachNode(tree, (node) => ids.push(node.id));
+    const ids = idsOf(tree);
     return show(unfold(shape, ids), ids);
 }
 
@@ -219,12 +226,8 @@ function withShape(state, shape, active = state.active) {
 // Choosing view i: every node of `tree` as it says (targets), one step.
 function choose(state, tree, i, firstFolds) {
     const want = targets(state.views[i], tree, firstFolds);
-    const folded = [], hidden = [];
-    eachNode(tree, (node) => {
-        if (isContainer(node)) folded.push([node.id, want.folded.has(node.id)]);
-        hidden.push([node.id, want.hidden.has(node.id)]);
-    });
-    return withShape(state, withSet(withSet(state.shape, "folded", folded), "hidden", hidden), i);
+    const shape = setEvery(state.shape, tree, (node) => want.folded.has(node.id), (node) => want.hidden.has(node.id));
+    return withShape(state, shape, i);
 }
 
 // Save: the shape as a new view, named `View N` (the first N from the
@@ -261,9 +264,7 @@ function remove(state, i, tree) {
     if (state.active !== i) {
         return { ...state, views, active: state.active !== null && state.active > i ? state.active - 1 : state.active };
     }
-    const ids = [];
-    eachNode(tree, (node) => ids.push(node.id));
-    return { shape: show(state.shape, ids), views, active: null };
+    return { shape: show(state.shape, idsOf(tree)), views, active: null };
 }
 
 // Whether the chosen view shows `tree` otherwise than the shape does.

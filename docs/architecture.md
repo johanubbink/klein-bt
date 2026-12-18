@@ -458,14 +458,15 @@ with its subtrees folded opens with All not chosen).
 
 Every change to the shape goes through app.js's one `commit()`: a fold
 (the canvas's toggle and double-click, a row's chevron, the map's pill),
-S, H, a pill's click, V, All, and what a selection reveals. It records the
-shape before in the undo history (`history.js`, 50 steps), draws, and
-clears a selection the new shape folds away or hides. A change that
-changes nothing records nothing, and each action is one step. A camera
-effect goes with the commit (`fit` for V, S and All; `bring`, the cards a
-pill showed, panned into view only if they are out of it) and is never
-undone. R, F, selecting, time and the camera never change the
-shape, so they record nothing; a view switch reveals the selection by
+S, H, a pill's click, V, All, what a selection reveals, and the saved
+views' actions ([Saved views](#saved-views)). It records the state before
+(the shape and the views) in the undo history (`history.js`, 50 steps),
+draws, stores, and clears a selection the new shape folds away or hides.
+A change that changes nothing records nothing, and each action is one
+step. A camera effect goes with the commit (`fit` for V, S and All;
+`bring`, the cards a pill showed, panned into view only if they are out
+of it) and is never undone. R, F, selecting, time and the camera never
+change the shape, so they record nothing; a view switch reveals the selection by
 camera and scroll alone. **Ctrl/Cmd+Z** undoes, **Shift+Ctrl/Cmd+Z** and
 **Ctrl+Y** redo; an undo or redo goes through the same drawing and the
 same selection rule, and records nothing.

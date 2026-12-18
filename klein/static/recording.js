@@ -479,6 +479,14 @@ function eachNode(root, fn) {
     })(root);
 }
 
+// The first node of a tree (a layout, a shown tree or a d3 hierarchy) that
+// passes `test`, parents first; null for none, or no tree.
+function findNode(root, test) {
+    let found = null;
+    if (root) eachNode(root, (node) => { if (found === null && test(node)) found = node; });
+    return found;
+}
+
 // The ids of a shown tree's folded nodes (focus.js's shown, `folded` on
 // each node; null: none), in tree order: the one fold set the canvas, the
 // Timeline's rows and the tree map draw.
@@ -1163,7 +1171,7 @@ function createTrack() {
 export {
     decodeState, stateAtSeq, seqAtTime, stateAt, timeAtSeq, recordsRange, intervals,
     bbAt, bbChange, keyChange, BB_RECENT, describe, logRows, intervalsAll, timelineMarks,
-    timelineSections, historyDropped, gapsIn, treeName, eachNode, foldedIds, sameTree, treeRuns,
+    timelineSections, historyDropped, gapsIn, treeName, eachNode, findNode, foldedIds, sameTree, treeRuns,
     nodeChange, nodeChanges, countIn, busiestColumn, createStore, createTrack, ranIn,
     ranInTree, failures, nodeNames, searchNodes, runNumber, keyLane,
     RUNNING, SUCCESS, FAILURE, IDLE_TRANSITION, isOutcome,

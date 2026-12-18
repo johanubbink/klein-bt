@@ -128,7 +128,6 @@ function moreButton(over) {
             : { label: model.views[item], checked: item === model.active, action: () => hooks.choose(item),
                 menu: (e) => viewMenu(e, item) })));
     });
-    button.classList.add("focus-more");
     button.title = "More views";
     const holds = over.some((item) => (item === "all" ? model.all : item === model.active));
     button.setAttribute("aria-pressed", String(holds));

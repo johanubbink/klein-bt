@@ -49,7 +49,40 @@ SEQUENCE, SCRIPT, UPDATE_POSITION, FALLBACK, INVERTER, IS_DOOR_CLOSED = 1, 2, 3,
 DOOR_CLOSED, TRY_OPEN, OPEN_DOOR, RETRY, PICKLOCK, SMASH_DOOR, PASS_THROUGH = 7, 8, 9, 10, 11, 12, 13
 
 
-class UndoTest(DashboardCase):
+class Steps:
+    """A key pressed, and the folds the shown tree has, each once a frame
+    has painted."""
+
+    def press(self, key):
+        self.page.keyboard.press(key)
+        self.browser.next_frame()
+
+    def folds(self):
+        self.browser.next_frame()
+        return self.page.evaluate(FOLDS)
+
+
+class ViewsStrip(Steps):
+    """The views strip's gestures, as a person makes them."""
+
+    def strip(self):
+        self.browser.next_frame()
+        return self.browser.focusbar()
+
+    def save(self, name=None):
+        """Save, then the name typed in its field and Enter (none: Enter
+        keeps `View N`)."""
+        self.browser.click_strip("save")
+        if name:
+            self.page.keyboard.type(name)
+        self.press("Enter")
+
+    def tag_menu(self, name):
+        self.browser.click_strip(name, button="right")
+        return self.browser.menu()
+
+
+class UndoTest(Steps, DashboardCase):
     """CrossDoor; each test starts live in the Tree view, every node shown
     and every fold open (All: a step it never undoes), nothing selected."""
 
@@ -61,16 +94,8 @@ class UndoTest(DashboardCase):
         self.browser.clear_selection()
         self.page.evaluate("() => unfoldAll()")
 
-    def folds(self):
-        self.browser.next_frame()
-        return self.page.evaluate(FOLDS)
-
     def fold(self, uid):
         self.page.evaluate(FOLD, uid)
-        self.browser.next_frame()
-
-    def press(self, key):
-        self.page.keyboard.press(key)
         self.browser.next_frame()
 
     def pills(self):
@@ -451,30 +476,6 @@ class UndoTest(DashboardCase):
         self.assertEqual(self.folds(), [], "outside the field, Ctrl+Z undoes the fold")
 
 
-class ViewsStrip:
-    """The views strip's gestures, as a person makes them."""
-
-    def press(self, key):
-        self.page.keyboard.press(key)
-        self.browser.next_frame()
-
-    def strip(self):
-        self.browser.next_frame()
-        return self.browser.focusbar()
-
-    def save(self, name=None):
-        """Save, then the name typed in its field and Enter (none: Enter
-        keeps `View N`)."""
-        self.browser.click_strip("save")
-        if name:
-            self.page.keyboard.type(name)
-        self.press("Enter")
-
-    def tag_menu(self, name):
-        self.browser.click_strip(name, button="right")
-        return self.browser.menu()
-
-
 class ViewsTest(ViewsStrip, DashboardCase):
     """Saved views (docs/ui-rules.md §3, "Views strip"): CrossDoor, each
     test on a fresh page (nothing stored), every fold open, live, in the
@@ -490,8 +491,7 @@ class ViewsTest(ViewsStrip, DashboardCase):
     def shape(self):
         """(the folded uids, the uids each pill hides), as the shown tree
         has them: what every view draws."""
-        self.browser.next_frame()
-        return self.page.evaluate(FOLDS), [p["uids"] for p in self.browser.pills()["pills"]]
+        return self.folds(), [p["uids"] for p in self.browser.pills()["pills"]]
 
     def hide(self, uid):
         self.browser.select(uid)
@@ -658,10 +658,6 @@ class UndoAcrossTreesTest(ViewsStrip, DashboardCase):
             f"rootNodeSnapshot && rootNodeSnapshot.data.id.split(':')[0] !== '{drawn}'",
             timeout=10000)
         self.browser.wait_for_nodes(1)
-
-    def folds(self):
-        self.browser.next_frame()
-        return self.page.evaluate(FOLDS)
 
     def test_an_older_tree_keeps_the_steps_and_a_new_tree_drops_them(self):
         b = self.browser

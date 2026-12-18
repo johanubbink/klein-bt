@@ -27,6 +27,18 @@ class RunnerTest(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(run.default_jobs(text, cpus), jobs)
 
+    def test_the_longest_classes_are_submitted_first(self):
+        found = ["a.Short", "a.Long", "b.New", "b.Mid", "c.Other"]
+        cases = [
+            ("no durations yet: discovery order", {}, found),
+            ("longest first, a class not timed yet before them all",
+             {"a.Short": 1.0, "a.Long": 40.0, "b.Mid": 9.5, "c.Other": 9.5, "gone.Class": 99.0},
+             ["b.New", "a.Long", "b.Mid", "c.Other", "a.Short"]),
+        ]
+        for name, durations, order in cases:
+            with self.subTest(name):
+                self.assertEqual(run.longest_first(found, durations), order)
+
     def test_a_change_runs_what_it_can_affect(self):
         gone = "tests/unit/test_gone.py"
         cases = [

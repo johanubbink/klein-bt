@@ -9,7 +9,8 @@ from tests.make_vectors.history import (_barista_failure_cases, _count_cases, _f
                                         _growing_cases, _node_change_cases, _tree_run_cases, _visited_scenario)
 from tests.make_vectors.scenarios import CHUNK_SIZE, STATIC, build, build_named
 from tests.make_vectors.store import _clock_cases, _cursor_cases, _store_cases
-from tests.make_vectors.window import _file_window_cases, _span_cases, _strip_cases, _window_cases
+from tests.make_vectors.window import (_file_window_cases, _span_cases, _strip_cases, _swap_window_cases,
+                                       _window_cases)
 
 
 def vectors():
@@ -22,7 +23,7 @@ def vectors():
                  + _failure_and_ran_cases("named", build_named()[0]) + _failure_scenario()
                  + _barista_failure_cases()
                  + _count_cases("live", rec) + _count_cases("late", rec)
-                 + _window_cases("live", rec) + _growing_cases() + _file_window_cases()
+                 + _window_cases("live", rec) + _growing_cases() + _file_window_cases() + _swap_window_cases()
                  + _span_cases() + _strip_cases())
     return {"modules": {"KleinRecording": str(STATIC / "recording.js"),
                         "KleinCursor": str(STATIC / "cursor.js"),

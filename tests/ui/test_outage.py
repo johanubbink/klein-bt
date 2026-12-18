@@ -248,8 +248,9 @@ class OutageTest(RenderCase):
             with open(changed / "styles.css", "a") as css:
                 css.write("/* changed */\n")
             b = self._open(gw, "recording")
-            with self._requests(b) as (sockets, pings):
-                self._stop_until_pinged(b, gw, pings)
+            with self._requests(b) as (sockets, _pings):
+                gw.stop()                   # the reload proves the page asked /ping
+                b.page.wait_for_function(f"{MODE} === 'offline'")
                 gw.restart(static_dir=changed)
                 b.page.wait_for_function("window.__sameDocument === undefined", timeout=10000)
                 b.wait_connected(timeout=5)

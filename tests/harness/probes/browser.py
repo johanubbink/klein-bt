@@ -1,10 +1,14 @@
 """``BrowserProbe`` drives the dashboard in a real browser (Playwright); a
 test calls its methods, which own the DOM knowledge.
 """
+import asyncio
+import atexit
 import base64
+import contextlib
 import os
 import time
 import unittest
+from urllib.parse import urlsplit
 
 from tests.harness.probes.page import (BOARDS, CARDS_SETTLED, FLAG, MODE, NEXT_FRAME, OVERVIEW, SCROLLBAR, SETTLED,
                                        STRIPS, UNFOLD_ALL, ZOOM_BUTTONS, _CAPTURE_WS, _CARD_BOX, _FEED, _READ_BAR,
@@ -37,36 +41,78 @@ def card_state(node):
     return painted
 
 
+# This process's Playwright and browser, shared by every probe it starts: a
+# thread can run only one Playwright, and a launch costs a second or two.
+_shared = {"playwright": None, "browser": None}
+
+
+def _hold_loop(held):
+    """Mark Playwright's event loop as this thread's running one, or not.
+    Playwright's sync API marks it for as long as it lives, and beside it
+    ``asyncio.run`` refuses to start, so a later class in the same process
+    (a unit test, the demo's build) would fail: it is marked only while a
+    probe has a page open."""
+    pw = _shared["playwright"]
+    asyncio._set_running_loop(pw._loop if held and pw is not None else None)
+
+
+def _stop_shared():
+    """Close this process's browser and Playwright, if started (at exit, or
+    before a relaunch)."""
+    _hold_loop(True)
+    for name, end in (("browser", "close"), ("playwright", "stop")):
+        if _shared[name] is not None:
+            with contextlib.suppress(Exception):    # already gone with a crash
+                getattr(_shared[name], end)()
+            _shared[name] = None
+    _hold_loop(False)
+
+
+atexit.register(_stop_shared)
+
+
+def _shared_browser():
+    """This process's browser: launched on first use, and again once it has
+    closed or crashed, so one dead browser fails one class, not the rest."""
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        raise unittest.SkipTest("Playwright not installed (pip install -e '.[dev]')") from None
+    if _shared["browser"] is not None and _shared["browser"].is_connected():
+        _hold_loop(True)
+        return _shared["browser"]
+    _stop_shared()
+    _shared["playwright"] = sync_playwright().start()
+    errors = []
+    for kwargs in ({"channel": "chrome"}, {}):
+        try:
+            _shared["browser"] = _shared["playwright"].chromium.launch(headless=True, **kwargs)
+            return _shared["browser"]
+        except Exception as exc:
+            errors.append(f"{kwargs or 'bundled chromium'}: {str(exc).splitlines()[0]}")
+    _stop_shared()
+    raise unittest.SkipTest("no browser Playwright can launch: " + "; ".join(errors))
+
+
 class BrowserProbe:
     """The dashboard in a real headless browser, via Playwright's sync API.
 
     Uses the installed Google Chrome (``channel="chrome"``) and falls back to
     Playwright's own Chromium; raises ``unittest.SkipTest`` when Playwright or
-    any browser is unavailable, so UI checks skip rather than fail.
+    any browser is unavailable, so UI checks skip rather than fail. The
+    browser is the process's, launched once and shared by its probes; each
+    probe's page has a context of its own (storage, cookies, viewport and
+    colour scheme), closed by ``stop()``.
     """
 
     def __init__(self, base_url, viewport=(1400, 900)):
         self.base_url = base_url
         self.viewport = {"width": viewport[0], "height": viewport[1]}
-        self._pw = self.browser = self.page = None
+        self.browser = self.page = None
         self.console = []                   # console messages + page errors
 
     def start(self):
-        try:
-            from playwright.sync_api import sync_playwright
-        except ImportError:
-            raise unittest.SkipTest("Playwright not installed (pip install -e '.[dev]')") from None
-        self._pw = sync_playwright().start()
-        errors = []
-        for kwargs in ({"channel": "chrome"}, {}):
-            try:
-                self.browser = self._pw.chromium.launch(headless=True, **kwargs)
-                break
-            except Exception as exc:
-                errors.append(f"{kwargs or 'bundled chromium'}: {str(exc).splitlines()[0]}")
-        if self.browser is None:
-            self._pw.stop()
-            raise unittest.SkipTest("no browser Playwright can launch: " + "; ".join(errors))
+        self.browser = _shared_browser()
         self._new_page(COLOR_SCHEME)
         return self
 
@@ -82,25 +128,25 @@ class BrowserProbe:
 
     def new_page(self, init_script=None, color_scheme=COLOR_SCHEME):
         """Another page of this browser, as a probe of its own (same base
-        URL and viewport), with ``init_script`` run before the page's own
-        (storage that throws, say). End it with ``close()``, not ``stop()``,
-        which would close the shared browser."""
+        URL and viewport, a context of its own), with ``init_script`` run
+        before the page's own (storage that throws, say). End it with
+        ``close()``."""
         other = BrowserProbe(self.base_url, (self.viewport["width"], self.viewport["height"]))
         other.browser = self.browser
         other._new_page(color_scheme, init_script)
         return other
 
     def close(self):
-        """Close this probe's page (one from ``new_page``)."""
-        self.page.close()
+        """Close this probe's page and its context; the browser stays."""
+        if self.page is not None:
+            with contextlib.suppress(Exception):    # the browser is gone already
+                self.page.close()
+            self.page = None
+        browser = _shared["browser"]
+        if browser is None or not any(context.pages for context in browser.contexts):
+            _hold_loop(False)
 
-    def stop(self):
-        if self.browser is not None:
-            self.browser.close()
-            self.browser = None
-        if self._pw is not None:
-            self._pw.stop()
-            self._pw = None
+    stop = close        # every probe's and target's start()/stop() pair
 
     def __enter__(self):
         return self.start()
@@ -115,13 +161,24 @@ class BrowserProbe:
         the view, the settings), so it opens as on a first visit. A tree opens with
         its SubTree cards folded; ``unfold`` keeps opening every fold while
         it waits (``wait_for_nodes``), so ``wait_nodes`` can count every node."""
+        url = self.base_url + path
         if fresh:
-            self.page.goto(self.base_url + path)
-            self.page.evaluate("() => localStorage.clear()")
-        self.page.goto(self.base_url + path)
+            self._clear_storage(url)
+        self.page.goto(url)
         if wait_nodes:
             self.wait_for_nodes(wait_nodes, timeout, unfold=unfold)
         return self
+
+    def _clear_storage(self, url):
+        """Empty ``url``'s localStorage before it loads, at no load where
+        none is needed: a page that has loaded nothing is in a new context,
+        with no storage; one on ``url``'s origin clears it there; any other
+        loads ``url`` once to clear it."""
+        if self.page.url == "about:blank":
+            return
+        if urlsplit(self.page.url)[:2] != urlsplit(url)[:2]:
+            self.page.goto(url)
+        self.page.evaluate("() => localStorage.clear()")
 
     def unfold_all(self):
         """Open every fold on the canvas (``KleinTree.unfoldAll``), and
@@ -491,8 +548,11 @@ class BrowserProbe:
             if modifier:
                 self.page.keyboard.up(modifier)
 
-    def drag(self, start, end, steps=10):
-        """Mouse-drag from ``(x, y)`` to ``(x, y)`` in viewport pixels."""
+    def drag(self, start, end, steps=2):
+        """Mouse-drag from ``(x, y)`` to ``(x, y)`` in viewport pixels, the
+        mouse down at the start and moved there in ``steps`` moves (by
+        default through the midpoint), as a hand drags; each move costs the
+        page a relayout."""
         mouse = self.page.mouse
         mouse.move(*start)
         mouse.down()

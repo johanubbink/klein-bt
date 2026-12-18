@@ -114,12 +114,13 @@ class BlackboardAndInspectorTest(RenderCase):
         with self.shared() as gw:
             b = self._open(gw, "recording")
             b.page.wait_for_function("bbGroupEls.MainTree && bbGroupEls.MainTree.rows.mission_phase")
-            for motion, fade in (("no-preference", "fresh"), ("reduce", "changed")):
+            # Reduced motion changes only the fade: no need to watch 3 s more.
+            for motion, fade, seconds in (("no-preference", "fresh", 3.5), ("reduce", "changed", 0)):
                 with self.subTest(motion=motion):
                     b.page.emulate_media(reduced_motion=motion)
-                    rows, model = self._watch_marks(b, gw, 3.5)
+                    rows, model = self._watch_marks(b, gw, seconds)
                     start = rows["tick"][0][0]
-                    for key in ("tick", "robot_position"):
+                    for key in ("tick", "robot_position") if seconds else ():
                         after = [cls for ms, _t, cls, *_r in rows[key] if ms > start + 3000]
                         self.assertTrue(after and all("streaming" in cls for cls in after), key)
                         self.assertFalse(any("fresh" in cls or "changed" in cls

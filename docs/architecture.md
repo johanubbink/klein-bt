@@ -609,7 +609,9 @@ search field filters the rows and the Log ([Search](#search)).
   fitted to its length, once); − and + step it along 200 µs, 500 µs, 1 ms …
   10 s (1-2-5), 20 s, 30 s, 1, 2, 5, 10, 20, 30 min and 1 h, keeping the
   head at the right edge while following live, else the playhead in place
-  when it is in view, else the middle. It never runs past the head, nor
+  when it is in view, else the middle. It never runs past the head (or a
+  paused cursor past it: live shows a blackboard sample newer than the head,
+  and a tree swap can start the next segment before it), nor
   before the oldest record once the recording is longer than it. Live, one
   longer than the recording ends at the head, so now is at the axis's right
   end from a session's first second. While live it follows the head, until

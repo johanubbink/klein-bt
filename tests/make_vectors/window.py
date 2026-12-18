@@ -6,7 +6,7 @@ from klein.recording import Recording
 from klein.streaming import Streamer
 from tests.harness.model import long_strip, strip_window
 from tests.make_vectors.scenarios import T0, _layout
-from tests.make_vectors.store import _head_pos, store_cases
+from tests.make_vectors.store import _arg, _head_pos, store_cases
 
 
 # --------------------------------------------------------------------------- #
@@ -113,6 +113,40 @@ def _file_window_cases():
                               _window(T0 + length, 60_000_000, True))
         cases += _window_call(w, f"{w}: synced again, the set length stays", "sync", [ref, end],
                               _window(T0 + length, 60_000_000, True))
+    return cases
+
+
+def _swap_window_cases():
+    """Paused on a blackboard sample newer than the head (where live showed
+    it), then a tree swap whose segment starts before that sample: the head's
+    shown time steps back to the recording's head, but the window still ends
+    at the paused moment, not a hair before it (its flag would hide), and
+    stays there as the head moves on."""
+    rec, frames = Recording(), []
+    lay = _layout(1, [1, 2])
+    rec.begin_segment(lay, T0, bytearray(lay.size))
+    rec.append([(T0 + 10, 1, 1), (T0 + 900, 1, 2)])
+    rec.advance_head(T0 + 1000)
+    rec.add_blackboard(T0 + 1100, {"MainTree": {"n": 1}})
+    Streamer(rec, lambda clients, f: frames.append(f), name="swap").subscribe("swap")
+    cases = store_cases("swap", frames)
+    ref, w, sample = {"$ref": "swap_rec"}, "swap_window", T0 + 1100
+    paused = {"seg": 0, "seq": rec.segments[0].head_seq, "t": sample, "live": False, "mode": "paused"}
+    cases.append({"name": f"{w}: a fresh one", "call": "KleinWindow.create", "save": w})
+    cases += _window_call(w, f"{w}: live, it ends at the sample", "sync", [ref, _head_pos(rec)],
+                          _window(sample, 30_000_000, True))
+    cases += _window_call(w, f"{w}: 1 ms", "setSpan", [1000], _window(sample, 1000, True))
+    cases += _window_call(w, f"{w}: paused there", "sync", [ref, paused], _window(sample, 1000, True))
+    frames.clear()
+    rec.begin_segment(_layout(2, [1, 2, 3]), T0 + 1050, bytearray(4))
+    for when, head in (("a tree swap", None), ("the head moved on", T0 + 1400)):
+        if head:
+            rec.advance_head(head)
+        cases += [{"name": f"swap: {when}: ingest frame {i}", "call": "$swap.ingest",
+                   "args": [_arg(f)], "expect": True} for i, f in enumerate(frames)]
+        frames.clear()
+        cases += _window_call(w, f"{w}: after {when}, it still ends at the paused moment", "sync",
+                              [ref, paused], _window(sample, 1000, True))
     return cases
 
 

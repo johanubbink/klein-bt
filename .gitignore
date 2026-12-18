@@ -32,9 +32,10 @@ htmlcov/
 *~
 .DS_Store
 
-# Verification harness: compiled t11 and UI screenshots
+# Verification harness: compiled t11, UI screenshots, run.py's class times
 tests/harness/.build/
 tests/ui/artifacts/
+tests/.durations
 
 # Claude Code: the shared agents, hooks and settings are tracked; agent
 # worktrees, local settings and personal skills are not.

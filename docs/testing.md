@@ -31,15 +31,18 @@ per CPU, but no more than the available memory allows at 6 GiB a job (a UI
 class drives a real Chrome, a mock and a gateway); where that can't be read,
 at most 4.
 Most of the time is spent waiting on robots, gateways and browsers, so classes
-side by side finish much sooner. It prints one summary (failures with their
+side by side finish much sooner. The longest classes start first, by each
+class's time in the last run that ran it, kept in `tests/.durations`
+(git-ignored; a class not timed yet goes first, and without the file classes
+run in discovery order), so a long class never starts last. It prints one summary (failures with their
 tracebacks, skips, the slowest classes) and `-v` also prints each class's
 output. Parallel classes can't collide: every process binds a free port and
-works in its own temp dir. The four real-time checks that still fail on a
+works in its own temp dir. The two real-time checks that still fail on a
 loaded machine are listed in `ALONE` and run after the rest, one at a time:
-the t11 recording (its mission runs on its own clock), the mock recording
-(an outage within one 5 ms poll), the 100k-row Log trace (no task over
-100 ms) and the busy Timeline (a throttled rebuild reaching the head in
-time). `run.py` warns when an `ALONE` entry no longer names a class.
+the t11 recording (its mission runs on its own clock) and the mock recording
+(an outage within one 5 ms poll). `run.py` warns when an `ALONE` entry no
+longer names a class. The dashboard's timing budgets are not in the suite:
+`scripts/measure.py` measures them (see "Measurements").
 Parallelism is per class, so the longest class is the floor of a run: a
 class that grows past about 45 s alone is split by what it guards.
 
@@ -167,6 +170,15 @@ Each probe owns its DOM or wire knowledge; a test calls its methods:
 index below is generated from their docstrings, which say the details
 (what a read returns, what a wait waits for).
 
+A process launches one browser, on its first `BrowserProbe.start()`, and
+every probe it starts after shares it: a run's worker pays for Chrome once,
+not once per class. Each probe's page has a browser context of its own
+(empty storage and cookies, its own viewport and colour scheme), closed by
+`stop()`; the browser is relaunched when it has closed or crashed and shut
+down when the process exits. While no probe has a page open, Playwright's
+event loop is not marked as the thread's running one, so a later class's
+`asyncio.run` still starts.
+
 The browser reports a dark system (the theme's Auto shows Dim) unless
 `KLEIN_COLOR_SCHEME=light`, which runs the UI tests in Crisp and saves
 their screenshots as `<name>-light.png`. `page.py`'s snippets
@@ -180,7 +192,7 @@ copy of each read, for tests that combine it with another in one JS task.
 - **`DashboardSocket(url)`**: A WebSocket to the gateway, collecting frames on a background thread. Methods: `of_type`, `wait_for`.
 - `label_to_state(label)`: A card cap's words as `{"status", "from"}`: "Running" is RUNNING, "was Success" is IDLE-from-SUCCESS.
 - `card_state(node)`: A card's state as painted (`nodes()`'s `status` and `from`), or, when its cap's words say otherwise, a status naming the disagreement, so no oracle can pass it.
-- **`BrowserProbe(base_url, viewport=(1400, 900))`**: The dashboard in a real headless browser, via Playwright's sync API. Methods: `start`, `new_page`, `close`, `stop`, `open`, `unfold_all`, `next_frame`, `go_live`, `feed`, `page_errors`, `wait_for_nodes`, `wait_connected`, `wait_for_status_frames`, `nodes`, `pulsed_cards`, `state`, `snapshot`, `status_frames`, `value_summaries`, `selection`, `select`, `clear_selection`, `inspector`, `blackboard`, `board_row`, `click_log_row`, `click_log_row_in_view`, `board_row_in_view`, `toggle_board`, `click_key`, `timeline_rows`, `short_timeline`, `timeline_row_box`, `scroll_timeline`, `timeline_on_top`, `timeline_shapes`, `timeline_row`, `click_row`, `rows_in_view`, `hover_log_row`, `treemap`, `click_map`, `hover_map`, `on_canvas_background`, `card_box`, `camera`, `klein_debug`, `card`, `click`, `click_card`, `click_inspector_path`, `click_inspector_link`, `click_inspector_open`, `click_inspector_strip`, `click_inspector_step`, `wheel`, `drag`, `key`, `key_acted`, `focus_control`, `click_control`, `waiting_line`, `search`, `find`, `card_search`, `shown_view`, `view`, `toggle_panel`, `panel_size`, `tree_layout`, `popover`, `toggle_popover`, `popover_boxes`, `bar`, `flag`, `scrollbar`, `zoom_buttons`, `click_zoom`, `wait_live_title_change`, `type_span`, `recorder`, `overview`, `strip_box`, `hover_strip`, `strip_tip`, `strips_bare`, `banners`, `rail_icon`, `setting`, `set_setting`, `set_layout`, `focus_released`, `settle`, `wait_settled`, `screenshot`.
+- **`BrowserProbe(base_url, viewport=(1400, 900))`**: The dashboard in a real headless browser, via Playwright's sync API. Methods: `start`, `new_page`, `close`, `open`, `unfold_all`, `next_frame`, `go_live`, `feed`, `page_errors`, `wait_for_nodes`, `wait_connected`, `wait_for_status_frames`, `nodes`, `pulsed_cards`, `state`, `snapshot`, `status_frames`, `value_summaries`, `selection`, `select`, `clear_selection`, `inspector`, `blackboard`, `board_row`, `click_log_row`, `click_log_row_in_view`, `board_row_in_view`, `toggle_board`, `click_key`, `timeline_rows`, `short_timeline`, `timeline_row_box`, `scroll_timeline`, `timeline_on_top`, `timeline_shapes`, `timeline_row`, `click_row`, `rows_in_view`, `hover_log_row`, `treemap`, `click_map`, `hover_map`, `on_canvas_background`, `card_box`, `camera`, `klein_debug`, `card`, `click`, `click_card`, `click_inspector_path`, `click_inspector_link`, `click_inspector_open`, `click_inspector_strip`, `click_inspector_step`, `wheel`, `drag`, `key`, `key_acted`, `focus_control`, `click_control`, `waiting_line`, `search`, `find`, `card_search`, `shown_view`, `view`, `toggle_panel`, `panel_size`, `tree_layout`, `popover`, `toggle_popover`, `popover_boxes`, `bar`, `flag`, `scrollbar`, `zoom_buttons`, `click_zoom`, `wait_live_title_change`, `type_span`, `recorder`, `overview`, `strip_box`, `hover_strip`, `strip_tip`, `strips_bare`, `banners`, `rail_icon`, `setting`, `set_setting`, `set_layout`, `focus_released`, `settle`, `wait_settled`, `screenshot`.
 <!-- /gen:probes -->
 
 `tests/ui/__init__.py`'s **`DashboardCase`** is the UI tests' base: class
@@ -443,6 +455,25 @@ the replay vectors out, to read a failure.
 `groot2_mock.btlog` (written by Groot2 against the mock, 616 records) and
 `t11_filelogger2.btlog` (the real t11's own FileLogger2, 90 records, two
 missions). See [`tests/fixtures/README.md`](../tests/fixtures/README.md).
+
+## Measurements — `scripts/measure.py`
+
+The dashboard's real-time budgets are measured, not tested: a loaded machine
+misses them, so in the suite they flaked. Opt-in, like the GIF below (Playwright
+from the dev extras); about 10 s. Run it on a quiet machine, after a change
+to the Log's scrolling or the Timeline's drawing:
+
+```bash
+python scripts/measure.py            # both; or name one: trace, busy
+```
+
+- `trace`: 100k Log rows scrolled by wheel and by jumps under a Chrome
+  performance trace: the longest main-thread task (budget 100 ms) and
+  requestAnimationFrame gap (200 ms), paint included.
+- `busy`: a live Timeline window of 20k records, its rebuilds throttled: how
+  long after the head moves the bars reach it with no further frame (20 s).
+
+Each prints its numbers beside its budget and fails over it (exit status 1).
 
 ## README GIF — `scripts/make_gifs.py`
 

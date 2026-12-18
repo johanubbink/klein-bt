@@ -1,4 +1,4 @@
-"""The dashboard's colour tokens (klein/static/styles.css, docs/ui-rules.md §2):
+"""The dashboard's colour tokens (klein/static/css/styles.css, docs/ui-rules.md §2):
 every text and mark pair is readable in both themes, Dim (`:root`) and Crisp
 (`:root[data-theme=light]`, repeated for Auto under prefers-color-scheme).
 
@@ -9,7 +9,7 @@ import re
 import unittest
 from pathlib import Path
 
-STYLES = Path(__file__).resolve().parents[2] / "klein" / "static" / "styles.css"
+STYLES = Path(__file__).resolve().parents[2] / "klein" / "static" / "css" / "styles.css"
 
 STATUSES = ("RUNNING", "SUCCESS", "FAILURE", "SKIPPED", "IDLE")
 FINISHED = ("SUCCESS", "FAILURE", "SKIPPED")

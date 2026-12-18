@@ -105,7 +105,7 @@ python scripts/check.py --diff main   # ruff, the complexity ratchet vs main, co
   change that touches one is a good moment to split it.
 - **Colour literals**: a hex, `rgb(a)(` or `hsl(a)(` colour in
   `klein/static/` (CSS, JS, HTML; vendored D3 excluded) belongs only in the
-  theme blocks of `styles.css` (`:root`, `:root[data-theme=…]` and
+  theme blocks of `css/styles.css` (`:root`, `:root[data-theme=…]` and
   `:root:not([data-theme=…])`, also inside an `@media` block;
   `docs/ui-rules.md` §2). CSS comments and selectors don't count, and a hex
   run followed by a name character (`#add-key`, `#bb-groups`) isn't a colour.

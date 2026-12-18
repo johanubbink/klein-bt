@@ -245,7 +245,7 @@ class OutageTest(RenderCase):
                 tempfile.TemporaryDirectory() as tmp:
             changed = Path(tmp) / "static"
             shutil.copytree(STATIC_DIR, changed)
-            with open(changed / "styles.css", "a") as css:
+            with open(changed / "css" / "styles.css", "a") as css:
                 css.write("/* changed */\n")
             b = self._open(gw, "recording")
             with self._requests(b) as (sockets, _pings):
@@ -256,7 +256,7 @@ class OutageTest(RenderCase):
                 b.wait_connected(timeout=5)
                 self.assertEqual(len(sockets), 1, "the old page opened a WebSocket")
                 self.assertIn("/* changed */", b.page.evaluate(
-                    "fetch('/styles.css').then(r => r.text())"))
+                    "fetch('/css/styles.css').then(r => r.text())"))
 
 
 if __name__ == "__main__":

@@ -157,10 +157,7 @@ def build(out, seconds, warm):
     """Write the demo site to the directory ``out`` (made, or its files
     replaced). Returns the stream's size in bytes."""
     out = Path(out)
-    out.mkdir(parents=True, exist_ok=True)
-    for file in sorted(STATIC_DIR.iterdir()):
-        if file.is_file():
-            shutil.copyfile(file, out / file.name)
+    shutil.copytree(STATIC_DIR, out, dirs_exist_ok=True)
     index = (out / "index.html").read_text(encoding="utf-8")
     for needed in (STREAM_META, TITLE):
         if needed not in index:

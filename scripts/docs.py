@@ -174,7 +174,7 @@ THEME_DECL = re.compile(r"(?:/\*((?:(?!\*/)[^;])*)\*/[ \t]*\n[ \t]*)?(--[\w-]+)\
 def theme_blocks():
     """The top-level ``:root`` blocks of styles.css in order, and the Crisp
     block: [(selector, [(token, value, comment)])]."""
-    css = (ROOT / "klein" / "static" / "styles.css").read_text()
+    css = (ROOT / "klein" / "static" / "css" / "styles.css").read_text()
     blocks = []
     for m in re.finditer(r"^(:root[^{\n]*)\{\n(.*?)^\}", css, re.S | re.M):
         decls = [(token, value, " ".join((after or above).split()))

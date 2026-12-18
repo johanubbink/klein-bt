@@ -15,6 +15,7 @@ python tests/run.py                             # every tier in parallel, a few 
 python tests/run.py --tier ci                   # tests/unit + tests/smoke, what CI runs
 python tests/run.py tests/ui                    # one tier
 python tests/run.py tests.ui.test_log tests.unit.test_save.LogRoutesTest   # modules or classes
+python tests/run.py --changed                   # only what the changes since main can affect
 python -m unittest discover -s tests/unit -t .  # CI's own command (then tests/smoke)
 KLEIN_SHOTS=1 python tests/run.py tests/ui      # also save screenshots, see below
 KLEIN_COLOR_SCHEME=light python tests/run.py tests/ui   # the browser in a light system: Crisp
@@ -26,10 +27,9 @@ gateway, the recording or the dashboard.
 
 `tests/run.py` (stdlib only) runs each test class in its own worker process,
 `-j N` at once; `setUpClass` still runs once per class. The default is one
-per CPU, capped by the memory available (`MemAvailable` in `/proc/meminfo`
-over `JOB_MEMORY_KB`, 6 GiB a job: a UI class drives a real Chrome plus a mock
-and a gateway, and one per CPU has run a machine out of memory); where that
-can't be read, at most 4. A higher `-j N` is honoured, with a warning.
+per CPU, but no more than the available memory allows at 6 GiB a job (a UI
+class drives a real Chrome, a mock and a gateway); where that can't be read,
+at most 4.
 Most of the time is spent waiting on robots, gateways and browsers, so classes
 side by side finish much sooner. It prints one summary (failures with their
 tracebacks, skips, the slowest classes) and `-v` also prints each class's
@@ -42,6 +42,14 @@ the t11 recording (its mission runs on its own clock), the mock recording
 time). `run.py` warns when an `ALONE` entry no longer names a class.
 Parallelism is per class, so the longest class is the floor of a run: a
 class that grows past about 45 s alone is split by what it guards.
+
+`--changed` (or `--changed=BASE`; the default base is `main`) runs only what
+the changes since the base can affect, committed or not, and prints the
+files and its choice: a changed test module runs itself, `klein/static/`
+runs `tests/ui` and the gjs model tests, klein's Python runs the unit, smoke
+and integration tiers, anything else under `tests/` or `scripts/` runs
+everything, and other files (the docs) run nothing. It is the quick run
+before a review; the full suite stays the gate.
 
 Checks that need something optional **skip, never fail**, and say why:
 

@@ -10,7 +10,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `F` goes to the action without opening folds: a folded card or row stands for what runs in it.
 
 ### Development
-- `tests/run.py` caps its default `-j` by the memory available, and warns about a higher one.
+- `tests/run.py` caps its default `-j` by the memory available; `--changed` runs only what a change can affect.
 
 ### Docs
 - The README opens with a GIF of klein watching the barista mock, made by `scripts/make_gifs.py`.

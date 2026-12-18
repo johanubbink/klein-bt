@@ -5,19 +5,24 @@
     python tests/run.py tests/ui         # one tier (a directory) ...
     python tests/run.py -j 4 tests.ui.test_log   # ... or some modules or classes
     python tests/run.py -v               # also print what each class printed
+    python tests/run.py --changed        # only what the changes since main can affect
+    python tests/run.py --changed=BASE   # ... since another branch or commit
 
 Finds the same tests as ``python -m unittest discover -s tests -t .``. Most of
 the suite's time is spent waiting on robots, gateways and browsers, so classes
 run side by side in worker processes; ``setUpClass`` still runs once per class.
 The few classes in ``ALONE`` run after the rest, one at a time. ``-j`` defaults
-to one job per CPU, capped by the memory available (``default_jobs``); a
-higher ``-j N`` is honoured with a warning. Stdlib only.
+to one job per CPU, capped by the memory available (``default_jobs``).
+``--changed`` asks git for the files that differ from BASE's merge base
+(committed, staged, unstaged and untracked) and runs what ``tests_for`` says
+they can affect. Stdlib only.
 """
 import argparse
 import contextlib
 import io
 import os
 import re
+import subprocess
 import sys
 import time
 import unittest
@@ -57,26 +62,19 @@ ALONE = {
 # machine with about 27 GiB available crashed twice at one job per CPU, while
 # 4 jobs are known to be safe there. 6 GiB a job gives that 4.
 JOB_MEMORY_KB = 6 * 1024 * 1024
-# Where the available memory can't be read (not Linux): never more than this.
-FALLBACK_JOBS = 4
+
+# The dashboard's models under gjs.
+JS_MODEL_TESTS = ["tests.unit.test_js_model", "tests.unit.test_log_rows",
+                  "tests.unit.test_timeline_model"]
 
 
 def default_jobs(meminfo, cpus):
     """How many classes to run side by side: one per CPU, but no more than
-    the available memory allows at ``JOB_MEMORY_KB`` each, and at least one.
-    ``meminfo`` is /proc/meminfo's text, or None where it can't be read
-    (then, as without its MemAvailable line, at most ``FALLBACK_JOBS``)."""
+    the available memory allows at ``JOB_MEMORY_KB`` each (at least one).
+    ``meminfo`` is /proc/meminfo's text, or None where it can't be read:
+    then at most 4."""
     found = re.search(r"^MemAvailable:\s+(\d+) kB", meminfo or "", re.MULTILINE)
-    cap = int(found.group(1)) // JOB_MEMORY_KB if found else FALLBACK_JOBS
-    return max(1, min(cpus or FALLBACK_JOBS, cap))
-
-
-def jobs_warning(jobs, cap):
-    """The line to print when ``-j`` asks for more than ``default_jobs`` allows."""
-    if jobs <= cap:
-        return None
-    return (f"warning: -j {jobs} is above the {cap} jobs the available memory allows "
-            f"({JOB_MEMORY_KB // (1024 * 1024)} GiB a job); the machine may run out")
+    return max(1, min(cpus or 4, int(found.group(1)) // JOB_MEMORY_KB if found else 4))
 
 
 def _read_meminfo():
@@ -84,6 +82,59 @@ def _read_meminfo():
         return Path("/proc/meminfo").read_text()
     except OSError:
         return None
+
+
+def changed_paths(base):
+    """The files that differ from ``base``'s merge base with HEAD, in the
+    commits since, the index and the working tree, and the untracked ones
+    (a renamed file under both names)."""
+    def git(*args):
+        return subprocess.run(["git", *args], cwd=REPO_ROOT, check=True, text=True,
+                              capture_output=True).stdout.splitlines()
+
+    fork = git("merge-base", base, "HEAD")[0]
+    return sorted({*git("diff", "--name-only", "--no-renames", fork),
+                   *git("ls-files", "--others", "--exclude-standard")})
+
+
+def _is_file(path):
+    return (REPO_ROOT / path).is_file()
+
+
+def tests_for(paths, exists=_is_file):
+    """What a change to ``paths`` (from the repo's root) can affect, as the
+    names this runner takes; ``["tests"]`` is everything. A test module runs
+    itself (nothing once deleted: ``exists``), the dashboard runs the UI tier
+    and its models' unit tests, klein's Python the tiers without a browser,
+    the tests' shared code and the scripts everything, any other file (the
+    docs) nothing."""
+    names = {}
+    for path in paths:
+        if re.fullmatch(r"tests/\w+/test_\w+\.py", path):
+            chosen = [path[:-3].replace("/", ".")] if exists(path) else []
+        elif path.startswith("klein/static/"):
+            chosen = ["tests/ui", *JS_MODEL_TESTS]
+        elif path.startswith("klein/"):
+            chosen = ["tests/unit", "tests/smoke", "tests/integration"]
+        elif path.startswith(("tests/", "scripts/")):
+            chosen = TIERS["all"]
+        else:
+            chosen = []
+        names.update(dict.fromkeys(chosen))
+    return TIERS["all"] if "tests" in names else list(names)
+
+
+def changed_names(base):
+    """``--changed``: what to run for the changes since ``base``, after
+    saying which files changed and what they run."""
+    paths = changed_paths(base)
+    names = tests_for(paths)
+    print(f"Changed since {base} ({len(paths)}):")
+    for path in paths:
+        print(f"  {path}")
+    what = "the whole suite" if names == TIERS["all"] else " ".join(names)
+    print(f"Running: {what}\n" if names else "Nothing to run.", flush=True)
+    return names
 
 
 def _iter_tests(suite):
@@ -157,16 +208,28 @@ def main(argv=None):
                              "the available memory)")
     parser.add_argument("-v", "--verbose", action="store_true",
                         help="print each class's output as it finishes")
+    parser.add_argument("--changed", nargs="?", const="main", metavar="BASE",
+                        help="run only what the changes since BASE (default: main) can "
+                             "affect")
     args = parser.parse_args(argv)
-    cap = default_jobs(_read_meminfo(), os.cpu_count())
-    args.jobs = max(1, args.jobs) if args.jobs else cap
-    if jobs_warning(args.jobs, cap):
-        print(jobs_warning(args.jobs, cap), flush=True)
+    if args.changed and args.names:
+        parser.error("--changed picks the tests itself: give no names (another base "
+                     "is --changed=BASE)")
+    args.jobs = args.jobs or default_jobs(_read_meminfo(), os.cpu_count())
     _init_worker()
 
     start = time.monotonic()
-    classes = class_names(args.names or TIERS[args.tier])
-    if not args.names and args.tier == "all":
+    names = args.names or TIERS[args.tier]
+    if args.changed:
+        try:
+            names = changed_names(args.changed)
+        except subprocess.CalledProcessError as e:
+            print(f"--changed: git failed: {e.stderr.strip()}")
+            return 2
+        if not names:
+            return 0
+    classes = class_names(names)
+    if names == TIERS["all"]:
         for name in sorted(ALONE - set(classes)):     # renamed or deleted: fix ALONE
             print(f"warning: ALONE names {name}, which no longer exists", flush=True)
     _prebuild_t11()

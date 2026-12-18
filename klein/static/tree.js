@@ -2,19 +2,19 @@
 // its name: status cap, category glyph, name) and the edges between them,
 // lit along the running path; its gestures (docs/ui-rules.md §4: a card's
 // click selects, a double-click folds and keeps the selection, a click on
-// the background clears it; panning and zooming are camera.js's); folding,
-// by a toggle on each container's outgoing connector that says +N while
-// folded (a new tree opens unfolded when it fits with readable names, else
-// with its SubTree cards folded; V folds it down to what ran in the
-// zoomed-in strip's window); the
-// displayed state and the selection on the cards (paintStatus,
-// paintSelection); and what the camera (camera.js) is shown: the whole tree
-// (R), the running frontier (F), the selection revealed.
-// app.js shows a tree (show, then draw once the blackboard panel has its
-// hierarchy), paints each render's state and selection, and connects the
-// hooks below (KleinTree.connect). The blackboard panel (blackboard.js)
-// paints its key outlines onto the cards (cards) and is told when they move
-// or are hovered.
+// the background clears it; panning and zooming are camera.js's); a toggle
+// on each container's outgoing connector that says +N while folded, whose
+// click asks app.js to fold (the folds are app.js's shape, focus.js: the
+// canvas draws the shown tree it is given, setShown); the displayed state
+// and the selection on the cards (paintStatus, paintSelection); and what
+// the camera (camera.js) is shown: the whole tree (R), the running
+// frontier (F), the selection revealed.
+// app.js shows a tree (show, then setShown once the blackboard panel has
+// its hierarchy), asks which cards a new tree opens folded (firstFolds),
+// paints each render's state and selection, and connects the hooks below
+// (KleinTree.connect). The blackboard panel (blackboard.js) paints its key
+// outlines onto the cards (cards) and is told when they move or are
+// hovered.
 // See docs/architecture.md, "Rendering", "Selection" and "The camera".
 
 import * as KleinRecording from "./recording.js";
@@ -24,18 +24,25 @@ import * as KleinCamera from "./camera.js";
 import { restartClass } from "./ui.js";
 import { measureText, paintMatches } from "./cardtext.js";
 
-// app.js: ask for a render (the Timeline and the map show the fold), whether
-// the canvas is the view shown, bring the Timeline's rows for these nodes
-// into view (F), the blackboard panel's marks on the cards: put them on
-// whichever cards stand for their nodes after a relayout, and a card hovered
-// or left; the uids that ran in the zoomed-in strip's window, or null
-// without a recording (V); and the selection's gestures, app.js's one set.
-let hooks = { requestRender() {}, canvasShown: () => true, revealRows() {}, cardsMoved() {},
-              cardHovered() {}, ran: () => null, select() {}, restoreSelection() {}, clearSelection() {} };
+// app.js: whether the canvas is the view shown, bring the Timeline's rows
+// for these nodes into view (F), the blackboard panel's marks on the
+// cards: put them on whichever cards stand for their nodes after a
+// relayout, and a card hovered or left; the uids that ran in the zoomed-in
+// strip's window, or null without a recording; fold or unfold a node (its
+// layout id) and fold the tree down to what ran (V, the uids that ran);
+// and the selection's gestures, app.js's one set.
+let hooks = { canvasShown: () => true, revealRows() {}, cardsMoved() {}, cardHovered() {},
+              ran: () => null, fold() {}, whatRan() {}, select() {}, restoreSelection() {},
+              clearSelection() {} };
 
-// The tree on the canvas: d3's hierarchy of its layout, folds and all (a
-// folded node keeps its children in _children). Null before the first tree.
+// The tree on the canvas: d3's hierarchy of the shown tree (setShown), folds
+// and all (a folded node keeps its children in _children), built afresh on
+// every change of what it shows: its nodes, and the caches on them
+// (_statusKey, _foldKey), are new each time, so a change repaints every
+// card once. Null before the first tree. Its nodes by layout id and by uid.
 let rootNodeSnapshot = null;
+const byId = new Map();
+const byUid = new Map();
 
 // ------------------------------------------------------------------ //
 // Cards: geometry and labels
@@ -79,18 +86,18 @@ let orientation = "vertical";
 
 // Each node's card geometry (d.w, d.label, d.truncated: BehaviorTree.CPP
 // writes name="Inverter" on an unnamed <Inverter>, so an unnamed node reads
-// as its type) and the number of nodes below it (d.below, what its +N
-// says), folded or not.
+// as its type), measured once per name, and the number of nodes drawn
+// below it (d.below, what its +N says: the shown tree's, focus.js).
+const geometries = new Map();
 function sizeCards(root) {
     KleinRecording.eachNode(root, (node) => {
-        const geometry = KleinView.cardGeometry(node.data.name, (t) => measureText(t));
+        const name = node.data.name;
+        if (!geometries.has(name)) geometries.set(name, KleinView.cardGeometry(name, (t) => measureText(t)));
+        const geometry = geometries.get(name);
         node.w = geometry.width;
         node.label = geometry.label;
         node.truncated = geometry.truncated;
-        node.below = 0;
-    });
-    KleinRecording.eachNode(root, (node) => {
-        for (let a = node.parent; a; a = a.parent) a.below++;
+        node.below = node.data.below ?? 0;
     });
 }
 
@@ -124,6 +131,7 @@ const svg = KleinCamera.svg;
 // selection can) and puts back the selection that click replaced. A leaf
 // has nothing to fold, so its double-click is just its click. The fold
 // toggle stops its own clicks, so they never select (appendFoldToggles).
+// A fold is app.js's (hooks.fold), which draws it (setShown).
 let clickedCard = null;         // the card the last click selected
 
 function cardClick(event, d) {
@@ -177,22 +185,37 @@ function layOut(root) {
     root.each((d) => { d.y = left[d.depth] + d.w / 2; });
 }
 
-// Lay the tree out again and move everything to its place, from (and back
-// into) sourceNode's old position: the edges, the nodes and, for the nodes
-// that just appeared, their cards. Then the displayed state and the
-// blackboard's marks go onto whichever cards stand for their nodes now.
-function updateTreeLayout(sourceNode) {
+// Where each card was last laid out, by layout id ({x, y, w}): what the
+// next relayout moves cards from. Empty for a new tree.
+let placed = new Map();
+
+// The place a card of node d grows out of, or shrinks into, in `places`:
+// its nearest ancestor's there (the card it unfolds from, or folds into),
+// else the root's place, else the origin.
+function anchorIn(places) {
+    return (d) => {
+        for (let a = d.parent; a; a = a.parent) {
+            const place = places.get(a.data.id);
+            if (place) return place;
+        }
+        return places.get(rootNodeSnapshot.data.id) || { x: 0, y: 0, w: rootNodeSnapshot.w };
+    };
+}
+
+// Lay the tree out again and move everything to its place: the edges, the
+// nodes and, for the nodes that just appeared, their cards, out of the card
+// above them as it was; the ones that went, into the card above them as it
+// is now. Then the displayed state and the blackboard's marks go onto
+// whichever cards stand for their nodes now.
+function updateTreeLayout() {
     layOut(rootNodeSnapshot);
     const nodesList = rootNodeSnapshot.descendants();
     const ms = nodesList.length > MANY_CARDS ? 0 : 250;
-    updateLinks(rootNodeSnapshot.links(), sourceNode, ms);
-    updateNodes(nodesList, sourceNode, ms);
-
-    // Cache positions for the next transition's origin
-    nodesList.forEach(d => {
-        d.x0 = d.x;
-        d.y0 = d.y;
-    });
+    const before = placed;
+    placed = new Map(nodesList.map(d => [d.data.id, { x: d.x, y: d.y, w: d.w }]));
+    const motion = { from: anchorIn(before), to: anchorIn(placed), ms };
+    updateLinks(rootNodeSnapshot.links(), motion);
+    updateNodes(nodesList, motion);
 
     // Cards that just (re)appeared, e.g. by unfolding, show the displayed state
     // now rather than IDLE until the next frame; and a fold moves an outline
@@ -203,62 +226,61 @@ function updateTreeLayout(sourceNode) {
 }
 
 // The edges (cubic Bézier curves), keyed on stable node id: entering from
-// sourceNode's old position, leaving into its new one, over ms.
-function updateLinks(linksList, sourceNode, ms) {
+// the place their card grows out of, leaving into the one it shrinks into,
+// over ms.
+function updateLinks(linksList, { from, to, ms }) {
     const linkSelection = gLinks.selectAll("path.link")
         .data(linksList, d => d.target.data.id);
-    const collapsed = (x, y) => {
-        const o = { x, y, w: sourceNode.w };
-        return diagonalCurve({ source: o, target: o });
-    };
+    const collapsed = (o) => diagonalCurve({ source: o, target: o });
 
     const linkEnter = linkSelection.enter().append("path")
         .attr("class", "link")
-        .attr("d", () => collapsed(sourceNode.x0 || 0, sourceNode.y0 || 0));
+        .attr("d", d => collapsed(from(d.target)));
 
     animate(linkEnter.merge(linkSelection), ms)
         .attr("d", diagonalCurve);
 
     animate(linkSelection.exit(), ms)
-        .attr("d", () => collapsed(sourceNode.x, sourceNode.y))
+        .attr("d", d => collapsed(to(d.target)))
         .remove();
     litKey = null;              // the lit edges are painted afresh (paintRunningPath)
 }
 
 // The node groups, keyed on stable node id (uid may be null): a card for each
 // one entering (appendCards), then all moved to their places over ms.
-function updateNodes(nodesList, sourceNode, ms) {
+function updateNodes(nodesList, { from, to, ms }) {
     const nodeSelection = gNodes.selectAll("g.node")
         .data(nodesList, d => d.data.id);
+    const at = (place) => nodeTransform(place.x, place.y);
 
     const nodeEnter = nodeSelection.enter().append("g")
-        // (Re)appeared: force the status repaint (paintCards) and the fold
-        // toggle's (paintFolds).
-        .each(d => { d._statusKey = null; d._foldKey = null; })
-        .attr("transform", nodeTransform(sourceNode.x0 || 0, sourceNode.y0 || 0))
+        .attr("transform", d => at(from(d)))
         .on("click", cardClick)
         .on("mouseenter", (event, d) => hooks.cardHovered(d, true))
         .on("mouseleave", (event, d) => hooks.cardHovered(d, false));
     appendCards(nodeEnter);
 
-    // The classes are set on the merge rather than on enter, so every
-    // relayout writes them; nothing else puts a class on g.node. A card's
-    // parts and labels stay on enter: a new tree starts with no cards
-    // (show), so none of its ids can match an old card's.
+    // Enter sets only what the key alone decides: a card's parts, its name
+    // and width (a new tree starts with no cards, show, so an id names one
+    // node). Everything drawn from the data that can change for the same
+    // key is set here, on the merge, on every relayout: the classes
+    // (nothing else puts a class on g.node), the fold toggle (a nested
+    // join), its +N and its place.
     const nodeUpdate = nodeEnter.merge(nodeSelection);
     nodeUpdate.attr("class", nodeClasses).attr("data-selected", selectedAttr);
-    placeFoldToggles(nodeUpdate.filter(d => d.below > 0));
+    joinFoldToggles(nodeUpdate);
 
     animate(nodeUpdate, ms)
         .attr("transform", d => nodeTransform(d.x, d.y));
 
     animate(nodeSelection.exit(), ms)
-        .attr("transform", nodeTransform(sourceNode.x, sourceNode.y))
+        .attr("transform", d => at(to(d)))
         .remove();
 }
 
 // The parts of each card entering, in paint order: its tooltip, the rings
-// round it, the card itself, then the fold toggle of a container.
+// round it, the card itself (a container's fold toggle comes after,
+// joinFoldToggles).
 function appendCards(nodeEnter) {
     // A truncated name in full, as a native tooltip (the card's first child,
     // as SVG wants <title> to be). Everything else is in the inspector.
@@ -266,8 +288,6 @@ function appendCards(nodeEnter) {
         .text(d => d.data.name);
     appendRings(nodeEnter);
     appendCard(nodeEnter);
-
-    appendFoldToggles(nodeEnter.filter(d => d.below > 0));
 }
 
 // A rounded rect round the card, `out` px outside it, as each ring needs.
@@ -347,14 +367,23 @@ function paintCap(cap, status, from) {
               + ` overflow="visible">${KleinIcons.statusBody(status, from, filled)}</svg>`);
 }
 
-// The fold toggle's parts (docs/ui-rules.md §3, "Fold toggle"), on every
-// card with nodes below it: open, a "−" knob shown on hover; folded, a
-// dashed stub to a +N pill, ringed in the most urgent status it hides
-// (paintFolds). Its place depends on the orientation (placeFoldToggles). A
-// click on it toggles the fold, and stops there, so it never reaches the
-// card.
-function appendFoldToggles(cards) {
-    const toggle = cards.append("g")
+// The fold toggle (docs/ui-rules.md §3, "Fold toggle") on every card with
+// nodes below it, a nested join: a card that gains or loses its last node
+// below gains or loses it. Its +N and its place are set on every relayout
+// (placeFoldToggles).
+function joinFoldToggles(cards) {
+    const toggles = cards.selectAll("g.fold-toggle").data(d => (d.below > 0 ? [d] : []));
+    toggles.exit().remove();
+    appendFoldToggles(toggles.enter());
+    placeFoldToggles(cards.filter(d => d.below > 0));
+}
+
+// The toggle's parts: open, a "−" knob shown on hover; folded, a dashed
+// stub to a +N pill, ringed in the most urgent status it hides
+// (paintFolds). A click on it toggles the fold, and stops there, so it
+// never reaches the card.
+function appendFoldToggles(enter) {
+    const toggle = enter.append("g")
         .attr("class", "fold-toggle")
         .on("click", (event, d) => {
             event.stopPropagation();
@@ -366,11 +395,8 @@ function appendFoldToggles(cards) {
     toggle.append("circle").attr("class", "tog-knob").attr("r", KNOB_R);
     toggle.append("path").attr("class", "tog-minus");
     toggle.append("path").attr("class", "fold-stub");
-    toggle.append("rect").attr("class", "fold-pill")
-        .attr("width", d => pillWidth(d))
-        .attr("height", PILL_H)
-        .attr("rx", PILL_H / 2);
-    toggle.append("text").attr("class", "fold-count").text(d => KleinView.foldCount(d.below));
+    toggle.append("rect").attr("class", "fold-pill").attr("height", PILL_H).attr("rx", PILL_H / 2);
+    toggle.append("text").attr("class", "fold-count");
     toggle.append("rect").attr("class", "fold-hits").attr("height", 2);    // paintSearch
 }
 
@@ -379,9 +405,9 @@ function pillWidth(d) {
     return Math.ceil(measureText(KleinView.foldCount(d.below), "600 11px")) + PILL_PAD;
 }
 
-// The toggle's parts at their places for the orientation, round the point
-// TOGGLE_OUT past the card's outgoing edge: on every relayout, since the
-// layout setting moves the same cards.
+// The toggle's +N and its parts at their places for the orientation, round
+// the point TOGGLE_OUT past the card's outgoing edge: on every relayout,
+// since the layout setting moves the same cards.
 function placeFoldToggles(cards) {
     const vertical = orientation === "vertical";
     cards.select(".fold-toggle").each(function(d) {
@@ -394,107 +420,46 @@ function placeFoldToggles(cards) {
         t.select(".tog-knob").attr("cx", x).attr("cy", y);
         t.select(".tog-minus").attr("d", `M${x - 3.5} ${y}H${x + 3.5}`);
         t.select(".fold-stub").attr("d", vertical ? `M0 ${edge}V${py}` : `M${edge} 0H${px}`);
-        t.select(".fold-pill").attr("x", px).attr("y", py);
-        t.select(".fold-count").attr("x", px + pw / 2).attr("y", 0.5 + (vertical ? y : 0));
+        t.select(".fold-pill").attr("x", px).attr("y", py).attr("width", pw);
+        t.select(".fold-count").attr("x", px + pw / 2).attr("y", 0.5 + (vertical ? y : 0))
+            .text(KleinView.foldCount(d.below));
         const tw = pw - PILL_PAD;
         t.select(".fold-hits").attr("x", px + PILL_PAD / 2).attr("y", (vertical ? y : 0) + 5.5)
             .attr("width", tw);
     });
 }
 
-// Fold a node (its children move to _children, so it has no cards below
-// it) or open it, if it isn't so already; whether it changed. The caller
-// lays the tree out (relayout).
-function setFolded(node, folded) {
-    const [from, to] = folded ? ["children", "_children"] : ["_children", "children"];
-    if (!node[from]) return false;
-    node[to] = node[from];
-    node[from] = null;
-    return true;
-}
-
-// After folds changed (`changed`), lay the whole tree out and render again.
-function relayout(changed) {
-    if (!changed) return;
-    updateTreeLayout(rootNodeSnapshot);
-    hooks.requestRender();
-}
-
-// Fold or unfold one node: its card's double-click, its fold toggle, its
-// Timeline row's chevron, +N or double-click, and its pill on the tree map.
-// The folds are one set, the hierarchy's (docs/architecture.md, "Folds"):
-// the Timeline's rows and the tree map follow on the next render.
+// A fold asked for here (a card's double-click, its fold toggle): app.js
+// folds or opens the node, and draws the shape (setShown).
 function toggleFold(d) {
-    if (!d || !(d.children || d._children)) return;
-    setFolded(d, Boolean(d.children));
-    updateTreeLayout(d);
-    hooks.requestRender();
+    if (d && (d.children || d._children)) hooks.fold(d.data.id);
 }
 
-// Unfold what hides these hierarchy nodes: their folded ancestors (above),
-// and the nodes in `open` themselves; laid out and rendered again if that
-// opened anything. The camera stays: the Timeline view's reveal (a
-// selection's row) unfolds the canvas's folds without moving it.
-function unfold(above, open = []) {
-    let opened = revealAncestors(above);
-    for (const node of open) opened = setFolded(node, false) || opened;
-    relayout(opened);
-}
-
-// Open every fold, nested ones included, with one relayout; how many there
-// were. The test harness opens a tree with it (tests/harness/probes/).
-function unfoldAll() {
-    let opened = 0;
-    if (!rootNodeSnapshot) return opened;
-    KleinRecording.eachNode(rootNodeSnapshot, (node) => { opened += setFolded(node, false); });
-    relayout(opened > 0);
-    return opened;
-}
-
-// A new tree's first folds (KleinView.defaultFolds): none when the whole
-// tree fits the visible canvas with readable names, else its SubTree cards
-// (in the horizontal layout only the innermost ones). Each keeps its own
-// fold, so unfolding one shows the ones inside it still folded.
-function foldAtFirst(root) {
+// A new tree's first folds (KleinView.defaultFolds), the ids app.js's shape
+// gives a tree it meets: none when the whole tree (a layout) fits the
+// visible canvas with readable names, else its SubTree cards (in the
+// horizontal layout only the innermost ones). Each keeps its own fold, so
+// unfolding one shows the ones inside it still folded.
+function firstFolds(tree) {
+    const root = d3.hierarchy(tree);
+    sizeCards(root);
     layOut(root);
     const fit = KleinCamera.fitScale(cardBounds(root.descendants()));
-    const folds = new Set(KleinView.defaultFolds(root.data, fit, orientation));
-    KleinRecording.eachNode(root, (node) => {
-        if (folds.has(node.data.id)) setFolded(node, true);
-    });
+    return KleinView.defaultFolds(tree, fit, orientation);
 }
 
-// V, "What ran": fold the tree down to what ran in the zoomed-in strip's
-// window (hooks.ran, KleinRecording.ranIn's uids; without a recording,
-// what the cards have shown running since the tree was drawn). Those nodes
-// and their ancestors are open, every other container folded
-// (KleinView.foldsToRan), and the camera refits once. It sets the folds
-// exactly, so a second press with the same window changes nothing, the
-// camera included.
+// V, "What ran": app.js folds the tree down to what ran in the zoomed-in
+// strip's window (hooks.ran, KleinRecording.ranIn's uids; without a
+// recording, what the cards have shown running since the tree was drawn).
 function showWhatRan() {
-    const folds = KleinView.foldsToRan(rootNodeSnapshot.data, hooks.ran() ?? shownRun);
-    let changed = false;
-    KleinRecording.eachNode(rootNodeSnapshot, (node) => {
-        changed = setFolded(node, folds.has(node.data.id)) || changed;
-    });
-    if (!changed) return;
-    draw();
-    hooks.requestRender();
+    hooks.whatRan(hooks.ran() ?? shownRun);
 }
 
-// The hierarchy node whose layout node has this `field` (its id or uid)
-// equal to `value`, folded away or not, or null (also before the first tree).
-function findNode(field, value) {
-    let found = null;
-    if (value == null || !rootNodeSnapshot) return found;
-    KleinRecording.eachNode(rootNodeSnapshot, (node) => {
-        if (node.data[field] === value) found = node;
-    });
-    return found;
+// The hierarchy node of the node with this uid, folded away or not, or null
+// (also before the first tree).
+function nodeByUid(uid) {
+    return byUid.get(uid) || null;
 }
-
-const nodeByUid = (uid) => findNode("uid", uid);
-const nodeById = (id) => findNode("id", id);
 
 // Cubic Bézier connector drawn card-edge to card-edge: parent bottom-center
 // to child top-center when vertical, parent right to child left when
@@ -517,20 +482,19 @@ function diagonalCurve({ source, target }) {
 }
 
 // ------------------------------------------------------------------ //
-// A new tree
+// A new tree, and what it shows
 // ------------------------------------------------------------------ //
-// A new tree: its hierarchy, its cards sized, its first folds, with no
-// state shown on it yet. Returned for the blackboard panel
-// (KleinBlackboard.show); draw() then puts it on the canvas.
+// A new tree (a layout): the old one's cards gone, with no state shown on
+// it yet. Its hierarchy, every node open, is returned for the blackboard
+// panel (KleinBlackboard.show); setShown then puts it on the canvas.
 function show(treeData) {
     // The old tree's cards go: a restarted klein numbers its trees from 1
     // again, so their ids may be this tree's, and d3 would keep their labels.
     KleinCamera.stage.selectAll("g.node, path.link").remove();
-    rootNodeSnapshot = d3.hierarchy(treeData);
-    rootNodeSnapshot.x0 = 0;
-    rootNodeSnapshot.y0 = 0;
-    sizeCards(rootNodeSnapshot);
-    foldAtFirst(rootNodeSnapshot);
+    rootNodeSnapshot = null;
+    byId.clear();
+    byUid.clear();
+    placed = new Map();
     lastStatusMap = {};      // its uids indexed the tree we just dropped
     lastActiveStatusMap = {};
     shownRun = new Set();
@@ -539,18 +503,38 @@ function show(treeData) {
     clickedCard = null;
     searchHits = null;
     previewed = null;
-    return rootNodeSnapshot;
+    return d3.hierarchy(treeData);
 }
 
-// Lay the whole tree out afresh and fit the camera to it: a new tree, or the
-// layout setting.
+// The shown tree (focus.js's shown: `folded` and `below` on every node)
+// onto the canvas: its hierarchy built afresh, a folded node's children
+// in _children, and every card moved to its place. With `fit` the camera
+// fits the tree once (a new tree, V); otherwise it stays.
+function setShown(shownTree, { fit = false } = {}) {
+    rootNodeSnapshot = d3.hierarchy(shownTree);
+    sizeCards(rootNodeSnapshot);
+    byId.clear();
+    byUid.clear();
+    KleinRecording.eachNode(rootNodeSnapshot, (node) => {
+        byId.set(node.data.id, node);
+        if (node.data.uid != null) byUid.set(node.data.uid, node);
+        if (node.data.folded) {
+            node._children = node.children;
+            node.children = null;
+        }
+    });
+    updateTreeLayout();
+    if (fit) fitTree();
+}
+
+// Lay the whole tree out afresh and fit the camera to it: the layout
+// setting.
 function draw() {
-    updateTreeLayout(rootNodeSnapshot);
+    updateTreeLayout();
     fitTree();
 }
 
-// The hierarchy on the canvas, or null before the first tree: what the
-// Timeline lists and the tree map draws, with its folds.
+// The hierarchy on the canvas, or null before the first tree.
 function hierarchy() {
     return rootNodeSnapshot;
 }
@@ -651,7 +635,7 @@ function paintCards(statusMap) {
 // the stubs into a +N hiding one, drawn lit (canvas.css .run). Repainted only
 // when it changed, or after a relayout redrew the edges (litKey).
 function paintRunningPath(statusMap) {
-    const folded = KleinRecording.foldedIds(rootNodeSnapshot);
+    const folded = KleinRecording.foldedIds(rootNodeSnapshot.data);
     const lit = KleinView.runningPath(rootNodeSnapshot.data, statusMap, folded);
     const key = lit.edges.join() + "|" + lit.stubs.join();
     if (key === litKey) return;
@@ -679,15 +663,13 @@ function paintSelection(uid) {
     gNodes.selectAll("g.node").attr("data-selected", selectedAttr);
 }
 
-// Selecting reveals, once (docs/ui-rules.md §5): the node's folded
-// ancestors unfold (and stay so), then the camera moves only if its card is
-// not wholly in view (beside the panels, the inspector's inset included),
-// and only as far as that takes, at the same zoom.
+// Selecting reveals, once (docs/ui-rules.md §5): app.js has opened the
+// folds above the node (focus.js's reveal); the camera moves only if its
+// card is not wholly in view (beside the panels, the inspector's inset
+// included), and only as far as that takes, at the same zoom.
 function reveal(uid) {
     const node = nodeByUid(uid);
-    if (!node) return;
-    relayout(revealAncestors([node]));              // sets node.x/y
-    KleinCamera.bringIntoView(cardBox(node));
+    if (node && shownCard(node) === node) KleinCamera.bringIntoView(cardBox(node));
 }
 
 // ------------------------------------------------------------------ //
@@ -730,11 +712,14 @@ function paintPreview() {
     gNodes.selectAll("g.node").attr("data-preview", d => (d === card ? "" : null));
 }
 
-// The card that stands for a node: its own, or the outermost folded
-// ancestor's when a fold hides it.
+// The card that stands for a node (a hierarchy node, this one's or an
+// earlier one's: the blackboard panel keeps the one show() gave it): its
+// own, or the outermost folded ancestor's when a fold hides it; null for a
+// node not on the canvas.
 function shownCard(node) {
-    let card = node;
-    for (let a = node.parent; a; a = a.parent) if (a._children) card = a;
+    let card = byId.get(node.data.id);
+    if (!card) return null;
+    for (let a = card.parent; a; a = a.parent) if (a._children) card = a;
     return card;
 }
 
@@ -768,21 +753,10 @@ function cardBounds(nodes) {
     return { minX, maxX, minY, maxY };
 }
 
-// R, a new tree and the layout setting: the whole tree, folds and all, fitted
-// with its root at the entry point (KleinCamera.fit).
+// R, a new tree, V and the layout setting: the whole tree, folds and all,
+// fitted with its root at the entry point (KleinCamera.fit).
 function fitTree() {
     KleinCamera.fit(cardBounds(rootNodeSnapshot.descendants()), orientation);
-}
-
-// Open every collapsed ancestor of these nodes, so each one has a card again.
-// Says whether anything moved: the caller has to relayout before reading x/y,
-// and a node the reader never folded away costs nothing.
-function revealAncestors(nodes) {
-    let reopened = false;
-    for (const node of nodes) {
-        for (let a = node.parent; a; a = a.parent) reopened = setFolded(a, false) || reopened;
-    }
-    return reopened;
 }
 
 // The tick's leading edge: every RUNNING node with no RUNNING node beneath it.
@@ -846,8 +820,8 @@ function pulseNodes(nodes) {
 // The canvas's keys' actions, named in keys.js and run by app.js's one key
 // listener. Two camera keys, because there are only two questions the
 // camera is ever asked: where is the action (F), and where is everything
-// (R). And V, which folds the tree down to what ran in the window and
-// refits the camera once. Each says whether it acted: with no tree shown
+// (R). And V, which folds the tree down to what ran in the window (app.js
+// refits the camera once). Each says whether it acted: with no tree shown
 // there is nothing to do.
 const actions = {
     followAction: () => onTree(focusAction),
@@ -876,7 +850,6 @@ function connect(h) {
 }
 
 export {
-    show, draw, hierarchy, paintStatus, paintSelection, paintSearch, preview, reveal, displayed,
-    nodeByUid, nodeById, shownCard, toggleFold, unfold, unfoldAll, cards, runningFrontier, actions,
-    setOrientation, connect,
+    show, setShown, firstFolds, hierarchy, paintStatus, paintSelection, paintSearch, preview, reveal,
+    displayed, nodeByUid, shownCard, cards, runningFrontier, actions, setOrientation, connect,
 };

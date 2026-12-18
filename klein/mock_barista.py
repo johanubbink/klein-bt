@@ -6,6 +6,7 @@ trees; this module knows nothing of the wire.
 """
 
 import random
+import re
 import xml.etree.ElementTree as ET
 
 from .groot2_protocol import NodeStatus
@@ -426,11 +427,12 @@ class _BaristaRun:
         return uid not in self.current[3]
 
 
-def _build_barista_timeline():
-    """One lap: every order in ``BARISTA_ORDERS``, ticked through the tree;
-    each finished order held a while, then the tree reset to IDLE. Ticks
-    that look the same are merged into one frame."""
-    frames, run, bb = [], _BaristaRun(BARISTA_XML, BARISTA_SEED), _barista_board()
+def build_barista_timeline(xml=BARISTA_XML):
+    """One lap: every order in ``BARISTA_ORDERS``, ticked through the tree
+    ``xml`` (the barista's, or a variant's); each finished order held a
+    while, then the tree reset to IDLE. Ticks that look the same are merged
+    into one frame."""
+    frames, run, bb = [], _BaristaRun(xml, BARISTA_SEED), _barista_board()
 
     def frame(dur, status):
         snapshot = (dict(status), {name: dict(keys) for name, keys in bb.items()})
@@ -449,4 +451,79 @@ def _build_barista_timeline():
     return frames
 
 
-BARISTA_TIMELINE = _build_barista_timeline()
+BARISTA_TIMELINE = build_barista_timeline()
+
+
+# --------------------------------------------------------------------------- #
+# Variants: the barista as a robot whose tree changes between runs
+# --------------------------------------------------------------------------- #
+_REPORT = """      <Sequence name="report" _uid="74">
+        <LogOrder name="LogOrder" order="{order}" _uid="75"/>
+        <UpdateStock name="UpdateStock" _uid="76"/>
+      </Sequence>
+"""
+_BREW = '      <SubTree ID="Brew" _uid="31" _fullpath="Brew::31"/>\n'
+_MILK = '      <SubTree ID="Milk" drink="{drink}" _uid="44" _fullpath="Milk::44"/>\n'
+_TRAY = '      <EmptyDripTray name="EmptyDripTray" _uid="73"/>\n'
+_CALIBRATED = '        <ArmCalibrated name="ArmCalibrated" _uid="5"/>\n'
+_THIRD_RINSE = """  <BehaviorTree ID="Rinse" _fullpath="Milk::44/Rinse::80">
+    <Sequence name="rinse" _uid="81">
+      <OpenValve name="OpenValve" _uid="82"/>
+      <FlushWater name="FlushWater" _uid="83"/>
+      <CloseValve name="CloseValve" _uid="84"/>
+    </Sequence>
+  </BehaviorTree>
+"""
+
+
+def _edit(xml, *edits):
+    """``xml`` with each ``(old, new)`` replaced once; an ``old`` that isn't
+    there is a mistake in the edit, not a variant."""
+    for old, new in edits:
+        if old not in xml:
+            raise ValueError(f"not in the barista: {old!r}")
+        xml = xml.replace(old, new, 1)
+    return xml
+
+
+def _renumbered(xml, start):
+    """``xml`` with every uid from ``start`` on one higher, in ``_uid`` and in
+    the ``::uid`` of an instance path, as BehaviorTree.CPP's creation order
+    numbers them when a node is added before them."""
+    up = lambda m: f"{m.group(1)}{int(m.group(2)) + (int(m.group(2)) >= start)}"    # noqa: E731
+    return re.sub(r'(_uid="|::)(\d+)', up, xml)
+
+
+def renumbered_board(name):
+    """A board's name in the ``renumbered`` variant (``Restock::8`` is
+    ``Restock::9`` there)."""
+    return _renumbered(name, 4)
+
+
+def barista_variants():
+    """The barista and its edits, ``{name: xml}`` in the order
+    ``klein-bt-mock --variants`` publishes them: a node renamed, nodes
+    removed, nodes added, a sequence moved, two subtrees reordered, a third
+    copy of the Rinse subtree, and a node added before almost every other,
+    so their uids all move up one (``renumbered``)."""
+    base = BARISTA_XML
+    return {
+        "base": base,
+        "renamed": _edit(base, ('name="GrindBeans"', 'name="GrindCoffee"')),
+        "removed": _edit(base, ('      <DoseGrounds name="DoseGrounds" _uid="39"/>\n', ""),
+                         (_REPORT, "")),
+        "added": _edit(base, (_TRAY, _TRAY + '      <WipeSteamWand name="DescaleBoiler" _uid="77"/>\n'),
+                       (_CALIBRATED, _CALIBRATED + '        <DoorClosed name="LidClosed" _uid="78"/>\n')),
+        # Clean's board has no order, so the moved LogOrder reads none.
+        "moved": _edit(base, (_REPORT, ""), (_TRAY, _TRAY + _REPORT.replace(' order="{order}"', ""))),
+        "reordered": _edit(base, (_BREW + _MILK, _MILK + _BREW)),
+        "rinse3": _edit(base, ('<PurgeSteamWand name="PurgeSteamWand" _uid="53"/>',
+                               '<PurgeSteamWand name="PurgeSteamWand" _uid="53"/>\n'
+                               '        <SubTree ID="Rinse" _uid="80" _fullpath="Milk::44/Rinse::80"/>'),
+                        ('  <BehaviorTree ID="Milk" _fullpath="Milk::44">',
+                         _THIRD_RINSE + '  <BehaviorTree ID="Milk" _fullpath="Milk::44">')),
+        "renumbered": _edit(_renumbered(base, 4),
+                            ('<EStopReleased name="EStopReleased" _uid="3"/>',
+                             '<EStopReleased name="EStopReleased" _uid="3"/>\n'
+                             '        <DoorClosed name="LidClosed" _uid="4"/>')),
+    }

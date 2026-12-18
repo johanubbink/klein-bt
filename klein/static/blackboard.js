@@ -288,8 +288,8 @@ function reset() {
     bbEmpty.textContent = "No values";
 }
 
-// A new tree, before its cards are drawn (KleinTree.draw): its boards in tree
-// order and the keys its nodes bind, and the panel emptied for them.
+// A new tree, before its cards are drawn (KleinTree.setShown): its boards in
+// tree order and the keys its nodes bind, and the panel emptied for them.
 function show(root) {
     bbBoardList = collectBoards(root);
     bbLinks = indexBindings(root);
@@ -301,9 +301,10 @@ function show(root) {
 }
 
 // Hovering a board's header says which card it belongs to, without moving
-// anything.
+// anything. The canvas builds its hierarchy afresh on every fold, so its
+// card is found by the node's id.
 function highlightNode(node, on) {
-    hooks.cards().filter(d => d === node)
+    hooks.cards().filter(d => d.data.id === node.data.id)
         .select(".node-rect").classed("highlight", on);
 }
 
@@ -452,10 +453,14 @@ function linkCardRows(card, on) {
 
 // The cards were laid out again (KleinTree: a new tree, a fold, the layout
 // selector): the hovered or selected key's outlines and the hovered card's
-// rows go onto whichever cards stand for their nodes now.
+// rows go onto whichever cards stand for their nodes now. A fold builds the
+// canvas's hierarchy afresh: the hovered card is its node's card now, if
+// it still has one.
 function cardsMoved() {
     paintKeyLink();
-    if (linkedCard) linkCardRows(linkedCard, true);
+    if (!linkedCard) return;
+    const card = hooks.shownCard(linkedCard);
+    linkCardRows(card, card?.data.id === linkedCard.data.id);
 }
 
 // app.js gives its hooks (above).

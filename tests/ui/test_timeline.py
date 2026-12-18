@@ -71,6 +71,7 @@ WIDTH, HEIGHT = 1400, 900
 ROW = 22                        # px: a Timeline row, a Log row (docs/ui-rules.md §2)
 PICKLOCK = 11
 DOOR_CLOSED = 7
+KEPT = 13                       # PassThroughDoor, a leaf right under the root
 SETTLED_US = 1_000_000          # how far behind the head the browser surely has everything
 RUNNING, OUTCOMES = 1, (2, 3, 4)
 MARK_SETTLED_US = 300_000       # on t11: how long until a single mark is surely drawn
@@ -341,8 +342,9 @@ class TimelineTest(DashboardCase):
             # label's does; the first click's seek stays.
             # Live, the bars to click are whatever ran in the last window:
             # wait (5 s at most) for two wide enough and 20 px apart, the
-            # second a container's.
-            expandable = {r["uid"] for r in self.rows() if r["expandable"]}
+            # second a container's other than the root's: a fold that hides
+            # the selection clears it, and only the root's hides KEPT.
+            expandable = {r["uid"] for r in self.rows() if r["expandable"]} - {1}
 
             def wide_bars():
                 found = [(r["uid"], (bar[0] + bar[1]) / 2, r["y"]) for r in b.timeline_shapes()
@@ -358,10 +360,10 @@ class TimelineTest(DashboardCase):
             self.frame()
             self.assertEqual(b.selection(), {"kind": "node", "uid": uid}, "a bar's click selects")
             uid, x, y = next(bar for bar in bars if bar[0] in expandable and abs(bar[1] - x) > 20)
-            b.select(PICKLOCK)
+            b.select(KEPT)
             self.page.mouse.dblclick(x, y)
             self.frame()
-            self.assertEqual(b.selection(), {"kind": "node", "uid": PICKLOCK}, "its double-click restores")
+            self.assertEqual(b.selection(), {"kind": "node", "uid": KEPT}, "its double-click restores")
             self.assertTrue(next(r for r in self.rows() if r["uid"] == uid)["folded"], "and folds its row")
             tl = self.page.evaluate("() => KleinTimeline.debug()")
             self.assertFalse(tl["pos"]["live"])

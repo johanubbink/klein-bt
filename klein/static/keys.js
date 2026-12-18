@@ -28,6 +28,9 @@ const KEYS = [
     { press: "f", action: "followAction", group: "Tree", label: "Follow" },
     { press: "r", action: "fit", group: "Tree", label: "Show all" },
     { press: "v", action: "whatRan", group: "Tree", label: "What ran" },
+    { press: "Ctrl+z", action: "undo", group: "Tree", label: "Undo" },
+    { press: "Shift+Ctrl+z", action: "redo", group: "Tree", label: "Redo" },
+    { press: "Ctrl+y", action: "redo", group: "Tree", label: "Redo" },
     { press: "1", action: "treeView", group: "Tree", label: "Tree" },
     { press: "2", action: "timelineView", group: "Tree", label: "Timeline" },
     { press: "?", action: "keySheet", group: "Tree", label: "Keys" },
@@ -60,17 +63,28 @@ const KEPT = {
 // symbol (a printed character that is not a letter: \ / ? [ ]) counts as
 // typed, whatever Shift or AltGr the layout types it with; Windows reports
 // AltGr as Ctrl+Alt. Otherwise Ctrl/Cmd and Alt leave the press to the
-// browser (Ctrl+R reloads, Alt+← goes Back) except Ctrl/Cmd+F ("Ctrl+f",
-// search), and on a letter (either case: caps lock) or a named key Shift
-// makes a press of its own ("Shift+r").
+// browser (Ctrl+R reloads, Alt+← goes Back) except the few the page takes
+// (ctrlChord), and on a letter (either case: caps lock) or a named key
+// Shift makes a press of its own ("Shift+r").
 function chord(event) {
     const { key, shift, ctrl, meta, alt } = event;
     if (!key) return null;
     if (isSymbol(key)) return symbolTyped(event) ? key : null;
-    if ((ctrl || meta) && !alt && !shift && key.toLowerCase() === "f") return "Ctrl+f";
-    if (ctrl || meta || alt) return null;
+    if (ctrl || meta || alt) return ctrlChord(event);
     const name = key.length === 1 ? key.toLowerCase() : key;
     return shift ? `Shift+${name}` : name;
+}
+
+// The Ctrl/Cmd letters the page takes, or null: Ctrl/Cmd+F ("Ctrl+f",
+// search), Ctrl/Cmd+Z and Shift+Ctrl/Cmd+Z (undo and redo), and Ctrl+Y
+// (redo; Cmd+Y is a Mac browser's History). Never with Alt.
+function ctrlChord({ key, shift, ctrl, meta, alt }) {
+    if (alt || !(ctrl || meta)) return null;
+    const letter = key.toLowerCase();
+    if (letter === "z") return shift ? "Shift+Ctrl+z" : "Ctrl+z";
+    if (shift) return null;
+    if (letter === "f") return "Ctrl+f";
+    return letter === "y" && ctrl && !meta ? "Ctrl+y" : null;
 }
 
 // A printed character with no case (not a letter), Space aside.

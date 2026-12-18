@@ -2,8 +2,8 @@
 // Log (docs/ui-rules.md §3 rows 16 and 18): the drawn tree as a dot and a
 // name per node, in the Layout setting's orientation, fitted to the pane
 // (left of the inspector while it is docked there), with the one fold set
-// (the canvas's): a folded node's dot carries its +N pill, ringed in the
-// most urgent status it hides. Each dot is the node's status mark at the
+// (the shown tree's, focus.js): a folded node's dot carries its +N pill,
+// ringed in the most urgent status it hides. Each dot is the node's status mark at the
 // cursor, the selection ringed, a selected key's writers and readers
 // outlined (solid, dashed), and the edges into Running nodes lit
 // (KleinView.runningPath). Names sit beside, above or below their dot where they
@@ -299,36 +299,36 @@ function paintFilter(tree, query) {
     }
 }
 
-// What the map shows, from app.js's render(): the canvas's hierarchy (its
-// tree and its folds; null before one), and {status, selected (a uid or
+// What the map shows, from app.js's render(): the shown tree (focus.js's,
+// with its folds; null before one), and {status, selected (a uid or
 // null), links (a selected key's {writers, readers} uid sets, or null),
 // query, orientation}. The pane hidden (the top folded), nothing.
 let last = null;                    // update's arguments, for a resize (below)
 
-function update(root, context) {
-    last = [root, context];
+function update(tree, context) {
+    last = [tree, context];
     const { status, selected, links, query, orientation } = context;
     if (KleinViews.view() !== "timeline") return;
-    if (!root) {
+    if (!tree) {
         geometry = null;
         el.replaceChildren();
         return;
     }
     const width = el.clientWidth, maxHeight = el.clientHeight;
     if (!width || !maxHeight) return;
-    const folded = R.foldedIds(root);
-    const key = `${root.data.id}|${folded}|${orientation}|${width}|${maxHeight}`;
+    const folded = R.foldedIds(tree);
+    const key = `${tree.id}|${folded}|${orientation}|${width}|${maxHeight}`;
     if (!geometry || geometry.key !== key) {
-        geometry = build(root.data, new Set(folded), orientation, width, maxHeight);
+        geometry = build(tree, new Set(folded), orientation, width, maxHeight);
         geometry.key = key;
         painted = {};
         litKey = selKey = linkKey = dimKey = null;
     }
     paintStatus(status);
-    paintPath(root.data, status, folded);
+    paintPath(tree, status, folded);
     paintSelection(selected);
     paintLinks(links);
-    paintFilter(root.data, query);
+    paintFilter(tree, query);
 }
 
 // The pane resized (a splitter, the inspector docked or gone, the window):

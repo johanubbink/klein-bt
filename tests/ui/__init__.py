@@ -50,7 +50,7 @@ CARD_LABELS = """[...document.querySelectorAll('#canvas g.node')].map(g => [
     g.__data__.data.uid, g.querySelector('.node-cap').getAttribute('aria-label')])"""
 
 # Fold or unfold the card of a uid, as its fold toggle and its double-click do.
-FOLD = "(u) => KleinTree.toggleFold(KleinTree.nodeByUid(u))"
+FOLD = "(u) => fold(KleinTree.nodeByUid(u).data.id)"
 
 # A mouse event on the card of a uid, through d3's handler.
 CARD_EVENT = """([uid, type]) => [...document.querySelectorAll('#canvas g.node')]

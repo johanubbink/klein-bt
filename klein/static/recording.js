@@ -479,11 +479,12 @@ function eachNode(root, fn) {
     })(root);
 }
 
-// The ids of a d3 hierarchy's folded nodes (null: none): the one fold set
-// the canvas, the Timeline's rows and the tree map share (tree.js).
-function foldedIds(root) {
+// The ids of a shown tree's folded nodes (focus.js's shown, `folded` on
+// each node; null: none), in tree order: the one fold set the canvas, the
+// Timeline's rows and the tree map draw.
+function foldedIds(tree) {
     const ids = [];
-    if (root) eachNode(root, (node) => { if (node._children) ids.push(node.data.id); });
+    if (tree) eachNode(tree, (node) => { if (node.folded) ids.push(node.id); });
     return ids;
 }
 

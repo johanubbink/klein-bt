@@ -3,12 +3,11 @@
 // (KleinRecording.timelineSections), and a row per blackboard key under
 // the node that opens its board. A node row's label is its chevron,
 // category glyph and name, and folded the ringed +N it hides; a key row's
-// is its name and its value at the cursor. Their folds are the canvas's
-// (the hierarchy's _children: one fold set for the canvas, the rows and
-// the tree map); a fold asked for here goes to timeline.js's hooks.
-// Selecting a node or a key whose row a fold hides unfolds its ancestors
-// (reveal, through the same hooks), once, and scrolls it into view. What
-// they show at the cursor: the selected row,
+// is its name and its value at the cursor. Their folds are the shown
+// tree's (focus.js: one fold set for the canvas, the rows and the tree
+// map); a fold asked for here goes to timeline.js's hooks. A selection's
+// row (app.js has opened the folds above it) scrolls into view, once
+// (reveal). What they show at the cursor: the selected row,
 // a selected key's writers and readers outlined, a node hovered elsewhere
 // outlined, each folded row's ring in its worst status.
 // See docs/architecture.md, "The Timeline view".
@@ -33,7 +32,7 @@ new ResizeObserver(() => {
     rowsEl.style.paddingBottom = `${Math.max(0, panel.clientHeight - head.offsetHeight) % row}px`;
 }).observe(panel);
 
-let root = null;                    // the canvas's d3 hierarchy, as refresh() was last given
+let root = null;                    // the shown tree, as refresh() was last given
 let rowsKey = null;
 let stateKey = null;
 let valuesKey = null;
@@ -42,14 +41,14 @@ let rowEls = [];                    // [{el, track, item, header, badge, value}]
 // ------------------------------------------------------------------ //
 // Building them
 // ------------------------------------------------------------------ //
-// The first hierarchy node whose layout node passes `test`, or null.
+// The first node of the shown tree that passes `test`, or null.
 function nodeWith(test) {
     let found = null;
-    if (root) R.eachNode(root, (node) => { if (!found && test(node.data)) found = node; });
+    if (root) R.eachNode(root, (node) => { if (!found && test(node)) found = node; });
     return found;
 }
 
-// The folded nodes' ids: the canvas's folds, the one set.
+// The folded nodes' ids: the shown tree's, the one fold set.
 function folds() {
     return R.foldedIds(root);
 }
@@ -151,22 +150,22 @@ function buildSection(item, parent) {
     }
 }
 
-// The rows for the canvas's hierarchy (null: none), the segment shown
+// The rows for the shown tree (focus.js's; null: none), the segment shown
 // (its keys; null: none) and the search field's filter. Cheap to call on
 // every paint: they are built again only when the tree, a fold, the
 // filter or the keys recorded changed. Returns their key, which changes
 // with them.
-function refresh(hierarchy, seg, query) {
-    root = hierarchy;
+function refresh(tree, seg, query) {
+    root = tree;
     const folded = folds();
-    const key = [root ? root.data.id : "", folded.join(","), query,
+    const key = [root ? root.id : "", folded.join(","), query,
                  seg ? `${seg.id}:${seg.bb.keys.size}` : ""].join("|");
     if (key === rowsKey) return rowsKey;
     rowsKey = key;
     stateKey = valuesKey = null;
     rowEls = [];
     rowsEl.textContent = "";
-    const sections = root ? R.timelineSections(root.data, folded, query, keysOf(seg)) : null;
+    const sections = root ? R.timelineSections(root, folded, query, keysOf(seg)) : null;
     if (sections) buildSection(sections, rowsEl);
     return rowsKey;
 }
@@ -239,8 +238,8 @@ function hover(uid) {
 // Reveal
 // ------------------------------------------------------------------ //
 // The rows to scroll into view at the next paint: {ids} (F: rows shown
-// already) or {sel} (a selection, unfolded to). Applied there, after a new
-// tree's folds are set.
+// already) or {sel} (a selection, whose row app.js has unfolded). Applied
+// there, once the rows are built for the tree it is in.
 let pending = null;
 
 // F (the running frontier's rows shown, tree.js): these nodes' rows
@@ -255,25 +254,22 @@ function reveal(sel) {
     if (sel) pending = { sel };
 }
 
-// The pending target in the hierarchy `hierarchy`, taken: what to unfold
-// for it ({above: hierarchy nodes whose folded ancestors open, open: nodes
-// that open themselves}: a node's ancestors, or for a key its board's node
-// and that node's ancestors, as a key's row lies under its board's node;
-// nothing for F's ids) and the ids of the rows to scroll to once built
-// (scrollTo); or null.
-function takePending(hierarchy) {
-    root = hierarchy;
+// The pending target in the shown tree `tree`, taken: the ids of the rows
+// to scroll to once built (scrollTo), a node's or a key's (under its
+// board's node); or null.
+function takePending(tree) {
+    root = tree;
     const target = pending;
     pending = null;
     if (!target || !root) return null;
-    if (target.ids) return { above: [], open: [], scroll: target.ids };
+    if (target.ids) return target.ids;
     const { sel } = target;
     if (sel.kind === "node") {
         const found = nodeWith((d) => d.uid === sel.uid);
-        return found ? { above: [found], open: [], scroll: [found.data.id] } : null;
+        return found ? [found.id] : null;
     }
     const opener = nodeWith((d) => d.board === sel.board);
-    return opener ? { above: [opener], open: [opener], scroll: [`${opener.data.id}#${sel.key}`] } : null;
+    return opener ? [`${opener.id}#${sel.key}`] : null;
 }
 
 // Scroll the first row with one of these ids into view, under the sticky

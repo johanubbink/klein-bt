@@ -13,7 +13,8 @@ tests use. It can also publish a *second*, quite different tree, and swap
 between the two mid-run the way a robot loading a new mission does — a fresh
 publisher UUID and all — so klein's re-handshake can be watched with no C++ in
 the loop. A fourth tree, ``nested``, holds a subtree inside a subtree, for the
-dashboard's folds.
+dashboard's folds. ``--variants`` swaps between edits of the barista instead
+(a node renamed, removed, added, moved, ...), a robot whose tree changes.
 
 Usage:
     klein-bt-mock                       # bind tcp://*:1667 (BT.CPP's default)
@@ -22,6 +23,8 @@ Usage:
     klein-bt-mock --tree patrol         # publish the other tree instead
     klein-bt-mock --tree nested         # a subtree inside a subtree (for folding)
     klein-bt-mock --switch-every 200    # swap trees every 200 status polls (~20s)
+    klein-bt-mock --variants --switch-every 200   # swap between edits of the barista
+    kill -USR1 <pid>                    # swap to the next tree at the next status poll
     klein-bt-mock --log-requests        # print which requests a client sends, per second
     klein-bt-mock --truth-log t.log     # write every transition it makes (test ground truth)
     klein-bt-mock --replay run.btlog    # publish a recorded .btlog, in real time, looping
@@ -34,6 +37,7 @@ import argparse
 import collections
 import math
 import os
+import signal
 import struct
 import sys
 import time
@@ -61,7 +65,8 @@ from .groot2_protocol import (
     NodeStatus,
     encode_transition,
 )
-from .mock_barista import BARISTA_BLACKBOARD_NAMES, BARISTA_TIMELINE, BARISTA_UIDS, BARISTA_XML
+from .mock_barista import (BARISTA_BLACKBOARD_NAMES, BARISTA_TIMELINE, BARISTA_UIDS, BARISTA_XML,
+                           barista_variants, build_barista_timeline, renumbered_board)
 
 # The CrossDoor tree from examples/t11_groot_howto.cpp, with the integer _uid
 # attributes BehaviorTree.CPP stamps on every node in a FULLTREE reply. UIDs are
@@ -641,10 +646,40 @@ TREES = {tree.name: tree for tree in (CROSSDOOR, PATROL, NESTED, BARISTA)}
 SWAP_CYCLE = (CROSSDOOR, PATROL)
 
 
-def _next_tree(tree):
-    """The tree ``--switch-every`` moves to next, cycling."""
-    i = SWAP_CYCLE.index(tree) if tree in SWAP_CYCLE else -1
-    return SWAP_CYCLE[(i + 1) % len(SWAP_CYCLE)]
+def _next_tree(tree, cycle=SWAP_CYCLE):
+    """The tree a swap moves to next in ``cycle``, cycling."""
+    i = cycle.index(tree) if tree in cycle else -1
+    return cycle[(i + 1) % len(cycle)]
+
+
+def variant_trees():
+    """What ``--variants`` cycles through: the barista, its edits
+    (``mock_barista.barista_variants``), each run by the barista's script,
+    then CrossDoor, a different tree altogether."""
+    trees = []
+    for name, xml in barista_variants().items():
+        rename = renumbered_board if name == "renumbered" else (lambda board: board)
+        barista = {rename(board): board for board in BARISTA_BLACKBOARD_NAMES}
+        trees.append(_variant(f"barista-{name}", xml, barista))
+    return (*trees, CROSSDOOR)
+
+
+def _variant(name, xml, barista):
+    """A barista variant's tree: its uids, its own run of the script, and
+    a board per subtree instance its XML has (``barista``: the barista's
+    board each one is; one the barista lacks, a third Rinse's, holds what
+    the first Rinse's does)."""
+    root = ET.fromstring(xml)
+    names = [block.get("_fullpath") for block in root.findall("BehaviorTree")]
+    uids = sorted({int(e.get("_uid")) for e in root.iter() if e.get("_uid")})
+    holder = {}
+
+    def blackboard(tick):
+        _status, bb = _frame_at(tick, holder["tree"])
+        return {n: dict(bb[barista.get(n, "Brew::31/Rinse::33")]) for n in names}
+
+    holder["tree"] = _tree(name, xml, uids, names, build_barista_timeline(xml), blackboard)
+    return holder["tree"]
 
 
 _STATUS_TABLES = {}     # tree name -> STATUS buffer per tick, over two laps
@@ -805,15 +840,18 @@ def _apply_transition(state, uid, status):
 class ScriptedPublisher:
     """A built-in tree's mission, one tick per STATUS poll.
 
-    ``switch_every`` > 0 swaps to the next tree every that many polls, as a
-    robot loading a new mission does: a new publisher, with a fresh UUID and a
-    recorder that isn't recording. ``say`` prints what a person watching the
-    console wants to know (a swap, recording on or off).
+    ``switch_every`` > 0 swaps to the next tree of ``cycle`` every that many
+    polls, as a robot loading a new mission does: a new publisher, with a
+    fresh UUID and a recorder that isn't recording; ``swap_soon()`` swaps at
+    the next poll. ``say`` prints what a person watching the console wants
+    to know (a swap, recording on or off).
     """
 
     def __init__(self, tree, switch_every=0, truth=None, say=print,
-                 clock=time.monotonic, wall_clock=time.time):
+                 clock=time.monotonic, wall_clock=time.time, cycle=SWAP_CYCLE):
         self._switch_every = switch_every
+        self._cycle = cycle
+        self._swap_asked = False
         self._truth = truth
         self._new_recorder = lambda: TransitionRecorder(
             clock=clock, wall_clock=wall_clock, truth=truth)
@@ -852,11 +890,12 @@ class ScriptedPublisher:
         before = _frame_at(self.tick, self.tree)[0]
         self.tick += 1
         self.recorder.record(before, _frame_at(self.tick, self.tree)[0], self.tree.uids)
-        if self._switch_every and self.tick % self._switch_every == 0:
+        if self._swap_asked or (self._switch_every and self.tick % self._switch_every == 0):
             # Swapped *after* this reply's header is built, so the next reply
             # of any type is the first to carry the new UUID — exactly what a
             # restarted publisher looks like from the client's side.
-            self._become(_next_tree(self.tree))
+            self._swap_asked = False
+            self._become(_next_tree(self.tree, self._cycle))
             self.start()
             self.say(f"[mock_robot] swapped to the {self.tree.name} tree "
                      f"({len(self.tree.uids)} nodes, new publisher UUID)")
@@ -864,6 +903,10 @@ class ScriptedPublisher:
 
     def blackboard(self, request_frames):
         return build_blackboard_reply(request_frames, self.tick, self.tree)
+
+    def swap_soon(self):
+        """Swap to the next tree at the next STATUS poll (SIGUSR1)."""
+        self._swap_asked = True
 
 
 class ReplayPublisher:
@@ -1032,13 +1075,20 @@ def _parse_args():
                          "with a subtree inside a subtree, some branches never "
                          "run). Default: barista")
     ap.add_argument("--switch-every", type=int, default=0, metavar="TICKS",
-                    help="swap between crossdoor and patrol every N status polls, publishing "
+                    help="swap between crossdoor and patrol (with --variants, "
+                         "the barista's edits) every N status polls, publishing "
                          "a fresh tree UUID — what a robot loading a different "
                          "tree looks like on the wire. A tick is one STATUS "
                          "request, so at klein's 10 Hz poll N=200 is about 20s. "
                          "Ticks only advance while a dashboard is connected, "
                          "since klein idles its pollers otherwise. 0 = never "
                          "(default).")
+    ap.add_argument("--variants", action="store_true",
+                    help="publish edits of the barista instead, in turn: a node "
+                         "renamed, nodes removed, nodes added, a sequence moved, "
+                         "two subtrees reordered, a third Rinse, every uid "
+                         "renumbered, then crossdoor; --switch-every or SIGUSR1 "
+                         "moves to the next")
     ap.add_argument("--log-requests", action="store_true",
                     help="print, once a second, how many requests of each type "
                          "arrived — handy for seeing what a client like Groot2 "
@@ -1054,14 +1104,17 @@ def _parse_args():
                          "re-emitted in real time (looping) for STATUS and "
                          "GET_TRANSITIONS")
     args = ap.parse_args()
-    if args.replay and args.switch_every:
-        ap.error("--replay and --switch-every cannot be combined")
+    if args.replay and (args.switch_every or args.variants):
+        ap.error("--replay cannot be combined with --switch-every or --variants")
     return ap, args
 
 
 def _publisher(ap, args, truth):
     """The publisher the flags ask for. A ``--replay`` file that can't be
     replayed is a usage error."""
+    if args.variants:
+        cycle = variant_trees()
+        return ScriptedPublisher(cycle[0], args.switch_every, truth=truth, cycle=cycle)
     if not args.replay:
         return ScriptedPublisher(TREES[args.tree], args.switch_every, truth=truth)
     try:
@@ -1098,6 +1151,8 @@ def main():
     # leaves nothing in the truth log.
     publisher.start()
     _announce(args, endpoint, publisher)
+    if hasattr(signal, "SIGUSR1") and hasattr(publisher, "swap_soon"):
+        signal.signal(signal.SIGUSR1, lambda _sig, _frame: publisher.swap_soon())
 
     request_log = RequestLog() if args.log_requests else None
     try:

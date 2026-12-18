@@ -8,6 +8,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 - A demo of the dashboard on GitHub Pages, linked from the README.
+- Ctrl+Z undoes V and folds; Shift+Ctrl+Z redoes.
+- `klein-bt-mock --variants`: edits of the barista, a robot whose tree changes.
 
 ### Changed
 - `F` goes to the action without opening folds: a folded card or row stands for what runs in it.

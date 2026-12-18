@@ -148,7 +148,7 @@ Ground truth is always what the robot did, from the robot's side, as
 - **`Process()`**: A tracked subprocess on a free port: `port`, `proc`, `log()`, `stop()`, and a context manager that starts it and stops it again. Methods: `start`, `stop`, `log`, `cleanup`.
 - **`Target()`**: Base: a publisher process with `start`/`stop`/`port`/`ground_truth`. Methods: `ground_truth`.
 - `read_truth_log(path)`: Parse a mock `--truth-log`: `([(abs_us, uid, status)], [publisher markers])`.
-- **`MockTarget(tree='crossdoor', switch_every=0, replay=None)`**: `klein.mock_robot` on a free port, with its `--truth-log` as ground truth. Methods: `start`, `restart`, `ground_truth`, `publishers`.
+- **`MockTarget(tree='crossdoor', switch_every=0, replay=None, variants=False)`**: `klein.mock_robot` on a free port, with its `--truth-log` as ground truth. Methods: `start`, `restart`, `swap`, `ground_truth`, `publishers`.
 - **`ReplayTarget(btlog_path)`**: The mock in `--replay` mode: a recorded `.btlog` served live, looping.
 - `find_btcpp()`: The BehaviorTree.CPP checkout: `$KLEIN_BTCPP_DIR`, or a `BehaviorTree.CPP` directory next to this repo or any parent of it.
 - `build_t11()`: Compile (or reuse) the port-argument t11; returns its path or raises SkipTest.
@@ -205,7 +205,7 @@ error. Its `assert_hover_links(layout, folded=(), opened_folded=())` hovers ever
 card and checks the outlines and linked rows against `links(layout)`, which
 reads them from the layout's `bindings` on its own. `CARD_LABELS` reads what
 every card's cap says, `FOLD` folds or unfolds a card as its toggle and its
-double-click do (`fold(uid)` waits for the cards), `FOLD_MARKERS` the fold toggles as drawn (shown, and
+double-click do, through app.js's `fold` page global, one undo step (`fold(uid)` waits for the cards), `FOLD_MARKERS` the fold toggles as drawn (shown, and
 a +N's count, ring, pulse and tooltip, checked against `fold_summary`),
 `search_ranking(layout, query)` the Tree view's results in order (from
 `fuzzy_score`),

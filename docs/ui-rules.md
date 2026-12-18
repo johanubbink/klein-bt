@@ -224,7 +224,7 @@ Rules:
 
 ## 6. Keyboard
 
-**When keys work:** everywhere except text fields and an open segmented control, including the side panel and inspector. The search field is a text field with an exception: Esc (the chain in §5.6, so Esc clears it), and Enter, Shift+Enter, ↑ and ↓ (its own, below) reach the app; a second Ctrl/Cmd+F in it is the browser's find. Match on `event.key`, so `/ ? [ ] \` work on AltGr and Shift layouts. Ctrl/Cmd+key belongs to the browser except Ctrl/Cmd+F.
+**When keys work:** everywhere except text fields and an open segmented control, including the side panel and inspector. The search field is a text field with an exception: Esc (the chain in §5.6, so Esc clears it), and Enter, Shift+Enter, ↑ and ↓ (its own, below) reach the app; a second Ctrl/Cmd+F in it is the browser's find. Match on `event.key`, so `/ ? [ ] \` work on AltGr and Shift layouts. Ctrl/Cmd+key belongs to the browser except Ctrl/Cmd+F, Ctrl/Cmd+Z, Shift+Ctrl/Cmd+Z and Ctrl+Y; in a text field Ctrl+Z is the field's own undo.
 
 **Modifiers:** plain = next event; **Shift = next failure**; `[` `]` = next change of the selection. No Alt with arrows (Alt+← is browser Back).
 
@@ -244,6 +244,8 @@ built from:
 | Tree | `F` | Follow |
 | Tree | `R` | Show all |
 | Tree | `V` | What ran |
+| Tree | `Ctrl+Z` | Undo |
+| Tree | `Shift+Ctrl+Z` `Ctrl+Y` | Redo |
 | Tree | `1` | Tree |
 | Tree | `2` | Timeline |
 | Tree | `?` | Keys |
@@ -269,6 +271,11 @@ What some of them do exactly:
   stay open; every other container folds; the camera refits once. A second
   press with the same window changes nothing. The same in the Timeline view
   (the folds are shared).
+- **Ctrl/Cmd+Z** undoes what the tree shows: V, a fold (card, row or tree
+  map) and the folds a selection opened, one step each; Shift+Ctrl/Cmd+Z or
+  Ctrl+Y redoes. R, F, selecting, time and the camera are not steps. An undo
+  that hides the selected node clears the selection. A new tree arriving
+  live starts with nothing to undo.
 - **`/`, Ctrl/Cmd+F** focus search (Ctrl+F again in the field goes to the
   browser). One field, one query in both views: Search (ranked results) in
   the Tree view, Filter (the Timeline's and the Log's rows, by node or

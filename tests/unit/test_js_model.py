@@ -10,8 +10,8 @@ gjs is missing.
 import unittest
 from pathlib import Path
 
-from tests.make_vectors import (blackboard, canvas, frames, inspector, keys, replay, scenarios,
-                                search, stream, words)
+from tests.make_vectors import (blackboard, canvas, focus, frames, inspector, keys, replay,
+                                scenarios, search, stream, words)
 from tests.harness.js import assert_vectors_pass, run_js_vectors
 
 JS_DIR = Path(__file__).resolve().parents[1] / "js"
@@ -82,6 +82,9 @@ class ReplayVectorsTest(unittest.TestCase):
 
     def test_the_running_path_card_widths_and_first_folds_follow_the_rules(self):
         assert_vectors_pass(self, canvas.canvas_vectors())
+
+    def test_folds_v_and_reveal_change_the_shape_and_undo_restores_it_exactly(self):
+        assert_vectors_pass(self, focus.focus_vectors())
 
     def test_a_click_selects_ports_show_their_entries_and_facts_their_runs(self):
         assert_vectors_pass(self, inspector.inspector_vectors())

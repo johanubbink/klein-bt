@@ -181,7 +181,7 @@ class BrowserProbe:
         self.page.evaluate("() => localStorage.clear()")
 
     def unfold_all(self):
-        """Open every fold on the canvas (``KleinTree.unfoldAll``), and
+        """Open every fold on the canvas (``unfoldAll``), and
         wait for the cards to settle."""
         self.wait_for_nodes(1, unfold=True)
 

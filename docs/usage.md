@@ -124,4 +124,7 @@ the file brings its blackboard along.
 fail now and then. `--tree crossdoor` publishes BehaviorTree.CPP's t11
 CrossDoor tree instead, `--tree nested` a tree with a subtree inside a
 subtree, and `--switch-every 200` swaps between two trees every 20 seconds
-or so.
+or so. `--variants` publishes edits of the barista in turn (a node renamed,
+removed, added or moved, two subtrees reordered, a third Rinse, every uid
+renumbered, then CrossDoor), each on the next swap: `--switch-every`, or
+`kill -USR1` the mock.

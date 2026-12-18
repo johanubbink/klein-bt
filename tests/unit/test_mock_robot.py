@@ -465,7 +465,7 @@ class EveryTreeTest(unittest.TestCase):
                     prev = cur
 
     def test_layout_matches_the_declarations(self):
-        for tree in mock_robot.TREES.values():
+        for tree in (*mock_robot.TREES.values(), *mock_robot.variant_trees()):
             with self.subTest(tree=tree.name):
                 parsed = layout.parse_layout(tree.xml, 1)
                 uids = collect_uids(parsed.tree)

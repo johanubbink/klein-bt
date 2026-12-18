@@ -4,7 +4,8 @@
 // the one render path (KleinView.frame decides what a render shows; the
 // tree canvas, the blackboard panel, the inspector, the bar, the recorder,
 // the Timeline and the two overview strips paint it), the shared cursor,
-// the one selection (selection.js) and how it is revealed, the one key
+// the one selection (selection.js) and how it is revealed, what the tree
+// shows (focus.js's shape: the folds) with its undo (history.js), the one key
 // listener (keys.js names a press's action), and the page globals the tests
 // use. Where the frames come from (the WebSocket, or a recorded stream), the
 // links' state and the waiting line are connection.js's; the banners
@@ -39,6 +40,8 @@ import * as KleinBanners from "./banners.js";
 import * as KleinFrames from "./frames.js";
 import * as KleinFind from "./find.js";
 import * as KleinSplits from "./splits.js";
+import * as Focus from "./focus.js";
+import * as History from "./history.js";
 
 // Whether klein records this robot ("on", "off", "unsupported"), or shows an
 // opened file with no robot ("file"), from the `robot`
@@ -108,28 +111,30 @@ KleinBar.connect({ seek, selectFailing: (f) => selectIn(f.segId, f.uid), stepRow
 // Every view that selects gets the selection's gestures (gestures): the
 // Timeline (a label, a bar), the tree map (a dot), the Log (a row), the
 // canvas (a card), the Blackboard panel (a key row) and the inspector (a
-// writer, a reader, its path). The folds are one set, the canvas's: the
-// Timeline's rows and the tree map fold through it (fold, by layout id),
-// and the Timeline's reveal unfolds it without moving the camera.
-const fold = (id) => KleinTree.toggleFold(KleinTree.nodeById(id));
-KleinTimeline.connect({ seek, ...gestures("timeline"), fold, unfold: KleinTree.unfold });
+// writer, a reader, its path). The folds are one set, the shape's (below):
+// the canvas, the Timeline's rows and the tree map fold through it (fold,
+// by layout id).
+const fold = (id) => commit(Focus.fold(shape, drawnTree, id));
+KleinTimeline.connect({ seek, ...gestures("timeline"), fold });
 KleinTreemap.connect({ ...gestures("treemap"), fold });
 KleinLog.connect({ ...gestures("log"), pick: KleinBar.goTo });
-// The canvas asks for a render after a fold, whether it is the view shown
-// (F moves its camera only then), scrolls the Timeline on F, tells
-// the blackboard panel when its cards move or are hovered (the panel's
-// outlines are on them), asks what the drawn tree has run in the recording
-// (V), and hands over the selection's gestures. The camera keeps right of
-// the sidebar and left of the inspector; its ⤢ button is R's fit.
+// The canvas asks whether it is the view shown (F moves its camera only
+// then), scrolls the Timeline on F, tells the blackboard panel when its
+// cards move or are hovered (the panel's outlines are on them), asks what
+// the drawn tree has run in the recording, folds (a toggle, a
+// double-click) and folds to what ran (V: one step, the camera refit
+// once), and hands over the selection's gestures. The camera keeps right
+// of the sidebar and left of the inspector; its ⤢ button is R's fit.
 KleinCamera.connect({
     sidebarWidth: KleinSplits.sidebarWidth, rightInset: () => (selection.get() ? KleinInspector.width() : 0),
     fit: KleinTree.actions.fit,
 });
 KleinTree.connect({
-    requestRender: () => requestRender(), canvasShown: () => KleinRail.view() === "tree",
-    revealRows: KleinTimeline.revealRows,
+    canvasShown: () => KleinRail.view() === "tree", revealRows: KleinTimeline.revealRows,
     cardsMoved: KleinBlackboard.cardsMoved, cardHovered: KleinBlackboard.linkCardRows,
-    ran: () => ranInWindow(), ...gestures("tree"),
+    ran: () => ranInWindow(), fold,
+    whatRan: (ran) => commit(Focus.whatRan(shape, drawnTree, ran), { fit: true }),
+    ...gestures("tree"),
 });
 KleinBlackboard.connect({ ...gestures("blackboard"), cards: KleinTree.cards, shownCard: KleinTree.shownCard,
                           frameTrack: KleinFrames.track });
@@ -160,12 +165,86 @@ KleinInspector.connect({
 });
 
 // ------------------------------------------------------------------ //
+// What the tree shows — one shape (focus.js), held like the selection
+// ------------------------------------------------------------------ //
+// Which nodes are folded, for every view: the canvas, the Timeline's rows
+// and the tree map draw the one shown tree made from it (Focus.shown).
+// Every action that changes it is one commit(): one undo step (none when
+// it changes nothing), drawn at once, and a selected node it folds away is
+// selected no more. Undo and redo step through those; the selection, the
+// time and the camera are not in them. A different tree arriving live
+// starts afresh (drawTree); the cursor drawing an older segment's tree
+// keeps the steps, and each tree's nodes their folds.
+// See docs/architecture.md, "Folds".
+let shape = Focus.empty();
+const shapeHistory = History.create();
+let shownTree = null;           // Focus.shown(drawnTree, shape): what the views draw
+
+// An action's new shape: one undo step, unless it is the shape already (a
+// fold that is open, V twice, a reveal with nothing folded above).
+// `camera`: KleinTree.setShown's ({fit}).
+function commit(next, camera) {
+    if (!drawnTree || next === shape) return false;
+    shapeHistory.record(shape);
+    setShape(next, camera);
+    return true;
+}
+
+// Ctrl+Z ("undo") and Shift+Ctrl+Z or Ctrl+Y ("redo"): the shape a step
+// back or forth; whether there was one.
+function stepShape(step) {
+    const next = drawnTree && shapeHistory[step](shape);
+    if (!next) return false;
+    setShape(next);
+    return true;
+}
+
+function setShape(next, camera) {
+    shape = next;
+    drawShape(camera);
+    const uid = selectedUid();
+    if (uid !== null && !Focus.isShown(shownTree, uid)) clearSelection();
+    requestRender();
+}
+
+// The drawn tree as the shape shows it, onto the canvas (the other views
+// draw it on the next render). A tree the shape meets for the first time
+// gets its first folds (KleinTree.firstFolds).
+function drawShape(camera) {
+    if (!Focus.knows(shape, drawnTree)) {
+        shape = Focus.meet(shape, drawnTree, KleinTree.firstFolds(drawnTree));
+    }
+    shownTree = Focus.shown(drawnTree, shape);
+    KleinTree.setShown(shownTree, camera);
+}
+
+// The layout id of the drawn tree's first node that passes `test`, or null.
+function idWhere(test) {
+    let id = null;
+    if (drawnTree) KleinRecording.eachNode(drawnTree, (node) => { if (id === null && test(node)) id = node.id; });
+    return id;
+}
+
+// Selecting a node opens the folds above it; in the Timeline view a key's
+// board's node opens too, as the key's row lies under it. One step.
+function revealNode(uid) {
+    const id = idWhere((node) => node.uid === uid);
+    if (id !== null) commit(Focus.reveal(shape, drawnTree, id));
+}
+
+function revealBoard(board) {
+    const id = idWhere((node) => node.board === board);
+    if (id !== null) commit(Focus.unfold(Focus.reveal(shape, drawnTree, id), [id]));
+}
+
+// ------------------------------------------------------------------ //
 // The selection — one, shared by every view (selection.js)
 // ------------------------------------------------------------------ //
 // Nothing, a node or a key. A card's click selects its node, a key row's
 // its key; a click on the background, ✕ or Esc clears it, a double-click
-// puts back what its first click replaced; a new tree drops it (showTree).
-// Selecting a node reveals it: its folded ancestors unfold and the camera
+// puts back what its first click replaced; a new tree drops it (showTree),
+// and so does a fold that hides its node (setShape). Selecting a node
+// reveals it: its folded ancestors unfold (revealNode) and the camera
 // moves only if its card is out of view (KleinTree.reveal), with the
 // inspector's inset already counted. Every change asks for a render, which
 // paints it (paintSelection). See docs/architecture.md, "Selection".
@@ -187,8 +266,8 @@ function selected(changed) {
 }
 
 // A view opened (a rail icon, the inspector's other-view button, 1 and 2)
-// keeps the selection and the cursor, and brings the selection into it:
-// a node's card, or its row or a key's (docs/ui-rules.md §5.8).
+// keeps the selection, the cursor and the folds, and brings the selection
+// into it: a node's card, or its row or a key's (docs/ui-rules.md §5.8).
 function revealSelection(v) {
     const sel = selection.get();
     if (v === "timeline") KleinTimeline.reveal(sel);
@@ -203,6 +282,7 @@ function revealSelection(v) {
 function selectNode(uid, { click = false, reveal = false } = {}) {
     const sel = nodeSelection(uid);
     if (selected(click ? selection.click(sel) : selection.select(sel)) || reveal) {
+        revealNode(uid);
         revealSelection(KleinRail.view());
     }
 }
@@ -212,7 +292,10 @@ function selectNode(uid, { click = false, reveal = false } = {}) {
 function selectKey(board, key, { click = false } = {}) {
     const sel = { kind: "key", board, key };
     const changed = selected(click ? selection.click(sel) : selection.select(sel));
-    if (changed && KleinRail.view() === "timeline") KleinTimeline.reveal(sel);
+    if (changed && KleinRail.view() === "timeline") {
+        revealBoard(board);
+        KleinTimeline.reveal(sel);
+    }
     return changed;
 }
 
@@ -310,6 +393,7 @@ const keyActions = {
     previousChange: () => stepChange(-1), nextChange: () => stepChange(1),
     treeView: () => KleinRail.setView("tree"), timelineView: () => KleinRail.setView("timeline"),
     keySheet: () => KleinRail.togglePopover("keys"),
+    undo: () => stepShape("undo"), redo: () => stepShape("redo"),
 };
 
 window.addEventListener("keydown", (event) => {
@@ -367,8 +451,8 @@ function requestRender({ boards = false } = {}) {
 let searchNodes = [];
 
 // A new tree: rebuild the hierarchy, then the board list and the key links
-// on it, then the cards and the camera. The selection goes: its node
-// belonged to the old tree.
+// on it, then the cards as the shape shows them, and the camera. The
+// selection goes: its node belonged to the old tree.
 function showTree(treeData) {
     drawnTree = treeData;
     drawnTreeJson = JSON.stringify(treeData);
@@ -376,9 +460,23 @@ function showTree(treeData) {
     const root = KleinTree.show(treeData);
     searchNodes = KleinRecording.searchNodes(treeData);
     KleinBlackboard.show(root);
-    KleinTree.draw();
+    drawShape({ fit: true });
     boardsDirty = true;
     boardsPainted = null;       // its rows are gone, and their marks with them
+}
+
+// The last tree drawn live, as JSON. Another one drawn live is a tree that
+// arrived (a robot that loaded it, or a restarted klein's): the shape and
+// its undo steps start afresh, as they named the trees before it. The
+// cursor on an older segment draws its tree in the past, and changes
+// neither.
+let liveTreeJson = null;
+function arrived(tree) {
+    const json = JSON.stringify(tree);
+    if (json === liveTreeJson) return;
+    liveTreeJson = json;
+    shape = Focus.empty();
+    shapeHistory.clear();
 }
 
 // Whether tree is the one on the canvas: the same object, or (a reconnect
@@ -421,17 +519,17 @@ function render() {
                     { detail: KleinConnection.detail(), ...context });
     const sel = selection.get(), links = keyLinks(sel);
     KleinLog.update(view.pos && rec, view.pos, selectedUid());
-    drawTree(view.tree);
-    KleinConnection.paintWaiting(Boolean(KleinTree.hierarchy()), rec);
+    drawTree(view);
+    KleinConnection.paintWaiting(Boolean(shownTree), rec);
     // What the Timeline's window shows, and the strips.
-    KleinTimeline.update(shownRec, view.pos, KleinTree.hierarchy(), {
+    KleinTimeline.update(shownRec, view.pos, shownTree, {
         mode: view.mode, status: view.status, statusKey: view.pos ? `${view.pos.seg}:${view.pos.seq}` : "",
         selection: sel, links, query: KleinFind.query(),
     });
     for (const strip of Object.values(strips)) strip.update(shownRec, view.pos, context);
-    if (!KleinTree.hierarchy()) return;
+    if (!shownTree) return;
 
-    KleinTreemap.update(KleinTree.hierarchy(), {
+    KleinTreemap.update(shownTree, {
         status: view.status, selected: selectedUid(), links, query: KleinFind.query(),
         orientation: KleinSettings.treeLayout(),
     });
@@ -455,12 +553,13 @@ function barContext(view) {
              at: view.failAt };
 }
 
-// The frame's tree, drawn if it is not the one on the canvas; then a
-// failure's node that waited for it is selected (selection.defer). A
-// deferred selection lasts one render.
-function drawTree(tree) {
+// The frame's tree, drawn if it is not the one on the canvas (live, maybe
+// one that arrived); then a failure's node that waited for it is selected
+// (selection.defer). A deferred selection lasts one render.
+function drawTree({ tree, viewingPast }) {
     const deferred = selection.takeDeferred();
     if (!tree || sameTree(tree)) return;
+    if (!viewingPast) arrived(tree);
     showTree(tree);
     if (deferred) selectNode(deferred.uid);
 }
@@ -609,6 +708,14 @@ KleinConnection.open({
     message: (message) => onGatewayMessage(message),
 });
 
+// Every fold of the drawn tree opened, nested ones included, as one step;
+// how many there were. The tests open a tree with it (Page globals).
+function unfoldAll() {
+    const folded = KleinRecording.foldedIds(shownTree);
+    commit(Focus.unfold(shape, folded));
+    return folded.length;
+}
+
 // ------------------------------------------------------------------ //
 // Page globals, for the tests
 // ------------------------------------------------------------------ //
@@ -626,7 +733,7 @@ Object.assign(window, {
     KleinRecorder, KleinFormat, KleinFind, KleinSplits,
     kleinDebug, recordingStore, shownRecording, seek, frames, frameTrack: KleinFrames.track,
     onGatewayMessage, strips,
-    selectNode: (uid) => selectNode(uid), clearSelection,
+    selectNode: (uid) => selectNode(uid), clearSelection, fold, unfoldAll,
     banners: KleinBanners.banners, showBanner: KleinBanners.show, hideBanner: KleinBanners.hide,
     sidebarWidth: KleinSplits.sidebarWidth,
     svg: KleinCamera.svg, zoomBehavior: KleinCamera.zoomBehavior,
@@ -637,6 +744,7 @@ Object.assign(window, {
 Object.defineProperties(window, {
     clock: { get: () => clock },
     selection: { get: () => selection.get() },
+    shape: { get: () => shape },
     rootNodeSnapshot: { get: () => KleinTree.hierarchy() },
     renderQueued: { get: () => renderQueued },
     boardPaints: { get: () => boardPaints },

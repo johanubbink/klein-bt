@@ -8,8 +8,8 @@
 // bands, numbered on the axis.
 //
 // Three parts: the rows and the selection's reveal (rows.js), their folds
-// the canvas's (one fold set: a fold asked for here goes to app.js's fold
-// hook); what is drawn along the axis for the window, tracks, bands
+// the shown tree's (focus.js: one fold set; a fold asked for here goes to
+// app.js's fold hook); what is drawn along the axis for the window, tracks, bands
 // and ticks (tracks.js, with lanes.js's markup); and this module, which
 // paints both on every update and the playhead, and holds the gestures. A label's click selects; a bar's click
 // selects and moves the cursor there; a click on an empty lane only moves
@@ -46,12 +46,11 @@ const empty = document.getElementById("tl-empty");
 // app.js: move the shared cursor; select a node or a key (`click`: a
 // label's click, which a double-click undoes); put back the selection a
 // double-click's first click replaced; a row hovered (its uid, or null);
-// fold or unfold a node (its layout id); unfold what hides hierarchy nodes
-// (unfold(above, open): their folded ancestors, and `open` themselves).
-let hooks = { seek() {}, select() {}, restoreSelection() {}, hover() {}, fold() {}, unfold() {} };
+// fold or unfold a node (its layout id).
+let hooks = { seek() {}, select() {}, restoreSelection() {}, hover() {}, fold() {} };
 let rec = null;                     // what update() was last given
 let pos = null;
-let root = null;                    // the canvas's d3 hierarchy (its tree)
+let root = null;                    // the shown tree (focus.js's)
 let ctx = { mode: "live", status: {}, statusKey: "", selection: null, links: null, query: "" };
 
 // ------------------------------------------------------------------ //
@@ -72,8 +71,7 @@ function paintEmpty(ready) {
 
 function paint() {
     if (!shown()) return;
-    const target = Rows.takePending(root);
-    if (target) hooks.unfold(target.above, target.open);
+    const scroll = Rows.takePending(root);
     const seg = pos && rec.segment(pos.seg);
     const rowsKey = Rows.refresh(root, seg, ctx.query);
     const rows = Rows.list();
@@ -83,7 +81,7 @@ function paint() {
     Tracks.paint(rec, pos, rows, rowsKey, paint);
     Rows.paintState(ctx);
     Rows.paintValues(rec, pos);
-    if (target) Rows.scrollTo(target.scroll);
+    if (scroll) Rows.scrollTo(scroll);
     paintPlayhead();
 }
 
@@ -103,14 +101,14 @@ function paintPlayhead() {
 }
 
 // What the dashboard shows, from app.js's render(), after KleinWindow.sync:
-// the recording (null without one), the cursor's position, the canvas's
-// hierarchy, and {mode (the bar's), status (the state shown), statusKey (it in a word),
+// the recording (null without one), the cursor's position, the shown tree
+// (focus.js's, null before one), and {mode (the bar's), status (the state shown), statusKey (it in a word),
 // selection, links (a selected key's {writers, readers} uid sets),
 // query (the search field's filter)}.
-function update(recording, position, hierarchy, context) {
+function update(recording, position, tree, context) {
     rec = recording || null;
     pos = rec ? position : null;
-    root = hierarchy || null;
+    root = tree || null;
     ctx = { ...ctx, ...context };
     paint();
 }
@@ -277,7 +275,7 @@ new ResizeObserver(() => {
 
 // For the tests: the window (KleinWindow.get), the axis's place on screen,
 // the cursor, the right edge the bars were last drawn for, and the folds
-// the rows show (layout ids: the canvas's).
+// the rows show (layout ids: the shown tree's).
 function debug() {
     return { ...W.get(), ...Tracks.debug(), pos, folds: Rows.folds() };
 }

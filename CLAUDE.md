@@ -50,8 +50,10 @@ the module's one-line summary, so write that clause to stand alone.
   - `find.js` — the search field, top right in both views, at one place that never moves.
   - `findlist.js` — the search field's list as markup.
   - `flag.js` — the cursor flag in a row of tick labels.
+  - `focus.js` — what the tree shows: the shape.
   - `format.js` — the words the dashboard writes times, lengths, counts and sizes in.
   - `frames.js` — the latest frames, for when there is no recording to show.
+  - `history.js` — undo and redo: two stacks of the states before and after each change, at most `limit` changes back.
   - `icons.js` — klein's marks as SVG markup: the category glyph a node wears.
   - `inspector.js` — the inspector: a panel on the right, from below the top strip down to the bar.
   - `keys.js` — the dashboard's keys: one table of what each key does.

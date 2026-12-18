@@ -295,12 +295,12 @@ class CanvasTest(RenderCase):
         page.wait_for_function(
             "(" + FOLD_MARKERS + ")().cards.find(c => c.uid === 7).toggle === 1", timeout=5000)
         camera = b.camera()
-        b.click_card(4, double=True)                    # the Fallback: folds, 7 stays selected
+        b.click_card(8, double=True)                    # tryOpen, under 7: folds, 7 stays selected
         self._settled(b)
         self.assertEqual(b.selection(), {"kind": "node", "uid": 7}, "the double-click's selection")
         self.assertEqual(b.camera(), camera, "a double-click never zooms")
-        self.assert_fold_markers({4: 8}, "a double-click folds")
-        b.click_card(4, double=True)
+        self.assert_fold_markers({8: 4}, "a double-click folds")
+        b.click_card(8, double=True)
         self._settled(b)
         self.assertEqual(len(b.nodes()), 13, "a second double-click unfolds")
         self.assert_selected(7, "the double-clicks kept the selection")
@@ -500,11 +500,11 @@ class CanvasTest(RenderCase):
                 b.page.set_viewport_size({"width": self.VIEWPORT[0], "height": self.VIEWPORT[1]})
 
     def _redraw(self, b, layout=None):
-        """The tree drawn as new (its first folds), its cards settled."""
+        """The page opened again (the tree drawn as new: its first folds),
+        its cards settled."""
         if layout:
             b.set_setting("layout", layout)
-        b.page.evaluate("() => showTree(rootNodeSnapshot.data)")
-        b.wait_for_nodes(1)
+        b.open(wait_nodes=1)
 
     def _too_small_and_v(self, b, layout, gw):
         """The rest of test_subtrees_open_folded_…, in a window too small for
@@ -553,10 +553,12 @@ class CanvasTest(RenderCase):
         cards, folds = ran_folds(layout, ran)
         self._v_twice(b, cards, folds, self.camera(), "live again, a 30 s window")
         # The recording alone: the tree redrawn (what the cards showed
-        # is forgotten) and nothing painted since, V still knows it all.
+        # is forgotten) and nothing painted since, folded at its root, V
+        # still knows it all.
         b.page.evaluate("() => { window.__paint = paintStatus; paintStatus = () => {};"
                         " showTree(rootNodeSnapshot.data); }")
         b.wait_for_nodes(1)
+        self.fold(layout["uid"])
         b.page.keyboard.press("v")
         b.wait_for_nodes(1)
         self.assertEqual(self.card_uids(), cards, "V from the recording alone")

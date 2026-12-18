@@ -414,9 +414,9 @@ _SUMMARIES = """(boards) => Object.fromEntries(Object.entries(boards).map(([name
     [k, KleinRenderers.renderValue(v).summary]))]))"""
 
 
-# Open every folded node of the tree on the canvas, with one relayout; how
-# many were folded.
-UNFOLD_ALL = "() => KleinTree.unfoldAll()"
+# Open every folded node of the tree on the canvas, as one step; how many
+# were folded.
+UNFOLD_ALL = "() => unfoldAll()"
 
 # A recording of ``n`` records of the tree in ``window.__synthTree`` (its
 # ``uids`` in turn), built in the page itself (the records frame of

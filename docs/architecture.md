@@ -384,6 +384,9 @@ that one frame, keeping no clock of its own.
   After a reconnect (maybe to a restarted klein, generations from 1 again) a
   tree is the same only with the same root id *and* the same JSON. The same
   tree keeps the reader's folds, camera and selection; another resets them.
+- **Joins.** A d3 join's enter sets only what the key alone decides;
+  everything else that is drawn from the data is set on the merged selection
+  on every render.
 - **The blackboard's marks** (`KleinView.rowMarks`). A key's last change at
   or before `t` and its changes in `(t − 3 s, t]` come from the segment's
   track (a value at or before the blackboard's start is not a change). A key
@@ -417,11 +420,32 @@ are set in one block at the end of app.js; the modules share nothing through
 
 ### Folds
 
-One fold set for the canvas, the Timeline's rows and the tree map: the
-canvas's hierarchy (a folded node keeps its children in `_children`), so
-folding a node anywhere folds it everywhere, and a reconnect to the same
-tree keeps it. A fold's `+N` counts every node below it, and is ringed in
-the most urgent status it hides (Failure, Running, Success, Skipped).
+What the tree shows is one state, app.js's **shape** (`focus.js`, pure):
+the folded node ids, and every node id it has met. `Focus.shown(tree,
+shape)` is the tree every view draws: each node with `folded` and `below`
+(the nodes under it). The canvas builds its hierarchy from it (a folded
+node keeps its children in `_children`), the Timeline's rows and the tree
+map read it, so folding a node anywhere folds it everywhere. A fold's `+N`
+counts every node below it, and is ringed in the most urgent status it
+hides (Failure, Running, Success, Skipped).
+
+Every change to the shape goes through app.js's one `commit()`: a fold
+(the canvas's toggle and double-click, a row's chevron, the map's pill),
+V, and the folds a selection opens. It records the shape before in the
+undo history (`history.js`, 50 steps), draws, and clears a selection the
+new shape folds away. A change that changes nothing records nothing, and
+V is one step. R, F, selecting, time and the camera never change the
+shape, so they record nothing; a view switch reveals the selection by
+camera and scroll alone. **Ctrl/Cmd+Z** undoes, **Shift+Ctrl/Cmd+Z** and
+**Ctrl+Y** redo; an undo or redo goes through the same drawing and the
+same selection rule, and records nothing.
+
+**Changing trees.** Ids are per tree (`gen:seq`), so a shape can hold
+several trees' folds. A tree the shape hasn't met gets its first folds
+(below) for the nodes it doesn't name; looking at an older tree's segment
+and back keeps every fold and the history. A *different* tree arriving live
+(its JSON unlike the last one drawn live) starts a new shape and clears
+the history; a reconnect or restart with the same tree keeps both.
 
 A new tree's first folds: none when the whole tree fits the visible canvas
 at a scale that keeps names readable (11 px of 14), otherwise every SubTree,
@@ -447,11 +471,13 @@ everywhere on every render, and connects every view to one set of gestures.
   replaced; a double-click on a container folds or unfolds it and puts that
   back, so it never changes the selection. A press that moves more than 3 px
   is a drag.
-- **Revealing, once.** Selecting a node reveals it in the view shown: in the
-  Tree view its folded ancestors unfold, then the camera pans the least that
-  puts its card in view, at the same zoom; in the Timeline view the folds
-  above its row unfold and the row scrolls into view, the camera left be.
-  Selecting a key reveals nothing on the canvas.
+- **Revealing, once.** Selecting a node reveals it in the view shown: its
+  folded ancestors unfold (one undo step, [Folds](#folds)), then in the
+  Tree view the camera pans the least that puts its card in view, at the
+  same zoom; in the Timeline view its row scrolls into view, the camera left
+  be. Selecting a key reveals nothing on the canvas; in the Timeline view
+  its board's row unfolds. Switching views reveals the selection by camera
+  and scroll alone, folding nothing.
 - **The inspector** shows the selection; for a node its ports with the value
   each `{key}` holds at the moment shown, read through the node's binding, so
   stepping to a failure shows what the node saw then.
@@ -463,7 +489,8 @@ everywhere on every render, and connects every view to one set of gestures.
   is no change); the cursor pauses at that time. They stop at the segment's
   ends.
 - **Time and trees.** Scrubbing, playing and going live keep the selection.
-  A new tree drops it. A failure's node in another tree run waits for its
+  A new tree drops it, and so does a fold, V or an undo that hides the
+  selected node. A failure's node in another tree run waits for its
   tree (`selection.defer`): the next render selects it once it has drawn
   that tree, or drops it.
 
@@ -712,10 +739,11 @@ symbol (`\ / ? [ ]`, a printed character that is not a letter), which counts
 as typed whatever Shift or AltGr the layout needs (Windows reports AltGr as
 Ctrl+Alt). On a letter (either case, so caps lock doesn't matter) or a named
 key, Shift makes a press of its own (Shift+← and Shift+→ step failures).
-Ctrl/Cmd+F is the one modified letter the page takes: search.
+Ctrl/Cmd+F (search), Ctrl/Cmd+Z (undo), Shift+Ctrl/Cmd+Z and Ctrl+Y (redo)
+are the modified letters the page takes; Cmd+Y is the browser's.
 
-A text field keeps every key; the search field all but its own presses and
-Esc (`focusKind` in `ui.js`). A press that acted is `preventDefault`ed; one
+A text field keeps every key, Ctrl+Z its own undo; the search field all but
+its own presses and Esc (`focusKind` in `ui.js`). A press that acted is `preventDefault`ed; one
 with nothing to do is left to the browser. ←/↑ at the first Log row and →/↓
 at the last count as acted, so holding an arrow doesn't scroll the Log.
 

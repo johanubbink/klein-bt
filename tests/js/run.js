@@ -23,8 +23,9 @@
 // or, with a leading "$", a method on a value an earlier case saved; "get" in
 // its place names a value the same way and reads it. "expect" is
 // compared as canonical JSON: object keys sorted, a Map as its entries sorted
-// by key, a Set as its sorted values. Every case needs an "expect", except a
-// setup case that only "save"s its result.
+// by key, a Set as its sorted values, an ArrayBuffer as {"$bytes": [its
+// bytes]}. Every case needs an "expect", except a setup case that only
+// "save"s its result.
 //
 // The modules are the dashboard's own ES modules, imported as the browser
 // does (no build step), each once: one that imports another shares it, as in
@@ -47,9 +48,10 @@ function canonical(value) {
         return x < y ? -1 : x > y ? 1 : 0;
     };
     return JSON.stringify(value, (key, v) => {
-        // Plain JSON would write both as {}, letting any Map or Set pass.
+        // Plain JSON would write each as {}, letting any Map, Set or buffer pass.
         if (v instanceof Map) return [...v.entries()].sort((p, q) => order(p[0], q[0]));
         if (v instanceof Set) return [...v].sort(order);
+        if (v instanceof ArrayBuffer) return { $bytes: [...new Uint8Array(v)] };
         if (v && typeof v === "object" && !Array.isArray(v)) {
             return Object.keys(v).sort().reduce((o, k) => { o[k] = v[k]; return o; }, {});
         }

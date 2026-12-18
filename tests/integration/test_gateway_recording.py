@@ -18,7 +18,9 @@ from klein.groot2_protocol import parse_blackboard
 from tests.harness import btlog_ref
 from tests.harness.model import Model
 from tests.harness.oracles import request_sequence_matches, state_matches, transitions_match
-from tests.harness.probes import ARTIFACTS_DIR, SHOTS, GatewayProbe, WireTap
+from tests.harness.probes.browser import ARTIFACTS_DIR, SHOTS
+from tests.harness.probes.gateway import GatewayProbe
+from tests.harness.probes.wire import WireTap
 from tests.harness.targets import MockTarget, T11Target, robot_request
 from tests.helpers import _collect, equivalent, read_sidecar, sidecar_at
 

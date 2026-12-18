@@ -1,6 +1,6 @@
 // icons.js — klein's marks as SVG markup: the category glyph a node wears
 // (catBody, catMark) and the status mark (statusBody, statusMark), on a
-// 14-unit grid, coloured by CSS (styles.css, "Marks"): a mark's parts carry
+// 14-unit grid, coloured by CSS (canvas.css, "Marks"): a mark's parts carry
 // classes, and its status is the data-status (and data-from) of the element
 // it sits in, so what is painted is what a test reads; and the buttons'
 // 16 px icons (icon) and the bar's mode marks (modeMark). No Unicode
@@ -97,7 +97,7 @@ function statusMark(status, from = null) {
 }
 
 // The buttons' icons (docs/ui-rules.md §2, "Icons"): Lucide's, on its
-// 24-unit grid, stroked in currentColor (styles.css .icon).
+// 24-unit grid, stroked in currentColor (inspector.css .icon).
 const ICON = {
     x: '<path d="M18 6 6 18M6 6l12 12"/>',
     chevronLeft: '<path d="m15 18-6-6 6-6"/>',

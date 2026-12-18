@@ -1,0 +1,187 @@
+/* rail.css — the sidebar's pane, the rail down the left edge and its popovers
+   (the key sheet, the settings). After styles.css in the cascade
+   (index.html). */
+/* ------------------------------------------------------------------ */
+/* Sidebar — full-height pane over the canvas                          */
+/* ------------------------------------------------------------------ */
+/* Full height because a real robot's blackboards are far taller than any
+   floating card: eight boards and seventeen root entries need the screen. It
+   overlays rather than insets so the canvas keeps the whole viewport. Right
+   of the rail; its width is --sidebar-width (app.js), dragged on the right
+   edge, and folded it takes nothing (the rail's Tree icon brings it back).
+   The Tree view's only: hidden in the Timeline view. It ends above the bar
+   (docs/ui-rules.md §7.8). */
+#sidebar {
+    position: absolute;
+    top: 0;
+    left: var(--rail);
+    bottom: var(--bottom);
+    width: var(--sidebar-width);
+    box-sizing: border-box;     /* the stated width is the width, border included */
+    z-index: 11;
+    display: flex;
+    flex-direction: column;
+    background: color-mix(in srgb, var(--panel-bg) 85%, transparent);
+    backdrop-filter: blur(8px);
+    border-right: 1px solid var(--border-color);
+    box-shadow: 4px 0 15px -3px var(--shadow);
+}
+#sidebar.collapsed { display: none; }
+body[data-view="timeline"] #sidebar { visibility: hidden; }
+
+/* The right edge is the grip (its pill, shared with the Timeline view's
+   splitters, is in bar.css). */
+#sidebar-handle {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: -5px;
+    width: 10px;
+    z-index: 1;
+    cursor: col-resize;
+    touch-action: none;
+}
+#sidebar-handle::after { top: 50%; left: 3px; width: 4px; height: 36px; margin-top: -18px; }
+
+/* ------------------------------------------------------------------ */
+/* The rail (rail.js; rules §3, §6) and its popovers                    */
+/* ------------------------------------------------------------------ */
+/* Down the whole left edge: the views at the top; the recorder, ? and the
+   settings at the bottom. The shown view's icon is selected (rules §3:
+   --selected fill, accent icon). */
+#rail {
+    position: absolute;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: var(--rail);
+    box-sizing: border-box;
+    z-index: 12;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--sp-1);
+    padding: var(--sp-2) 0 var(--sp-1);
+    background: var(--panel-bg);
+    border-right: 1px solid var(--rule);
+}
+.rail-space { flex: 1; }
+/* The recorder (recorder.js; rules §7.9): its mark (16) and Save (24), one
+   height in every mode, Save's row kept blank for an opened file. Its
+   tooltip is #rec-info's. */
+#recorder {
+    width: 100%;
+    height: 40px;
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    color: var(--text-muted);
+}
+#rec-info { display: flex; flex-direction: column; align-items: center; width: 100%; }
+#rec-mark { height: 16px; display: flex; align-items: center; justify-content: center; }
+#rec-mark .icon { width: 14px; height: 14px; }
+#recorder[data-state="on"] .mode-mark { color: var(--rec); }
+#recorder:not([data-state="on"]) .mode-mark { color: var(--text-faint); }
+#rec-save-slot { height: var(--ctl); display: flex; }
+#rail [aria-pressed="true"], #rail [aria-expanded="true"] {
+    background: var(--selected);
+    color: var(--accent);
+}
+
+/* A click popover (rules §3, row 15), beside its rail button. */
+#popover {
+    position: fixed;
+    z-index: 60;
+    box-sizing: border-box;
+    padding: var(--sp-2);
+    background: var(--panel-bg);
+    border: 1px solid var(--border-color);
+    border-radius: var(--r-2);
+    box-shadow: 0 4px 16px var(--shadow);
+    font: 400 var(--fs-2)/16px var(--font-ui);
+    color: var(--text-main);
+    animation: popover-in var(--t-move) ease-out;   /* rules §8.5; replayed on each opening */
+}
+@keyframes popover-in {
+    from { opacity: 0; }
+    to   { opacity: 1; }
+}
+
+/* A key chip (rules §3, row 8). */
+kbd {
+    display: inline-block;
+    min-width: 8px;
+    height: 14px;
+    box-sizing: border-box;
+    padding: 0 3px;
+    font: 500 var(--fs-1)/12px var(--font-mono);
+    text-align: center;
+    color: var(--text-muted);
+    border: 1px solid var(--border-color);
+    border-radius: 3px;
+}
+
+/* The key sheet: a column per group, then a row of status marks and one of
+   category marks. */
+.key-sheet {
+    display: grid;
+    grid-template-columns: repeat(2, auto);
+    gap: var(--sp-2) var(--sp-6);
+    padding: var(--sp-1);
+}
+.key-group h3 { margin: 0 0 var(--sp-1); font-size: var(--fs-2); font-weight: 600; }
+.key-rows {
+    display: grid;
+    grid-template-columns: auto auto;
+    gap: var(--sp-1) var(--sp-3);
+    align-items: center;
+}
+.key-chips { display: flex; gap: 2px; justify-content: flex-end; }
+.key-marks {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-1) var(--sp-4);
+    padding-top: var(--sp-2);
+    border-top: 1px solid var(--rule);
+}
+.key-marks + .key-marks { padding-top: 0; border-top: 0; }
+.key-marks span { display: inline-flex; align-items: center; gap: 6px; }
+
+/* The settings: a label and a segmented control (rules §3, row 5) a row. */
+.settings {
+    display: grid;
+    grid-template-columns: auto auto;
+    gap: var(--sp-2) var(--sp-3);
+    align-items: center;
+}
+.settings-label { color: var(--text-muted); }
+.segmented {
+    display: inline-flex;
+    height: var(--ctl);
+    box-sizing: border-box;
+    padding: 2px;
+    gap: 2px;
+    border-radius: var(--r-1);
+    background: var(--bg-color);
+}
+.segmented button {
+    display: flex;
+    align-items: center;
+    padding: 0 var(--sp-2);
+    border: 0;
+    border-radius: 3px;
+    background: transparent;
+    font: 500 var(--fs-2)/16px var(--font-ui);
+    color: var(--text-muted);
+    cursor: pointer;
+}
+.segmented button:hover { background: var(--hover); color: var(--text-main); }
+.segmented button[aria-checked="true"] {
+    background: var(--panel-bg);
+    color: var(--text-main);
+    box-shadow: 0 0 0 1px var(--border-color);
+}
+.segmented button:focus { outline: none; }
+.segmented button:focus-visible { box-shadow: 0 0 0 2px var(--accent); }

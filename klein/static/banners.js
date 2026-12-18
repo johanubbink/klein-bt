@@ -5,7 +5,7 @@
 // repeated news about the same thing replaces it instead of piling up, and
 // any caller can take its own message down without knowing what else is on
 // screen. `kind` picks the dot colour and the sort order (see .banner.* in
-// styles.css); `timeout` makes a purely informational one clear itself
+// canvas.css); `timeout` makes a purely informational one clear itself
 // (§8.3: a tree loaded, older history dropped, a file saved), while one
 // that needs a reaction (Save failed) stays until dismissed or replaced. A
 // new kind of message costs one show() call.

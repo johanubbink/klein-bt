@@ -4,7 +4,7 @@ import sys
 import unittest
 from unittest import mock
 
-from tests.harness.probes import BrowserProbe
+from tests.harness.probes.browser import BrowserProbe
 from tests.harness.targets import T11Target
 
 

@@ -10,7 +10,7 @@
 import * as KleinView from "./view.js";
 
 // Text widths in a canvas font of --font-ui, the card name's (600 14px,
-// styles.css .node-name) by default.
+// canvas.css .node-name) by default.
 let measureContext = null;
 function measureText(text, font = "600 14px") {
     if (!measureContext) {

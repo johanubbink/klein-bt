@@ -1,18 +1,12 @@
 """scripts/check.py's colour check (literals only inside the theme blocks)
 and scripts/docs.py's rules (a module's summary, a reference to a heading)."""
-import importlib.util
 import re
 import unittest
-from pathlib import Path
 
-_SPEC = importlib.util.spec_from_file_location(
-    "check", Path(__file__).resolve().parents[2] / "scripts" / "check.py")
-check = importlib.util.module_from_spec(_SPEC)
-_SPEC.loader.exec_module(check)
-_DOCS = importlib.util.spec_from_file_location(
-    "docs", Path(__file__).resolve().parents[2] / "scripts" / "docs.py")
-docs = importlib.util.module_from_spec(_DOCS)
-_DOCS.loader.exec_module(docs)
+from tests.helpers import load_script
+
+check = load_script("check")
+docs = load_script("docs")
 
 CSS = """\
 :root {

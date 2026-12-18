@@ -6,6 +6,9 @@
     <!-- The build klein serves, filled in by klein/routes.py: app.js reloads
          the page when a restarted klein names another one. -->
     <meta name="klein-build" content="">
+    <!-- Empty under klein-bt. The demo's page names a recorded stream here
+         (scripts/make_demo.py), which is played in place of the WebSocket. -->
+    <meta name="klein-stream" content="">
     <title>klein — BT viewer</title>
     <!-- No icon: an empty one, so the browser asks for no /favicon.ico. -->
     <link rel="icon" href="data:,">
@@ -20,9 +23,20 @@
             if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
         } catch (e) { /* Auto */ }
     </script>
-    <!-- D3 v7 is vendored locally so the dashboard works on air-gapped robot networks -->
-    <script src="/d3.v7.min.js"></script>
-    <link rel="stylesheet" href="/styles.css">
+    <!-- D3 v7 is vendored locally so the dashboard works on air-gapped robot networks.
+         Every path is relative: the page also works under a sub-path (the demo's). -->
+    <script src="d3.v7.min.js"></script>
+    <!-- The stylesheets, in cascade order: the tokens and the page's base,
+         then the components by area; motion.css (reduced motion) is last. -->
+    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="rail.css">
+    <link rel="stylesheet" href="blackboard.css">
+    <link rel="stylesheet" href="canvas.css">
+    <link rel="stylesheet" href="find.css">
+    <link rel="stylesheet" href="inspector.css">
+    <link rel="stylesheet" href="bar.css">
+    <link rel="stylesheet" href="timeline.css">
+    <link rel="stylesheet" href="motion.css">
 </head>
 <body>
 
@@ -253,6 +267,6 @@
 
     <!-- The dashboard is ES modules, with no build step: app.js imports the
          rest. They use the global d3 the classic script above defines. -->
-    <script type="module" src="/app.js"></script>
+    <script type="module" src="app.js"></script>
 </body>
 </html>

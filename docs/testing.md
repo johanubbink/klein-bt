@@ -4,17 +4,18 @@ klein's tests are stdlib `unittest`, in one directory per tier:
 
 | Tier | What | Needs | Runs in |
 | --- | --- | --- | --- |
-| `tests/unit/` | in-process: the protocol, gateway logic (a stubbed robot), the recording model, `.btlog` files, streaming, the mock (each request through `handle`), the harness's own oracles, and the dashboard's JS models under gjs | pyzmq; gjs for the JS models | CI, ~3 s |
+| `tests/unit/` | in-process: the protocol, gateway logic (a stubbed robot), the recording model, `.btlog` files, streaming, the mock (each request through `handle`), the harness's own oracles, the demo site `scripts/make_demo.py` writes (two builds the same bytes, every file its page loads), and the dashboard's JS models under gjs | pyzmq; gjs for the JS models | CI, ~3 s |
 | `tests/smoke/` | one end-to-end run: the mock and `klein-bt` as processes, from the page and live frames to a downloaded `.btlog` | — | CI, ~2 s |
 | `tests/integration/` | real processes against ground truth: what the gateway records from the mock and from BT.CPP's real `t11`, the wire tap, the mock target | g++ and a BehaviorTree.CPP build for t11 | locally |
-| `tests/ui/` | the dashboard in a real browser: cards, the rail and its views, settings, the sidebar and the Timeline view's splitters, camera, Log, Timeline, eviction, Save and opening a file | Playwright + Chrome (or Playwright's Chromium) | locally |
+| `tests/ui/` | the dashboard in a real browser: cards, the rail and its views, settings, the sidebar and the Timeline view's splitters, camera, Log, Timeline, eviction, Save, opening a file, and the demo site played from a static server under a sub-path | Playwright + Chrome (or Playwright's Chromium) | locally |
 
 ```bash
 pip install -e '.[dev]'                         # adds playwright (drives installed Chrome)
-python tests/run.py                             # every tier in parallel, ~25 s on 16 cores
+python tests/run.py                             # every tier in parallel, about 2 minutes at 4 jobs
 python tests/run.py --tier ci                   # tests/unit + tests/smoke, what CI runs
 python tests/run.py tests/ui                    # one tier
 python tests/run.py tests.ui.test_log tests.unit.test_save.LogRoutesTest   # modules or classes
+python tests/run.py --changed                   # only what the changes since main can affect
 python -m unittest discover -s tests/unit -t .  # CI's own command (then tests/smoke)
 KLEIN_SHOTS=1 python tests/run.py tests/ui      # also save screenshots, see below
 KLEIN_COLOR_SCHEME=light python tests/run.py tests/ui   # the browser in a light system: Crisp
@@ -25,17 +26,30 @@ them. Run the integration and UI tiers before you push a change to the
 gateway, the recording or the dashboard.
 
 `tests/run.py` (stdlib only) runs each test class in its own worker process,
-`-j N` at once (default: one per CPU); `setUpClass` still runs once per class.
+`-j N` at once; `setUpClass` still runs once per class. The default is one
+per CPU, but no more than the available memory allows at 6 GiB a job (a UI
+class drives a real Chrome, a mock and a gateway); where that can't be read,
+at most 4.
 Most of the time is spent waiting on robots, gateways and browsers, so classes
 side by side finish much sooner. It prints one summary (failures with their
 tracebacks, skips, the slowest classes) and `-v` also prints each class's
 output. Parallel classes can't collide: every process binds a free port and
-works in its own temp dir. The three real-time checks that still fail on a
+works in its own temp dir. The four real-time checks that still fail on a
 loaded machine are listed in `ALONE` and run after the rest, one at a time:
 the t11 recording (its mission runs on its own clock), the mock recording
-(an outage within one 5 ms poll) and the 100k-row Log trace (no task over
-100 ms). `run.py` warns when an `ALONE` entry no
-longer names a class.
+(an outage within one 5 ms poll), the 100k-row Log trace (no task over
+100 ms) and the busy Timeline (a throttled rebuild reaching the head in
+time). `run.py` warns when an `ALONE` entry no longer names a class.
+Parallelism is per class, so the longest class is the floor of a run: a
+class that grows past about 45 s alone is split by what it guards.
+
+`--changed` (or `--changed=BASE`; the default base is `main`) runs only what
+the changes since the base can affect, committed or not, and prints the
+files and its choice: a changed test module runs itself, `klein/static/`
+runs the unit and UI tiers, klein's Python runs the unit, smoke
+and integration tiers, anything else under `tests/` or `scripts/` runs
+everything, and other files (the docs) run nothing. It is the quick run
+before a review; the full suite stays the gate.
 
 Checks that need something optional **skip, never fail**, and say why:
 
@@ -55,9 +69,11 @@ The first run that needs t11 builds it (~4 s, cached in `tests/harness/.build/`)
   say) gets its own class.
 - Shared code lives in one place, not in another test module: `tests/helpers.py`
   (in-process gateways and `FakeRobot`, `layout`, `random_records`,
-  `.bb.jsonl` sidecars), `tests/harness/` (targets, probes, oracles, the
-  debug-dump `Model`), `tests/make_vectors.py` (vector scenarios) and
-  `tests/ui/__init__.py` (`DashboardCase`).
+  `.bb.jsonl` sidecars, `load_script` for a script of `scripts/`), `tests/harness/` (targets, probes, oracles, the
+  debug-dump `Model`), `tests/make_vectors/` (vector scenarios) and
+  `tests/ui/__init__.py` (`DashboardCase`, and `RenderCase` for the checks on a
+  live mock: `test_render`, `test_canvas`, `test_blackboard_inspector`,
+  `test_outage`).
 - Don't loosen an oracle, widen a tolerance or add a skip to make a test pass
   without saying why in the commit. A check that is genuinely timing-bound
   is a measurement, not a test, and stays out of the suite.
@@ -142,15 +158,18 @@ clock, so a correct client sees offset 0; t11's reply and FileLogger2 differ by
 one clock read (a few µs, constant). `robot_request(port, "S")` sends one
 Groot2 request on its own socket, for driving a target without klein.
 
-### Probes — `probes.py`
+### Probes — `probes/`
 
-Each probe owns its DOM or wire knowledge; a test calls its methods. The
+Each probe owns its DOM or wire knowledge; a test calls its methods:
+`wire.py` (`WireTap`), `gateway.py` (`GatewayProbe`, `DashboardSocket`) and
+`browser.py` (`BrowserProbe`), with the page-side JavaScript it evaluates in
+`page.py`. The
 index below is generated from their docstrings, which say the details
 (what a read returns, what a wait waits for).
 
 The browser reports a dark system (the theme's Auto shows Dim) unless
 `KLEIN_COLOR_SCHEME=light`, which runs the UI tests in Crisp and saves
-their screenshots as `<name>-light.png`. Module-level page snippets
+their screenshots as `<name>-light.png`. `page.py`'s snippets
 (`SETTLED`, `SHOWN_TIME`, `BOARDS`, `CONTROLS`, `THEME`, …) are the one
 copy of each read, for tests that combine it with another in one JS task.
 
@@ -208,6 +227,34 @@ Variables are accessors; a test can set `recordingSupport` or swap `render`,
 canvas's painter), and app.js uses the new one. A module's exports can't be
 swapped.
 
+### What a test is worth
+
+A test is there to let a change go in fast and to catch a real regression.
+One that does neither costs seconds on every run and a rewrite on every
+refactor.
+1. **Name the mistake it catches** before writing it: a bug someone could
+   plausibly make. It fails when that behaviour breaks, and only then.
+2. **Test a module at its interface:** what a caller or the reader of the
+   dashboard can observe, never how the module gets there. A refactor that
+   keeps the behaviour keeps every test green; a test that has to change
+   with one was pinning the implementation.
+3. **At the lowest tier that can see it:** logic in the unit tier and the
+   gjs vectors (milliseconds), one UI test for the wiring. The same check
+   isn't made again a tier up.
+4. **Hard to test is a design signal.** When a behaviour can't be reached
+   without a browser, a sleep or the module's internals, move the logic into
+   a pure module with a narrow interface ([architecture.md](architecture.md),
+   "Module design") and test that, instead of writing a clever test.
+5. **Ground truth over hand-picked asserts:** a scenario checked by an
+   oracle that shares no code with klein, or a table of cases, beats a
+   dozen single asserts on values copied from a run.
+6. **No tests that restate the code:** a constant equal to itself, a mock
+   that was called, a getter returning what was set, a test per function by
+   rote, a case another test already covers.
+7. **A test is worth its seconds.** A slow or flaky one is paid on every
+   run: make it fast, merge it into the scenario beside it, or delete it and
+   say why. Removing a test that guards nothing is a good change.
+
 ### Writing UI tests
 
 UI tests catch real problems without pinning today's markup, so the redesign
@@ -219,11 +266,11 @@ and later changes don't break them for nothing:
    (`data-uid`, `data-status`, `data-state`, `data-key`, …) and app.js's
    "Page globals". Styling classes are not a test interface; new UI adds the
    data hooks its tests need.
-3. **DOM knowledge lives in one place:** `tests/harness/probes.py` (and
+3. **DOM knowledge lives in one place:** `tests/harness/probes/` (and
    `tests/ui/__init__.py`'s helpers). Tests call probe methods, so a UI
    change is fixed there once.
 4. **Pure logic is tested without a browser:** it goes into the DOM-free
-   modules, checked by gjs vectors (`tests/make_vectors.py`).
+   modules, checked by gjs vectors (`tests/make_vectors/`).
 5. **Layout is asserted as the rules' invariants, not pixels:** positions
    equal across modes (nothing shifts), no overlap (the inspector never
    covers the selection), inside the viewport. No hard-coded coordinates and
@@ -280,12 +327,13 @@ imports them), runs the JSON cases (`call` such as
 stateful objects; `{"$base64": "..."}` in `args` stands for those bytes as
 an `ArrayBuffer`), and exits 0 only if all pass. Those modules must not
 touch `document`, `window` or `d3`. Maps and Sets are compared by content,
+an `ArrayBuffer` as `{"$bytes": [...]}`,
 and a case with no `expect` fails unless it only `save`s a setup value.
 `tests.harness.js.run_js_vectors()` is the Python entry point;
 `tests/unit/test_js_model.py` checks the runner fails on bad vectors.
 
 The vectors are built from the Python model when the tests run:
-`tests/make_vectors.py` builds a recording (a swap, a same-tree restart after
+`tests/make_vectors/` (a module per area, listed in its `__init__.py`) builds a recording (a swap, a same-tree restart after
 an outage, duplicate timestamps, evicted chunks, blackboard changes and
 removals), streams it, and writes the frames (incremental and backfill) plus
 the Python model's answers, for `recording.js` and `cursor.js` (tree runs,
@@ -322,9 +370,9 @@ restarts a shown row's fade;
 `test_log_rows.py` and `test_timeline_model.py` do the same for the Log's rows
 (and, for a table of records kept, evicted, filtered out and gone, the row
 the Log keeps at its top, `anchorAfter`) and the Timeline's helpers, on
-`make_vectors.build_named` (trees with named nodes and subtrees: a restart,
+`make_vectors.scenarios.build_named` (trees with named nodes and subtrees: a restart,
 a swap, then after an outage a new run of the first tree, left open) fed in
-by `make_vectors.store_cases`; the Timeline's window
+by `make_vectors.store.store_cases`; the Timeline's window
 (`KleinView.timelineWindow`) gets a table of windows, each from every
 tree's side, its marks written again from their definition and its count
 from the harness `Model`; the key rows `timelineSections` lists under the
@@ -384,7 +432,10 @@ a sweep past both ends online and offline, a stretch that is exactly the
 outage gap, one over everything with more than three failing nodes),
 expected by hand from the harness `Model`. `KleinView.frame` (`frame_vectors`) also expects
 the bar's mode in each situation: live, the past (even with the robot
-gone), offline and an opened file. `python -m tests.make_vectors FILE.json` writes
+gone), offline and an opened file. `replay.js` (`stream_vectors`): a
+stream file written by `klein.streaming.encode_stream` (text and binary
+frames, non-ASCII text, two frames at one time) read back by `parse`, and
+a table of the frames `due` at a time. `python -m tests.make_vectors FILE.json` writes
 the replay vectors out, to read a failure.
 
 ### Fixtures — `tests/fixtures/`

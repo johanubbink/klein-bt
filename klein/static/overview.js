@@ -58,7 +58,7 @@ function niceStep(us) {
 
 function create(el, { zoomed = false } = {}) {
     el.classList.add("ov", zoomed ? "ov-zoomed" : "ov-bar");
-    // The data-part and data-mark hooks are for the tests (probes.py).
+    // The data-part and data-mark hooks are for the tests (tests/harness/probes/).
     el.innerHTML = '<div class="ov-strip" data-part="strip"><svg class="ov-density" aria-hidden="true">'
         + '<path class="ov-area"></path></svg><div class="ov-marks"></div>'
         + (zoomed ? "" : '<div class="ov-box" data-part="box" hidden></div>')

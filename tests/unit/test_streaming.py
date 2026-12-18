@@ -4,7 +4,7 @@ A small Python mirror, written here from docs/protocol.md rather than shared
 with klein, applies the frames a client receives; it must end up holding what
 the ``Recording`` holds, whether the client watched from the start
 (incremental) or joined late (backfill). The browser's own mirror is checked
-against the same scenario through the vectors tests/make_vectors.py builds
+against the same scenario through the vectors tests/make_vectors/ builds
 (see tests/unit/test_js_model.py).
 """
 import asyncio
@@ -19,7 +19,7 @@ from unittest import mock
 from klein import gateway, recording
 from klein.recording import BlackboardTrack, Recording
 from klein.streaming import Streamer, encode_records
-from tests import make_vectors
+from tests.make_vectors import scenarios
 from tests.helpers import FakeRobot, FakeSocket, layout, new_gateway
 
 
@@ -257,8 +257,8 @@ class IncrementalFramesTest(unittest.TestCase):
 class MirrorTest(MirrorChecks, unittest.TestCase):
     def test_incremental_and_backfill_mirror_the_recording(self):
         with self.subTest("vector scenario"):
-            with mock.patch.object(recording, "CHUNK_SIZE", make_vectors.CHUNK_SIZE):
-                rec, live, late = make_vectors.build()
+            with mock.patch.object(recording, "CHUNK_SIZE", scenarios.CHUNK_SIZE):
+                rec, live, late = scenarios.build()
             self.assertGreater(rec.segments[0].start_seq, 0)    # chunks were evicted
             self.assertLess(rec.t_origin, rec.t_min)            # so the start is not the oldest kept
             self.assertEqual(len(rec.segments), 3)

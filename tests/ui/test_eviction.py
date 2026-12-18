@@ -35,7 +35,7 @@ import unittest
 from klein.recording import Recording
 from klein.streaming import Streamer, backfill_frames
 from tests.harness.model import Model, fmt_elapsed, fmt_log, fmt_range, fmt_span, names, transitions
-from tests.harness.probes import LONGER, NEXT_FAILURE, PREV_FAILURE, SHORTER
+from tests.harness.probes.page import LONGER, NEXT_FAILURE, PREV_FAILURE, SHORTER
 from tests.helpers import layout
 from tests.ui import LAYOUTS, DashboardCase, mid, overview_x
 
@@ -146,7 +146,9 @@ class Synthetic:
         return out
 
 
-class EvictionTest(DashboardCase):
+class _EvictionCase(DashboardCase):
+    """A browser whose store only the test feeds, in the Timeline view."""
+
     GATEWAY = {"extra_args": ("--record-buffer", "0")}     # the frames come from the test
 
     @classmethod
@@ -179,6 +181,10 @@ class EvictionTest(DashboardCase):
     def log_view(self):
         self.frame()
         return self.page.evaluate(_LOG_VIEW)
+
+
+class EvictionTest(_EvictionCase):
+    """A streamed ``Synthetic`` recording, grown until its oldest chunk goes."""
 
     def start(self):
         """A fresh recording in the page: 3 s kept of a 4 s window, nothing dropped."""
@@ -572,6 +578,12 @@ class EvictionTest(DashboardCase):
         self.feed(synth)
         self.assertEqual(self.page.evaluate("clock"), clock)
         self.assertEqual(self.page.evaluate("document.querySelectorAll('#banner-stack [data-key=\"evicted\"]').length"), 0)
+
+
+class ManyRecordsTest(_EvictionCase):
+    """Recordings built in the page (``_SYNTH_JS``), too big to draw or list
+    whole. Its busy Timeline check is timed, so the class runs alone
+    (``ALONE`` in tests/run.py)."""
 
     def test_a_busy_live_timeline_still_reaches_the_head(self):
         """Following live, a window of 20k records (the most bars are drawn

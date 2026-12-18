@@ -1,5 +1,5 @@
 // splits.js — the dashboard's splitters, each a pane (ui.js): its size in a
-// custom property on <html> that styles.css lays the page out by, and
+// custom property on <html> that the stylesheets lay the page out by, and
 // remembered per browser.
 //
 // The sidebar, the Tree view's side panel right of the rail and above the

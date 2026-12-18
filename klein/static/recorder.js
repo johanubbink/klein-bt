@@ -5,8 +5,9 @@
 // that can't record; a file icon for an opened file) and Save. Its tooltip
 // says the rest (summary), Save's the length kept and the size. An opened
 // file leaves Save blank, its row kept.
-// app.js calls KleinRecorder.show on every render, and connects a hook to
-// show a banner (KleinRecorder.connect).
+// app.js calls KleinRecorder.show on every render (`saves`: whether there is
+// a klein to ask for the file), and connects a hook to show a banner
+// (KleinRecorder.connect).
 // See docs/architecture.md, "The recorder".
 
 import * as R from "./recording.js";
@@ -79,13 +80,13 @@ const MARK = {
 
 // Called on every render, so it writes only what changed.
 let markShown = null;
-function show(rec, support, online) {
+function show(rec, support, online, saves = true) {
     const { state, text, note } = summary(rec, support, online);
     if (recorder.dataset.state !== state) recorder.dataset.state = state;
     if (markShown !== state) markEl.innerHTML = MARK[state]();
     markShown = state;
     setAttr(info, "title", note ? `${text}\n${note}` : text);
-    showSave(rec, state, text);
+    showSave(rec, state, text, saves);
 }
 
 // ------------------------------------------------------------------ //
@@ -97,18 +98,20 @@ function show(rec, support, online) {
 // gateway's name, so the "Saved …" banner can say that name.
 //
 // Disabled while klein doesn't record (the tooltip then says why, as the
-// recorder's does) or has nothing yet; an opened file has none (its row is
-// kept blank). The tooltip gives the length kept, counts the tree runs
-// (KleinRecording.treeRuns), one .btlog each, and the size.
-function showSave(rec, state, text) {
+// recorder's does), has nothing yet, or isn't there to ask (`saves` false:
+// a recorded stream played back, the demo); an opened file has none (its
+// row is kept blank). The tooltip gives the length kept, counts the tree
+// runs (KleinRecording.treeRuns), one .btlog each, and the size.
+function showSave(rec, state, text, saves) {
     const empty = !hasRecords(rec);
-    saveButton.disabled = state === "off" || state === "file" || empty;
+    saveButton.disabled = state === "off" || state === "file" || empty || !saves;
     saveButton.hidden = state === "file";
     const runs = empty ? 0 : R.treeRuns(rec).length;
     const length = empty ? "" : `${F.hms(rec.head - rec.tMin)} · `;
     const size = rec?.bytes ? ` · ${F.formatBytes(rec.bytes[0] + rec.bytes[1])}` : "";
     setAttr(saveButton, "title", state === "off" ? text
         : state === "file" ? ""
+        : !saves ? "Save needs klein running"
         : empty ? "Nothing recorded yet"
         : `Save recording · ${length}${runs} tree run${runs === 1 ? "" : "s"}${size}`);
 }

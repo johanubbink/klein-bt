@@ -14,7 +14,7 @@ Processes run with this checkout on ``PYTHONPATH`` (never the installed
 console scripts, which may point at another tree) and are killed on ``stop()``,
 on context exit, and at interpreter exit as a last resort. Their files outlive
 the ``with`` block, so ``ground_truth()`` can be read after it. ``Process`` is
-the base the targets share with ``probes.GatewayProbe``.
+the base the targets share with ``probes.gateway.GatewayProbe``.
 """
 import atexit
 import os

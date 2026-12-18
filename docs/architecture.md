@@ -313,6 +313,18 @@ Dashboards only receive. On connect: the recording's backfill (while
 recording), the layout, a `blackboard` snapshot and the robot's
 reachability, then the live stream.
 
+The dashboard depends on that stream of frames, not on the WebSocket.
+`connection.js` takes the frames from one **source**, picked once when the
+page loads: a function handed a sink, on which it calls `opened()` when a
+connection begins (everything is sent again right after), `message(json)`
+and `records(buffer)` for each frame, and `closed()` when it ends. The link
+state, the offline clock and the waiting line follow from those calls, and
+no other module knows which source runs. There are two: the WebSocket
+(with the `/ping` wait above), and `replay.js`, which plays a recorded
+stream back at its recorded pace on a page whose `klein-stream` meta names
+one ([The demo](#the-demo)). A played stream has no klein behind it, so
+Save is off there (`KleinConnection.saves()`).
+
 | type | when | content |
 | --- | --- | --- |
 | `layout` | on connect / re-handshake | the unrolled tree |
@@ -342,7 +354,7 @@ cursor live, and an opened file opens at its start again.
 
 The mirror (`recording.js`, `cursor.js`) and the decisions on it
 (`window.js`, `view.js`, …) are pure modules, so the tests run them under
-`gjs` against vectors `tests/make_vectors.py` builds from the Python model;
+`gjs` against vectors `tests/make_vectors/` builds from the Python model;
 that pins the two implementations together. The cursor's clock is data:
 live, paused at `(seg, seq, t)`, or playing at 1×; live is the last
 segment's head, and playing moves robot time with wall time until it
@@ -458,7 +470,9 @@ everywhere on every render, and connects every view to one set of gestures.
 ### Theming
 
 Two themes, Dim (dark, the default) and Crisp (light), are the token blocks
-in `styles.css` (`docs/ui-rules.md` §2); every other rule names a token, and
+in `styles.css` (`docs/ui-rules.md` §2); every other rule names a token (the
+components' stylesheets, one per area, are linked by `index.html` after it,
+in cascade order: no build step, no `@import`), and
 `scripts/check.py` fails on a colour literal anywhere else. A script in
 `index.html`'s `<head>` sets `<html data-theme>` from `localStorage` before
 the first paint, so the other theme never flashes; for Auto it leaves it
@@ -489,7 +503,8 @@ The recorder (`recorder.js`) is a mark and Save; its state (`on`,
 `offline`, `off`, `file`) comes from the mirror, the `robot` frame's
 `recording` and whether the robot is reachable. **Save** fetches `/log.zip`
 and saves it under the gateway's name: one download, so no "download
-multiple files" prompt.
+multiple files" prompt. With no klein to ask (a recorded stream played
+back) it is off, its tooltip "Save needs klein running".
 
 ## The sidebar
 
@@ -768,6 +783,31 @@ Timeline view, a folded row) stands for the frontier inside it. Framing only
 zooms out. With nothing running, `F` frames the last frontier, so a finished
 tree shows where it ended; if nothing has run, `F` is `R`.
 
+## Module design
+
+The rules new code follows, in Python and in the dashboard:
+- **Deep modules, narrow interfaces.** A module hides real work behind a few
+  exports: a caller needs its header, not its body. A wrapper that only
+  passes calls on, an export only the module itself uses, and an internal a
+  caller has to know about are each a sign the line is in the wrong place.
+- **One job a module.** Its header's first clause says what that is. Code
+  goes into the module whose job it is; a module doing two jobs, or grown
+  well past its peers, is split along the seam between them, not by size.
+- **Pure logic in pure modules.** What can be decided without the DOM, a
+  socket or a clock lives in a module that has none (the headers say so),
+  takes its inputs as arguments, and is tested in milliseconds. The DOM and
+  socket modules stay thin around it.
+- **One direction.** `app.js` connects the feature modules through hooks;
+  they don't import each other; the pure models import nothing with a DOM.
+  In Python the gateway composes the link, the recorder and the routes the
+  same way.
+- **Add an interface last.** A new export, hook or option is added when a
+  caller needs it, not before, shaped by what its callers ask, not by what
+  the module happens to hold.
+
+A design that follows these is also the one that is cheap to test
+([testing.md](testing.md), "What a test is worth").
+
 ## Development
 
 [`klein/mock_robot.py`](../klein/mock_robot.py) (`klein-bt-mock`) is a fake
@@ -781,3 +821,30 @@ so each request type is tested in-process.
 
 The tests, their tiers and the harness are described in
 [testing.md](testing.md).
+
+## The demo
+
+The "Try it" page on GitHub Pages is the dashboard itself with no klein: a
+static copy of `klein/static/` playing a recorded session of the barista
+mock. [`scripts/make_demo.py`](../scripts/make_demo.py) builds it, and
+`.github/workflows/pages.yml` publishes it on every push to `main`.
+
+The generator runs the mock and the gateway in one process with no sockets
+and a made-up clock: the mock answers through `handle()` as the gateway's
+`link=`, the gateway's `clock=` and `broadcast=` take the clock and collect
+the frames, and `poll_status()` / `poll_blackboard()` are one poll each of
+its two pollers. A dashboard connects after 100 s (so the demo opens with
+history, a failed order in it) and what it is sent over the next 120 s is
+written, each frame with its time, to `stream.bin`
+(`klein.streaming.encode_stream`, which documents the format), without the
+10 Hz `status` frames a dashboard showing a recording never reads (95 % of
+the bytes). The clock, the robot's wall time and the session id are fixed,
+so two builds are the same bytes.
+
+In the page, `replay.js` fetches the stream by a relative URL (every path
+in `index.html` is relative, so the site works under `/klein-bt/`) and
+hands the frames over as they fall due. At the end it starts over as a
+restarted klein would: `opened()` again and the `rec` frame under a new
+session, so the mirror is replaced and a paused cursor goes live, the path
+a real gateway restart takes. Shifting the times to append each lap as a
+robot restart would mean rewriting every frame.

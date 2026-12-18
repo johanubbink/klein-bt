@@ -1,0 +1,278 @@
+/* canvas.css — over and on the tree canvas: the banners, the past's edge, the
+   waiting line, the zoom buttons, then the cards, their marks and the fold
+   toggle. After blackboard.css in the cascade (index.html). */
+/* Banners — one stack along the top of the canvas (rules §8.3).
+   ------------------------------------------------------------------
+   One stack, one look, addressed from app.js by key rather than by id, so a new
+   kind of message needs no markup. Centred over the visible canvas (right of
+   the rail and the sidebar at whatever width it is shown). The camera keeps the
+   first banner's strip clear of the tree (BANNER_INSET in camera.js). */
+#banner-stack {
+    position: absolute;
+    top: 12px;
+    left: calc(var(--side) + (100% - var(--side)) / 2);
+    transform: translateX(-50%);
+    z-index: 20;
+    max-width: 80%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    pointer-events: none;       /* the canvas keeps its full drag area */
+}
+
+/* One line, 34 px tall, as a popover is drawn, with a dismiss ✕ at its
+   end: the kind rides on a small coloured dot rather than on a saturated
+   fill. A line too long for the canvas ends in "…" (its tooltip is the
+   whole). */
+.banner {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    max-width: 100%;
+    height: 34px;
+    box-sizing: border-box;
+    padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-3);
+    border-radius: var(--r-2);
+    font: 500 var(--fs-2)/16px var(--font-ui);
+    color: var(--text-main);
+    background: var(--panel-bg);
+    border: 1px solid var(--border-color);
+    box-shadow: 0 4px 16px var(--shadow);
+    pointer-events: auto;
+    animation: banner-in var(--t-move) ease-out;
+}
+.banner::before {
+    content: "";
+    flex-shrink: 0;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background-color: var(--banner-dot, var(--text-muted));
+}
+.banner-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Set by showBanner() before the element is removed, so a self-clearing banner
+   fades rather than vanishing. */
+.banner.leaving {
+    opacity: 0;
+    transition: opacity 0.45s ease;
+}
+
+/* The kinds. A new one is two declarations: a dot colour, and where it sorts —
+   `order` keeps problems above passing notes however they happened to
+   arrive. */
+.banner.error { --banner-dot: var(--color-FAILURE); order: 0; }
+.banner.info  { --banner-dot: var(--accent);        order: 1; }
+
+@keyframes banner-in {
+    from { opacity: 0; transform: translateY(4px); }
+    to   { opacity: 1; transform: none; }
+}
+
+/* The past (body[data-mode=past], app.js; rules §7.10): an accent edge
+   round the view shown, right of the side panel and above the bar: the
+   canvas, or the Timeline view. The bar's clock says which moment. */
+#past-edge {
+    display: none;
+    position: absolute;
+    top: 0;
+    left: var(--side);
+    right: 0;
+    bottom: var(--bottom);
+    z-index: 10;
+    pointer-events: none;
+    box-shadow: inset 0 0 0 2px var(--accent);
+}
+body[data-mode="past"] #past-edge { display: block; }
+
+/* Until a tree is drawn: one muted line, centred over the canvas (rules
+   §8.1). */
+#canvas-waiting {
+    position: absolute;
+    top: 50%;
+    left: calc(var(--side) + (100% - var(--side)) / 2);
+    transform: translate(-50%, -50%);
+    z-index: 1;
+    margin: 0;
+    font: 400 var(--fs-2)/16px var(--font-ui);
+    color: var(--text-muted);
+    pointer-events: none;
+}
+body[data-view="timeline"] #canvas-waiting { visibility: hidden; }
+
+/* The canvas's zoom, − ⤢ + (camera.js; rules §3 row 4: the one boxed group
+   outside the bar): its bottom-right corner, 8 px above the zoomed-in strip
+   and from the right edge, or from the inspector while it is open. */
+#zoom-buttons {
+    position: absolute;
+    right: var(--sp-2);
+    bottom: calc(var(--bottom) + var(--sp-2));
+    z-index: 10;
+    background: var(--panel-bg);
+}
+body:has(#inspector:not([hidden])) #zoom-buttons { right: calc(var(--inspector-width) + var(--sp-2)); }
+body[data-view="timeline"] #zoom-buttons { visibility: hidden; }
+/* The canvas is the Tree view's: laid out but hidden in the Timeline view, so
+   a tree drawn meanwhile still measures its names. */
+body[data-view="timeline"] #canvas { visibility: hidden; }
+
+/* SVG Graph Component Styling */
+svg {
+    width: 100%;
+    height: 100%;
+    cursor: grab;
+}
+svg:active { cursor: grabbing; }
+
+/* ---- Cards (tree.js; docs/ui-rules.md §3, "Node") ----------------------
+   28 px high and as wide as the name: a neutral body outlined in the status
+   colour, the status cap on the left, the category glyph, the name. The
+   state is the card's data-status (and data-from, "was X"), which these
+   rules paint and the tests read, so what a test reads is what is painted.
+   --st is the outline's colour, --mk the cap's. */
+.node { cursor: pointer; --st: var(--border-color); }
+.node[data-status="RUNNING"] { --st: var(--color-RUNNING); }
+.node[data-status="SUCCESS"] { --st: var(--color-SUCCESS); }
+.node[data-status="FAILURE"] { --st: var(--color-FAILURE); }
+.node[data-status="SKIPPED"] { --st: var(--color-SKIPPED); }
+.node[data-from] { --st: var(--color-TRANSITION); }
+
+.node-rect {
+    fill: var(--node-fill);
+    stroke: var(--st);
+    stroke-width: 1.5px;
+    transition: stroke var(--t-fast) ease;
+}
+.node-name {
+    font: 600 var(--fs-3) var(--font-ui);
+    fill: var(--text-main);
+    dominant-baseline: central;
+}
+/* The category glyph, in its category's ink (the glyph only, §2). */
+.node-glyph { color: var(--cat-ink, var(--text-muted)); overflow: visible; }
+.cap-fill { fill: var(--mk); }
+
+/* ---- Marks (icons.js): status and category ------------------------------
+   A status mark's colour comes from the data-status (and data-from) of the
+   card or mark it sits in. A finished Success is toned (--cap-SUCCESS); a
+   "was Success" ring is not. */
+:is(.node, .mk) { --mk: var(--color-IDLE); }
+:is(.node, .mk)[data-status="RUNNING"] { --mk: var(--color-RUNNING); }
+:is(.node, .mk)[data-status="SUCCESS"] { --mk: var(--cap-SUCCESS); }
+:is(.node, .mk)[data-status="FAILURE"] { --mk: var(--color-FAILURE); }
+:is(.node, .mk)[data-status="SKIPPED"] { --mk: var(--color-SKIPPED); }
+:is(.node, .mk)[data-from="RUNNING"] { --mk: var(--color-RUNNING); }
+:is(.node, .mk)[data-from="SUCCESS"] { --mk: var(--color-SUCCESS); }
+:is(.node, .mk)[data-from="FAILURE"] { --mk: var(--color-FAILURE); }
+:is(.node, .mk)[data-from="SKIPPED"] { --mk: var(--color-SKIPPED); }
+.mk { width: 14px; height: 14px; flex-shrink: 0; }
+.mk-ring, .mk-was, .mk-track, .mk-arc { fill: none; stroke: var(--mk); }
+.mk-ring, .mk-was { stroke-width: 1.5px; }
+.mk-was { stroke-dasharray: 3.2 2.04; }
+.mk-track { stroke-width: 2px; stroke-opacity: 0.3; }
+.mk-arc { stroke-width: 2px; stroke-linecap: round; transform-box: fill-box; transform-origin: 50% 50%; }
+.mk-disc { fill: var(--mk); }
+.mk-glyph { fill: none; stroke: var(--on-status); stroke-width: 1.8px; stroke-linecap: round; stroke-linejoin: round; }
+.cat-mark { width: 12px; height: 12px; flex-shrink: 0; color: var(--cat-ink, var(--text-muted)); }
+.cat-line { fill: none; stroke: currentColor; stroke-width: 1.5px; stroke-linecap: round; stroke-linejoin: round; }
+.cat-fill { fill: currentColor; }
+
+/* A Running cap's arc spins (rules §8.7) only while telemetry is actually
+   arriving at the moment shown: once the robot or the gateway is
+   unreachable, or the cursor is in the past (or on an opened file, which no
+   robot sends), what ran is not running now. The arc then stands still. */
+@keyframes klein-spin { to { transform: rotate(360deg); } }
+.node .mk-arc { animation: klein-spin 1.1s linear infinite; }   /* only Running has one */
+body.telemetry-stale .mk-arc,
+body.viewing-past .mk-arc { animation: none; }
+
+/* Stale (offline): the data at 20 % saturation and 70 % opacity, edges and
+   folds (inside their cards) too; layout and colours unchanged (rules
+   §8.4). An opened file is not stale: it has no robot by design. */
+body.telemetry-stale:not(.viewing-file) :is(.node, .link) {
+    filter: saturate(0.2);
+    opacity: 0.7;
+}
+
+/* F: say which cards the camera just flew to, without permanently
+   recoloring a node whose status outline means something. */
+@keyframes klein-focus {
+    0%, 100% { stroke: var(--accent); stroke-width: 2px; }
+    50%      { stroke: var(--accent); stroke-width: 5px; }
+}
+.node-rect.focused { animation: klein-focus 0.5s ease-in-out 2; }
+
+/* Hovering a board's header in the panel: say which card it belongs to, in the
+   accent at the canvas's 1.5 px (2 px is for focus, selection and the
+   running path, rules §2). */
+.node-rect.highlight { stroke: var(--accent); }
+
+/* A SubTree card's pink ring (subtree pink: the ring only, §2). */
+.node-subtree-ring { fill: none; stroke: var(--type-SubTree); stroke-width: 1.5px; }
+
+/* A key hovered or selected in the panel: its writers' outline is solid, its
+   readers' dashed, outside the card so the status outline still shows. */
+.node-link { fill: none; stroke: var(--accent); stroke-width: 1.5px; opacity: 0; pointer-events: none; }
+.node-link.write { opacity: 1; }
+.node-link.read { opacity: 1; stroke-dasharray: 4 3; }
+
+/* The selected card (data-selected, tree.js paintSelection): a 2 px accent
+   ring, 2 px out (rules §3, "Node"). */
+.node-selected { fill: none; stroke: var(--accent); stroke-width: 2px; display: none; pointer-events: none; }
+.node[data-selected] .node-selected { display: inline; }
+
+/* ---- The fold toggle (tree.js; rules §3, "Fold toggle") -------------------
+   On a container's outgoing connector. Open: a "−" knob, shown while the
+   card is hovered or selected. Folded: always shown, a dashed stub to a +N
+   pill ringed in the most urgent status it hides (data-worst), pulsing
+   while a Running node hides in it, live. */
+.fold-toggle { cursor: pointer; opacity: 0; transition: opacity var(--t-fast); }
+.node:hover .fold-toggle, .node[data-selected] .fold-toggle, .fold-toggle.folded { opacity: 1; }
+.tog-hit { fill: transparent; }
+.tog-knob { fill: var(--panel-bg); stroke: var(--text-faint); stroke-width: 1px; }
+.fold-toggle:hover .tog-knob { stroke: var(--text-muted); }
+.tog-minus { stroke: var(--text-main); stroke-width: 1.5px; stroke-linecap: round; }
+.fold-stub, .fold-pill, .fold-count { display: none; }
+.fold-toggle.folded :is(.fold-stub, .fold-pill, .fold-count) { display: inline; }
+.fold-toggle.folded :is(.tog-knob, .tog-minus, .tog-hit) { display: none; }
+.fold-stub { fill: none; stroke: var(--link-color); stroke-width: 1.5px; stroke-dasharray: 3 3; }
+.fold-pill { fill: var(--panel-bg); stroke: var(--border-color); stroke-width: 1.5px; }
+.fold-toggle:hover .fold-pill { fill: var(--hover); }
+.fold-toggle[data-worst="RUNNING"] .fold-pill { stroke: var(--color-RUNNING); }
+.fold-toggle[data-worst="SUCCESS"] .fold-pill { stroke: var(--color-SUCCESS); }
+.fold-toggle[data-worst="FAILURE"] .fold-pill { stroke: var(--color-FAILURE); }
+.fold-toggle[data-worst="SKIPPED"] .fold-pill { stroke: var(--color-SKIPPED); }
+.fold-count {
+    font: 600 var(--fs-1) var(--font-ui);
+    fill: var(--text-muted);
+    dominant-baseline: central;
+    text-anchor: middle;
+}
+@keyframes klein-pill-pulse { 50% { stroke-width: 3px; } }
+.fold-toggle.running .fold-pill { animation: klein-pill-pulse 1.6s ease-in-out infinite; }
+body.telemetry-stale .fold-toggle.running .fold-pill,
+body.viewing-past .fold-toggle.running .fold-pill { animation: none; }
+
+/* The node's category, for its glyph's ink. A node with no .cat-* class
+   leaves --cat-ink unset, and each reader falls back to its own default. */
+.cat-Control   { --cat-ink: var(--type-Control); }
+.cat-Decorator { --cat-ink: var(--type-Decorator); }
+.cat-Condition { --cat-ink: var(--type-Condition); }
+.cat-Action    { --cat-ink: var(--type-Action); }
+.cat-SubTree   { --cat-ink: var(--type-SubTree); }
+
+/* The edges: 1.5 px, and on the running path (tree.js, paintRunningPath:
+   the edges into Running cards and the stub into a +N hiding one) 2 px in
+   the Running colour, static (rules §3, "Edge"). */
+.link { fill: none; stroke: var(--link-color); stroke-width: 1.5px; }
+/* A search (find.js, tree.js paintSearch; rules §3, "Node" and "Fold
+   toggle"): a card that doesn't match, and the edge into it, at 35 %; a
+   card's matched characters underlined in the accent; a +N hiding matches
+   underlined too (the card it is on stays at full strength); the match
+   previewed from the list outlined in the accent. */
+.node[data-match="no"], .link.dim { opacity: 0.35; }
+.hit-u { fill: var(--accent); }
+.fold-hits { display: none; fill: var(--accent); }
+.fold-toggle.folded[data-hits] .fold-hits { display: inline; }
+.node[data-preview] .node-rect { stroke: var(--accent); }
+.link.run, .fold-toggle.run .fold-stub { stroke: var(--color-RUNNING); stroke-width: 2px; }

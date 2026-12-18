@@ -99,11 +99,12 @@ class StaticAssetsTest(unittest.TestCase):
         self.assertIn('klein = ["static/*"]', pyproject)
 
     def test_every_script_reference_resolves(self):
-        # The page's <script src>s and every relative import between the
-        # dashboard's modules name a file in static/.
+        # The page's <script src>s (relative: the page also works under a
+        # sub-path) and every relative import between the dashboard's
+        # modules name a file in static/.
         static = gateway.STATIC_DIR
         refs = [("index.html", src) for src in
-                re.findall(r'<script[^>]*\ssrc="/([^"]+)"', (static / "index.html").read_text())]
+                re.findall(r'<script[^>]*\ssrc="([^"]+)"', (static / "index.html").read_text())]
         for js in sorted(static.glob("*.js")):
             refs += [(js.name, name) for name in
                      re.findall(r'^\s*(?:import|export)\b[^;]*?\bfrom\s+"\./([^"]+)"',
@@ -112,6 +113,15 @@ class StaticAssetsTest(unittest.TestCase):
         for where, name in refs:
             with self.subTest(f"{where} -> {name}"):
                 self.assertTrue((static / name).is_file())
+
+    def test_the_page_links_every_stylesheet_once(self):
+        # The cascade is index.html's <link> order (styles.css, the tokens,
+        # first): a stylesheet left out, or a link to no file, would only
+        # show as a broken layout.
+        static = gateway.STATIC_DIR
+        links = re.findall(r'<link[^>]*\shref="([^"]+\.css)"', (static / "index.html").read_text())
+        self.assertEqual(links[0], "styles.css")
+        self.assertEqual(sorted(links), sorted(f.name for f in static.glob("*.css")))
 
     def test_routes(self):
         self.assertIsNone(self.request("/ws"))          # deferred to the upgrade

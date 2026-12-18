@@ -25,7 +25,7 @@ const panel = document.getElementById("tl-panel");
 const head = panel.querySelector(".tl-head");
 const rowsEl = document.getElementById("tl-rows");
 
-// The rows scroll a whole row at a time (styles.css snaps them) and end on
+// The rows scroll a whole row at a time (timeline.css snaps them) and end on
 // a whole row at the panel's bottom, so scrolled to the end no part of one
 // shows under the stuck header either.
 new ResizeObserver(() => {

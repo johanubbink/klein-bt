@@ -27,6 +27,14 @@ make the smallest sensible call, then report it rather than redesigning.
    import error or a typo).
 3. Implement until they pass. Keep the change to what the plan needs.
 
+Write useful tests, not many (`docs/testing.md`, "What a test is worth").
+Before each one, name the mistake it would catch; if you can't, don't write
+it. Test a module at its interface, at the lowest tier that sees the
+behaviour, so a refactor that keeps the behaviour keeps the test. No tests
+that restate the code, and none another test already covers. If a behaviour
+is hard to reach without a browser, a sleep or a module's internals, that is
+a design problem: put the logic in a pure module and test that.
+
 Pick the tier that observes the behaviour: `tests/unit` for logic and the JS
 models (gjs vectors for `recording.js`, `cursor.js`, `window.js`, `view.js`,
 `keys.js`),
@@ -41,14 +49,23 @@ colours only from the theme tokens in `styles.css`, CHANGELOG, lean tests). Also
 modules (`recording.js`, `cursor.js`, `window.js`, `view.js`, `keys.js`) stay
 DOM-free.
 UI work follows `docs/ui-rules.md`. Put code where `CLAUDE.md`'s Layout says
-it belongs; keep modules deep with narrow interfaces; pure logic in pure
-modules.
+it belongs.
+
+Design before you type (`docs/architecture.md`, "Module design"): decide
+which module's job the change is and what the smallest interface is that
+its callers need, then hide the work behind it. Prefer one deep module to
+several shallow ones; no pass-through wrappers, no export without a
+caller, no internals a caller has to know. Pure logic goes in a pure
+module, the DOM and socket code stays thin around it.
 
 ## Verify
 
-- `python tests/run.py --tier ci -j 4`, plus the test classes you touched
-  (`python tests/run.py -j 4 tests.ui.test_x.SomeTest …`), plus the
-  integration classes when the gateway, recorder or recording changed.
+- `python tests/run.py --tier ci -j 4`, then `python tests/run.py --changed
+  -j 4` (what your changes since `main` can affect; `--changed=BASE` for
+  another base). When it picks the whole UI tier or the whole suite (you
+  changed the dashboard, the harness, the helpers or a script), run the
+  classes that cover what you touched instead
+  (`python tests/run.py -j 4 tests.ui.test_x.SomeTest …`).
   **Don't run the full suite**: the reviewer runs it once, as the gate. Never
   more than `-j 4`, and never two Chrome-heavy runs at once: the machine
   can't take it. Keep the full log (redirect to a file, don't pipe through

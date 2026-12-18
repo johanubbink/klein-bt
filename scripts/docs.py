@@ -205,7 +205,8 @@ def gen_tokens():
 GENERATORS = {
     "modules": gen_modules,
     "cli-flags": gen_cli_flags,
-    "probes": lambda: harness_index("probes.py"),
+    "probes": lambda: "\n".join(harness_index(f"probes/{part}.py")
+                                for part in ("wire", "gateway", "browser")),
     "targets": lambda: harness_index("targets.py"),
     "oracles": lambda: harness_index("oracles.py"),
     "keys": gen_keys,

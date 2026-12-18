@@ -63,6 +63,7 @@ the module's one-line summary, so write that clause to stand alone.
   - `recorder.js` — the rail's recorder: a stack of fixed height above the key sheet and the settings, the same in every mode.
   - `recording.js` — the browser's mirror of the gateway's Recording.
   - `renderers.js` — how a blackboard value is turned into something readable.
+  - `replay.js` — a recorded stream of klein's frames, played back as a source of frames in place of the WebSocket.
   - `rows.js` — the Timeline's rows (timeline.js paints their tracks).
   - `scrollbar.js` — the long strip's scrollbar, in the 8 px under the bar's overview strip.
   - `search.js` — what a query finds: klein's own fuzzy matcher.
@@ -81,14 +82,18 @@ the module's one-line summary, so write that clause to stand alone.
 <!-- /gen:modules -->
 
 - `klein/static/styles.css` — the Dim and Crisp theme blocks (all UI colours
-  come from them), then the components; `d3.v7.min.js` is vendored.
+  come from them) and the page's base; the components are in stylesheets by
+  area beside it (`rail.css`, `blackboard.css`, `canvas.css`, `find.css`,
+  `inspector.css`, `bar.css`, `timeline.css`, `motion.css`), linked by
+  `index.html` in that order, which is the cascade; `d3.v7.min.js` is vendored.
 - The DOM-free modules (their headers say so) are checked by gjs vectors
-  (`tests/make_vectors.py`); `groot2_protocol.py` is the one source of the
+  (`tests/make_vectors/`); `groot2_protocol.py` is the one source of the
   wire format, shared by the gateway (decode) and the mock (encode).
 - `scripts/` — dev tools: `check.py` (lint, complexity, colour literals and
   `docs.py --check`), `docs.py` (the generated doc sections, and every
-  reference to a doc's section checked) and `make_gifs.py` (the README's GIF,
-  opt-in).
+  reference to a doc's section checked), `make_gifs.py` (the README's GIF,
+  opt-in) and `make_demo.py` (the "Try it" demo's static site, which
+  `.github/workflows/pages.yml` publishes).
 - `tests/` — stdlib unittest, one directory per tier: `unit/` (in-process),
   `smoke/` (one end-to-end run), `integration/` (real robots and gateways),
   `ui/` (Playwright + Chrome); `harness/` (robot targets, probes, oracles),

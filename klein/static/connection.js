@@ -1,14 +1,17 @@
 // connection.js — the two links the dashboard depends on: browser <-> klein,
-// the WebSocket (open: it reconnects whenever klein answers again), and
+// a source of klein's frames (open: the WebSocket, which reconnects whenever
+// klein answers again, or a recorded stream played back, replay.js), and
 // klein <-> robot (the `robot` frame, with the robot's address: robot).
 // Either down is the bar's Offline (KleinView.frame's mode, from online()),
 // the mode word's tooltip saying which (detail), its clock counting the
 // time since (offlineFor), and the RUNNING pulse frozen
-// (body.telemetry-stale in styles.css). Until a tree is drawn, the canvas's
+// (body.telemetry-stale in canvas.css). Until a tree is drawn, the canvas's
 // one muted line says what it waits for, and where (paintWaiting;
 // docs/ui-rules.md §8.1). app.js connects a hook to hear of a change
 // (connect) and hands open() what to do with klein's frames.
 // See docs/architecture.md, "Browser side: one port".
+
+import * as KleinReplay from "./replay.js";
 
 let gatewayUp = false;
 let robotUp = false;
@@ -35,8 +38,8 @@ function changed() {
     hooks.changed();
 }
 
-// The WebSocket to klein opened (up) or closed: with klein gone the robot
-// is unknown too.
+// A connection to klein began (up) or ended: with klein gone the robot is
+// unknown too.
 function gateway(up) {
     gatewayUp = up;
     if (!up) robotUp = false;
@@ -44,39 +47,58 @@ function gateway(up) {
 }
 
 // ------------------------------------------------------------------ //
-// The WebSocket
+// Where klein's frames come from
 // ------------------------------------------------------------------ //
+// A source is a function handed a sink: it calls opened() each time a
+// connection begins (klein sends everything right after), records(buffer)
+// and message(json) for each frame, and closed() when the connection ends.
+// There are two, picked once: the WebSocket to klein (socket), or, on a
+// page that names a recorded stream (the demo's; scripts/make_demo.py fills
+// the meta in), that stream played back (replay.js). Nothing else in the
+// dashboard knows which, but Save, which asks klein for the file (saves).
+const STREAM = document.querySelector('meta[name="klein-stream"]')?.content;
+const source = STREAM ? (sink) => KleinReplay.play(STREAM, sink) : socket;
 // The build of the dashboard this page is (klein/routes.py fills it in).
 const BUILD = document.querySelector('meta[name="klein-build"]')?.content ?? "";
 // What to do with klein's frames (open).
 let handlers = { opened() {}, records() {}, message() {} };
 
-// Connect to klein once the page is parsed, and again whenever it answers
-// after a close. Each connection calls opened() (klein re-sends everything
-// right after), then records(buffer) for each binary frame (the
-// recording's records) and message(json) for each JSON one.
+// Start the source once the page is parsed, its frames to `h`: opened(),
+// records(buffer) (the recording's records) and message(json).
 function open(h) {
     handlers = { ...handlers, ...h };
-    window.addEventListener("DOMContentLoaded", connectSocket);
+    window.addEventListener("DOMContentLoaded", () => source({
+        opened() {
+            gateway(true);          // klein sends the robot's state right after
+            handlers.opened();
+        },
+        closed: () => gateway(false),
+        records: (buffer) => handlers.records(buffer),
+        message: (json) => handlers.message(json),
+    }));
 }
 
-function connectSocket() {
+// Whether there is a klein to ask for the recording's file (Save).
+function saves() {
+    return !STREAM;
+}
+
+// The WebSocket to klein, as a source: connected now, and again whenever
+// klein answers after a close.
+function socket(sink) {
     // Same origin as this page — klein serves HTTP + WebSocket on one port.
     const proto = location.protocol === "https:" ? "wss" : "ws";
     const ws = new WebSocket(`${proto}://${location.host}/ws`);
     ws.binaryType = "arraybuffer";  // the recording's records frames
-    ws.onopen = () => {
-        gateway(true);              // klein sends the robot's state right after
-        handlers.opened();
-    };
+    ws.onopen = () => sink.opened();
     ws.onclose = () => {
-        gateway(false);
-        reconnectWhenUp();
+        sink.closed();
+        reconnectWhenUp(sink);
     };
     ws.onerror = () => ws.close();
     ws.onmessage = (event) => {
-        if (typeof event.data !== "string") handlers.records(event.data);
-        else handlers.message(JSON.parse(event.data));
+        if (typeof event.data !== "string") sink.records(event.data);
+        else sink.message(JSON.parse(event.data));
     };
 }
 
@@ -86,17 +108,16 @@ function connectSocket() {
 // an answer of "klein <this page's build>" (not another app on the port, nor
 // a 403). A klein serving another build has a changed dashboard: reload,
 // rather than run this page's old code against it.
-function reconnectWhenUp() {
+function reconnectWhenUp(sink) {
+    const again = () => reconnectWhenUp(sink);
     setTimeout(() => fetch("/ping", { cache: "no-store", signal: AbortSignal.timeout(3000) })
         .then(r => r.ok ? r.text() : "")
-        .then(onPing, reconnectWhenUp), 2000);
-}
-
-function onPing(body) {
-    if (body === `klein ${BUILD}`) connectSocket();
-    // Only a page that knows its build: one without it would reload forever.
-    else if (BUILD && body.startsWith("klein ")) location.reload();
-    else reconnectWhenUp();
+        .then((body) => {
+            if (body === `klein ${BUILD}`) socket(sink);
+            // Only a page that knows its build: one without it would reload forever.
+            else if (BUILD && body.startsWith("klein ")) location.reload();
+            else again();
+        }, again), 2000);
 }
 
 // ------------------------------------------------------------------ //
@@ -138,4 +159,4 @@ function connect(h) {
     hooks = { ...hooks, ...h };
 }
 
-export { open, online, robot, detail, offlineFor, paintWaiting, connect };
+export { open, online, saves, robot, detail, offlineFor, paintWaiting, connect };

@@ -1,0 +1,101 @@
+/* find.css — the search field and its list. After canvas.css in the cascade
+   (index.html). */
+/* ------------------------------------------------------------------ */
+/* The search field — top right in both views (find.js; rules §3, rows */
+/* 6, 8, 11 and 15)                                                    */
+/* ------------------------------------------------------------------ */
+/* --find-width wide, 12 px from the right and centred in the top 32 px, in
+   the same place in both views and whatever is selected: the inspector
+   opens below it. A text field: the search icon, the input, the count, ✕
+   while filled, the / chip while empty and unfocused. */
+#find {
+    position: absolute;
+    top: var(--sp-1);
+    right: var(--sp-3);
+    width: var(--find-width);
+    z-index: 40;
+    font: 400 var(--fs-2)/16px var(--font-ui);
+}
+#find-field {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-1);
+    height: var(--ctl);
+    box-sizing: border-box;
+    padding: 0 var(--sp-1) 0 var(--sp-2);
+    background: var(--bg-color);
+    border: 1px solid var(--border-color);
+    border-radius: var(--r-1);
+    color: var(--text-muted);
+    transition: border-color var(--t-fast);
+}
+#find-field:hover { border-color: var(--text-faint); }
+#find-field:focus-within { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+#find-icon { display: inline-flex; flex: none; color: var(--text-faint); }
+#find-icon .icon { width: 14px; height: 14px; }
+#find-input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    font: inherit;
+    color: var(--text-main);
+}
+#find-input::placeholder { color: var(--text-faint); }
+#find-count {
+    flex: none;
+    font-size: var(--fs-1);
+    font-variant-numeric: tabular-nums;
+    color: var(--text-faint);
+}
+#find-count:empty { display: none; }
+#find-clear { width: 18px; height: 18px; }
+#find-clear .icon { width: 14px; height: 14px; }
+#find-chip { flex: none; margin-right: var(--sp-1); }
+/* The Tree view's results, a click popover under the field: "Nodes" then
+   "Keys", a list row per result (the active one selected, with the
+   keyboard's accent inset), matched characters underlined in the accent. */
+#find-list {
+    margin-top: var(--sp-1);
+    max-height: min(60vh, 440px);
+    overflow-y: auto;
+    padding: var(--sp-1) 0;
+    background: var(--panel-bg);
+    border: 1px solid var(--border-color);
+    border-radius: var(--r-2);
+    box-shadow: 0 4px 16px var(--shadow);
+    animation: popover-in var(--t-move) ease-out;
+    scrollbar-width: thin;
+}
+.find-group, .find-empty {
+    padding: var(--sp-1) var(--sp-2) 2px;
+    font-size: var(--fs-1);
+    color: var(--text-faint);
+}
+.find-empty { padding: var(--sp-1) var(--sp-2); font-size: var(--fs-2); color: var(--text-muted); }
+.find-row {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    height: var(--row);
+    padding: 0 var(--sp-2);
+    color: var(--text-main);
+    white-space: nowrap;
+    cursor: pointer;
+}
+.find-row:hover { background: var(--hover); }
+.find-row[aria-selected="true"] { background: var(--selected); box-shadow: inset 0 0 0 1px var(--accent); }
+.find-blank { width: 14px; flex: none; }
+.find-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.find-key { font-family: var(--font-mono); }
+.find-name mark {
+    color: inherit;
+    background: none;
+    text-decoration: underline 2px var(--accent);
+    text-underline-offset: 3px;
+}
+.find-owner { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-muted); }
+.find-uid { flex: none; font-size: var(--fs-1); font-variant-numeric: tabular-nums; color: var(--text-faint); }

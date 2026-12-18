@@ -11,6 +11,10 @@ recording".
 The frame encoders are pure. ``Streamer`` is the one stateful piece: the
 recording's listener, which turns each change into frames and hands them to a
 ``send(clients, frame)`` function (``websockets.broadcast`` in the gateway).
+
+``encode_stream`` writes the frames one dashboard was sent, with their
+times, as one file: the dashboard plays such a file back in place of the
+WebSocket (``static/replay.js``; scripts/make_demo.py makes the demo's).
 """
 
 import json
@@ -154,6 +158,30 @@ def backfill_frames(source, name, recording, session=None):
     frames.append(evict_frame(recording))
     frames.append(_text("backfill_done"))
     return frames
+
+
+# --------------------------------------------------------------------------- #
+# A stream file: what one dashboard was sent, and when
+# --------------------------------------------------------------------------- #
+# The magic, then each frame in the order sent (little-endian): u32 ms since
+# the dashboard connected, u8 kind, u32 payload length, the payload. Kind 0 is
+# a text frame (its JSON as UTF-8), kind 1 a binary one (a records frame).
+# static/replay.js reads it (``parse``).
+STREAM_MAGIC = b"klein-stream 1\n"
+STREAM_FRAME_FORMAT = "<IBI"
+
+
+def encode_stream(frames):
+    """A stream file's bytes for ``frames``: ``[(seconds, frame)]`` in the
+    order sent, each a ``str`` (text) or ``bytes`` (binary) as the gateway
+    sends it, at ``seconds`` since the dashboard connected (kept to the ms)."""
+    out = bytearray(STREAM_MAGIC)
+    for seconds, frame in frames:
+        payload = frame.encode("utf-8") if isinstance(frame, str) else frame
+        out += struct.pack(STREAM_FRAME_FORMAT, round(seconds * 1000),
+                           0 if isinstance(frame, str) else 1, len(payload))
+        out += payload
+    return bytes(out)
 
 
 # --------------------------------------------------------------------------- #

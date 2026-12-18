@@ -108,7 +108,7 @@ class KleinGateway:
     serves the dashboard + telemetry from a single HTTP/WebSocket port."""
 
     def __init__(self, robot_host, robot_port, port, recording=None, debug=False, link=None,
-                 host="127.0.0.1"):
+                 host="127.0.0.1", clock=time.monotonic, broadcast=None):
         self.robot_endpoint = f"tcp://{robot_host}:{robot_port}"
         self.host = host        # the dashboard's interface: loopback unless --host says so
         self.port = port
@@ -117,15 +117,21 @@ class KleinGateway:
         # before the CLI builds the gateway.
         self.link = link if link is not None else RobotLink(self.robot_endpoint,
                                                             REQUEST_TIMEOUT)
+        # klein's monotonic clock in seconds, and ``broadcast(clients, frame)``,
+        # which sends one frame to dashboards (None: ``websockets.broadcast``):
+        # scripts/make_demo.py passes a fake clock and collects the frames.
+        self._clock = clock
+        self._broadcast_frame = broadcast
 
         # Transition recording (docs/architecture.md, "Recording"). None is
         # --record-buffer 0: no r/t on the wire, and the pollers idle without clients.
         self.recording = recording
-        self.recorder = Recorder(recording, self.link)   # the session: arm, drain, outages
+        # The session: arm, drain, outages.
+        self.recorder = Recorder(recording, self.link, clock=clock)
         # Mirrors the recording into every dashboard (docs/protocol.md,
         # "Streaming the recording"): backfill on connect, then each change.
         self.streamer = (None if recording is None else
-                         Streamer(recording, websockets.broadcast, name=self.robot_endpoint))
+                         Streamer(recording, self._send, name=self.robot_endpoint))
         self._file = None                   # the opened .btlog's name: no robot
 
         # The loaded tree (klein/layout.py), replaced only by a handshake that
@@ -168,10 +174,14 @@ class KleinGateway:
         if snapshot is not None:
             self._broadcast(snapshot)
 
+    def _send(self, clients, frame):
+        """One pre-serialized frame to ``clients``."""
+        (self._broadcast_frame or websockets.broadcast)(clients, frame)
+
     def _broadcast(self, frame):
         """Send one pre-serialized frame to every dashboard, if any is watching."""
         if self.clients:
-            websockets.broadcast(self.clients, frame)
+            self._send(self.clients, frame)
 
     def _mark_connected(self):
         """Report the robot reachable. One spelling of the detail string, because
@@ -248,8 +258,7 @@ class KleinGateway:
         except (ValueError, KeyError, TypeError) as exc:     # the sidecar, not UTF-8 or not ours
             raise ValueError(f"{sidecar.name} is not a klein blackboard sidecar ({exc!r})") from exc
         self._file = path.name
-        self.streamer = Streamer(self.recording, websockets.broadcast, source="file",
-                                 name=path.name)
+        self.streamer = Streamer(self.recording, self._send, source="file", name=path.name)
         self._set_robot_state(False, f"No robot — viewing {path.name}")
         return log.trailing
 
@@ -349,31 +358,37 @@ class KleinGateway:
         means two handshakes can never overlap.
         """
         while True:
-            if self._idle() or self.tree is None or not self.tree.blackboard_names:
-                await asyncio.sleep(BLACKBOARD_POLL_INTERVAL)
-                continue
-            try:
-                # Captured before the await: a swap can land while this request
-                # is in flight, and a reply for the retired tree must be dropped —
-                # adding it would fill the fresh LiveBlackboard that
-                # fetch_layout just made, leaving the next dashboard to connect
-                # a list of dead boards that no later frame would ever clear.
-                # Likewise a reply from a new publisher the status poller has
-                # not seen yet: its boards are another tree's.
-                tree = self.tree
-                reply = await self.link.request(REQ_BLACKBOARD, tree.blackboard_request)
-                received = time.monotonic()
-                if self.tree is tree and not tree_changed(self._tree_uuid, reply.tree_uuid):
-                    self._take_blackboard(parse_blackboard(reply.body, tree.blackboard_names),
-                                          received)
-            except RobotRefused:
-                pass                        # an error reply: no values this time
-            except RobotTimeout:
-                # status_poller reports the outage; values just stop updating.
-                self.recorder.note_timeout()
-            except Exception as exc:  # never let the poller die
-                print(f"[klein] blackboard poller error: {exc}", file=sys.stderr)
+            if not self._idle():
+                await self.poll_blackboard()
             await asyncio.sleep(BLACKBOARD_POLL_INTERVAL)
+
+    async def poll_blackboard(self):
+        """One blackboard poll (``blackboard_poller``'s, and
+        scripts/make_demo.py's on its own clock); nothing without a tree
+        that has boards."""
+        if self.tree is None or not self.tree.blackboard_names:
+            return
+        try:
+            # Captured before the await: a swap can land while this request
+            # is in flight, and a reply for the retired tree must be dropped —
+            # adding it would fill the fresh LiveBlackboard that
+            # fetch_layout just made, leaving the next dashboard to connect
+            # a list of dead boards that no later frame would ever clear.
+            # Likewise a reply from a new publisher the status poller has
+            # not seen yet: its boards are another tree's.
+            tree = self.tree
+            reply = await self.link.request(REQ_BLACKBOARD, tree.blackboard_request)
+            received = self._clock()
+            if self.tree is tree and not tree_changed(self._tree_uuid, reply.tree_uuid):
+                self._take_blackboard(parse_blackboard(reply.body, tree.blackboard_names),
+                                      received)
+        except RobotRefused:
+            pass                        # an error reply: no values this time
+        except RobotTimeout:
+            # status_poller reports the outage; values just stop updating.
+            self.recorder.note_timeout()
+        except Exception as exc:  # never let the poller die
+            print(f"[klein] blackboard poller error: {exc}", file=sys.stderr)
 
     def _take_blackboard(self, boards, received):
         """One poll's ``{board: {key: value}}``, received at klein's clock
@@ -402,45 +417,48 @@ class KleinGateway:
         running a different tree.
         """
         while True:
-            if self._idle():
-                await asyncio.sleep(POLL_INTERVAL)
-                continue
-            try:
-                reply = await self.link.request(REQ_STATUS)
-                # Either way the buffer is dropped rather than broadcast: its
-                # UIDs index a tree the dashboard may not have been sent, so
-                # they could land on the previous tree's cards.
-                if tree_changed(self._tree_uuid, reply.tree_uuid):
-                    await self._reload_tree("robot published a different tree")
-                elif not self._robot_connected:
-                    # Telemetry resumed after an outage, which is what killing
-                    # a robot and starting another looks like from here. The
-                    # UUID check above should already have caught a swap, but
-                    # it trusts the robot to draw a fresh UUID per process;
-                    # an outage is evidence klein owns, so re-handshake on it
-                    # too rather than let one implementation detail decide
-                    # whether the dashboard is showing the right tree. Costs
-                    # one FULLTREE, and fetch_layout keeps the layout — no
-                    # re-render, no notice — when the XML comes back the same.
-                    await self._reload_tree("robot telemetry resumed")
-                else:
-                    self._broadcast_status(reply.body)
-                    await self.recorder.drain()
-                    # An overflow re-arms, which may find the robot can't record.
-                    self._publish_robot_state()
-            except RobotRefused:
-                pass                        # an error reply: neither a swap nor an outage
-            except RobotTimeout:
-                if self._robot_connected:
-                    print("[klein] robot status poll timed out; retrying...",
-                          file=sys.stderr)
-                self.recorder.robot_lost()  # the resume re-handshake re-arms
-                self._set_robot_state(
-                    False, f"Lost connection to robot at {self.robot_endpoint} — retrying…"
-                )
-            except Exception as exc:  # never let the poller die
-                print(f"[klein] poller error: {exc}", file=sys.stderr)
+            if not self._idle():
+                await self.poll_status()
             await asyncio.sleep(POLL_INTERVAL)
+
+    async def poll_status(self):
+        """One status poll (``status_poller``'s, and scripts/make_demo.py's
+        on its own clock)."""
+        try:
+            reply = await self.link.request(REQ_STATUS)
+            # Either way the buffer is dropped rather than broadcast: its
+            # UIDs index a tree the dashboard may not have been sent, so
+            # they could land on the previous tree's cards.
+            if tree_changed(self._tree_uuid, reply.tree_uuid):
+                await self._reload_tree("robot published a different tree")
+            elif not self._robot_connected:
+                # Telemetry resumed after an outage, which is what killing
+                # a robot and starting another looks like from here. The
+                # UUID check above should already have caught a swap, but
+                # it trusts the robot to draw a fresh UUID per process;
+                # an outage is evidence klein owns, so re-handshake on it
+                # too rather than let one implementation detail decide
+                # whether the dashboard is showing the right tree. Costs
+                # one FULLTREE, and fetch_layout keeps the layout — no
+                # re-render, no notice — when the XML comes back the same.
+                await self._reload_tree("robot telemetry resumed")
+            else:
+                self._broadcast_status(reply.body)
+                await self.recorder.drain()
+                # An overflow re-arms, which may find the robot can't record.
+                self._publish_robot_state()
+        except RobotRefused:
+            pass                        # an error reply: neither a swap nor an outage
+        except RobotTimeout:
+            if self._robot_connected:
+                print("[klein] robot status poll timed out; retrying...",
+                      file=sys.stderr)
+            self.recorder.robot_lost()  # the resume re-handshake re-arms
+            self._set_robot_state(
+                False, f"Lost connection to robot at {self.robot_endpoint} — retrying…"
+            )
+        except Exception as exc:  # never let the poller die
+            print(f"[klein] poller error: {exc}", file=sys.stderr)
 
     # ------------------------------------------------------------------ #
     # WebSocket + HTTP on one port (the HTTP side is klein/routes.py)

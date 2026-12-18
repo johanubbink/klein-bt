@@ -1,0 +1,217 @@
+"""The selection (``selection.js``), the inspector's ports (``view.js``) and
+facts (``facts.js``), hand tables; a node's activity against the harness
+Model.
+"""
+from unittest import mock
+
+from klein import recording
+from tests.harness.model import Model
+from tests.make_vectors.scenarios import CHUNK_SIZE, STATIC, T0, build_named, dump
+from tests.make_vectors.store import store_cases, time_at_seq
+
+
+# The selection (selection.js), the inspector's ports (view.js) and facts
+# (facts.js), by hand from docs/ui-rules.md §4 ("Double-click") and §5, and
+# §3's inspector.
+def _selection_cases():
+    """The one selection: a click selects and remembers what it replaced, so
+    the double-click it starts can put that back; any other selecting
+    forgets it; clearing says whether there was anything to clear; a
+    selection deferred to the next tree is taken once."""
+    node = lambda uid: {"kind": "node", "uid": uid}          # noqa: E731
+    key = {"kind": "key", "board": "MainTree", "key": "goal"}
+    steps = [
+        ("nothing at first", "get", [], None),
+        ("nothing to clear", "clear", [], False),
+        ("a click selects", "click", [node(4)], True),
+        ("selected", "get", [], node(4)),
+        ("a click on another", "click", [node(7)], True),
+        ("its double-click puts the first back", "restore", [], True),
+        ("the first is selected again", "get", [], node(4)),
+        ("a second restore has nothing to put back", "restore", [], False),
+        ("a click on the selected card changes nothing", "click", [node(4)], False),
+        ("its double-click keeps it", "restore", [], False),
+        ("still selected", "get", [], node(4)),
+        ("a click from nothing", "clear", [], True),
+        ("a click from nothing selects", "click", [node(9)], True),
+        ("its double-click restores nothing selected", "restore", [], True),
+        ("nothing selected", "get", [], None),
+        ("a key", "select", [key], True),
+        ("the same key again", "select", [dict(key)], False),
+        ("a click after a key", "click", [node(4)], True),
+        ("selecting otherwise forgets the click", "select", [node(5)], True),
+        ("so a restore has nothing to put back", "restore", [], False),
+        ("clear", "clear", [], True),
+        ("cleared", "get", [], None),
+        ("nothing deferred", "takeDeferred", [], None),
+        ("a node for the next tree", "defer", [node(6)], "returns nothing"),
+        ("is not selected yet", "get", [], None),
+        ("taken once", "takeDeferred", [], node(6)),
+        ("then forgotten", "takeDeferred", [], None),
+    ]
+    cases = [{"name": "selection: a store", "call": "KleinSelection.create", "save": "sel"}]
+    cases += [{"name": f"selection: {what}", "call": f"$sel.{method}", "args": args,
+               **({"save": "nothing"} if want == "returns nothing" else {"expect": want})}
+              for what, method, args, want in steps]
+    same = [("one node", node(3), node(3), True), ("two nodes", node(3), node(4), False),
+            ("a node and a key", node(3), key, False), ("one key", key, dict(key), True),
+            ("nothing and nothing", None, None, True), ("nothing and a node", None, node(3), False)]
+    return cases + [{"name": f"selection: same, {what}", "call": "KleinSelection.same",
+                     "args": [a, b], "expect": want} for what, a, b, want in same]
+
+
+def _port_value_cases():
+    """``portValues(node, boards)``: each port as written, the entry a
+    ``{key}`` pointer (or ``{=}``) reaches by the node's binding for that
+    port (so a key remapped to another board reads that board), and its
+    value in ``boards`` when set. A literal, or a script naming keys, reaches
+    no one entry."""
+    def port(name, text, ref=None, value=None, has=False):
+        return {"port": name, "text": text, "ref": ref, "has": has, "value": value}
+
+    def bound(name, board, key, dir="in"):
+        return {"port": name, "dir": dir, "board": board, "key": key, "at": [[0, 1]]}
+
+    goal = {"board": "MainTree", "key": "goal"}
+    item = {"board": "MainTree", "key": "target_item"}
+    boards = {"MainTree": {"goal": {"x": 1}, "target_item": "mug", "pos": None},
+              "FetchItem::4": {"other": 1}}
+    table = [
+        ("a literal", {"speed": "0.35"}, [], boards, [port("speed", "0.35")]),
+        ("a pointer resolved", {"goal": "{goal}"}, [bound("goal", "MainTree", "goal")], boards,
+         [port("goal", "{goal}", goal, {"x": 1}, True)]),
+        ("spaces round a pointer", {"goal": " {goal} "}, [bound("goal", "MainTree", "goal")],
+         boards, [port("goal", " {goal} ", goal, {"x": 1}, True)]),
+        ("a key not set", {"goal": "{goal}"}, [bound("goal", "MainTree", "goal")],
+         {"MainTree": {}}, [port("goal", "{goal}", goal)]),
+        ("no blackboard at all", {"goal": "{goal}"}, [bound("goal", "MainTree", "goal")], None,
+         [port("goal", "{goal}", goal)]),
+        ("a key remapped to another board", {"object": "{item}"},
+         [bound("object", "MainTree", "target_item")], boards,
+         [port("object", "{item}", item, "mug", True)]),
+        ("{=} names the port's own key, set to null", {"pos": "{=}"},
+         [bound("pos", "MainTree", "pos", "out")], boards,
+         [port("pos", "{=}", {"board": "MainTree", "key": "pos"}, None, True)]),
+        ("a bare = names the port's own key too", {"pos": "="},
+         [bound("pos", "MainTree", "pos", "out")], boards,
+         [port("pos", "=", {"board": "MainTree", "key": "pos"}, None, True)]),
+        ("a script reaches no one entry", {"_onSuccess": "held:=true"},
+         [bound("_onSuccess", "MainTree", "held", "out")], boards,
+         [port("_onSuccess", "held:=true")]),
+        ("in the order written", {"goal": "{goal}", "speed": "0.35"},
+         [bound("goal", "MainTree", "goal")], boards,
+         [port("goal", "{goal}", goal, {"x": 1}, True), port("speed", "0.35")]),
+        ("no ports", {}, [], boards, []),
+    ]
+    return [{"name": f"portValues: {what}", "call": "KleinView.portValues",
+             "args": [{"ports": ports, "bindings": bindings}, b], "expect": want}
+            for what, ports, bindings, b, want in table]
+
+
+def _facts_cases():
+    """The inspector's facts line by hand (docs/ui-rules.md §3, "Inspector"):
+    ``nodeFacts(recent, ivs, t, origin)`` for each lead (running, since
+    before the kept start, an outcome after a run or in one tick, idle after
+    a run, a halt, a one-tick outcome, an outcome before the kept start,
+    never run; a minute-long run; times from the session's start) and the
+    ✓ / ✕ counts over the whole window, past t too (the first interval's
+    status is no change; none without intervals);
+    ``keyFacts(tChange, count, origin)``; and ``keyKind(values)``, the
+    value strip's kind."""
+    S = 1_000_000
+
+    def ch(t0, status):
+        return {"t0": t0, "status": status}
+
+    start = lambda status: ch(None, status)            # noqa: E731
+    leads = [
+        ("running", [start(0), ch(S, 1)], 3.3 * S, 0, "Running 2.3 s"),
+        ("running since before the kept start", [start(1)], 5 * S, 0, "Running"),
+        ("running a minute and more", [start(0), ch(S, 1)], 126 * S, 0, "Running 2:05"),
+        ("failure after its run", [start(0), ch(S, 1), ch(1.4 * S, 3)], 2 * S, 0,
+         "Failure after 400 ms"),
+        ("success in one tick", [start(0), ch(2 * S, 2)], 3 * S, 0, "Success"),
+        ("an outcome whose run began before the kept start", [start(1), ch(2 * S, 2)], 3 * S, 0,
+         "Success"),
+        ("idle after a success", [ch(S, 1), ch(2.1 * S, 2), ch(3 * S, 12)], 10 * S, 0,
+         "Last run 1.1 s \u00b7 at 0:02.1"),
+        ("idle after a halt", [start(0), ch(S, 1), ch(1.5 * S, 11)], 4 * S, 0,
+         "Last run 500 ms \u00b7 at 0:01.5"),
+        ("idle after a one-tick success", [ch(S, 13), ch(2 * S, 2), ch(2.5 * S, 12)], 4 * S, 0,
+         "Last run at 0:02.0"),
+        ("idle after a skip in one tick", [start(0), ch(2 * S, 4), ch(2.5 * S, 14)], 4 * S, 0,
+         "Last run at 0:02.0"),
+        ("idle, the outcome before the kept start", [start(2), ch(3 * S, 12)], 4 * S, 0,
+         "Was Success"),
+        ("never run", [start(0)], 4 * S, 0, "Not run"),
+        ("times from the session's start", [start(0), ch(T0 + 140 * S, 1), ch(T0 + 141 * S, 2),
+                                           ch(T0 + 142 * S, 12)], T0 + 150 * S, T0,
+         "Last run 1.0 s \u00b7 at 2:21.0"),
+    ]
+    cases = [{"name": f"nodeFacts: {what}", "call": "KleinFacts.nodeFacts",
+              "args": [recent, [], t, origin], "expect": {"lead": want, "ok": 0, "bad": 0}}
+             for what, recent, t, origin, want in leads]
+    ivs = [{"t0": 0, "t1": S, "status": 2}, {"t0": S, "t1": 2 * S, "status": 2},
+           {"t0": 2 * S, "t1": 3 * S, "status": 1}, {"t0": 3 * S, "t1": 4 * S, "status": 3},
+           {"t0": 4 * S, "t1": 5 * S, "status": 13}, {"t0": 5 * S, "t1": 6 * S, "status": 2}]
+    cases += [{"name": "nodeFacts: counts over the whole window, past t too", "call": "KleinFacts.nodeFacts",
+               "args": [[start(13)], [ivs[:4], ivs[4:]], 4.5 * S, 0],
+               "expect": {"lead": "Was Failure", "ok": 2, "bad": 1}},
+              {"name": "nodeFacts: no counts without intervals", "call": "KleinFacts.nodeFacts",
+               "args": [[start(0)], None, 4.5 * S, 0], "expect": {"lead": "Not run", "ok": None, "bad": None}}]
+    keys = [("never changed", None, 0, 0, {"lead": "Unchanged", "count": ""}),
+            ("changed, counted", 140 * S, 23, 0, {"lead": "Changed at 2:20.0", "count": "23 changes"}),
+            ("one change, from the session's start", T0 + 5 * S, 1, T0,
+             {"lead": "Changed at 0:05.0", "count": "1 change"}),
+            ("many", 0, 12_345, 0, {"lead": "Changed at 0:00.0", "count": "12.3k changes"})]
+    cases += [{"name": f"keyFacts: {what}", "call": "KleinFacts.keyFacts", "args": [t, n, origin],
+               "expect": want} for what, t, n, origin, want in keys]
+    kinds = [("numbers, one unset", [1, 2.5, None], "number"), ("strings", ["a", "b"], "enum"),
+             ("booleans", [True, False], "enum"), ("numbers and a string", [1, "b"], "enum"),
+             ("a struct", [{"x": 1}, None], "object"), ("an array", [[1, 2]], "object"),
+             ("all unset", [None], "enum")]
+    return cases + [{"name": f"keyKind: {what}", "call": "KleinFacts.keyKind", "args": [values],
+                     "expect": want} for what, values, want in kinds]
+
+
+def _node_activity_cases():
+    """``nodeActivity(rec, pos, uid, t0, t1, maxRecords)``'s facts on
+    ``build_named`` (eviction, a restart, a swap, duplicate timestamps), for
+    every uid at every other cursor seq of every segment, with a window
+    ending past the cursor: as the harness Model's ``node_facts``, the
+    segments of one tree joined. Too many records in the window: no
+    counts."""
+    rec, frames = build_named()
+    model = Model(dump(rec))
+    cases = store_cases("facts", frames)
+    for s in rec.segments:
+        seg, _records = model.segments[s.id]
+        for seq in range(seg["start_seq"], seg["head_seq"] + 1, 2):
+            t = time_at_seq(s, seq) + 1
+            t0, t1 = t - 3000, t + 500
+            pos = {"seg": s.id, "seq": seq, "t": t, "live": False}
+            for uid in s.layout.uids:
+                name = f"facts s{s.id} seq {seq} uid {uid}"
+                cases += [{"name": name, "call": "KleinFacts.nodeActivity",
+                           "args": [{"$ref": "facts_rec"}, pos, uid, t0, t1, 100_000], "save": "act"},
+                          {"name": f"{name}: facts", "get": "$act.facts",
+                           "expect": model.node_facts(s.id, uid, seq, t, t0, t1)}]
+    s = rec.segments[-1]
+    pos = {"seg": s.id, "seq": s.head_seq, "t": rec.head, "live": False}
+    cases += [{"name": "facts: too many records", "call": "KleinFacts.nodeActivity",
+               "args": [{"$ref": "facts_rec"}, pos, s.layout.uids[0], rec.head - 3000, rec.head, 0],
+               "save": "act"},
+              {"name": "facts: too many records: no counts", "get": "$act.facts.ok", "expect": None}]
+    return cases
+
+
+def inspector_vectors():
+    """The selection, the inspector's ports and facts, each a hand table;
+    a node's facts on a recording, against the harness Model."""
+    with mock.patch.object(recording, "CHUNK_SIZE", CHUNK_SIZE):
+        activity = _node_activity_cases()
+    return {"modules": {"KleinSelection": str(STATIC / "selection.js"),
+                        "KleinRecording": str(STATIC / "recording.js"),
+                        "KleinView": str(STATIC / "view.js"),
+                        "KleinFacts": str(STATIC / "facts.js")},
+            "cases": _selection_cases() + _port_value_cases() + _facts_cases() + activity}

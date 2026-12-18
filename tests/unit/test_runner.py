@@ -6,7 +6,6 @@ from tests import run
 
 GIB = 1024 * 1024       # in kB, /proc/meminfo's unit
 EVERYTHING = ["tests"]
-JS = run.JS_MODEL_TESTS
 NO_BROWSER = ["tests/unit", "tests/smoke", "tests/integration"]
 
 
@@ -33,8 +32,8 @@ class RunnerTest(unittest.TestCase):
         cases = [
             ("a test module runs itself", ["tests/ui/test_log.py"], ["tests.ui.test_log"]),
             ("a deleted one runs nothing", [gone], []),
-            ("the dashboard: the UI tier and its models", ["klein/static/tree.js"],
-             ["tests/ui", *JS]),
+            ("the dashboard: the unit and UI tiers", ["klein/static/styles.css"],
+             ["tests/unit", "tests/ui"]),
             ("klein's Python: the tiers without a browser", ["klein/recording.py"], NO_BROWSER),
             ("the tests' shared code: everything", ["tests/harness/probes.py"], EVERYTHING),
             ("the UI tests' base too", ["tests/ui/__init__.py"], EVERYTHING),

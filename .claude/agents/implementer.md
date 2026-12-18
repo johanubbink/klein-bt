@@ -54,8 +54,8 @@ it belongs.
 Design before you type (`docs/architecture.md`, "Module design"): decide
 which module's job the change is and what the smallest interface is that
 its callers need, then hide the work behind it. Prefer one deep module to
-several shallow ones; no pass-through wrappers, no export a second caller
-doesn't need, no internals a caller has to know. Pure logic goes in a pure
+several shallow ones; no pass-through wrappers, no export without a
+caller, no internals a caller has to know. Pure logic goes in a pure
 module, the DOM and socket code stays thin around it.
 
 ## Verify

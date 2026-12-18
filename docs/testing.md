@@ -11,7 +11,7 @@ klein's tests are stdlib `unittest`, in one directory per tier:
 
 ```bash
 pip install -e '.[dev]'                         # adds playwright (drives installed Chrome)
-python tests/run.py                             # every tier in parallel, a few minutes at 4 jobs
+python tests/run.py                             # every tier in parallel, about 2 minutes at 4 jobs
 python tests/run.py --tier ci                   # tests/unit + tests/smoke, what CI runs
 python tests/run.py tests/ui                    # one tier
 python tests/run.py tests.ui.test_log tests.unit.test_save.LogRoutesTest   # modules or classes
@@ -46,7 +46,7 @@ class that grows past about 45 s alone is split by what it guards.
 `--changed` (or `--changed=BASE`; the default base is `main`) runs only what
 the changes since the base can affect, committed or not, and prints the
 files and its choice: a changed test module runs itself, `klein/static/`
-runs `tests/ui` and the gjs model tests, klein's Python runs the unit, smoke
+runs the unit and UI tiers, klein's Python runs the unit, smoke
 and integration tiers, anything else under `tests/` or `scripts/` runs
 everything, and other files (the docs) run nothing. It is the quick run
 before a review; the full suite stays the gate.

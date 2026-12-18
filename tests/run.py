@@ -63,11 +63,6 @@ ALONE = {
 # 4 jobs are known to be safe there. 6 GiB a job gives that 4.
 JOB_MEMORY_KB = 6 * 1024 * 1024
 
-# The dashboard's models under gjs.
-JS_MODEL_TESTS = ["tests.unit.test_js_model", "tests.unit.test_log_rows",
-                  "tests.unit.test_timeline_model"]
-
-
 def default_jobs(meminfo, cpus):
     """How many classes to run side by side: one per CPU, but no more than
     the available memory allows at ``JOB_MEMORY_KB`` each (at least one).
@@ -104,8 +99,9 @@ def _is_file(path):
 def tests_for(paths, exists=_is_file):
     """What a change to ``paths`` (from the repo's root) can affect, as the
     names this runner takes; ``["tests"]`` is everything. A test module runs
-    itself (nothing once deleted: ``exists``), the dashboard runs the UI tier
-    and its models' unit tests, klein's Python the tiers without a browser,
+    itself (nothing once deleted: ``exists``), the dashboard runs the unit
+    tier (its models, tokens and files) and the UI tier, klein's Python the
+    tiers without a browser,
     the tests' shared code and the scripts everything, any other file (the
     docs) nothing."""
     names = {}
@@ -113,7 +109,7 @@ def tests_for(paths, exists=_is_file):
         if re.fullmatch(r"tests/\w+/test_\w+\.py", path):
             chosen = [path[:-3].replace("/", ".")] if exists(path) else []
         elif path.startswith("klein/static/"):
-            chosen = ["tests/ui", *JS_MODEL_TESTS]
+            chosen = ["tests/unit", "tests/ui"]
         elif path.startswith("klein/"):
             chosen = ["tests/unit", "tests/smoke", "tests/integration"]
         elif path.startswith(("tests/", "scripts/")):

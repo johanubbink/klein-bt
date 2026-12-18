@@ -787,8 +787,8 @@ The rules new code follows, in Python and in the dashboard:
   In Python the gateway composes the link, the recorder and the routes the
   same way.
 - **Add an interface last.** A new export, hook or option is added when a
-  second caller needs it, shaped by what the callers ask, not by what the
-  module happens to hold.
+  caller needs it, not before, shaped by what its callers ask, not by what
+  the module happens to hold.
 
 A design that follows these is also the one that is cheap to test
 ([testing.md](testing.md), "What a test is worth").

@@ -590,6 +590,23 @@ class TimelineTest(DashboardCase):
         self.page.keyboard.press("f")
         self.frame()
         self.assertEqual(self.browser.timeline_row_box(PICKLOCK)["scrolled"], box["scrolled"])
+        # Under a fold, F opens nothing: the folded row stands for it.
+        above = self.page.evaluate("(u) => KleinTree.nodeByUid(u).parent.data.uid", PICKLOCK)
+        self.fold(above)
+        self.addCleanup(self.browser.unfold_all)
+        self.page.evaluate(f"() => {{ {body}.scrollTop = 0; }}")
+        self.frame()
+        box = self.browser.timeline_row_box(above)
+        self.assertGreater(box["bottom"], box["end"])
+        self.page.keyboard.press("f")
+        self.frame()
+        rows = {r["uid"]: r["folded"] for r in self.browser.timeline_rows()}
+        self.assertTrue(rows[above], "the fold stays")
+        self.assertNotIn(PICKLOCK, rows)
+        box = self.browser.timeline_row_box(above)
+        self.assertGreater(box["scrolled"], 0)
+        self.assertLessEqual(box["bottom"], box["end"])
+        self.assertEqual(self.browser.camera(), camera, "the hidden canvas's camera stays")
 
     def test_open_in_timeline_keeps_selection_and_cursor(self):
         """The inspector's other-view button and the keys 1 and 2 switch views

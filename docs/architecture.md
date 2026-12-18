@@ -763,9 +763,10 @@ going doesn't move the camera.
 `R` fits the whole unfolded tree, never past 1:1, and sets the zoom floor to
 the smaller of 0.1 and that fit, so any tree fits. The frontier is computed
 from the displayed state (so it follows the cursor) over the full hierarchy,
-so it finds nodes inside folds. Framing only zooms out. With nothing running,
-`F` frames the last frontier, so a finished tree shows where it ended; if
-nothing has run, `F` is `R`.
+so it finds nodes inside folds. `F` opens no fold: a folded card (in the
+Timeline view, a folded row) stands for the frontier inside it. Framing only
+zooms out. With nothing running, `F` frames the last frontier, so a finished
+tree shows where it ended; if nothing has run, `F` is `R`.
 
 ## Development
 

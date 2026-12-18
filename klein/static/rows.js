@@ -49,11 +49,6 @@ function nodeWith(test) {
     return found;
 }
 
-// The hierarchy node of a row (its layout id), or null.
-function node(id) {
-    return nodeWith((d) => d.id === id);
-}
-
 // The folded nodes' ids: the canvas's folds, the one set.
 function folds() {
     return R.foldedIds(root);
@@ -263,17 +258,15 @@ function reveal(sel) {
 // The pending target in the hierarchy `hierarchy`, taken: what to unfold
 // for it ({above: hierarchy nodes whose folded ancestors open, open: nodes
 // that open themselves}: a node's ancestors, or for a key its board's node
-// and that node's ancestors, as a key's row lies under its board's node)
-// and the ids of the rows to scroll to once built (scrollTo); or null.
+// and that node's ancestors, as a key's row lies under its board's node;
+// nothing for F's ids) and the ids of the rows to scroll to once built
+// (scrollTo); or null.
 function takePending(hierarchy) {
     root = hierarchy;
     const target = pending;
     pending = null;
     if (!target || !root) return null;
-    if (target.ids) {
-        const above = target.ids.map((id) => node(id)).filter(Boolean);
-        return { above, open: [], scroll: target.ids };
-    }
+    if (target.ids) return { above: [], open: [], scroll: target.ids };
     const { sel } = target;
     if (sel.kind === "node") {
         const found = nodeWith((d) => d.uid === sel.uid);

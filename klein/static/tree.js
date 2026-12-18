@@ -808,18 +808,6 @@ function runningFrontier(statusMap = lastStatusMap) {
     return frontier;
 }
 
-// The cards that stand for these nodes: each node's own, or with a folded
-// node above it, its outermost folded ancestor's.
-function shownCards(nodes) {
-    const cards = new Set();
-    for (const node of nodes) {
-        let card = node;
-        for (let a = node.parent; a; a = a.parent) if (a._children) card = a;
-        cards.add(card);
-    }
-    return [...cards];
-}
-
 // Take the camera to whatever the robot is doing right now. No fold opens
 // (V does that): a folded card stands for what runs inside it. A finished
 // tree has no frontier, so go to where it last had one; a tree that has
@@ -830,7 +818,7 @@ function focusAction() {
     if (!rootNodeSnapshot) return;
     let frontier = runningFrontier();
     if (!frontier.length) frontier = runningFrontier(lastActiveStatusMap);
-    const shown = shownCards(frontier);
+    const shown = [...new Set(frontier.map(shownCard))];     // one card can stand for several
     if (!hooks.canvasShown()) {
         hooks.revealRows(shown.map(node => node.data.id));
         return;

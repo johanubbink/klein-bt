@@ -34,12 +34,14 @@ Most of the time is spent waiting on robots, gateways and browsers, so classes
 side by side finish much sooner. It prints one summary (failures with their
 tracebacks, skips, the slowest classes) and `-v` also prints each class's
 output. Parallel classes can't collide: every process binds a free port and
-works in its own temp dir. The three real-time checks that still fail on a
+works in its own temp dir. The four real-time checks that still fail on a
 loaded machine are listed in `ALONE` and run after the rest, one at a time:
 the t11 recording (its mission runs on its own clock), the mock recording
-(an outage within one 5 ms poll) and the 100k-row Log trace (no task over
-100 ms). `run.py` warns when an `ALONE` entry no
-longer names a class.
+(an outage within one 5 ms poll), the 100k-row Log trace (no task over
+100 ms) and the busy Timeline (a throttled rebuild reaching the head in
+time). `run.py` warns when an `ALONE` entry no longer names a class.
+Parallelism is per class, so the longest class is the floor of a run: a
+class that grows past about 45 s alone is split by what it guards.
 
 Checks that need something optional **skip, never fail**, and say why:
 

@@ -162,7 +162,7 @@ def _find_with_path(layout, uid, path=()):
     return None
 
 
-class RenderTest(DashboardCase):
+class _RenderCase(DashboardCase):
     """The live checks share one recording mock and gateway (``shared()``, fast
     poll); the checks that need another set-up start their own."""
 
@@ -183,6 +183,19 @@ class RenderTest(DashboardCase):
         b.page.wait_for_function(
             f"window.kleinDebug().displaySource === '{source}'", timeout=10000)
         return b
+
+    def _settled(self, b):
+        """Painted, with no camera move, card or link transition left."""
+        b.next_frame()
+        b.settle()
+
+    def card_uids(self):
+        return {n["uid"] for n in self.browser.nodes()}
+
+
+class RenderTest(_RenderCase):
+    """What the cards paint: the recording's head, the status frames
+    without a recording, and a new tree after a swap."""
 
     def _near_status(self, b, snap):
         """The displayed state is a STATUS frame within one poll either way."""
@@ -385,6 +398,11 @@ class RenderTest(DashboardCase):
             snap = b.snapshot()
             painted = state_matches(snap["state"], snap["displayed"], allow_was_vs_idle=False)
             self.assertTrue(painted, painted.detail)
+
+
+class CanvasTest(_RenderCase):
+    """The canvas in the hand: folds and their marks, the search, the
+    selection, the wheel and the zoom buttons, and V."""
 
     def test_a_fold_marks_what_it_hides_and_unfolding_shows_it_at_once(self):
         """A folded card's toggle says +N for every node it hides, ringed in
@@ -620,11 +638,6 @@ class RenderTest(DashboardCase):
                 b.go_live()
                 b.unfold_all()
                 b.key("r")
-
-    def _settled(self, b):
-        """Painted, with no camera move, card or link transition left."""
-        b.next_frame()
-        b.settle()
 
     def assert_selected(self, uid, what):
         """``uid`` is the selection: only its card wears the ring, every
@@ -940,9 +953,6 @@ class RenderTest(DashboardCase):
                 camera = self.camera()
             self.assertEqual(self.camera(), camera, f"{what}: {press}")
 
-    def card_uids(self):
-        return {n["uid"] for n in self.browser.nodes()}
-
     def camera(self):
         return self.browser.page.evaluate(
             "() => document.querySelector('#canvas g.draw-group').getAttribute('transform')")
@@ -1022,6 +1032,11 @@ class RenderTest(DashboardCase):
             overlap = (box["left"] < o["right"] and o["left"] < box["right"]
                        and box["top"] < o["bottom"] and o["top"] < box["bottom"])
             self.assertFalse(overlap and other != uid, f"overlaps the card of {other}")
+
+
+class BlackboardAndInspectorTest(_RenderCase):
+    """The Blackboard panel's change marks, the hover links between keys and
+    cards, and what the inspector says of a node or a key."""
 
     # -- blackboard change marks ---------------------------------------- #
     def _watch_marks(self, b, gw, seconds):
@@ -1420,6 +1435,14 @@ class RenderTest(DashboardCase):
                 self.assertEqual(got["marks"], [labels[u] for u in got["writers"] + got["readers"]])
                 self.assertTrue(got["fits"], "all of it shown")
                 self.assertEqual(got["box"]["bottom"], self._column_end(b), "down to the bar")
+
+
+class OutageTest(_RenderCase):
+    """The robot or klein gone and back: each check starts its own mock and
+    gateway, so the class has none."""
+
+    ROBOT = None
+    GATEWAY = None
 
     # -- pulse, outage --------------------------------------------------- #
     def assert_running_path(self, what):

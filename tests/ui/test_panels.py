@@ -212,7 +212,8 @@ class _PanelsCase(DashboardCase):
 
 
 class PanelsTest(_PanelsCase):
-    """The sidebar and the two splitters, each in a subTest of the same checks."""
+    """The sidebar and the two splitters, each in a subTest of the same
+    checks: dragged to every size, and the banner over what they leave."""
 
     def test_dragging_resizes_within_the_clamps(self):
         b = self.browser
@@ -247,6 +248,43 @@ class PanelsTest(_PanelsCase):
                 b.page.evaluate(_PRESS_R)
                 self.settle()
                 b.screenshot(SHOTS, f"{panel}_at_max")
+
+    def test_banners_stay_over_the_visible_canvas(self):
+        """At every panel size the banner lies above the bar, centred over
+        the view right of the side panel: the sidebar in the Tree view, the
+        rail alone in the Timeline view."""
+        b = self.browser
+        for panel, p in PANELS.items():
+            with self.subTest(panel):
+                self.fresh()
+                b.view(p["view"])
+                b.page.evaluate("() => showBanner('test', 'A banner over the canvas')")
+                b.page.wait_for_function("document.querySelector('#banner-stack .banner')"
+                                         ".getAnimations().length === 0")     # its slide in
+                try:
+                    for size in (p["min"], *p["sizes"][:2], p["max"], None):
+                        if size is None:
+                            self.toggle(panel)
+                        else:
+                            self.drag_to(panel, size)
+                        g = self.geometry()
+                        where = f"{panel} at {size or 'collapsed'}"
+                        box = g["banner"]
+                        self.assertIsNotNone(box, where)
+                        self.assertGreater(box["height"], 0, where)
+                        self.assertGreaterEqual(box["top"], 0, where)
+                        self.assertLessEqual(box["bottom"], g["barTop"],
+                                             f"banner under the bar, {where}")
+                        side = g["left"] if panel == "sidebar" else g["rail"]
+                        self.assertAlmostEqual((box["left"] + box["right"]) / 2,
+                                               (side + g["width"]) / 2, delta=1, msg=where)
+                finally:
+                    b.page.evaluate("() => hideBanner('test')")
+
+
+class PanelStorageTest(_PanelsCase):
+    """What the browser keeps: the panels' sizes and folds, the view and the
+    settings across a reload, and the defaults when storage throws."""
 
     def test_the_size_survives_a_reload_and_collapse_toggles(self):
         """The sidebar's size and fold, the view it is in, and the settings
@@ -395,38 +433,6 @@ class PanelsTest(_PanelsCase):
             self.assertEqual(page.evaluate(THEME), "dark")
         finally:
             page.close()
-
-    def test_banners_stay_over_the_visible_canvas(self):
-        """At every panel size the banner lies above the bar, centred over
-        the view right of the side panel: the sidebar in the Tree view, the
-        rail alone in the Timeline view."""
-        b = self.browser
-        for panel, p in PANELS.items():
-            with self.subTest(panel):
-                self.fresh()
-                b.view(p["view"])
-                b.page.evaluate("() => showBanner('test', 'A banner over the canvas')")
-                b.page.wait_for_function("document.querySelector('#banner-stack .banner')"
-                                         ".getAnimations().length === 0")     # its slide in
-                try:
-                    for size in (p["min"], *p["sizes"][:2], p["max"], None):
-                        if size is None:
-                            self.toggle(panel)
-                        else:
-                            self.drag_to(panel, size)
-                        g = self.geometry()
-                        where = f"{panel} at {size or 'collapsed'}"
-                        box = g["banner"]
-                        self.assertIsNotNone(box, where)
-                        self.assertGreater(box["height"], 0, where)
-                        self.assertGreaterEqual(box["top"], 0, where)
-                        self.assertLessEqual(box["bottom"], g["barTop"],
-                                             f"banner under the bar, {where}")
-                        side = g["left"] if panel == "sidebar" else g["rail"]
-                        self.assertAlmostEqual((box["left"] + box["right"]) / 2,
-                                               (side + g["width"]) / 2, delta=1, msg=where)
-                finally:
-                    b.page.evaluate("() => hideBanner('test')")
 
 
 class CameraTest(_PanelsCase):

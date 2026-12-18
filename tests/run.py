@@ -46,8 +46,10 @@ ALONE = {
     # No main-thread task over 100 ms: under -j 4 a 9 ms task took 116.
     "tests.ui.test_log.HundredThousandRowsTraceTest",
     # A throttled bar rebuild must reach the head within 20 s: under -j 4 it
-    # timed out in about 1 full run in 3, and passed alone every time.
-    "tests.ui.test_eviction.EvictionTest",
+    # timed out in about 1 full run in 3, and passed alone every time. (Its
+    # class holds the page-built recordings; the rest of the eviction checks
+    # run with the others.)
+    "tests.ui.test_eviction.ManyRecordsTest",
 }
 
 # The memory one job is allowed for, in kB as /proc/meminfo counts. Empirical:

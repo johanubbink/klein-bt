@@ -61,7 +61,8 @@ class DemoSiteTest(unittest.TestCase):
     def test_the_stream_is_a_backfill_then_the_session_as_it_went(self):
         """What the dashboard gets at once shows history (the warm-up's
         records and blackboard, the tree, the robot recording), and the rest
-        comes at the gateway's pace until the length asked for."""
+        comes at the gateway's pace until the length asked for, without the
+        ``status`` frames (the bulk of the bytes)."""
         frames = _frames(self.site[make_demo.STREAM_NAME])
         at_once = [f for ms, f in frames if ms == 0]
         types = [f["type"] for f in at_once if isinstance(f, dict)]
@@ -69,6 +70,7 @@ class DemoSiteTest(unittest.TestCase):
         for needed in ("segment", "bb", "head", "backfill_done", "layout", "blackboard", "robot"):
             self.assertIn(needed, types)
         self.assertTrue(any(isinstance(f, bytes) for f in at_once), "no records in the backfill")
+        self.assertNotIn("status", {f["type"] for _ms, f in frames if isinstance(f, dict)})
         robot = next(f for f in at_once if isinstance(f, dict) and f["type"] == "robot")
         self.assertEqual((robot["connected"], robot["recording"]), (True, "on"))
         times = [ms for ms, _f in frames]

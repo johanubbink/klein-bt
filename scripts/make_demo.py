@@ -75,9 +75,6 @@ class _MockLink:
         self._clock.t += REQUEST_TIME / 2
         return Reply(decode_tree_uuid(frames[0]), frames[1])
 
-    def close(self):
-        pass
-
 
 class _Dashboard:
     """A dashboard's connection, as ``KleinGateway.ws_handler`` uses one: it

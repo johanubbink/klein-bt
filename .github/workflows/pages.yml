@@ -9,9 +9,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# One deployment at a time; a newer push waits rather than cancel one half done.
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:

@@ -65,6 +65,8 @@ class DemoTest(DashboardCase):
         b.page.wait_for_function("(head) => kleinDebug().head < head", arg=head,
                                  timeout=(SECONDS + 5) * 1000)
         b.wait_connected()
+        b.next_frame()
+        self.assertEqual(b.bar()["mode"], "live")
         again = b.klein_debug()["head"]
         b.page.wait_for_function("(head) => kleinDebug().head > head", arg=again, timeout=5000)
         self.assertEqual(b.banners(), [])

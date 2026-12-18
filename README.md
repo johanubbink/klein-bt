@@ -4,8 +4,7 @@ Live visualization of BehaviorTree.CPP v4 behavior trees in your browser, for
 ROS 2 / Nav2 robots or plain C++. Watch which nodes run, succeed and fail,
 read the blackboard as it changes, and rewind or replay what happened: a
 lightweight alternative to Groot2's monitor.
-[See a demo](https://johanubbink.github.io/klein-bt/) in your browser: klein playing a
-recorded session of its mock robot barista, no install.
+[See a demo](https://johanubbink.github.io/klein-bt/).
 
 ![klein watching the barista mock live: the Tree view, the Blackboard on the left and the tree's statuses changing as it brews, then a click on the rail switches to the Timeline view, with the Log, the tree map, and each node's and key's activity scrolling by](https://raw.githubusercontent.com/johanubbink/klein-bt/main/assets/klein-demo.gif)
 

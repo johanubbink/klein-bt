@@ -46,7 +46,7 @@ STREAM_NAME = "stream.bin"
 STREAM_META = '<meta name="klein-stream" content="">'
 # What the page says in place of the robot it would be connected to: the
 # live box's tooltip, and the tab's title.
-DEMO_DETAIL = "Demo: a recorded session of klein's mock robot barista"
+DEMO_DETAIL = "Demo"
 TITLE = "<title>klein — BT viewer</title>"
 ROBOT_EPOCH = 1_767_261_600         # the robot's wall clock at the start: 2026-01-01 10:00 UTC
 REQUEST_TIME = 0.001                # a request's round trip on the made-up clock, s

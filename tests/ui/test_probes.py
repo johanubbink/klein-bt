@@ -4,6 +4,7 @@ or a browser, and the t11 test without a BehaviorTree.CPP build."""
 import unittest
 
 from tests.harness.oracles import state_matches
+from tests.harness.probes.browser import BrowserProbe
 from tests.harness.probes.gateway import GatewayProbe
 from tests.harness.targets import MockTarget, T11Target
 from tests.ui import DashboardCase
@@ -65,6 +66,24 @@ class BrowserProbeTest(DashboardCase):
             b.wait_connected()
             nodes = {n["uid"]: n["name"] for n in b.snapshot()["nodes"]}
         self.assertEqual(nodes[1], "barista")
+
+    def test_each_probe_starts_clean_even_after_the_browser_died(self):
+        """Probes share their process's browser: one started beside another
+        sees none of its storage, and one started after the browser closed
+        (as in a crash) gets a new browser rather than an error."""
+        self.addCleanup(self.browser.start)         # the class's page went with the browser
+        stored = "() => localStorage.getItem('klein.probe-test')"
+        with GatewayProbe(1) as gw:                 # the page alone: no robot needed
+            first = BrowserProbe(gw.url).start().open(wait_nodes=0)
+            self.addCleanup(first.stop)
+            first.page.evaluate("() => localStorage.setItem('klein.probe-test', 'kept')")
+            second = BrowserProbe(gw.url).start().open(wait_nodes=0)
+            self.addCleanup(second.stop)
+            self.assertEqual((first.page.evaluate(stored), second.page.evaluate(stored)), ("kept", None))
+            second.browser.close()
+            third = BrowserProbe(gw.url).start().open(wait_nodes=0)
+            self.addCleanup(third.stop)
+            self.assertIsNone(third.page.evaluate(stored))
 
     def test_t11_shows_thirteen_cards_online(self):
         with T11Target() as robot, GatewayProbe(robot.port) as gw:

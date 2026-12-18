@@ -31,7 +31,10 @@ per CPU, but no more than the available memory allows at 6 GiB a job (a UI
 class drives a real Chrome, a mock and a gateway); where that can't be read,
 at most 4.
 Most of the time is spent waiting on robots, gateways and browsers, so classes
-side by side finish much sooner. It prints one summary (failures with their
+side by side finish much sooner. The longest classes start first, by each
+class's time in the last run that ran it, kept in `tests/.durations`
+(git-ignored; a class not timed yet goes first, and without the file classes
+run in discovery order), so a long class never starts last. It prints one summary (failures with their
 tracebacks, skips, the slowest classes) and `-v` also prints each class's
 output. Parallel classes can't collide: every process binds a free port and
 works in its own temp dir. The four real-time checks that still fail on a

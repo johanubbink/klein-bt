@@ -11,8 +11,10 @@
 Finds the same tests as ``python -m unittest discover -s tests -t .``. Most of
 the suite's time is spent waiting on robots, gateways and browsers, so classes
 run side by side in worker processes; ``setUpClass`` still runs once per class.
-The few classes in ``ALONE`` run after the rest, one at a time. ``-j`` defaults
-to one job per CPU, capped by the memory available (``default_jobs``).
+The longest classes start first, by the times of the last run kept in
+``tests/.durations`` (git-ignored; discovery order without it). The few
+classes in ``ALONE`` run after the rest, one at a time. ``-j`` defaults to one
+job per CPU, capped by the memory available (``default_jobs``).
 ``--changed`` asks git for the files that differ from BASE's merge base
 (committed, staged, unstaged and untracked) and runs what ``tests_for`` says
 they can affect. Stdlib only.
@@ -20,6 +22,7 @@ they can affect. Stdlib only.
 import argparse
 import contextlib
 import io
+import json
 import os
 import re
 import subprocess
@@ -57,6 +60,9 @@ ALONE = {
     "tests.ui.test_eviction.ManyRecordsTest",
 }
 
+# Each class's time in the last run that ran it, {name: seconds}; untracked.
+DURATIONS = REPO_ROOT / "tests" / ".durations"
+
 # The memory one job is allowed for, in kB as /proc/meminfo counts. Empirical:
 # a UI class drives a real Chrome plus a mock and a gateway, and a 12-core
 # machine with about 27 GiB available crashed twice at one job per CPU, while
@@ -77,6 +83,28 @@ def _read_meminfo():
         return Path("/proc/meminfo").read_text()
     except OSError:
         return None
+
+
+def longest_first(classes, durations):
+    """``classes`` in the order to submit them: the longest by ``durations``
+    first, so the long ones don't start last and hold up the end of the run;
+    one not timed yet goes before them all (it may be long); ties keep their
+    order."""
+    return sorted(classes, key=lambda name: -durations.get(name, float("inf")))
+
+
+def _read_durations():
+    try:
+        return json.loads(DURATIONS.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_durations(results):
+    durations = _read_durations()
+    durations.update({r["name"]: round(r["time"], 1) for r in results if r["tests"]})
+    with contextlib.suppress(OSError):
+        DURATIONS.write_text(json.dumps(durations, indent=0, sort_keys=True) + "\n")
 
 
 def changed_paths(base):
@@ -250,9 +278,11 @@ def main(argv=None):
                 if args.verbose and r["output"].strip():
                     print("    " + r["output"].strip().replace("\n", "\n    "), flush=True)
 
+    classes = longest_first(classes, _read_durations())
     run_all([c for c in classes if c not in ALONE], args.jobs)
     run_all([c for c in classes if c in ALONE], 1)
     wall = time.monotonic() - start
+    _save_durations(results)
 
     def every(key):
         return [item for r in results for item in r[key]]

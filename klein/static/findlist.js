@@ -7,7 +7,7 @@
 // the Blackboard panel names it. Each row's data-i is its index among all
 // the results (nodes, then keys); ↑ / ↓ move only through the rows shown
 // (stepShown).
-// Pure: no DOM. Checked by gjs vectors (tests/make_vectors.py,
+// Pure: no DOM. Checked by gjs vectors (tests/make_vectors/,
 // search_vectors).
 // See docs/architecture.md, "Search".
 

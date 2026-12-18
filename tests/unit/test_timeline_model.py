@@ -1,7 +1,7 @@
 """The Timeline tab's pure helpers in ``static/recording.js``, under gjs.
 
 * ``intervalsAll`` (every node's intervals in one pass) equals ``intervals``
-  per uid, as ``tests/make_vectors.py`` writes it from the Python model, over
+  per uid, as ``tests/make_vectors/`` writes it from the Python model, over
   windows across a same-tree restart, a tree swap, evicted chunks, before the
   retained start and past the head;
 * ``timelineMarks`` turns those intervals into bars, caps, single marks,
@@ -33,8 +33,9 @@ from klein import recording
 from klein.recording import Recording
 from tests.harness.js import assert_vectors_pass
 from tests.harness.model import Model, name_filter
-from tests.make_vectors import (BB_KEYS, STATIC, bb_times, bb_track_cases, build_named, dump, intervals,
-                                store_cases)
+from tests.make_vectors.blackboard import BB_KEYS, bb_times, bb_track_cases
+from tests.make_vectors.scenarios import STATIC, build_named, dump
+from tests.make_vectors.store import intervals, store_cases
 
 RUNNING, SUCCESS, FAILURE, SKIPPED = 1, 2, 3, 4
 OUTCOMES = (SUCCESS, FAILURE, SKIPPED)

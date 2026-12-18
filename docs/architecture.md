@@ -342,7 +342,7 @@ cursor live, and an opened file opens at its start again.
 
 The mirror (`recording.js`, `cursor.js`) and the decisions on it
 (`window.js`, `view.js`, …) are pure modules, so the tests run them under
-`gjs` against vectors `tests/make_vectors.py` builds from the Python model;
+`gjs` against vectors `tests/make_vectors/` builds from the Python model;
 that pins the two implementations together. The cursor's clock is data:
 live, paused at `(seg, seq, t)`, or playing at 1×; live is the last
 segment's head, and playing moves robot time with wall time until it

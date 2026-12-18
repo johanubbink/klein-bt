@@ -6,7 +6,7 @@
 // klein/recording.py, so everything a past moment needs (state, blackboard,
 // log rows, timeline bars) is computed here and scrubbing never asks the
 // gateway anything. The query functions mirror the Python ones exactly; the
-// vectors tests/make_vectors.py builds from Python are checked against this
+// vectors tests/make_vectors/ builds from Python are checked against this
 // file under gjs.
 //
 // No DOM and no d3: plain functions over plain data, so it runs under gjs.

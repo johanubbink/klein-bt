@@ -5,7 +5,7 @@
 // moved off an evicted moment (evictedNote), and an overview strip's hover
 // tooltip (stripTip): a tree reload, or a stretch's time with what
 // happened in it; and a Log row's change (changeWords).
-// Pure: no DOM. Checked by gjs vectors (tests/make_vectors.py, words_vectors).
+// Pure: no DOM. Checked by gjs vectors (tests/make_vectors/, words_vectors).
 // See docs/architecture.md, "The bar and strips".
 
 import * as R from "./recording.js";

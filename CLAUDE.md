@@ -83,7 +83,7 @@ the module's one-line summary, so write that clause to stand alone.
 - `klein/static/styles.css` — the Dim and Crisp theme blocks (all UI colours
   come from them), then the components; `d3.v7.min.js` is vendored.
 - The DOM-free modules (their headers say so) are checked by gjs vectors
-  (`tests/make_vectors.py`); `groot2_protocol.py` is the one source of the
+  (`tests/make_vectors/`); `groot2_protocol.py` is the one source of the
   wire format, shared by the gateway (decode) and the mock (encode).
 - `scripts/` — dev tools: `check.py` (lint, complexity, colour literals and
   `docs.py --check`), `docs.py` (the generated doc sections, and every

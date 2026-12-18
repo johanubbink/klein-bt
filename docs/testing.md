@@ -70,7 +70,7 @@ The first run that needs t11 builds it (~4 s, cached in `tests/harness/.build/`)
 - Shared code lives in one place, not in another test module: `tests/helpers.py`
   (in-process gateways and `FakeRobot`, `layout`, `random_records`,
   `.bb.jsonl` sidecars), `tests/harness/` (targets, probes, oracles, the
-  debug-dump `Model`), `tests/make_vectors.py` (vector scenarios) and
+  debug-dump `Model`), `tests/make_vectors/` (vector scenarios) and
   `tests/ui/__init__.py` (`DashboardCase`).
 - Don't loosen an oracle, widen a tolerance or add a skip to make a test pass
   without saying why in the commit. A check that is genuinely timing-bound
@@ -265,7 +265,7 @@ and later changes don't break them for nothing:
    `tests/ui/__init__.py`'s helpers). Tests call probe methods, so a UI
    change is fixed there once.
 4. **Pure logic is tested without a browser:** it goes into the DOM-free
-   modules, checked by gjs vectors (`tests/make_vectors.py`).
+   modules, checked by gjs vectors (`tests/make_vectors/`).
 5. **Layout is asserted as the rules' invariants, not pixels:** positions
    equal across modes (nothing shifts), no overlap (the inspector never
    covers the selection), inside the viewport. No hard-coded coordinates and
@@ -327,7 +327,7 @@ and a case with no `expect` fails unless it only `save`s a setup value.
 `tests/unit/test_js_model.py` checks the runner fails on bad vectors.
 
 The vectors are built from the Python model when the tests run:
-`tests/make_vectors.py` builds a recording (a swap, a same-tree restart after
+`tests/make_vectors/` (a module per area, listed in its `__init__.py`) builds a recording (a swap, a same-tree restart after
 an outage, duplicate timestamps, evicted chunks, blackboard changes and
 removals), streams it, and writes the frames (incremental and backfill) plus
 the Python model's answers, for `recording.js` and `cursor.js` (tree runs,
@@ -364,9 +364,9 @@ restarts a shown row's fade;
 `test_log_rows.py` and `test_timeline_model.py` do the same for the Log's rows
 (and, for a table of records kept, evicted, filtered out and gone, the row
 the Log keeps at its top, `anchorAfter`) and the Timeline's helpers, on
-`make_vectors.build_named` (trees with named nodes and subtrees: a restart,
+`make_vectors.scenarios.build_named` (trees with named nodes and subtrees: a restart,
 a swap, then after an outage a new run of the first tree, left open) fed in
-by `make_vectors.store_cases`; the Timeline's window
+by `make_vectors.store.store_cases`; the Timeline's window
 (`KleinView.timelineWindow`) gets a table of windows, each from every
 tree's side, its marks written again from their definition and its count
 from the harness `Model`; the key rows `timelineSections` lists under the

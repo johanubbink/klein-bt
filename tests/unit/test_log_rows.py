@@ -4,7 +4,7 @@
 Timeline's window (``windowRows``), run under gjs against what the Python
 model says.
 
-A seeded Python ``Recording`` (``make_vectors.build_named``: a same-tree
+A seeded Python ``Recording`` (``make_vectors.scenarios.build_named``: a same-tree
 restart, a tree swap, then a new run of the first tree after an outage, small
 chunks with the oldest evicted, a subtree in each tree) is streamed through
 ``klein.streaming`` into the browser store; for several filters (the search
@@ -23,7 +23,8 @@ from klein import recording
 from klein.groot2_protocol import NodeStatus, decode_status
 from tests.harness.js import assert_vectors_pass
 from tests.harness.model import name_filter, names
-from tests.make_vectors import STATIC, build_named, store_cases
+from tests.make_vectors.scenarios import STATIC, build_named
+from tests.make_vectors.store import store_cases
 
 # Lower case ignores case, an upper-case letter matches it (smart case);
 # "dr" is a subsequence, "Pick" a name in one tree, "patrol" a subtree.

@@ -1,0 +1,24 @@
+"""The browser model's vectors, built from the Python model at test time.
+
+A seeded Python ``Recording`` is streamed through ``klein.streaming``, and the
+vectors feed the frames into a ``KleinRecording.createStore()`` under gjs
+(``tests/js/run.js``) and expect, for each call, what the Python model, the
+harness ``Model`` or a table written out by hand answers. One module per area
+of the dashboard's DOM-free modules, each with the ``*_vectors()`` its test
+runs:
+
+- ``scenarios``: the recordings the others are built on (``build``,
+  ``build_named``) and their ``dump`` for the harness ``Model``.
+- ``store``: frames into a store (``store_cases``), ``recording.js`` and
+  ``cursor.js`` against the Python model.
+- ``window``: the Timeline's window and the long strip (``window.js``).
+- ``history``: tree runs, a node's changes, failures and counts.
+- ``replay``: ``vectors()``, the four above on one recording.
+- ``blackboard``: ``bbChange``, ``keyChange`` and the rows' marks.
+- ``frames``: what one render shows (``KleinView.frame``, ``panel``).
+- ``canvas``, ``inspector``, ``keys``, ``search``, ``words``: hand tables for
+  ``view.js``, ``selection.js``, ``facts.js``, ``keys.js``, ``search.js``,
+  ``format.js`` and ``words.js``.
+
+    python -m tests.make_vectors FILE.json   # write the replay vectors out, e.g. to read a failure
+"""

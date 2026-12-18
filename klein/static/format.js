@@ -13,7 +13,7 @@
 //   abs         the same with the date: "10:28:06.7 · 2026-11-28"
 // and the Timeline's and the recorder's older words (formatWindow and the
 // rest, below), and escapeHtml for the markup they go into.
-// Pure: no DOM. Checked by gjs vectors (tests/make_vectors.py, format_vectors).
+// Pure: no DOM. Checked by gjs vectors (tests/make_vectors/, format_vectors).
 // See docs/architecture.md, "The bar and strips".
 
 const S = 1e6;                      // µs per second

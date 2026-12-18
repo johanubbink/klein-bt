@@ -59,8 +59,8 @@ let pos = null;
 // app.js: select a row's node ({kind: "node", uid, seg}: in its segment's
 // tree), a row hovered (its uid and segment; null, null: none), and the
 // move a row's click makes, pick(segId, seq): pause just after that record
-// (KleinBar.goTo).
-let hooks = { select() {}, hover() {}, pick() {} };
+// (KleinBar.goTo), and a row's menu ({uid, seg}).
+let hooks = { select() {}, hover() {}, pick() {}, menu() {} };
 let query = "";                     // the search field's filter (setFilter)
 let filtering = false;              // whether it keeps any row out
 let selectedUid = null;             // the node selected (update), its rows filled
@@ -288,15 +288,16 @@ function paintEmpty() {
 
 // The whole filtered list, listed again after new records, eviction, a
 // reconnect, a new filter or other nodes hidden; while some are, the list
-// without them too, for their count.
+// without them too, for their count. Each carries the last one on, so new
+// records cost only themselves (KleinRecording.logRows).
 function listAll() {
     const key = query + "|" + hiddenKey(hidden) + "|"
         + (rec ? rec.segments.map((s) => `${s.id}:${s.startSeq}:${s.headSeq}`).join(",") : "");
     if (rec === allRec && key === allKey) return;
     allRec = rec;
     allKey = key;
-    all = R.logRows(rec, query, hidden);
-    unhidden = hidden ? R.logRows(rec, query) : null;
+    all = R.logRows(rec, query, hidden, all);
+    unhidden = hidden ? R.logRows(rec, query, null, unhidden) : null;
 }
 
 // What the hidden nodes (`hidden`) add to listAll's key.
@@ -434,6 +435,11 @@ logRowsEl.addEventListener("mouseover", (event) => {
     if (el) hooks.hover(Number(el.dataset.uid), Number(el.dataset.seg));
 });
 logRowsEl.addEventListener("mouseleave", () => hooks.hover(null));
+// A row right-clicked: its node's menu, as its card's.
+logRowsEl.addEventListener("contextmenu", (event) => {
+    const el = event.target.closest(".log-row");
+    if (el) hooks.menu(event, { uid: Number(el.dataset.uid), seg: Number(el.dataset.seg) });
+});
 logBody.addEventListener("scroll", () => {
     if (!logShown()) return;
     follow = logBody.scrollTop + logBody.clientHeight >= logBody.scrollHeight - ROW_HEIGHT / 2;

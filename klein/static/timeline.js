@@ -49,8 +49,9 @@ const empty = document.getElementById("tl-empty");
 // label's click, which a double-click undoes); put back the selection a
 // double-click's first click replaced; a row hovered (its uid, or null);
 // fold or unfold a node (its layout id); show the nodes a pill hides
-// (their layout ids).
-let hooks = { seek() {}, select() {}, restoreSelection() {}, hover() {}, fold() {}, showHidden() {} };
+// (their layout ids); open a row's menu ({uid}, or a pill's {pill}: its id).
+let hooks = { seek() {}, select() {}, restoreSelection() {}, hover() {}, fold() {}, showHidden() {},
+              menu() {} };
 let rec = null;                     // what update() was last given
 let pos = null;
 let root = null;                    // the shown tree (focus.js's)
@@ -255,6 +256,14 @@ rowsEl.addEventListener("mouseover", (event) => {
     hooks.hover((item?.pill ? item.inner[0] : item?.uid) ?? null);
 });
 rowsEl.addEventListener("mouseleave", () => hooks.hover(null));
+
+// A node's or a pill's label right-clicked: its menu (a key's keeps the
+// browser's).
+rowsEl.addEventListener("contextmenu", (event) => {
+    const item = event.target.closest(".tl-label") && Rows.rowOf(event.target)?.item;
+    if (item?.pill) hooks.menu(event, { pill: item.id });
+    else if (item && item.key === undefined && item.uid !== null) hooks.menu(event, { uid: item.uid });
+});
 
 // Ctrl+wheel zooms around the pointer; a sideways wheel (or Shift+wheel)
 // pans. A plain wheel scrolls the rows.

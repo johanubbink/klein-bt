@@ -52,7 +52,8 @@ you trust, or use an SSH tunnel instead
   running. `V` folds the tree down to the part that ran in the zoomed-in
   strip's window.
 - With a node selected, `H` hides it and `S` (Solo) hides everything beside
-  its path (also the inspector's buttons). Hidden siblings show as one `⋯ N`
+  its path (also the inspector's buttons, and a right-click on any node:
+  its menu, wherever it is shown). Hidden siblings show as one `⋯ N`
   pill: click it to show them again, or click **All**, top left, to show
   every node and open every fold. The Timeline view shows the same: a pill
   is one row and one pill on the tree map, and the Log leaves out the hidden

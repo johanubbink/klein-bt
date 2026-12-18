@@ -27,9 +27,10 @@ import * as KleinViews from "./views.js";
 import { shownResults, stepShown, listHtml } from "./findlist.js";
 import { setText } from "./ui.js";
 
-// app.js: preview a result (or null: none), commit one (select it), and
-// the query changed (its text: the Log's filter, and a render).
-let hooks = { preview() {}, commit() {}, changed() {} };
+// app.js: preview a result (or null: none), commit one (select it), the
+// query changed (its text: the Log's filter, and a render), and a node
+// result's menu ({uid}).
+let hooks = { preview() {}, commit() {}, changed() {}, menu() {} };
 
 const field = document.getElementById("find");
 const input = document.getElementById("find-input");
@@ -194,6 +195,11 @@ list.addEventListener("mousedown", (event) => event.preventDefault());
 list.addEventListener("click", (event) => {
     const row = event.target.closest(".find-row");
     if (row) commitAt(Number(row.dataset.i));
+});
+// A node result right-clicked: its node's menu, as its card's.
+list.addEventListener("contextmenu", (event) => {
+    const row = event.target.closest(".find-row[data-uid]");
+    if (row) hooks.menu(event, { uid: Number(row.dataset.uid) });
 });
 
 // Commit result i: the list closes and the focus leaves the field.

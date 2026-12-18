@@ -1,7 +1,9 @@
 """What the tree shows and its undo (docs/ui-rules.md §6, docs/architecture.md
 "What the tree shows"): V, a fold on the canvas, a Timeline row or the tree
 map, S, H, the inspector's Solo and Hide, a pill's click, All and what a
-selection reveals are one step each; R, F, selecting and time record none;
+selection reveals are one step each, and so are the node menu's Solo and
+Hide (a right-click on a node or a pill, wherever it is drawn), which act
+on its node; R, F, selecting and time record none;
 an undo that folds or hides the selection away clears it; in the search
 field Ctrl+Z is the field's. The pills drawn say what the shown tree says,
 on the canvas, the Timeline's rows and the tree map alike, and the Log
@@ -196,6 +198,102 @@ class UndoTest(DashboardCase):
             self.press(UNDO)
             self.assertEqual(self.pills(), want)
 
+    def test_the_node_menu_has_the_same_items_wherever_its_node_or_pill_is_right_clicked(self):
+        """A card, a Timeline row, a tree-map dot, a Log row and a search
+        result open the one menu: Solo S, Hide H, a rule, All; on the root
+        Solo and Hide are greyed ("The whole tree"). A pill's, on the
+        canvas, its Timeline row and the map, adds its Show N, Solo and
+        Hide greyed. A right-click elsewhere keeps the browser's menu."""
+        b = self.browser
+        b.wait_for_nodes(1)
+        b.select(PASS_THROUGH)
+        self.press("h")
+        pill = self.pill_id([PASS_THROUGH])
+        node = [["Solo", "S", True, ""], ["Hide", "H", True, ""], "-", ["All", "", True, ""]]
+        root = [["Solo", "S", False, "The whole tree"], ["Hide", "H", False, "The whole tree"], "-",
+                ["All", "", True, ""]]
+        hidden = [["Solo", "S", False, ""], ["Hide", "H", False, ""], ["Show 1", "", True, ""], "-",
+                  ["All", "", True, ""]]
+        b.settle()
+
+        def opened(where, right_click):
+            right_click()
+            b.next_frame()
+            self.assertEqual(b.menu(), {"root": root, "pill": hidden}.get(where.split()[0], node), where)
+            self.press("Escape")
+            self.assertIsNone(b.menu(), f"{where}: Esc closed it")
+
+        opened("card", lambda: b.click_card(OPEN_DOOR, button="right"))
+        opened("root card", lambda: b.click_card(SEQUENCE, button="right"))
+        opened("pill on the canvas", lambda: b.click_pill([PASS_THROUGH], button="right"))
+        b.click_control("search")
+        self.page.keyboard.type("picklock")
+        b.next_frame()
+        opened("search result", lambda: self.page.click(f'#find-list .find-row[data-uid="{PICKLOCK}"]',
+                                                        button="right"))
+        b.clear_selection()
+        self.press("Escape")
+        b.key(" ")
+        self.page.wait_for_function("clock.mode === 'paused'")
+        b.view("timeline")
+        opened("Timeline row", lambda: b.click_row(OPEN_DOOR, button="right"))
+        opened("pill row", lambda: b.click_row(pill, "pill", button="right"))
+        opened("map dot", lambda: b.click_map(OPEN_DOOR, button="right"))
+        opened("pill on the map", lambda: b.click_map(pill, button="right"))
+        opened("Log row", lambda: self.page.click(
+            f'#log-rows .log-row:not([hidden]):not([data-uid="{SEQUENCE}"])', button="right"))
+        self.assertFalse(self.page.evaluate(
+            "() => !document.getElementById('tl-ruler').dispatchEvent("
+            "new MouseEvent('contextmenu', {bubbles: true, cancelable: true}))"), "the browser's menu")
+
+    def test_the_menus_solo_and_hide_act_on_its_node_as_s_and_h_do_one_step_each(self):
+        """PickLock selected throughout. The menu on PassThrough, ↓ ↓ Enter:
+        Hide; on OpenDoor, H hides OpenDoor, not the selection; its Solo
+        on PickLock hides what the inspector's Solo does, and then greys;
+        S on it records nothing. Esc closes the menu and nothing else; ?
+        closes it and opens the key sheet, a right-click closes that, and
+        the rail's ? closes the menu again. Three undos, one a step."""
+        b = self.browser
+        b.wait_for_nodes(1)
+        b.select(PICKLOCK)
+        b.settle()
+        b.click_card(PASS_THROUGH, button="right")
+        for key in ("ArrowDown", "ArrowDown", "Enter"):
+            self.press(key)
+        hidden = [([PASS_THROUGH], 1)]
+        self.assertEqual(self.pills(), hidden, "↓ ↓ Enter: Hide")
+        b.click_card(OPEN_DOOR, button="right")
+        self.press("h")
+        hidden = [([OPEN_DOOR], 1), ([PASS_THROUGH], 1)]
+        self.assertEqual((self.pills(), b.menu()), (hidden, None), "H: the menu's node, the menu closed")
+        b.click_card(PICKLOCK, button="right")
+        b.click_menu("Solo")
+        soloed = [([SCRIPT, UPDATE_POSITION], 2), ([INVERTER, IS_DOOR_CLOSED], 2), ([OPEN_DOOR], 1),
+                  ([SMASH_DOOR], 1), ([PASS_THROUGH], 1)]
+        self.assertEqual(self.pills(), soloed)
+        b.click_card(PICKLOCK, button="right")
+        b.next_frame()
+        self.assertEqual(b.menu()[0], ["Solo", "S", False, ""], "soloed already: Solo would do nothing")
+        self.press("s")
+        self.assertEqual((self.pills(), b.menu()), (soloed, None))
+        b.click_card(PICKLOCK, button="right")
+        self.press("Escape")
+        self.assertEqual((b.menu(), b.selection()), (None, {"kind": "node", "uid": PICKLOCK}),
+                         "Esc closed the menu only")
+        b.click_card(PICKLOCK, button="right")
+        self.press("?")
+        self.assertEqual((b.menu(), b.popover()), (None, "keys"), "another key closes it, then acts")
+        b.click_card(PICKLOCK, button="right")
+        b.next_frame()
+        self.assertEqual((bool(b.menu()), b.popover()), (True, None), "the menu closes the key sheet")
+        b.toggle_popover("keys")
+        self.assertEqual((b.menu(), b.popover()), (None, "keys"), "the key sheet closes the menu")
+        self.press("Escape")
+        self.assertEqual(b.selection(), {"kind": "node", "uid": PICKLOCK})
+        for want in (hidden, hidden[1:], []):
+            self.press(UNDO)
+            self.assertEqual(self.pills(), want)
+
     def test_pills_say_the_shown_trees_count_as_siblings_hide_top_down(self):
         """tryOpen's children hidden first to last: one pill that grows,
         its count and tooltip what it hides, the same as the shown tree's
@@ -298,15 +396,16 @@ class UndoTest(DashboardCase):
 
     def test_a_fold_on_the_canvas_a_row_and_the_map_is_one_step_each(self):
         """The canvas's toggle folds the Inverter, a row's chevron
-        DoorClosed, the map's pill opens it again: three undos, one each."""
+        DoorClosed, the map's pill opens it again (double-clicked, one
+        fold): three undos, one each."""
         b = self.browser
         b.wait_for_nodes(1)
         knob = self.page.evaluate(TOGGLE_BOX, INVERTER)["knob"]
         self.page.mouse.click(knob["x"] + knob["width"] / 2, knob["y"] + knob["height"] / 2)
         b.view("timeline")
         b.click_row(DOOR_CLOSED, "chevron")
-        b.click_map(DOOR_CLOSED, "fold")
-        self.assertEqual(self.folds(), [INVERTER], "the map's pill opened it")
+        b.click_map(DOOR_CLOSED, "fold", count=2)
+        self.assertEqual(self.folds(), [INVERTER], "the map's pill opened it: a double-click is one fold")
         for want in ([INVERTER, DOOR_CLOSED], [INVERTER], []):
             self.press(UNDO)
             self.assertEqual(self.folds(), want)

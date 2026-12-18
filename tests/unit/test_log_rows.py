@@ -14,7 +14,9 @@ taken from the layout and ``from`` from Python's ``state_at_seq``; a record
 kept, evicted, filtered out, past the head or of a segment that is gone,
 as the row at the top, is found again exactly when it is still listed; a
 window lists exactly the rows whose time lies in it (none for a window off
-either end). Without a recording there are no rows. Skips without gjs.
+either end). A list kept up as each frame arrives (the previous one passed
+back, as the Log does) ends with the same rows as one listed at the end.
+Without a recording there are no rows. Skips without gjs.
 """
 import unittest
 from unittest import mock
@@ -87,8 +89,33 @@ def vectors():
               {"name": "no recording: no row 0", "call": "$no rows.at", "args": [0], "expect": None},
               {"name": "no recording: index of 0:0", "call": "$no rows.indexOf", "args": [0, 0],
                "expect": 0}]
+    cases += incremental_cases(frames, rec)
     return {"modules": {"KleinRecording": str(STATIC / "recording.js"),
                         "KleinView": str(STATIC / "view.js")}, "cases": cases}, rec
+
+
+def incremental_cases(frames, rec):
+    """The frames fed into a second store one by one, a list listed after
+    each with the one before it passed back (only the records since are
+    read): at the end its rows are every row the Python model lists, for a
+    filter, hidden nodes, and both."""
+    cases = [{"name": "inc: a store", "call": "KleinRecording.createStore", "save": "inc"}]
+    lists = [("door", None), ("", HIDDEN), ("door", HIDDEN)]
+    for i, frame in enumerate(store_cases("inc", frames)[1:-1]):
+        cases.append({**frame, "name": f"inc: frame {i}"})
+        cases.append({"name": f"inc: frame {i}: its recording", "get": "$inc.recording", "save": "inc_rec"})
+        for needle, hidden in lists:
+            name = f"inc {needle} {hidden is not None}"
+            cases.append({"name": f"{name}: after frame {i}", "call": "KleinRecording.logRows",
+                          "args": [{"$ref": "inc_rec"}, needle, hidden, {"$ref": name} if i else None],
+                          "save": name})
+    for needle, hidden in lists:
+        name = f"inc {needle} {hidden is not None}"
+        rows = expected_rows(rec, needle, hidden)
+        cases.append({"name": f"{name}: count", "get": f"${name}.count", "expect": len(rows)})
+        cases += [{"name": f"{name}: row {i}", "call": f"${name}.at", "args": [i], "expect": row}
+                  for i, row in enumerate(rows)]
+    return cases
 
 
 def window_cases(needle, rows, ref):

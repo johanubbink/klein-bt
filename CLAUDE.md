@@ -61,6 +61,7 @@ the module's one-line summary, so write that clause to stand alone.
   - `keysheet.js` — the key sheet (?), the rail's popover that lists the keys.
   - `lanes.js` — the Timeline's lanes as markup.
   - `log.js` — the Log, the Timeline view's top left pane.
+  - `menu.js` — a menu at the pointer, a component like ui.js's helpers.
   - `overview.js` — the overview strips: create(el, {zoomed}) makes one in el.
   - `rail.js` — the rail down the window's left edge.
   - `recorder.js` — the rail's recorder: a stack of fixed height above the key sheet and the settings, the same in every mode.

@@ -470,6 +470,20 @@ camera and scroll alone. **Ctrl/Cmd+Z** undoes, **Shift+Ctrl/Cmd+Z** and
 **Ctrl+Y** redo; an undo or redo goes through the same drawing and the
 same selection rule, and records nothing.
 
+**The node menu.** A right-click on a node (its card, Timeline row, tree
+map dot, Log row or search result) or on a pill (canvas, row, map) opens
+app.js's node menu: Solo, Hide, a pill's Show N, All, each the same commit
+as its key or click, on that node rather than the selection, and greyed
+where it would change nothing (the commit's own test: the transition
+returns the same shape). The views only report the right-click (their
+`menu` hook, with `{uid}`, a Log row's `seg` too, or `{pill}`: its key);
+app.js builds the items. `menu.js` is a component, like `ui.js`'s helpers:
+it draws any list of items at the pointer and owns its keys (↑ / ↓, Enter,
+each row's key), so while it is open S and H are its rows', and any other
+key closes it before the key listener acts. It closes on a press outside
+it, so a rail popover opening closes it; opening it closes the popover and
+the search list.
+
 **Changing trees.** Ids are per tree (`gen:seq`), so a shape can hold
 several trees' folds and hides; a tree shows only its own. A tree the shape hasn't met gets its first folds
 (below) for the nodes it doesn't name; looking at an older tree's segment
@@ -775,10 +789,12 @@ search field filters the rows and the Log ([Search](#search)).
 ## Keys
 
 One table (`keys.js`, pure) and one `keydown` listener (app.js) for the whole
-page. Each key does what its button does; the key sheet lists them.
+page. Each key does what its button does; the key sheet lists them. An open
+menu (`menu.js`) is asked first: its own keys are its, any other closes
+it and goes on.
 
 **Esc** runs an ordered list of steps and stops at the first that acts:
-close the open popover or the search list; clear the search query and leave
+close the menu, the open popover or the search list; clear the search query and leave
 its field; clear the selection; go live.
 
 **Which presses count** (`chord`): matched on `event.key`. Ctrl/Cmd and Alt

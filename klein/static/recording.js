@@ -752,19 +752,30 @@ function namesOf(seg, uid) {
     return nodeNames(seg.layout).get(uid) || { name: `uid ${uid}`, subtree: "" };
 }
 
-// The seqs of seg's kept records whose node the filter keeps (by its name
-// and subtree name; null: every node) and `drop` (a Set of uids, or null)
-// doesn't hold.
-function seqsMatching(seg, filter, drop) {
-    const match = new Set();
-    for (const [uid, { name, subtree }] of nodeNames(seg.layout)) {
-        if ((!filter || filter(name, subtree)) && !drop?.has(uid)) match.add(uid);
+// seg's part of a filtered listing (logRows): the seqs of its kept records
+// whose node the filter keeps (by its name and subtree name; null: every
+// node) and `drop` (a Set of uids, or null) doesn't hold, as {seqs, head,
+// match}. `prev`, seg's part of an earlier listing under the same filter
+// and drop, is carried on: what eviction dropped is cut off its front and
+// only the records past its head are read, so a listing kept up as records
+// arrive costs what arrived, not the whole segment.
+function seqsMatching(seg, filter, drop, prev) {
+    let match = prev?.match, seqs = prev?.seqs || [];
+    if (!match) {
+        match = new Set();
+        for (const [uid, { name, subtree }] of nodeNames(seg.layout)) {
+            if ((!filter || filter(name, subtree)) && !drop?.has(uid)) match.add(uid);
+        }
     }
-    const seqs = [];
+    const start = seg.startSeq, from = prev?.head ?? 0;
+    if (seqs.length && seqs[0] < start) seqs = seqs.slice(bisectRight(seqs.length, start - 1, (j) => seqs[j]));
     for (const chunk of seg.chunks) {
-        for (let i = 0; i < chunk.length; i++) if (match.has(chunk.uid[i])) seqs.push(chunk.seq0 + i);
+        if (chunk.seq0 + chunk.length <= from) continue;
+        for (let i = Math.max(from - chunk.seq0, 0); i < chunk.length; i++) {
+            if (match.has(chunk.uid[i])) seqs.push(chunk.seq0 + i);
+        }
     }
-    return seqs;
+    return { seqs, head: seg.headSeq, match };
 }
 
 // The status name a node had just before the record at seq: its keyframe
@@ -851,12 +862,21 @@ function rowIndex(parts, count, segId, seq) {
     return count;
 }
 
+// The segments' parts a listing `prev` carries on (logRows) to one of the
+// same rec under the same query and hidden nodes (`key`): none otherwise.
+function carriedOn(prev, rec, key) {
+    return prev && prev.memo.rec === rec && prev.memo.key === key ? prev.memo.bySeg : new Map();
+}
+
 // The Log's rows: every retained record of rec (none without one), oldest
 // first, or with a filter (the search field's query) only those whose node
 // or subtree name matches it (search.js's nameFilter); `hidden`
 // ({layout, uids}: a segment's layoutId and uids, any iterable; or null)
 // leaves out those uids' records in the segments of that layout only
-// (uids are renumbered between trees). Listed once, read by index:
+// (uids are renumbered between trees). `prev`, an earlier listing of the
+// same rec (or null), is carried on when its query and hidden were the
+// same: only the records since are read (seqsMatching). Listed once, read
+// by index:
 //   count               how many rows
 //   at(i)               row i, {seg, seq, t, uid, name, subtree, from, to},
 //                       or null past the ends; from and to are status names
@@ -864,22 +884,27 @@ function rowIndex(parts, count, segId, seq) {
 //   indexOf(segId, seq) the index of the first row at or after record
 //                       (segId, seq): the row for it when it is one, count
 //                       when nothing follows
-function logRows(rec, query = "", hidden = null) {
+//   memo                what a next listing carries on (pass the listing)
+function logRows(rec, query = "", hidden = null, prev = null) {
     const filter = nameFilter(query);
     const hide = new Set(hidden?.uids);
-    const parts = [];
+    const key = `${query}\n${hidden?.layout}:${[...hide].sort().join(",")}`;
+    const carried = carriedOn(prev, rec, key);
+    const parts = [], bySeg = new Map();
     let count = 0;
     for (const seg of rec ? rec.segments : []) {
         const drop = hide.size && seg.layoutId === hidden.layout ? hide : null;
-        const seqs = filter || drop ? seqsMatching(seg, filter, drop) : null;
-        const n = seqs ? seqs.length : seg.headSeq - seg.startSeq;
-        if (n) parts.push({ seg, first: count, seqs });
+        const listed = filter || drop ? seqsMatching(seg, filter, drop, carried.get(seg)) : null;
+        if (listed) bySeg.set(seg, listed);
+        const n = listed ? listed.seqs.length : seg.headSeq - seg.startSeq;
+        if (n) parts.push({ seg, first: count, seqs: listed && listed.seqs });
         count += n;
     }
     return {
         count,
         at: (i) => rowAt(parts, count, i),
         indexOf: (segId, seq) => rowIndex(parts, count, segId, seq),
+        memo: { rec, key, bySeg },
     };
 }
 

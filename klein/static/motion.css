@@ -7,6 +7,6 @@
     .node .mk-arc, :is(.fold-toggle, .node.pill).running .fold-pill { animation: none; }
     .fold-toggle { transition: none; }
     .node-rect.focused { animation: none; stroke: var(--accent); }
-    .banner, #popover { animation: none; }
+    .banner, #popover, #menu { animation: none; }
     .banner.leaving { transition: none; }
 }

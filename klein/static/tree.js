@@ -33,10 +33,11 @@ import { measureText, paintMatches } from "./cardtext.js";
 // relayout, and a card hovered or left; the uids that ran in the zoomed-in
 // strip's window, or null without a recording; fold or unfold a node (its
 // layout id), fold the tree down to what ran (V, the uids that ran) and
-// show the nodes a pill hides (their layout ids); and the selection's
-// gestures, app.js's one set.
+// show the nodes a pill hides (their layout ids); open a card's menu
+// ({uid}) or a pill's ({pill}: its id); and the selection's gestures,
+// app.js's one set.
 let hooks = { canvasShown: () => true, revealRows() {}, cardsMoved() {}, cardHovered() {},
-              ran: () => null, fold() {}, whatRan() {}, showHidden() {}, select() {},
+              ran: () => null, fold() {}, whatRan() {}, showHidden() {}, menu() {}, select() {},
               restoreSelection() {}, clearSelection() {} };
 
 // The tree on the canvas: d3's hierarchy of the shown tree (setShown), folds
@@ -276,6 +277,7 @@ function updateNodes(nodesList, { from, to, ms }) {
     const nodeEnter = nodeSelection.enter().append("g")
         .attr("transform", d => at(from(d)))
         .on("click", cardClick)
+        .on("contextmenu", (event, d) => hooks.menu(event, d.data.pill ? { pill: d.data.id } : { uid: d.data.uid }))
         .on("mouseenter", (event, d) => hooks.cardHovered(d, true))
         .on("mouseleave", (event, d) => hooks.cardHovered(d, false));
     appendCards(nodeEnter);

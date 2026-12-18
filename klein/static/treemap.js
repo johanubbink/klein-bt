@@ -14,8 +14,8 @@
 // root's and the SubTree nodes' first, then the leaves'), placed once per
 // shown tree and size, so nothing moves as the robot runs; the selected
 // node's name always shows. A dot's click selects its node, a +N's unfolds
-// it, a ⋯ N's shows its nodes, a dot hovered outlines its Timeline row
-// (app.js's hooks). app.js calls
+// it, a ⋯ N's shows its nodes, a right-click on either opens its menu, a
+// dot hovered outlines its Timeline row (app.js's hooks). app.js calls
 // KleinTreemap.update on every render; it paints only while the Timeline
 // view is shown.
 // See docs/architecture.md, "The Timeline view".
@@ -44,9 +44,9 @@ const ruler = document.createElement("canvas").getContext("2d");
 
 // app.js: select a dot's node, a dot hovered (its uid, or null; the
 // selection's gestures, app.js's one set), fold or unfold a node (its
-// layout id: a +N's click), and show the nodes a ⋯ N pill hides (their
-// layout ids).
-let hooks = { select() {}, hover() {}, fold() {}, showHidden() {} };
+// layout id: a +N's click), show the nodes a ⋯ N pill hides (their
+// layout ids), and open the menu of a dot ({uid}) or a ⋯ N ({pill}: its id).
+let hooks = { select() {}, hover() {}, fold() {}, showHidden() {}, menu() {} };
 let geometry = null;                // the tree laid out: {key, nodes, byUid, standIn, height}
 let painted = {};                   // uid -> the status key last painted
 let litKey = null;
@@ -394,17 +394,18 @@ function hover(uid) {
 }
 
 // A dot's click selects its node; a +N's unfolds it and a ⋯ N's shows its
-// nodes, and neither selects.
+// nodes, and neither selects; a double-click's second click does nothing
+// more (one fold, as on the canvas and the Timeline's rows).
 el.addEventListener("click", (event) => {
     const hidden = event.target.closest(".tm-pill");
     if (hidden) {
         const n = geometry.nodes.find((m) => m.id === hidden.dataset.id);
-        hooks.showHidden(n.hidden.members.map((m) => m.id));
+        if (event.detail < 2) hooks.showHidden(n.hidden.members.map((m) => m.id));
         return;
     }
     const fold = event.target.closest(".tm-fold");
     if (fold) {
-        hooks.fold(fold.dataset.id);
+        if (event.detail < 2) hooks.fold(fold.dataset.id);
         return;
     }
     const node = event.target.closest(".tm-node");
@@ -419,6 +420,12 @@ el.addEventListener("mouseover", (event) => {
         : node && node.dataset.uid !== undefined ? Number(node.dataset.uid) : null);
 });
 el.addEventListener("mouseleave", () => hooks.hover(null));
+// A right-click on a dot or a ⋯ N: its menu (app.js's).
+el.addEventListener("contextmenu", (event) => {
+    const node = event.target.closest(".tm-node");
+    if (node?.classList.contains("tm-pill")) hooks.menu(event, { pill: node.dataset.id });
+    else if (node && node.dataset.uid !== undefined) hooks.menu(event, { uid: Number(node.dataset.uid) });
+});
 
 // For the tests: every dot as drawn ({uid, x, y, status, from, selected,
 // link, hover, dim, label: its name shown or null, fold: its pill's +N or

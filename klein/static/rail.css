@@ -1,6 +1,6 @@
 /* rail.css — the sidebar's pane, the rail down the left edge and its popovers
-   (the key sheet, the settings). After styles.css in the cascade
-   (index.html). */
+   (the key sheet, the settings), and the menu (menu.js), drawn as they are.
+   After styles.css in the cascade (index.html). */
 /* ------------------------------------------------------------------ */
 /* Sidebar — full-height pane over the canvas                          */
 /* ------------------------------------------------------------------ */
@@ -89,8 +89,9 @@ body[data-view="timeline"] #sidebar { visibility: hidden; }
     color: var(--accent);
 }
 
-/* A click popover (rules §3, row 15), beside its rail button. */
-#popover {
+/* A click popover (rules §3, row 15), beside its rail button; the menu
+   (row 23) is one at the pointer, above it. */
+#popover, #menu {
     position: fixed;
     z-index: 60;
     box-sizing: border-box;
@@ -107,6 +108,29 @@ body[data-view="timeline"] #sidebar { visibility: hidden; }
     from { opacity: 0; }
     to   { opacity: 1; }
 }
+
+/* The menu's rows: list rows (rules §3, row 11), the label left and its
+   key right; the row the pointer or ↑ / ↓ reached is hovered. */
+#menu { z-index: 70; min-width: 160px; }
+.menu-row {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-4);
+    width: 100%;
+    height: var(--row);
+    padding: 0 var(--sp-2);
+    border: 0;
+    border-radius: var(--r-1);
+    background: transparent;
+    font: inherit;
+    color: var(--text-main);
+    text-align: left;
+    cursor: pointer;
+}
+.menu-row span { flex: 1; }
+.menu-row.active { background: var(--hover); }
+.menu-row:disabled { opacity: 0.4; cursor: default; }
+.menu-sep { height: 1px; margin: var(--sp-1) 0; background: var(--rule); }
 
 /* A key chip (rules §3, row 8). */
 kbd {

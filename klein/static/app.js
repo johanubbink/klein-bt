@@ -6,9 +6,9 @@
 // the Timeline and the two overview strips paint it), the shared cursor,
 // the one selection (selection.js) and how it is revealed, what the tree
 // shows (focus.js's shape: the folds and the hides) with its undo
-// (history.js) and the actions that change it, the one key
-// listener (keys.js names a press's action), and the page globals the tests
-// use. Where the frames come from (the WebSocket, or a recorded stream), the
+// (history.js) and the actions that change it, the node menu (menu.js),
+// the one key listener (keys.js names a press's action), and the page
+// globals the tests use. Where the frames come from (the WebSocket, or a recorded stream), the
 // links' state and the waiting line are connection.js's; the banners
 // banners.js's; the sidebar's pane splits.js's.
 // See docs/architecture.md.
@@ -42,6 +42,7 @@ import * as KleinFrames from "./frames.js";
 import * as KleinFind from "./find.js";
 import * as KleinSplits from "./splits.js";
 import * as KleinFocusbar from "./focusbar.js";
+import * as KleinMenu from "./menu.js";
 import * as Focus from "./focus.js";
 import * as History from "./history.js";
 
@@ -116,12 +117,16 @@ KleinBar.connect({ seek, selectFailing: (f) => selectIn(f.segId, f.uid), stepRow
 // writer, a reader, its path). What the tree shows is one shape (below):
 // the canvas, the Timeline's rows and the tree map fold through it (fold,
 // by layout id), and their pills show what they hide through it
-// (showHidden, the layout ids), each one step.
+// (showHidden, the layout ids), each one step. Each of them, and the
+// search's results, opens a node's or a pill's menu on a right-click
+// (nodeMenu).
 const fold = (id) => commit(Focus.fold(shape, drawnTree, id));
 const showHidden = (ids) => commit(Focus.show(shape, ids), { bring: ids });
-KleinTimeline.connect({ seek, ...gestures("timeline"), fold, showHidden });
-KleinTreemap.connect({ ...gestures("treemap"), fold, showHidden });
-KleinLog.connect({ ...gestures("log"), pick: KleinBar.goTo });
+const showAll = () => commit(Focus.all(shape, drawnTree), { fit: true });
+const menu = nodeMenu;
+KleinTimeline.connect({ seek, ...gestures("timeline"), fold, showHidden, menu });
+KleinTreemap.connect({ ...gestures("treemap"), fold, showHidden, menu });
+KleinLog.connect({ ...gestures("log"), pick: KleinBar.goTo, menu });
 // The canvas asks whether it is the view shown (F moves its camera only
 // then), scrolls the Timeline on F, tells the blackboard panel when its
 // cards move or are hovered (the panel's outlines are on them), asks what
@@ -137,13 +142,13 @@ KleinCamera.connect({
 KleinTree.connect({
     canvasShown: () => KleinRail.view() === "tree", revealRows: KleinTimeline.revealRows,
     cardsMoved: KleinBlackboard.cardsMoved, cardHovered: KleinBlackboard.linkCardRows,
-    ran: () => ranInWindow(), fold, showHidden,
+    ran: () => ranInWindow(), fold, showHidden, menu,
     whatRan: (ran) => commit(Focus.whatRan(shape, drawnTree, ran), { fit: true }),
     ...gestures("tree"),
 });
 // The strip at the top of the canvas: All (every node shown, every fold
 // open; chosen only while that is the shape), one step.
-KleinFocusbar.connect({ all: () => commit(Focus.all(shape, drawnTree), { fit: true }) });
+KleinFocusbar.connect({ all: showAll });
 KleinBlackboard.connect({ ...gestures("blackboard"), cards: KleinTree.cards, shownCard: KleinTree.shownCard,
                           frameTrack: KleinFrames.track });
 // The search field: a match previewed from its list is outlined (a card
@@ -165,6 +170,7 @@ KleinFind.connect({
         KleinLog.setFilter(query, KleinFind.filtering());
         requestRender();
     },
+    menu,
 });
 KleinInspector.connect({
     ...gestures("inspector"), step: (dir) => stepChange(dir),
@@ -231,13 +237,16 @@ function drawShape(camera) {
     KleinFocusbar.paint({ all: Focus.showsAll(shape, drawnTree) });
 }
 
-// The layout id of the drawn tree's first node that passes `test`, or null.
-function idWhere(test) {
-    let id = null;
-    if (drawnTree) KleinRecording.eachNode(drawnTree, (node) => { if (id === null && test(node)) id = node.id; });
-    return id;
+// The first node of `tree` (the drawn tree, or the shown one) that passes
+// `test`, or null.
+function nodeWhere(tree, test) {
+    let found = null;
+    if (tree) KleinRecording.eachNode(tree, (node) => { if (found === null && test(node)) found = node; });
+    return found;
 }
 
+// The layout id of the drawn tree's first node that passes `test`, or null.
+const idWhere = (test) => nodeWhere(drawnTree, test)?.id ?? null;
 const idOf = (uid) => idWhere((node) => node.uid === uid);
 
 // S and H (the keys, the inspector's buttons) on the node `uid`: one step
@@ -264,6 +273,34 @@ function revealNode(uid) {
 function revealBoard(board) {
     const id = idWhere((node) => node.board === board);
     if (id !== null) commit(Focus.unfold(Focus.reveal(shape, drawnTree, id), [id]));
+}
+
+// The node menu (menu.js): a right-click on a node ({uid}: its card, its
+// Timeline row, its dot on the tree map, its Log row, with `seg`, or its
+// search result) or on a pill ({pill}: its id; on the canvas, its Timeline
+// row, the tree map). The same items everywhere, each one step on that
+// node, never the selection's: Solo (S), Hide (H), a pill's Show N (its
+// click), then All; an item that would change nothing is greyed (Solo and
+// Hide on the root, "The whole tree"; on a pill; Solo on a node soloed
+// already). While it is open S and H are its rows'. Another tree's node (a
+// Log row of an older tree) keeps the browser's menu.
+function nodeMenu(event, { uid = null, seg, pill }) {
+    const theirs = seg !== undefined && shownRecording()?.segment(seg)?.layout.id !== drawnTree?.id;
+    const group = pill ? nodeWhere(shownTree, (node) => node.id === pill) : null;
+    const id = uid === null || theirs ? null : idOf(uid);
+    if (!drawnTree || (group === null && id === null)) return;
+    event.preventDefault();
+    KleinRail.closePopover();
+    KleinFind.closeList();
+    const title = id === drawnTree.id ? "The whole tree" : "";
+    const changes = (next) => id !== null && next(shape, drawnTree, id) !== shape;
+    KleinMenu.open(event, [
+        { label: "Solo", key: "S", title, enabled: changes(Focus.solo), action: () => soloNode(uid) },
+        { label: "Hide", key: "H", title, enabled: changes(Focus.hide), action: () => hideNode(uid) },
+        ...(group ? [{ label: `Show ${group.count}`, action: () => showHidden(group.members.map((m) => m.id)) }]
+            : []),
+        { label: "All", rule: true, enabled: !Focus.showsAll(shape, drawnTree), action: showAll },
+    ]);
 }
 
 // ------------------------------------------------------------------ //
@@ -401,11 +438,12 @@ function stepChange(dir) {
 // and only a press that acted is preventDefaulted: a key with nothing to do
 // is left to the browser. See docs/architecture.md, "Keys".
 //
-// Esc steps back one thing a press, the first step that acts: close the open
-// popover or sheet (rail.js) or the search list; clear the search and leave
-// its field (find.js); clear the selection; go live.
+// Esc steps back one thing a press, the first step that acts: close the
+// node menu (menu.js), the open popover or sheet (rail.js) or the search
+// list; clear the search and leave its field (find.js); clear the
+// selection; go live.
 const escapeSteps = [
-    () => KleinRail.closePopover() || KleinFind.closeList(),
+    () => KleinMenu.close() || KleinRail.closePopover() || KleinFind.closeList(),
     KleinFind.clear,
     clearSelection,
     KleinBar.actions.live,
@@ -428,7 +466,13 @@ const keyActions = {
     hide: () => selectedUid() !== null && hideNode(selectedUid()),
 };
 
+// The node menu open, its keys are its own (S and H act on its node), and
+// any other key closes it first (KleinMenu.key).
 window.addEventListener("keydown", (event) => {
+    if (KleinMenu.key(event)) {
+        event.preventDefault();
+        return;
+    }
     const action = KleinKeys.resolve(
         { key: event.key, shift: event.shiftKey, ctrl: event.ctrlKey, meta: event.metaKey,
           alt: event.altKey, altGraph: event.getModifierState("AltGraph") },

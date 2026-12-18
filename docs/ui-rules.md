@@ -167,14 +167,14 @@ Hover never changes size, weight, border width or content.
 | 5 | **Segmented control** | 24 high, 2 px inset, r4, `--bg-color` track; chosen segment `--panel-bg` + 1 px border | Arrows move within it (ARIA radio group) | 2–3 exclusive options. **Only inside the settings popover**, so arrow keys never get trapped elsewhere. |
 | 6 | **Text field** | 24 high, padding 0 8, r4, `--bg-color`, 1 px `--border-color`; leading search icon | Hover: border `--text-faint`. Focus: border + 1 px accent ring. Filled: ✕ clear icon. Match count ("1/5") inside on the right, fs-1 faint. Key chip (`/`) only while empty and unfocused. | Search and Filter. One-word placeholder. |
 | 7 | **Badge** | 16 high, padding 0 6, r999, `--hover` fill, fs-1 muted | Never coloured | Counts only ("3", "+6"). |
-| 8 | **Key chip** (`kbd`) | 14 high, mono fs-1, 1 px border | — | Only in tooltips, the `?` sheet and the empty search field. |
+| 8 | **Key chip** (`kbd`) | 14 high, mono fs-1, 1 px border | — | Only in tooltips, the `?` sheet, the empty search field and a menu's rows (right-aligned). |
 | 9 | **Status mark** | 14 px in rows, 26 px cap on nodes | **Filled disc = finished:** Success ✓, Failure ✕, Skipped –. **Empty:** Running = ¾ arc, spinning only live with fresh data; Idle = ring. "was X" = a plain dashed ring in X's colour. | Wherever a status is shown. Never a filled text pill. |
 | 10 | **Mode mark** | 10 px dot + word, fs-2/500 | Live and End = filled success dot. Offline = muted slashed ring. | The live box (§7.10) and the recorder (§7.9). |
 | 11 | **List row** | 22 high, padding 0 8, indent 14 per level | Hover; selected = `--selected` fill; selected with keyboard focus = plus 1 px accent inset; search non-match = 35 % opacity | Blackboard keys, search results (grouped under `Nodes` / `Keys`), Timeline labels. |
 | 12 | **Table row** | 22, mono times right-aligned, status mark column | As list row, plus a **cursor row** marked by a 2 px accent bar on the left | The Log: Time (from the session's start, `2:20.603`), the new status's mark, Node, Change ("Idle → Running"), a sticky head row. The selected node's rows are filled; selected rows and cursor row can differ. |
 | 13 | **Panel header** | 32 high, padding 0 4 0 12, fs-2/600, then count badge, flexible space, icon buttons; 1 px `--rule` below | No uppercase, no boxed cards; sections inside a panel are divided by 1 px `--rule` | Every panel (Blackboard, Inspector, Log). One header per panel. In the Timeline view only the Log has one (its count: the rows in the window; then, faint fs-1, the rows of hidden nodes it leaves out of the window, `201 hidden`, a plain count). |
 | 14 | **Tooltip** | fs-1, padding 4 8, r4, inverted (`--text-main` bg, `--panel-bg` text), max 240 px | After **500 ms**, gone on leave; never interactive | Names, keys, absolute times, full text of truncated labels, sizes. |
-| 15 | **Popover** | `--panel-bg`, 1 px border, r6, `--shadow`, padding 8 | Click popover only (settings, `?` sheet, search list): stays until Esc, outside click or the same trigger. **No hover popovers**; node details live in the inspector. | Details or choices that would otherwise be permanent clutter. |
+| 15 | **Popover** | `--panel-bg`, 1 px border, r6, `--shadow`, padding 8 | Click popover only (settings, `?` sheet, search list, a menu, row 23): stays until Esc, outside click or the same trigger. **No hover popovers**; node details live in the inspector. | Details or choices that would otherwise be permanent clutter. |
 | 16 | **Node** | 28 high, as wide as its name (truncated), r6, 1.5 px outline, neutral body (`--node-fill`) | Outline in status colour (`--border-color` Idle, `--color-TRANSITION` "was X"). Cap left (filled only when finished; Success toned to `--cap-SUCCESS`), then category glyph and name; nothing else on the card (type, when it differs from the name, `#uid` and ports are in the inspector). **"was X":** a plain dashed ring in X's colour on an empty cap. **Selected:** 2 px accent ring, 2 px gap. **Writer / reader:** 1.5 px accent outline, solid / dashed. **Match:** accent underline on matched characters. **Non-match:** 35 %. **Stale / offline:** 20 % saturation, 70 % opacity, edges too. **SubTree:** pink outer ring. **Truncated name:** full name in a 500 ms tooltip. | The canvas only. The tree map uses dot + name with the same states. |
 | 17 | **Fold toggle** | 16 px, on the parent's outgoing connector (bottom centre vertical, right middle horizontal), inside the gap between levels | **Open:** a `−` knob, shown on hover or while the parent is selected. **Folded:** `+N`, always shown, ringed in the worst status inside, same spot; accent underline when search matches are hidden inside (the count stays in the search list). A click toggles both ways and never selects. Tooltip: `+N hidden`, then the running and failed nodes inside. **First folds:** a new tree opens unfolded when the whole of it fits the canvas with names at 11 px or more; otherwise its SubTree cards fold (horizontal: only the innermost). Timeline rows keep the left chevron and show the same ringed `+N` after the name when folded; the tree map shows the same ringed `+N` pill beyond the folded dot; the same count and tooltip in all three. One shape for all three (§4.5). | Every container on the canvas. |
 | 18 | **Edge** | 1.5 px `--link-color`; dashed stub into a `+N` | **Running path:** edges whose child is Running (root to every running node, and into a `+N` hiding one) in `--color-RUNNING` at 2 px, at the cursor's moment (live: now). Static: no flowing dashes, no pulse. Stale: desaturated with the nodes. | The canvas and the Timeline tree map. |
@@ -182,6 +182,7 @@ Hover never changes size, weight, border width or content.
 | 20 | **Splitter** | a 10 px grip straddling a pane's border, a 4 × 36 px `--color-IDLE` pill in its middle (`--text-muted` on hover); `col-resize` / `row-resize` | Drag resizes within its clamps, remembered per browser; a double-click halves (the Log \| map) or folds (the top \| Timeline, to the Log's 32 px header; the map and the docked inspector hide, the selection stays) | The sidebar's edge and the Timeline view's two splitters. |
 | 21 | **Hidden pill** | 22 high (a row), r999, three 12 px dots then the count (fs-2/600), in its nodes' place among their siblings; a dashed edge into it | A run of hidden siblings (S, H): one pill for the run, its count every node it hides. Ringed in the worst status inside and pulsing while a node in it runs, live, as the `+N` (one rule set); accent underline under the count when search matches are hidden inside, and the list's preview outlines it. A click shows its nodes (one step) and never selects; the camera pans only if they are out of view. Tooltip: `5 hidden: a, b, …`, then the running and failed nodes inside, as the `+N`'s. A key's hidden writer or reader outlines it (§5.3). | The canvas; a Timeline row (the ringed `⋯ N`, then its nodes' names faint; its lane the folded row's marks and the failures inside; a click anywhere on its label shows them; a filter lists no pill); the tree map (a small ringed `⋯ N` where its dots would be, a dashed edge into it, lit while a node in it runs). The Log leaves out its nodes' rows (row 13). |
 | 22 | **Views strip** | text buttons (row 2) in the search field's band, top left of the canvas | **All**: every node shown and every fold open, one step; pressed (selected) only while that is what the tree shows, so a tree that opens folded opens with All not pressed. | The Tree view only. |
+| 23 | **Menu** | a popover (row 15) at the pointer, padding 8; list rows (row 11), the label left, its key chip right-aligned; a 1 px `--rule` between groups | Opened by a right-click (§4), one at a time: opening it closes the rail's popover and the search list, and opening one of those closes it. A row's click acts and closes it; so do Esc (§5.6), a press outside it, a wheel and any key but its own, which then acts as usual. ↑ / ↓ move between the rows, Enter acts; a row's key acts on its row. A row that would change nothing is greyed, never left out, so the rows never move. | The **node menu** (a card, a Timeline row, a tree map dot, a Log row, a search result; a pill on the canvas, its Timeline row, the tree map): Solo `S`, Hide `H`, a pill's `Show N` (its click), a rule, All; the same rows in that order everywhere, acting on the right-clicked node, the selection unchanged unless it is hidden. Solo and Hide greyed on the root (tooltip "The whole tree") and on a pill; Solo on a node soloed already; All while it is the shape. |
 
 ## 4. Interaction grammar
 
@@ -196,7 +197,7 @@ The basic split: **data items select, containers fold.** Data items: nodes, keys
 | **Drag** | Move the view; on a time axis, scrub | pan canvas | — | — | lanes: pan time; ruler/playhead: scrub | box: pan window; elsewhere: scrub | — |
 | **Wheel** | Scroll / pan (Shift = sideways) | pan | scroll | scroll | scroll rows; Shift: pan time | pan window | — |
 | **Ctrl/Cmd+wheel, pinch** | Zoom around the pointer | zoom | — | — | zoom time | zoom window | — |
-| **Right-click** | Browser default; no context menus | | | | | | |
+| **Right-click** | Open the item's menu (§3 row 23); every item is also a key or a button. Elsewhere the browser's own | node menu | browser's | node menu | label: node menu | browser's | pill: its menu |
 | **Edge drag / double-click** | Resize / collapse a pane; the Timeline view's Log \| map splitter splits in half, its top \| Timeline one folds the top to a 32 px strip | | | | | | |
 
 Rules:
@@ -217,7 +218,7 @@ Rules:
 4. **Selection survives time.** Scrubbing, playing and going live keep it. A node that no longer exists (new tree) drops the selection silently.
 5. **Hover previews, click commits.** A hover outline disappears on leave; a selection outline stays until replaced or cleared. The search list's ↑ / ↓ preview the same way: the match is outlined (on the `+N` card that hides it, if folded) and brought into view if off-screen, but nothing is selected and nothing unfolds; Enter or a row's click commits it, which selects and so reveals it.
 6. **Esc, in this fixed order, one step per press:**
-   1. close the open popover, sheet or search list;
+   1. close the node menu, the open popover, sheet or search list;
    2. clear the search query and leave the field;
    3. clear the selection;
    4. go live.
@@ -283,7 +284,9 @@ What some of them do exactly:
   unsolo: Ctrl+Z, a pill's click or All. **H** (Hide) hides the selected
   node: it joins its hidden siblings' pill, and the selection clears.
   Neither acts on the root. V shows every node again (V always wins); a
-  selection reveals a hidden node.
+  selection reveals a hidden node. While the node menu is open, S and H
+  act on its node, not the selection, and close it; any other key closes
+  it first, then does what it does.
 - **Ctrl/Cmd+Z** undoes what the tree shows: V, S, H, All, a pill's click,
   a fold (card, row or tree map) and what a selection revealed, one step
   each; Shift+Ctrl/Cmd+Z or
@@ -301,7 +304,7 @@ What some of them do exactly:
 **Not bound:** T (theme lives in settings), P, `\` (merged into R), Ctrl+K, regex and case toggles, Alt+Enter.
 
 **Rules:**
-1. The `?` sheet (plus tooltips) is the only place that lists keys.
+1. The `?` sheet (plus tooltips, and a menu's rows, each its key right-aligned as desktop menus do) is the only place that lists keys.
 2. No hint bar, watermark or legend on screen.
 3. A key with nothing to do does nothing and is left to the browser (no preventDefault). **Exception:** ←/↑ at the first Log row and →/↓ at the last stay preventDefaulted, so holding an arrow doesn't scroll the Log.
 4. Each key does exactly what a visible control does.

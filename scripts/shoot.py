@@ -37,7 +37,8 @@ PILL = "#canvas g.node.pill"
 PILL_ROW = "#tl-rows .tl-row[data-pill] .tl-label"
 
 # Each state: its name and its actions, in turn: ("select", uid), ("key",
-# a press), ("click", a selector), ("type", text) or ("hover", a selector).
+# a press), ("click", a selector), ("type", text), ("hover", a selector) or
+# ("menu", a card's uid or a selector): a right-click, its menu.
 HIDE_TWO = [("select", MILK), ("key", "h"), ("select", SERVE), ("key", "h")]
 STATES = [
     ("pill", HIDE_TWO),
@@ -50,7 +51,16 @@ STATES = [
     ("timeline-pill", HIDE_TWO + [("key", "2")]),
     ("timeline-pill-hover", HIDE_TWO + [("key", "2"), ("hover", PILL_ROW)]),
     ("timeline-solo", [("select", BREW), ("key", "s"), ("key", "2")]),
+    # The node menu: on a card, on a pill, on a Timeline row.
+    ("node-menu", HIDE_TWO + [("menu", BREW)]),
+    ("node-menu-pill", HIDE_TWO + [("menu", PILL)]),
+    ("timeline-node-menu", HIDE_TWO + [("key", "2"), ("menu", f'#tl-rows .tl-row[data-uid="{BREW}"] .tl-name')]),
 ]
+
+# The middle of a card, by its node's uid.
+CARD_MIDDLE = """(uid) => { const r = [...document.querySelectorAll('#canvas g.node')]
+  .find(g => g.__data__.data.uid === uid).getBoundingClientRect();
+  return [r.x + r.width / 2, r.y + r.height / 2]; }"""
 
 
 def act(page, kind, arg):
@@ -65,6 +75,10 @@ def act(page, kind, arg):
         page.keyboard.type(arg)
     elif kind == "hover":
         page.hover(arg)
+    elif kind == "menu" and isinstance(arg, int):
+        page.mouse.click(*page.evaluate(CARD_MIDDLE, arg), button="right")
+    elif kind == "menu":
+        page.click(arg, button="right")
     else:
         raise SystemExit(f"shoot.py: no action {kind!r}")
     page.wait_for_timeout(SETTLE_MS)

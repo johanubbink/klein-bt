@@ -243,10 +243,26 @@ class BrowserProbe:
         pills = [{**p, "drawn": read["drawn"].pop(p["id"], None)} for p in read["model"]]
         return {"pills": pills, "extra": sorted(read["drawn"])}
 
-    def click_pill(self, uids):
-        """Click the middle of the pill hiding exactly ``uids`` with the mouse."""
+    def click_pill(self, uids, button="left"):
+        """Click the middle of the pill hiding exactly ``uids`` with the mouse
+        (``button`` ``"right"``: its menu)."""
         box = next(p["drawn"]["box"] for p in self.pills()["pills"] if p["uids"] == list(uids))
-        self.page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        self.page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2, button=button)
+
+    def menu(self):
+        """The menu open (``menu.js``): its rows as ``[label, key, enabled,
+        tooltip]``, a rule before a row as ``"-"``; ``None`` while closed."""
+        return self.page.evaluate("""() => {
+          const m = document.getElementById('menu');
+          if (m.hidden) return null;
+          return [...m.children].map(r => r.classList.contains('menu-sep') ? '-'
+            : [r.querySelector('span').textContent, r.querySelector('kbd')?.textContent ?? '',
+               !r.disabled, r.title]); }""")
+
+    def click_menu(self, label):
+        """Click the open menu's row ``label``, then wait for the next frame."""
+        self.page.locator("#menu .menu-row", has_text=label).click()
+        self.next_frame()
 
     def focusbar(self):
         """The strip at the top of the canvas: ``{"all"}``, whether All is
@@ -339,11 +355,11 @@ class BrowserProbe:
         """A locator for the Blackboard panel's row of ``key`` on ``board``."""
         return self.page.locator(f'#bb-groups [data-board="{board}"] [data-key="{key}"]')
 
-    def click_log_row(self, seq, seg=None):
+    def click_log_row(self, seq, seg=None, button="left"):
         """Click the Log's row of record ``seq`` (of segment ``seg``, or
-        any), in view, with the mouse."""
+        any), in view, with the mouse (``button`` ``"right"``: its menu)."""
         where = "" if seg is None else f'[data-seg="{seg}"]'
-        self.page.click(f'#log-rows [data-seq="{seq}"]{where}:not([hidden])')
+        self.page.click(f'#log-rows [data-seq="{seq}"]{where}:not([hidden])', button=button)
 
     def click_log_row_in_view(self, nth):
         """Click the ``nth`` Log row shown whole (or the last), found and
@@ -440,15 +456,15 @@ class BrowserProbe:
             return self.page.locator(f'#tl-rows .tl-row[data-board="{row[0]}"][data-key="{row[1]}"]')
         return self.page.locator(f'#tl-rows .tl-row[data-uid="{row}"]')
 
-    def click_row(self, row, part="label", double=False):
+    def click_row(self, row, part="label", double=False, button="left"):
         """Click a Timeline row (``timeline_row``) with the mouse: its label
         (``"label"``: the name or key), its chevron (``"chevron"``), its
-        folded +N (``"fold"``) or a pill row's ⋯ N (``"pill"``); then wait
-        for the next frame."""
+        folded +N (``"fold"``) or a pill row's ⋯ N (``"pill"``); with
+        ``button`` ``"right"``, its menu; then wait for the next frame."""
         target = self.timeline_row(row).locator(
             {"label": ".tl-name, .tl-key", "chevron": "[data-part=chevron]", "fold": "[data-part=fold]",
              "pill": "[data-part=pill]"}[part])
-        (target.dblclick if double else target.click)()
+        (target.dblclick if double else target.click)(button=button)
         self.next_frame()
 
     def rows_in_view(self):
@@ -475,18 +491,20 @@ class BrowserProbe:
         return self.page.evaluate("() => { const d = KleinTreemap.debug(); return d && { ...d,"
                                   " pane: document.getElementById('tl-map-pane').getBoundingClientRect().toJSON() }; }")
 
-    def click_map(self, uid, part="dot"):
+    def click_map(self, uid, part="dot", button="left", count=1):
         """Click ``uid``'s dot on the tree map, or its fold's pill (``part``
         ``"fold"``), or the ⋯ N pill with this id (``uid`` ``"pill:…"``),
-        then wait for the next frame."""
+        with ``button`` (``"right"``: its menu) ``count`` times in a row (2:
+        a double-click), then wait for the next frame."""
         if isinstance(uid, str):
             pill = next(p for p in self.treemap()["pills"] if p["id"] == uid)
-            self.page.mouse.click(pill["x"], pill["y"])
+            self.page.mouse.click(pill["x"], pill["y"], button=button, click_count=count)
         elif part == "fold":
-            self.page.click(f'#tl-map .tm-node[data-uid="{uid}"] [data-part="fold"]')
+            self.page.click(f'#tl-map .tm-node[data-uid="{uid}"] [data-part="fold"]', button=button,
+                            click_count=count)
         else:
             dot = next(n for n in self.treemap()["nodes"] if n["uid"] == uid)
-            self.page.mouse.click(dot["x"], dot["y"])
+            self.page.mouse.click(dot["x"], dot["y"], button=button, click_count=count)
         self.next_frame()
 
     def hover_map(self, uid):
@@ -534,11 +552,12 @@ class BrowserProbe:
         target = self.card(uid) if uid is not None else self.page.locator(selector)
         target.click(**kwargs)
 
-    def click_card(self, uid, double=False):
-        """Click (or double-click) the middle of ``uid``'s card with the mouse."""
+    def click_card(self, uid, double=False, button="left"):
+        """Click (or double-click) the middle of ``uid``'s card with the mouse
+        (``button`` ``"right"``: its menu)."""
         box = self.card_box(uid)
         at = (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-        (self.page.mouse.dblclick if double else self.page.mouse.click)(*at)
+        (self.page.mouse.dblclick if double else self.page.mouse.click)(*at, button=button)
 
     def click_inspector_path(self, uid):
         """Click the ancestor ``uid`` in the inspector's path."""

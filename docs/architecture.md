@@ -824,7 +824,7 @@ The tests, their tiers and the harness are described in
 
 ## The demo
 
-The "Try it" page on GitHub Pages is the dashboard itself with no klein: a
+The demo page on GitHub Pages is the dashboard itself with no klein: a
 static copy of `klein/static/` playing a recorded session of the barista
 mock. [`scripts/make_demo.py`](../scripts/make_demo.py) builds it, and
 `.github/workflows/pages.yml` publishes it on every push to `main`.
@@ -838,7 +838,8 @@ history, a failed order in it) and what it is sent over the next 120 s is
 written, each frame with its time, to `stream.bin`
 (`klein.streaming.encode_stream`, which documents the format), without the
 10 Hz `status` frames a dashboard showing a recording never reads (95 % of
-the bytes). The clock, the robot's wall time and the session id are fixed,
+the bytes). The `robot` frame names the demo, not a robot address, and the
+tab is titled "klein demo". The clock, the robot's wall time and the session id are fixed,
 so two builds are the same bytes.
 
 In the page, `replay.js` fetches the stream by a relative URL (every path

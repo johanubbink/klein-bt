@@ -44,6 +44,10 @@ from klein.streaming import encode_stream                           # noqa: E402
 STREAM_NAME = "stream.bin"
 # index.html's placeholder for the stream to play: empty under klein-bt.
 STREAM_META = '<meta name="klein-stream" content="">'
+# What the page says in place of the robot it would be connected to: the
+# live box's tooltip, and the tab's title.
+DEMO_DETAIL = "Demo: a recorded session of klein's mock robot barista"
+TITLE = "<title>klein — BT viewer</title>"
 ROBOT_EPOCH = 1_767_261_600         # the robot's wall clock at the start: 2026-01-01 10:00 UTC
 REQUEST_TIME = 0.001                # a request's round trip on the made-up clock, s
 
@@ -101,8 +105,13 @@ async def _capture(seconds, warm):
     connected = None
 
     def keep(frame):
-        if not (isinstance(frame, str) and json.loads(frame)["type"] == "status"):
-            frames.append((clock.t - connected, frame))
+        if isinstance(frame, str):
+            message = json.loads(frame)
+            if message["type"] == "status":
+                return
+            if message["type"] == "robot":
+                frame = json.dumps({**message, "detail": DEMO_DETAIL, "endpoint": "demo"})
+        frames.append((clock.t - connected, frame))
 
     publisher = mock_robot.ScriptedPublisher(
         mock_robot.BARISTA, say=lambda _text: None, clock=clock,
@@ -153,11 +162,12 @@ def build(out, seconds, warm):
         if file.is_file():
             shutil.copyfile(file, out / file.name)
     index = (out / "index.html").read_text(encoding="utf-8")
-    if STREAM_META not in index:
-        raise SystemExit(f"index.html has no {STREAM_META}")
-    (out / "index.html").write_text(
-        index.replace(STREAM_META, STREAM_META.replace('""', f'"{STREAM_NAME}"')),
-        encoding="utf-8")
+    for needed in (STREAM_META, TITLE):
+        if needed not in index:
+            raise SystemExit(f"index.html has no {needed}")
+    index = index.replace(STREAM_META, STREAM_META.replace('""', f'"{STREAM_NAME}"'))
+    (out / "index.html").write_text(index.replace(TITLE, "<title>klein demo</title>"),
+                                    encoding="utf-8")
     stream = encode_stream(capture(seconds, warm))
     (out / STREAM_NAME).write_bytes(stream)
     return len(stream)

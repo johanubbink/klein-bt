@@ -63,10 +63,8 @@ const BUILD = document.querySelector('meta[name="klein-build"]')?.content ?? "";
 // What to do with klein's frames (open).
 let handlers = { opened() {}, records() {}, message() {} };
 
-// Start the source once the page is parsed. Each connection calls opened()
-// (klein re-sends everything right after), then records(buffer) for each
-// binary frame (the recording's records) and message(json) for each JSON
-// one.
+// Start the source once the page is parsed, its frames to `h`: opened(),
+// records(buffer) (the recording's records) and message(json).
 function open(h) {
     handlers = { ...handlers, ...h };
     window.addEventListener("DOMContentLoaded", () => source({

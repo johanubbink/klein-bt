@@ -144,7 +144,7 @@ def capture(seconds, warm):
         return asyncio.run(_capture(seconds, warm))
 
 
-def build(out, seconds=120.0, warm=100.0):
+def build(out, seconds, warm):
     """Write the demo site to the directory ``out`` (made, or its files
     replaced). Returns the stream's size in bytes."""
     out = Path(out)

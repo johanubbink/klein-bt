@@ -2,21 +2,20 @@
 
 Live, the blackboard panel marks a change softly: a key changing at every
 sample settles into a steady streaming mark, others fade in once (or, with
-reduced motion, hold a static mark), and no mark fills its row; paused,
-exactly the Model's fresh keys are marked. Hovering a key row or a card links
-exactly what the layout's bindings name, a folded subtree standing for what
-it hides; a selected key stays outlined, and the inspector shows it, with a
-node's or a key's activity and facts at the cursor. Checked in a real browser
-(Playwright) against the mock; skipped when Playwright is missing.
+reduced motion, hold a static mark), and no mark fills its row (paused, the
+marks are the Model's fresh keys: ``test_log``'s ``assert_at``). Hovering a
+key row or a card links exactly what the layout's bindings name, a folded
+subtree standing for what it hides; a selected key stays outlined, and the
+inspector shows it, with a node's or a key's activity and facts at the cursor.
+Checked in a real browser (Playwright) against the mock; skipped when
+Playwright is missing.
 """
-import random
 import time
 import unittest
 
 from tests.harness.model import BB_STREAMING, Model
 from tests.harness.probes.browser import SHOTS as SHOTS_ON
 from tests.harness.probes.gateway import GatewayProbe
-from tests.harness.probes.page import BOARDS
 from tests.harness.targets import MockTarget, PYTHON, _ready_robot, launch
 from tests.ui import CARD_EVENT, LINKS, WATCH_MARKS, RenderCase, find_with_path, links
 
@@ -42,13 +41,6 @@ class QuietBoardMock(MockTarget):
 
     def quiet(self):
         self.quiet_path.touch()
-
-# The cursor and the blackboard rows' marks (BOARDS), read in one task.
-_PAUSED_MARKS = """() => {
-  const p = KleinCursor.cursorPos(clock, performance.now(), recordingStore.recording);
-  const { marked, fading } = (""" + BOARDS + """)();
-  return { seg: p.seg, t: p.t, mode: clock.mode, marked, fading };
-}"""
 
 
 def _nodes(layout):
@@ -156,28 +148,28 @@ class BlackboardAndInspectorTest(RenderCase):
                 b.screenshot("blackboard", "fresh_live")
 
     def test_marks_age_out_once_the_blackboard_goes_quiet(self):
-        """Recording or not: once the blackboard stops changing, a key that
-        streamed loses its streaming mark within BB_RECENT and a sample,
-        with no further change to repaint for; then the panel, holding no
-        mark, is not repainted at all."""
-        for source, args in (("recording", []), ("frames", ["--record-buffer", "0"])):
-            with self.subTest(source), QuietBoardMock() as robot, \
-                    GatewayProbe(robot.port, extra_args=args, poll_interval=0.05) as gw:
-                page = self._open(gw, source).page
-                page.wait_for_function(
-                    "bbGroupEls.MainTree?.rows.tick?.row.dataset.mark === 'streaming'",
-                    timeout=15000)
-                robot.quiet()
-                page.wait_for_function(
-                    "!document.querySelector('#bb-panel [data-mark]')",
-                    timeout=6000)
-                paints = page.evaluate("() => boardPaints")
-                page.wait_for_timeout(1500)
-                self.assertEqual(page.evaluate("() => boardPaints"), paints)
+        """Once the blackboard stops changing, a key that streamed loses its
+        streaming mark within BB_RECENT and a sample, with no further change
+        to repaint for; then the panel, holding no mark, is not repainted at
+        all. (Without a recording the panel's time is the frames' newest
+        sample, which an empty frame moves on: ``frame_vectors``.)"""
+        with QuietBoardMock() as robot, GatewayProbe(robot.port, poll_interval=0.05) as gw:
+            page = self._open(gw, "recording").page
+            page.wait_for_function(
+                "bbGroupEls.MainTree?.rows.tick?.row.dataset.mark === 'streaming'",
+                timeout=15000)
+            robot.quiet()
+            page.wait_for_function(
+                "!document.querySelector('#bb-panel [data-mark]')",
+                timeout=6000)
+            paints = page.evaluate("() => boardPaints")
+            page.wait_for_timeout(1500)
+            self.assertEqual(page.evaluate("() => boardPaints"), paints)
 
     def test_a_change_in_a_closed_board_does_not_fade_on_opening(self):
-        """A key that changed while its board was closed is old news by the
-        time the board opens (2 s on): nothing fades then."""
+        """A key that changed while its board was closed does not fade when
+        the board opens: its hidden row never started a fade (read before
+        the click, which stops any fade itself), and opening starts none."""
         with self.shared() as gw:
             b = self._open(gw, "recording")
             page = b.page
@@ -190,48 +182,12 @@ class BlackboardAndInspectorTest(RenderCase):
                 "Object.entries(bbGroupEls.MainTree.rows).some(([k, r]) =>"
                 " r.tChange !== window.__closedAt[k] && r.row.dataset.mark !== 'streaming')",
                 timeout=20000)
-            page.wait_for_timeout(2000)
-            fading = page.evaluate("() => { const g = bbGroupEls.MainTree; g.toggle.click();"
-                                   " return [...g.body.querySelectorAll('[data-fresh]')]"
-                                   ".map(r => r.firstChild.textContent); }")
-            self.assertEqual(fading, [])
-
-    def test_paused_on_the_ruler_the_marks_are_the_models_fresh_keys(self):
-        """Paused by the Timeline ruler at 20 moments of a run long enough for
-        keys to stream, the static marks are exactly the keys the Model calls
-        fresh and nothing fades. Half the moments are just after a change of a
-        key with exactly BB_STREAMING changes in the last 3 s: streaming, so
-        unmarked."""
-        with self.shared() as gw:
-            b = self._open(gw, "recording")
-            page = b.page
-            b.view("timeline")
-            b.go_live()
-            page.wait_for_function("KleinTimeline.debug().t1 - recordingStore.recording"
-                                   ".segments.at(-1).bb.tStart > 8e6", timeout=15000)
-            model = Model(gw.require_debug_state())
-            e = model.state["blackboard"][-1]
-            tl = page.evaluate("() => KleinTimeline.debug()")
-            lo, hi = max(tl["t0"], e["t_start"]), model.state["head"] - 100_000
-            edges = sorted({c[0] + 200_000 for c in e["changes"] if lo < c[0] + 200_000 < hi
-                            and model.bb_change(e["seg"], c[1], c[2], c[0] + 200_000)[1]
-                            == BB_STREAMING})
-            self.assertTrue(edges, "no change with exactly BB_STREAMING recent ones")
-            rng = random.Random(5)
-            times = rng.sample(edges, min(10, len(edges)))
-            times += [rng.uniform(lo, hi) for _ in range(20 - len(times))]
-            ruler = page.locator("#tl-ruler").bounding_box()
-            for t in times:
-                tl = page.evaluate("() => KleinTimeline.debug()")
-                page.mouse.click(tl["left"] + (t - tl["t0"]) * tl["width"] / tl["span"],
-                                 ruler["y"] + ruler["height"] / 2)
-                b.next_frame()
-                v = page.evaluate(_PAUSED_MARKS)
-                with self.subTest(t=v["t"]):
-                    self.assertEqual((v["mode"], v["fading"]), ("paused", 0))
-                    fresh = model.bb_fresh(v["seg"], v["t"])
-                    self.assertEqual({tuple(m) for m in v["marked"]}, fresh)
-            b.go_live()
+            fading = page.evaluate("() => { const g = bbGroupEls.MainTree;"
+                                   " const fading = () => [...g.body.querySelectorAll('[data-fresh]')]"
+                                   ".map(r => r.firstChild.textContent);"
+                                   " const closed = fading(); g.toggle.click();"
+                                   " return { closed, opened: fading() }; }")
+            self.assertEqual(fading, {"closed": [], "opened": []})
 
     # -- hover links ----------------------------------------------------- #
     def test_hovering_links_keys_and_cards(self):

@@ -229,13 +229,30 @@ def _frame_scenario():
     return cases
 
 
+def _quiet_frames_cases():
+    """``frames.js`` on a blackboard gone quiet: a changes frame holding no
+    change asks for no repaint, yet moves the track's time on (the panel's,
+    without a recording), so the marks it shows can age out."""
+    quiet = {"type": "blackboard_changes", "t": FRAMES_T + 500_000,
+             "changes": [], "removed": [], "boards": []}
+    return [{"name": "latest: a snapshot", "call": "KleinFrames.take",
+             "args": [{"type": "blackboard", "t": FRAMES_T, "data": FRAMES_BOARDS}],
+             "expect": {"boards": True}},
+            {"name": "latest: an empty changes frame repaints nothing", "call": "KleinFrames.take",
+             "args": [quiet], "expect": {"boards": False}},
+            {"name": "latest: and moves the track's time on", "get": "KleinFrames.track.tLast",
+             "expect": quiet["t"]}]
+
+
 def frame_vectors():
     """The view's frame and the blackboard panel's input (``KleinView.frame``
     and ``panel``), case by case: which source shows, the clock rewritten,
     the flags and the panel's words by hand from docs/architecture.md,
-    "Rendering"; the position, state and boards from the Python model."""
+    "Rendering"; the position, state and boards from the Python model. Then
+    the latest frames (``frames.js``) on a quiet blackboard."""
     with mock.patch.object(recording, "CHUNK_SIZE", CHUNK_SIZE):
         cases = _frame_scenario()
     return {"modules": {"KleinRecording": str(STATIC / "recording.js"),
-                        "KleinView": str(STATIC / "view.js")},
-            "cases": cases}
+                        "KleinView": str(STATIC / "view.js"),
+                        "KleinFrames": str(STATIC / "frames.js")},
+            "cases": cases + _quiet_frames_cases()}

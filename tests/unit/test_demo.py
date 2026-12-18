@@ -73,6 +73,9 @@ class DemoSiteTest(unittest.TestCase):
         self.assertNotIn("status", {f["type"] for _ms, f in frames if isinstance(f, dict)})
         robot = next(f for f in at_once if isinstance(f, dict) and f["type"] == "robot")
         self.assertEqual((robot["connected"], robot["recording"]), (True, "on"))
+        # Nothing on the page names a robot or address that isn't there.
+        self.assertEqual((robot["detail"], robot["endpoint"]), (make_demo.DEMO_DETAIL, "demo"))
+        self.assertIn("<title>klein demo</title>", self.site["index.html"].decode())
         times = [ms for ms, _f in frames]
         self.assertEqual(times, sorted(times))
         self.assertAlmostEqual(times[-1], SECONDS * 1000, delta=200)

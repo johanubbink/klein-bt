@@ -125,7 +125,3 @@ fail now and then. `--tree crossdoor` publishes BehaviorTree.CPP's t11
 CrossDoor tree instead, `--tree nested` a tree with a subtree inside a
 subtree, and `--switch-every 200` swaps between two trees every 20 seconds
 or so.
-
-The [demo](https://johanubbink.github.io/klein-bt/) plays a recorded two
-minutes of the barista in a loop, with no klein behind it: everything works
-but Save.

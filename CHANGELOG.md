@@ -7,7 +7,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
-- A "Try it" demo on GitHub Pages: the dashboard playing a recorded session of the barista mock, built by `scripts/make_demo.py`.
+- A demo of the dashboard on GitHub Pages, linked from the README.
 
 ### Changed
 - `F` goes to the action without opening folds: a folded card or row stands for what runs in it.

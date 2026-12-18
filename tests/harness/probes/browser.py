@@ -1,6 +1,7 @@
 """``BrowserProbe`` drives the dashboard in a real browser (Playwright); a
 test calls its methods, which own the DOM knowledge.
 """
+import asyncio
 import atexit
 import base64
 import contextlib
@@ -45,14 +46,26 @@ def card_state(node):
 _shared = {"playwright": None, "browser": None}
 
 
+def _hold_loop(held):
+    """Mark Playwright's event loop as this thread's running one, or not.
+    Playwright's sync API marks it for as long as it lives, and beside it
+    ``asyncio.run`` refuses to start, so a later class in the same process
+    (a unit test, the demo's build) would fail: it is marked only while a
+    probe has a page open."""
+    pw = _shared["playwright"]
+    asyncio._set_running_loop(pw._loop if held and pw is not None else None)
+
+
 def _stop_shared():
     """Close this process's browser and Playwright, if started (at exit, or
     before a relaunch)."""
+    _hold_loop(True)
     for name, end in (("browser", "close"), ("playwright", "stop")):
         if _shared[name] is not None:
             with contextlib.suppress(Exception):    # already gone with a crash
                 getattr(_shared[name], end)()
             _shared[name] = None
+    _hold_loop(False)
 
 
 atexit.register(_stop_shared)
@@ -66,6 +79,7 @@ def _shared_browser():
     except ImportError:
         raise unittest.SkipTest("Playwright not installed (pip install -e '.[dev]')") from None
     if _shared["browser"] is not None and _shared["browser"].is_connected():
+        _hold_loop(True)
         return _shared["browser"]
     _stop_shared()
     _shared["playwright"] = sync_playwright().start()
@@ -128,6 +142,9 @@ class BrowserProbe:
             with contextlib.suppress(Exception):    # the browser is gone already
                 self.page.close()
             self.page = None
+        browser = _shared["browser"]
+        if browser is None or not any(context.pages for context in browser.contexts):
+            _hold_loop(False)
 
     stop = close        # every probe's and target's start()/stop() pair
 

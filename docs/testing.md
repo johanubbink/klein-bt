@@ -175,7 +175,9 @@ every probe it starts after shares it: a run's worker pays for Chrome once,
 not once per class. Each probe's page has a browser context of its own
 (empty storage and cookies, its own viewport and colour scheme), closed by
 `stop()`; the browser is relaunched when it has closed or crashed and shut
-down when the process exits.
+down when the process exits. While no probe has a page open, Playwright's
+event loop is not marked as the thread's running one, so a later class's
+`asyncio.run` still starts.
 
 The browser reports a dark system (the theme's Auto shows Dim) unless
 `KLEIN_COLOR_SCHEME=light`, which runs the UI tests in Crisp and saves

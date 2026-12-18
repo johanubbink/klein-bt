@@ -1,6 +1,7 @@
 """``BrowserProbe`` in a real browser: it reads what the user sees, and it
 works against the real BehaviorTree.CPP t11 robot. Skips without Playwright
 or a browser, and the t11 test without a BehaviorTree.CPP build."""
+import asyncio
 import unittest
 
 from tests.harness.oracles import state_matches
@@ -70,7 +71,9 @@ class BrowserProbeTest(DashboardCase):
     def test_each_probe_starts_clean_even_after_the_browser_died(self):
         """Probes share their process's browser: one started beside another
         sees none of its storage, and one started after the browser closed
-        (as in a crash) gets a new browser rather than an error."""
+        (as in a crash) gets a new browser rather than an error. With no
+        page open, the browser leaves the process's asyncio alone: a later
+        class's ``asyncio.run`` starts."""
         self.addCleanup(self.browser.start)         # the class's page went with the browser
         stored = "() => localStorage.getItem('klein.probe-test')"
         with GatewayProbe(1) as gw:                 # the page alone: no robot needed
@@ -84,6 +87,8 @@ class BrowserProbeTest(DashboardCase):
             third = BrowserProbe(gw.url).start().open(wait_nodes=0)
             self.addCleanup(third.stop)
             self.assertIsNone(third.page.evaluate(stored))
+            third.stop()                            # the class's page died with the browser
+            self.assertEqual(asyncio.run(asyncio.sleep(0, "ran")), "ran")
 
     def test_t11_shows_thirteen_cards_online(self):
         with T11Target() as robot, GatewayProbe(robot.port) as gw:

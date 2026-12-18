@@ -87,10 +87,14 @@ def longest_first(classes, durations):
 
 
 def _read_durations():
+    """DURATIONS' times, or none from a file that is missing or not one."""
     try:
-        return json.loads(DURATIONS.read_text())
+        durations = json.loads(DURATIONS.read_text())
     except (OSError, ValueError):
         return {}
+    if not isinstance(durations, dict):
+        return {}
+    return {name: t for name, t in durations.items() if isinstance(t, (int, float))}
 
 
 def _save_durations(results):

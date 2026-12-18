@@ -97,7 +97,7 @@ function create() {
     // arrive off its right edge; the time before the oldest record is empty,
     // its start edge marked (timeline.js).
     function clamp() {
-        const end = pos.live ? head() : Math.max(head(), pos.t);
+        const end = Math.max(head(), pos.t);
         span = onLadder(span);
         const least = Math.min(end, rec.tMin + span, pauseEnd ?? Infinity);
         t1 = Math.max(Math.min(t1, end), least);

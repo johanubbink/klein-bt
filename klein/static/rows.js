@@ -2,14 +2,17 @@
 // node of the drawn tree, in tree order, a section per subtree
 // (KleinRecording.timelineSections), and a row per blackboard key under
 // the node that opens its board. A node row's label is its chevron,
-// category glyph and name, and folded the ringed +N it hides; a key row's
-// is its name and its value at the cursor. Their folds are the shown
-// tree's (focus.js: one fold set for the canvas, the rows and the tree
-// map); a fold asked for here goes to timeline.js's hooks. A selection's
-// row (app.js has opened the folds above it) scrolls into view, once
-// (reveal). What they show at the cursor: the selected row,
-// a selected key's writers and readers outlined, a node hovered elsewhere
-// outlined, each folded row's ring in its worst status.
+// category glyph and name, and folded the ringed +N it hides; a pill's
+// row (a run of hidden siblings) is its ringed ⋯ N and its nodes' names;
+// a key row's is its name and its value at the cursor. They draw the
+// shown tree (focus.js: one shape for the canvas, the rows and the tree
+// map), counting nothing themselves; a fold or a pill's click asked for
+// here goes to timeline.js's hooks. A selection's row (app.js has opened
+// the folds above it) scrolls into view, once (reveal). What they show at
+// the cursor: the selected row, a selected key's writers and readers
+// outlined (a hidden one on its pill's row), a node hovered elsewhere
+// outlined, each folded row's and pill's ring in its worst status and its
+// tooltip (KleinView.foldSummary).
 // See docs/architecture.md, "The Timeline view".
 
 import * as R from "./recording.js";
@@ -18,6 +21,7 @@ import * as V from "./view.js";
 import { same } from "./selection.js";
 import { catMark, icon } from "./icons.js";
 import { renderValue } from "./renderers.js";
+import { formatCount } from "./format.js";
 
 // The panel scrolls the rows under its sticky axis (.tl-head).
 const panel = document.getElementById("tl-panel");
@@ -33,6 +37,9 @@ new ResizeObserver(() => {
 }).observe(panel);
 
 let root = null;                    // the shown tree, as refresh() was last given
+let byId = new Map();               // its nodes (cards and pills) by id
+let built = null;                   // what the rows were built for: {tree, key}
+let builds = 0;
 let rowsKey = null;
 let stateKey = null;
 let valuesKey = null;
@@ -85,9 +92,26 @@ function chevron(item, label) {
     button.title = item.folded ? "Unfold" : "Fold";
 }
 
+// A pill's row label (docs/ui-rules.md §3, "Hidden pill"): the ringed
+// dots and count of the nodes it hides, then their names; its click shows
+// them.
+function pillLabel(item, row) {
+    const label = rowLabel(item);
+    label.title = `${item.hidden} hidden: ${item.names.join(", ")}`;
+    label.appendChild(document.createElement("span")).className = "tl-chevron";
+    row.badge = label.appendChild(document.createElement("span"));
+    row.badge.className = "tl-fold tl-pill";
+    row.badge.dataset.part = "pill";
+    row.badge.innerHTML = `${icon("ellipsis")}<span>${formatCount(item.hidden)}</span>`;
+    label.appendChild(document.createElement("span")).className = "tl-pill-names";
+    label.lastChild.textContent = item.names.join(", ");
+    return label;
+}
+
 // A node's row label: chevron, category glyph, name, and folded the ringed
 // +N it hides.
 function nodeLabel(item, row) {
+    if (item.pill) return pillLabel(item, row);
     const label = rowLabel(item);
     label.title = `${item.type} "${item.name}"` + (item.uid !== null ? ` #${item.uid}` : "");
     chevron(item, label);
@@ -131,6 +155,7 @@ function makeRow(item, header) {
     } else {
         if (item.uid !== null) el.dataset.uid = item.uid;
         if (item.folded) el.dataset.folded = "";
+        if (item.pill) el.dataset.pill = "";
         if (item.context) el.dataset.context = "";
         el.appendChild(nodeLabel(item, row));
     }
@@ -152,22 +177,28 @@ function buildSection(item, parent) {
 
 // The rows for the shown tree (focus.js's; null: none), the segment shown
 // (its keys; null: none) and the search field's filter. Cheap to call on
-// every paint: they are built again only when the tree, a fold, the
-// filter or the keys recorded changed. Returns their key, which changes
-// with them.
+// every paint: they are built again only when the shown tree (a new one
+// for every change of the shape), the filter or the keys recorded
+// changed. Returns their key, which changes with them.
 function refresh(tree, seg, query) {
     root = tree;
-    const folded = folds();
-    const key = [root ? root.id : "", folded.join(","), query,
-                 seg ? `${seg.id}:${seg.bb.keys.size}` : ""].join("|");
-    if (key === rowsKey) return rowsKey;
-    rowsKey = key;
+    const key = `${query}|${seg ? `${seg.id}:${seg.bb.keys.size}` : ""}`;
+    if (built?.tree === tree && built.key === key) return rowsKey;
+    built = { tree, key };
+    rowsKey = String(++builds);
     stateKey = valuesKey = null;
     rowEls = [];
     rowsEl.textContent = "";
-    const sections = root ? R.timelineSections(root, folded, query, keysOf(seg)) : null;
+    byId = new Map();
+    if (root) R.eachNode(root, (node) => byId.set(node.id, node));
+    const sections = root ? R.timelineSections(root, query, keysOf(seg)) : null;
     if (sections) buildSection(sections, rowsEl);
     return rowsKey;
+}
+
+// The layout ids of the nodes a pill's row hides: what its click shows.
+function membersOf(item) {
+    return byId.get(item.id)?.members.map((m) => m.id) || [];
 }
 
 // The rows as built: [{el, track, item, header, …}] in tree order.
@@ -190,14 +221,18 @@ function selectionOf(item) {
 // ------------------------------------------------------------------ //
 // What they show at the cursor
 // ------------------------------------------------------------------ //
-// A selected key's writers (solid) and readers (dashed), outlined.
+// A selected key's writers (solid) and readers (dashed), outlined; a
+// pill's row for the nodes it hides (docs/ui-rules.md §5.3).
 function linkOf(item, links) {
-    if (!links || item.uid === null || item.uid === undefined) return null;
-    return links.writers.has(item.uid) ? "writer" : links.readers.has(item.uid) ? "reader" : null;
+    if (!links || item.key !== undefined) return null;
+    const uids = item.pill ? item.inner : [item.uid];
+    return uids.some((uid) => links.writers.has(uid)) ? "writer"
+        : uids.some((uid) => links.readers.has(uid)) ? "reader" : null;
 }
 
-// The selected row, the outlined ones and each folded row's ring, when
-// the selection, the links or the status changed: {selection, links (a
+// The selected row, the outlined ones and each folded row's and pill's
+// ring and tooltip (KleinView.foldSummary, as on the canvas), when the
+// selection, the links or the status changed: {selection, links (a
 // selected key's {writers, readers} uid sets), status, statusKey}.
 function paintState({ selection, links, status, statusKey }) {
     const key = JSON.stringify([selection, links && [...links.writers], links && [...links.readers]])
@@ -209,7 +244,10 @@ function paintState({ selection, links, status, statusKey }) {
         const link = linkOf(item, links);
         if (link) el.dataset.link = link;
         else delete el.dataset.link;
-        if (badge) badge.dataset.worst = V.foldWorst(item.inner, status);
+        if (!badge) continue;
+        const { worst, title } = V.foldSummary(byId.get(item.id), status);
+        badge.dataset.worst = worst;
+        (item.pill ? badge.parentElement : badge).title = title;
     }
 }
 
@@ -229,9 +267,12 @@ function paintValues(rec, pos) {
 }
 
 // A node hovered elsewhere (its uid, or null): its row outlined
-// (data-hover), as a selected key's writers are.
+// (data-hover), as a selected key's writers are; a hidden one's pill row.
 function hover(uid) {
-    for (const { el, item } of rowEls) el.toggleAttribute("data-hover", uid !== null && item.uid === uid);
+    for (const { el, item } of rowEls) {
+        const on = uid !== null && (item.pill ? item.inner.includes(uid) : item.uid === uid);
+        el.toggleAttribute("data-hover", on);
+    }
 }
 
 // ------------------------------------------------------------------ //
@@ -288,6 +329,6 @@ function scrollTo(ids) {
 }
 
 export {
-    refresh, list, rowOf, selectionOf, paintState, paintValues, hover, folds, revealIds, reveal,
-    takePending, scrollTo,
+    refresh, list, rowOf, selectionOf, membersOf, paintState, paintValues, hover, folds, revealIds,
+    reveal, takePending, scrollTo,
 };

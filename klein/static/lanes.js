@@ -1,8 +1,8 @@
 // lanes.js — the Timeline's lanes as markup (timeline.js puts it into each
 // row's track): a node's soft bars capped in their outcome, its single
-// marks, a folded row's changes below it and a section header's failures
-// inside it (nodeShapes, nodeTrack); a blackboard key's value as a step
-// line with a dot per change (keyTrack). And the inspector's 24 px strips
+// marks, a folded row's or a pill's changes below it and a section
+// header's or a pill's failures inside it (nodeShapes, nodeTrack); a
+// blackboard key's value as a step line with a dot per change (keyTrack). And the inspector's 24 px strips
 // over the same window (inspector.js): a node's row with a pin at each
 // failure (nodeStrip); a key's value as a step sparkline, labelled
 // segments or change ticks (keyStrip). Each shape carries data-shape
@@ -44,12 +44,13 @@ function coloured(shape, s) {
 
 // What a node row's track shows, from the window's marks per uid
 // (KleinView.timelineWindow's per): {own: its own timelineMarks or null,
-// kids: each change below a folded row, fails: each failure inside a
-// section's header (`header`)}, times in µs.
+// kids: each change below a folded row or in a pill's, fails: each failure
+// inside a section's header (`header`) or a pill's row}, times in µs.
 function nodeShapes(item, header, per) {
     const own = item.uid !== null && per.get(item.uid) || null;
     const below = (field) => item.inner.flatMap((uid) => per.get(uid)?.[field] || []);
-    return { own, kids: item.folded ? below("changes") : [], fails: header ? below("failures") : [] };
+    return { own, kids: item.folded || item.pill ? below("changes") : [],
+             fails: header || item.pill ? below("failures") : [] };
 }
 
 // A node row's track as HTML, `shown` from nodeShapes, the window starting

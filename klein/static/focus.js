@@ -211,6 +211,15 @@ function isShown(node, uid) {
     return !node.folded && node.children.some((child) => isShown(child, uid));
 }
 
+// The uids of every node a shown tree's pills hide, in tree order: the
+// Log leaves their rows out.
+function hiddenUids(node, out = []) {
+    if (node.pill) out.push(...node.uids);
+    for (const child of node.children) hiddenUids(child, out);
+    return out;
+}
+
 export {
     empty, knows, meet, fold, unfold, hide, solo, show, reveal, whatRan, all, showsAll, shown, isShown,
+    hiddenUids,
 };

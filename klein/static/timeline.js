@@ -7,11 +7,13 @@
 // step line with a dot per change. The root's runs are faint alternating
 // bands, numbered on the axis.
 //
-// Three parts: the rows and the selection's reveal (rows.js), their folds
-// the shown tree's (focus.js: one fold set; a fold asked for here goes to
-// app.js's fold hook); what is drawn along the axis for the window, tracks, bands
-// and ticks (tracks.js, with lanes.js's markup); and this module, which
-// paints both on every update and the playhead, and holds the gestures. A label's click selects; a bar's click
+// Three parts: the rows and the selection's reveal (rows.js), drawn from
+// the shown tree (focus.js: one shape, its folds and its pills; a fold or
+// a pill's click asked for here goes to app.js's fold and showHidden
+// hooks); what is drawn along the axis for the window, tracks, bands and
+// ticks (tracks.js, with lanes.js's markup); and this module, which paints
+// both on every update and the playhead, and holds the gestures. A label's
+// click selects (a pill's shows its nodes); a bar's click
 // selects and moves the cursor there; a click on an empty lane only moves
 // the cursor; a drag pans, Ctrl+wheel zooms. The search field's filter
 // (app.js passes its query) keeps the rows whose node or subtree name
@@ -46,8 +48,9 @@ const empty = document.getElementById("tl-empty");
 // app.js: move the shared cursor; select a node or a key (`click`: a
 // label's click, which a double-click undoes); put back the selection a
 // double-click's first click replaced; a row hovered (its uid, or null);
-// fold or unfold a node (its layout id).
-let hooks = { seek() {}, select() {}, restoreSelection() {}, hover() {}, fold() {} };
+// fold or unfold a node (its layout id); show the nodes a pill hides
+// (their layout ids).
+let hooks = { seek() {}, select() {}, restoreSelection() {}, hover() {}, fold() {}, showHidden() {} };
 let rec = null;                     // what update() was last given
 let pos = null;
 let root = null;                    // the shown tree (focus.js's)
@@ -219,10 +222,15 @@ lanes.addEventListener("click", (event) => {
 });
 
 // A label's click selects its node or key; its chevron (or +N) folds the
-// rows and never selects.
+// rows and never selects; a pill's row is a container (rules §4.8): its
+// click shows the nodes it hides, and never selects.
 rowsEl.addEventListener("click", (event) => {
     const row = Rows.rowOf(event.target);
     if (!row || !event.target.closest(".tl-label")) return;
+    if (row.item.pill) {
+        if (event.detail < 2) hooks.showHidden(Rows.membersOf(row.item));
+        return;
+    }
     if (event.target.closest(".tl-chevron, .tl-fold")) {
         if (row.item.expandable) toggleFold(row.item.id);
         return;

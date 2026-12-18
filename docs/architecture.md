@@ -409,7 +409,8 @@ that one frame, keeping no clock of its own.
   this file.**
 - **Keys and nodes.** A tree's `bindings` give each `(board, key)` its
   writers (`out`, `inout`) and readers (`in`), outlined on the cards (a
-  hidden node on its outermost folded ancestor). The panel paints on the
+  node folded away on its outermost folded ancestor, a hidden one on its
+  pill; the Timeline's rows and the tree map alike). The panel paints on the
   cards; the canvas tells it of a relayout or a hover through app.js's hooks.
 - **An opened file** opens paused at its first moment, once per session;
   "live" is its end.
@@ -434,8 +435,11 @@ its key, two runs under one parent never share one, and hiding the
 sibling between two runs merges them under the earlier place. The canvas
 builds its hierarchy from the shown tree (a folded node keeps its
 children in `_children`) and counts nothing itself; the Timeline's rows
-and the tree map read the same tree with nothing hidden (they follow the
-folds, not the hides), so folding a node anywhere folds it everywhere. A
+and the tree map read the same tree (a pill is a row, and a pill on the
+map), so folding or hiding a node anywhere does so everywhere. The Log
+leaves out the rows of the nodes the pills hide (`Focus.hiddenUids`), in
+the segments of the cursor's layout only: uids are renumbered between
+trees, so another tree's uid is another node. A
 fold's `+N` is its `below`, a pill's number its `count`, and both are
 ringed in the most urgent status they hide (Failure, Running, Success,
 Skipped); their tooltips are one function's (`KleinView.foldSummary`),
@@ -693,9 +697,15 @@ search field filters the rows and the Log ([Search](#search)).
   `#uid` are its tooltip. The cursor's row and the selected node's rows are
   marked apart; they can differ. With no row: `No matches` (filtered) or
   `Nothing recorded`.
+- **Hidden nodes** ([What the tree shows](#what-the-tree-shows)): the Log
+  leaves out the rows of the nodes the drawn tree's pills hide, in the
+  segments of that layout only (`logRows`' `hidden`; another tree's
+  segments keep every row), and its header says how many of the window's
+  rows it left out, faint after the count (`13  201 hidden`). The steps
+  (↑/↓, the transport) walk what it lists.
 - **The Log's rows** are listed again from the mirror whenever records
-  arrive, eviction drops some, or the filter changes, so an evicted row is
-  never shown. Scrolled up, the top row stays at the top; if eviction
+  arrive, eviction drops some, the filter changes or other nodes are
+  hidden, so an evicted row is never shown. Scrolled up, the top row stays at the top; if eviction
   dropped it, or the window moved past it, the list shows its top
   (`anchorAfter`). Only the rows in view exist, and past 10M px (browsers
   cap an element's height) the scroll range maps linearly onto the rows.
@@ -726,10 +736,13 @@ search field filters the rows and the Log ([Search](#search)).
     (`KleinView.keyLevels`), anything else flat; unset stretches are blank,
     a removal a hollow dot; more than one change per 4 px draws the line
     alone.
-  - **Folds** ([What the tree shows](#what-the-tree-shows)): a folded row carries small grey marks
-    where a hidden node changed, and hides its keys too.
-  - **Filter.** The filter keeps the rows the Log keeps, and keys by name;
-    sections around them stay as dimmed context headers.
+  - **Folds and pills** ([What the tree shows](#what-the-tree-shows)): the
+    rows draw the shown tree. A folded row carries small grey marks where a
+    node under it changed, and hides its keys too. A pill is one row where
+    its nodes would be: its ringed `⋯ N` and their names, its lane the
+    changes and failures of the nodes it hides; its click shows them.
+  - **Filter.** The filter keeps the rows the Log keeps (so no pill), and
+    keys by name; sections around them stay as dimmed context headers.
   - **Bars** (`timelineWindow`, `timelineMarks`), over the window, for
     every segment of the drawn tree in it (a resume after an outage is the
     same tree): a soft bar per RUNNING span, filled in the colour of the
@@ -750,6 +763,13 @@ search field filters the rows and the Log ([Search](#search)).
   - **The playhead** pauses the cursor at a time to the µs,
     `pause(seg, seqAtTime(seg, t), t)`, so it stays under the pointer
     between transitions.
+- **The tree map** draws the same shown tree as a dot per node: a folded
+  dot carries its `+N`, a pill is a small `⋯ N` where its dots would be;
+  both ringed and titled by `foldSummary`, and their click folds or shows
+  as the canvas's. The uids under a fold or in a pill stand in on it, for
+  a hover, a key's writers and readers and the running path (lit into a
+  pill while a node in it runs). It is laid out again for each new shown
+  tree (every change of the shape) and size, never as the robot runs.
 
 ## Keys
 

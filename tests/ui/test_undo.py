@@ -3,9 +3,12 @@
 map, S, H, the inspector's Solo and Hide, a pill's click, All and what a
 selection reveals are one step each; R, F, selecting and time record none;
 an undo that folds or hides the selection away clears it; in the search
-field Ctrl+Z is the field's. The pills drawn say what the shown tree says.
+field Ctrl+Z is the field's. The pills drawn say what the shown tree says,
+on the canvas, the Timeline's rows and the tree map alike, and the Log
+leaves out the hidden nodes' rows; a hidden writer outlines its pill.
 And across a robot's changing tree: looking at an older tree keeps the
-steps, a new tree drops them.
+steps, a new tree drops them, and the Log leaves out a hidden uid in its
+own tree's segments only.
 """
 from tests.ui import FOLD, FOLD_MARKERS, TOGGLE_BOX, DashboardCase
 
@@ -15,6 +18,23 @@ FOLDS = """() => { const out = [];
   KleinRecording.eachNode(rootNodeSnapshot.data, n => { if (n.folded) out.push(n.uid); });
   return out; }"""
 
+# The Log against the shown tree, in one task: how many rows its whole
+# list holds and how many it should (every recorded transition but those
+# of a node a pill hides, in the segments of the cursor's tree), how many
+# of those left out lie in the window, and what its header says.
+LOG_HIDDEN = """() => {
+  const rec = shownRecording(), pos = KleinTimeline.debug().pos, w = KleinWindow.get();
+  const layout = rec.segment(pos.seg).layoutId, hidden = new Set();
+  KleinRecording.eachNode(shownTree, n => { if (n.pill) n.uids.forEach(u => hidden.add(u)); });
+  const all = KleinRecording.logRows(rec, ''), log = KleinLog.debugRows();
+  let listed = 0, left = 0;
+  for (let i = 0; i < all.count; i++) {
+    const r = all.at(i);
+    if (!hidden.has(r.uid) || rec.segment(r.seg).layoutId !== layout) listed++;
+    else if (r.t >= w.t0 && r.t <= w.t1) left++;
+  }
+  return { rows: log.count, listed, left, said: log.hidden };
+}"""
 UNDO, REDO, REDO_Y = "Control+z", "Control+Shift+z", "Control+y"
 # Whether the page acted on a Ctrl+Z (a press with nothing to do is left to
 # the browser, not preventDefaulted).
@@ -60,6 +80,76 @@ class UndoTest(DashboardCase):
             self.assertIsNotNone(p["drawn"], f"pill {p['uids']} drawn")
             self.assertEqual(p["drawn"]["count"], str(p["count"]), f"pill {p['uids']}'s count")
         return [(p["uids"], p["count"]) for p in read["pills"]]
+
+    def everywhere(self):
+        """The pills as every view draws them, once they agree, in tree
+        order as (the uids each hides, its count): the canvas's (pills),
+        the Timeline's pill rows and the tree map's, each with the shown
+        tree's key and count; and the Log lists no row of a hidden node in
+        the drawn tree's segments, its header counting those left out of
+        the window. Read in the Timeline view, paused."""
+        pills = self.pills()
+        model = {p["id"]: (p["uids"], p["count"]) for p in self.browser.pills()["pills"]}
+        rows = {r["id"]: r["fold"] for r in self.browser.timeline_rows() if r["pill"]}
+        self.assertEqual(rows, {i: str(n) for i, (_u, n) in model.items()}, "the Timeline's pill rows")
+        drawn = {p["id"]: (p["uids"], int(p["count"])) for p in self.browser.treemap()["pills"]}
+        self.assertEqual(drawn, model, "the tree map's pills")
+        log = self.page.evaluate(LOG_HIDDEN)
+        self.assertEqual(log["listed"], log["rows"], "the Log leaves out the hidden nodes' rows")
+        self.assertEqual(log["said"], f"{log['left']} hidden" if log["left"] else "", "the Log's count")
+        return pills
+
+    def pill_id(self, uids):
+        return next(p["id"] for p in self.browser.pills()["pills"] if p["uids"] == uids)
+
+    def test_the_timeline_view_draws_the_shape_and_its_pills_click_as_the_canvas(self):
+        """In the Timeline view H, S and the inspector's Hide change the
+        canvas, the rows, the map and the Log at once; a pill row's click
+        and a map pill's click show their nodes as the canvas's pill does,
+        one undo step each, back to nothing hidden."""
+        b = self.browser
+        b.wait_for_nodes(1)
+        b.key(" ")
+        self.page.wait_for_function("clock.mode === 'paused'")
+        b.view("timeline")
+        b.select(PASS_THROUGH)
+        self.press("h")
+        hidden = [([PASS_THROUGH], 1)]
+        self.assertEqual(self.everywhere(), hidden)
+        b.select(PICKLOCK)
+        self.page.click("#insp-solo")
+        soloed = [([SCRIPT, UPDATE_POSITION], 2), ([INVERTER, IS_DOOR_CLOSED], 2), ([OPEN_DOOR], 1),
+                  ([SMASH_DOOR], 1), ([PASS_THROUGH], 1)]
+        self.assertEqual(self.everywhere(), soloed)
+        b.click_row(self.pill_id([SCRIPT, UPDATE_POSITION]), "pill")
+        self.assertEqual(self.everywhere(), soloed[1:], "the row's pill: its nodes shown")
+        b.click_map(self.pill_id([OPEN_DOOR]))
+        self.assertEqual(self.everywhere(), soloed[1:2] + soloed[3:], "the map's pill")
+        self.assertEqual(b.selection(), {"kind": "node", "uid": PICKLOCK}, "a pill selects nothing")
+        for want in (soloed[1:], soloed, hidden, []):
+            self.press(UNDO)
+            self.assertEqual(self.everywhere(), want)
+
+    def test_a_hidden_writer_outlines_its_pill_in_every_view(self):
+        """UpdatePosition writes a key: hidden, the key selected outlines
+        its pill on the canvas, its pill row and the map's pill, as a
+        folded writer outlines its +N card (rules §5.3)."""
+        b = self.browser
+        b.wait_for_nodes(1)
+        board, key = self.page.evaluate(
+            f"() => {{ const w = KleinTree.nodeByUid({UPDATE_POSITION}).data.bindings.find(x => x.dir !== 'in');"
+            " return [w.board, w.key]; }")
+        b.select(UPDATE_POSITION)
+        self.press("h")
+        b.view("timeline")
+        b.click_row((board, key))
+        self.assertEqual(b.selection(), {"kind": "key", "board": board, "key": key})
+        pill = next(p for p in b.pills()["pills"] if UPDATE_POSITION in p["uids"])
+        self.assertEqual(pill["drawn"]["link"], "write", "the canvas's pill")
+        row = next(r for r in b.timeline_rows() if r["id"] == pill["id"])
+        self.assertEqual(row["link"], "writer", "its row")
+        dot = next(p for p in b.treemap()["pills"] if p["id"] == pill["id"])
+        self.assertEqual(dot["link"], "writer", "the map's pill")
 
     def test_s_h_the_inspectors_solo_and_hide_and_a_pills_click_are_one_step_each(self):
         """H and the inspector's Hide hide the selection (and clear it); the
@@ -305,3 +395,41 @@ class UndoAcrossTreesTest(DashboardCase):
         now = self.folds()
         self.assertFalse(self.page.evaluate(CTRL_Z_ACTED), "a new tree: nothing to undo")
         self.assertEqual(self.folds(), now)
+
+    def test_the_log_leaves_out_a_hidden_uid_in_its_own_trees_segments_only(self):
+        """The renumbered barista's uids are not the earlier trees': hiding
+        its uid 14 leaves that node's rows out of the Log and keeps uid 14's
+        rows of a tree before it."""
+        b = self.browser
+        b.open(wait_nodes=1)
+        b.wait_connected()
+        renumbered = "() => KleinTree.nodeByUid(4)?.data.name === 'LidClosed'"
+        self.assertFalse(self.page.evaluate(renumbered), "a tree before the renumbered one")
+        self.wait_for_rows_of(14)                   # recorded in a tree before it
+        for _ in range(8):
+            if self.page.evaluate(renumbered):
+                break
+            self.swap()
+        self.assertTrue(self.page.evaluate(renumbered), "the renumbered barista")
+        self.wait_for_rows_of(14)
+        b.select(14)
+        self.press("h")
+        log = self.log_rows()
+        mine = self.page.evaluate("() => shownRecording().segment(KleinTimeline.debug().pos.seg).layoutId")
+        self.assertFalse([s for s, u, lay in log if u == 14 and lay == mine], "its rows left out")
+        self.assertTrue([s for s, u, lay in log if u == 14 and lay != mine], "the earlier trees' kept")
+
+    def log_rows(self):
+        """The Log's whole list: (segment, uid, the segment's layoutId) per row."""
+        self.browser.next_frame()
+        return [tuple(r) for r in self.page.evaluate(
+            "() => { const d = KleinLog.debugRows(), rec = shownRecording();"
+            " return d.keys.map(([s], i) => [s, d.uids[i], rec.segment(s).layoutId]); }")]
+
+    def wait_for_rows_of(self, uid):
+        """Until the Log lists a row of ``uid`` in the drawn tree's segments."""
+        self.page.wait_for_function(
+            "(u) => { const d = KleinLog.debugRows(), rec = shownRecording(),"
+            " now = rec.segment(KleinTimeline.debug().pos.seg).layoutId;"
+            " return d.uids.some((x, i) => x === u && rec.segment(d.keys[i][0]).layoutId === now); }",
+            arg=uid, timeout=10000)

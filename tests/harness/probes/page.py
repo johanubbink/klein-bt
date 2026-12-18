@@ -90,9 +90,11 @@ _READ_PILLS = """
     if (n.pill) model.push({ id: n.id, uids: n.uids, count: n.count }); });
   const drawn = Object.fromEntries([...document.querySelectorAll("#canvas g.node.pill")].map((g) => {
     const hits = g.querySelector(".fold-hits");
+    const link = g.querySelector(".node-link").classList;
     return [g.__data__.data.id, { count: g.querySelector(".fold-count").textContent,
       title: g.querySelector("title").textContent, hits: getComputedStyle(hits).display !== "none",
-      preview: g.hasAttribute("data-preview"), box: g.querySelector(".fold-pill").getBoundingClientRect().toJSON() }];
+      preview: g.hasAttribute("data-preview"), box: g.querySelector(".fold-pill").getBoundingClientRect().toJSON(),
+      link: link.contains("write") ? "write" : link.contains("read") ? "read" : null }];
   }));
   return { model, drawn };
 }
@@ -220,14 +222,16 @@ GO_SHOWN = "['go-live', 'go-end'].includes(document.getElementById('tr-live').da
 # The Timeline's rows as listed, from their data hooks: a node's (uid) or a
 # key's (board, key), its id, whether it is a section's header, kept only
 # for the rows under it (the filter), folded, a container (its chevron), its
-# +N and that ring's status, selected, and a selected key's link to it.
+# +N (a pill's row, ``pill``: its ⋯ N's count) and that ring's status, the
+# label's tooltip, selected, and a selected key's link to it.
 _TIMELINE_ROWS = """() => [...document.querySelectorAll('#tl-rows .tl-row')].map(r => {
-  const fold = r.querySelector('[data-part=fold]');
+  const fold = r.querySelector('[data-part=fold]') || r.querySelector('[data-part=pill]');
   return { id: r.dataset.id, uid: r.dataset.uid === undefined ? null : Number(r.dataset.uid),
            board: r.dataset.board ?? null, key: r.dataset.key ?? null,
            header: r.hasAttribute('data-header'), context: r.hasAttribute('data-context'),
            folded: r.hasAttribute('data-folded'), expandable: !!r.querySelector('[data-part=chevron]'),
            fold: fold ? fold.textContent : null, worst: fold ? fold.dataset.worst : null,
+           pill: r.hasAttribute('data-pill'), title: r.querySelector('.tl-label').title,
            selected: r.hasAttribute('data-selected'), link: r.dataset.link ?? null,
            hover: r.hasAttribute('data-hover') };
 })"""

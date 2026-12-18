@@ -1,17 +1,21 @@
 // treemap.js — the tree map, the Timeline view's top right pane, beside the
 // Log (docs/ui-rules.md §3 rows 16 and 18): the drawn tree as a dot and a
 // name per node, in the Layout setting's orientation, fitted to the pane
-// (left of the inspector while it is docked there), with the one fold set
-// (the shown tree's, focus.js): a folded node's dot carries its +N pill,
-// ringed in the most urgent status it hides. Each dot is the node's status mark at the
-// cursor, the selection ringed, a selected key's writers and readers
-// outlined (solid, dashed), and the edges into Running nodes lit
-// (KleinView.runningPath). Names sit beside, above or below their dot where they
-// are clear of every dot, pill, edge and other name (the root's and the
-// SubTree nodes' first, then the leaves'), placed once per tree, fold and
-// size, so nothing moves as the robot runs; the selected node's name
-// always shows. A dot's click selects its node, a pill's unfolds it, a dot
-// hovered outlines its Timeline row (app.js's hooks). app.js calls
+// (left of the inspector while it is docked there), drawing the shown tree
+// (focus.js: one shape, counted there): a folded node's dot carries its +N
+// pill, and a run of hidden siblings is a ⋯ N pill where their dots would
+// be, a dashed edge into it; both ringed in the most urgent status they
+// hide, their tooltips KleinView.foldSummary's. Each dot is the node's
+// status mark at the cursor, the selection ringed, a selected key's
+// writers and readers outlined (solid, dashed; a hidden one on what stands
+// for it), and the edges into Running nodes lit, a pill's when a node in
+// it runs (KleinView.runningPath). Names sit beside, above or below their
+// dot where they are clear of every dot, pill, edge and other name (the
+// root's and the SubTree nodes' first, then the leaves'), placed once per
+// shown tree and size, so nothing moves as the robot runs; the selected
+// node's name always shows. A dot's click selects its node, a +N's unfolds
+// it, a ⋯ N's shows its nodes, a dot hovered outlines its Timeline row
+// (app.js's hooks). app.js calls
 // KleinTreemap.update on every render; it paints only while the Timeline
 // view is shown.
 // See docs/architecture.md, "The Timeline view".
@@ -21,6 +25,7 @@ import * as KleinViews from "./views.js";
 import { nameFilter } from "./search.js";
 import * as R from "./recording.js";
 import { statusBody, statusWord } from "./icons.js";
+import * as KleinFormat from "./format.js";
 
 const PAD = 18;                     // px round the drawing
 const BAND = 32;                    // px: the search field's band, which no name enters
@@ -38,9 +43,10 @@ const el = document.getElementById("tl-map");
 const ruler = document.createElement("canvas").getContext("2d");
 
 // app.js: select a dot's node, a dot hovered (its uid, or null; the
-// selection's gestures, app.js's one set), and fold or unfold a node (its
-// layout id: a pill's click).
-let hooks = { select() {}, hover() {}, fold() {} };
+// selection's gestures, app.js's one set), fold or unfold a node (its
+// layout id: a +N's click), and show the nodes a ⋯ N pill hides (their
+// layout ids).
+let hooks = { select() {}, hover() {}, fold() {}, showHidden() {} };
 let geometry = null;                // the tree laid out: {key, nodes, byUid, standIn, height}
 let painted = {};                   // uid -> the status key last painted
 let litKey = null;
@@ -72,7 +78,7 @@ function layout(tree, folded, orientation, width, maxHeight) {
     const nodes = root.descendants().map((d) => {
         const [x, y] = at(d.b, d.depth);
         const fold = folded.has(d.data.id) && d.data.children?.length ? d.data : null;
-        return { d, x, y, uid: d.data.uid ?? null, id: d.data.id, fold };
+        return { d, x, y, uid: d.data.uid ?? null, id: d.data.id, fold, hidden: d.data.pill ? d.data : null };
     });
     const height = Math.ceil(Math.max(...nodes.map((n) => n.y)) + PAD);
     return { nodes, height, width };
@@ -110,6 +116,7 @@ function tries(n, width, mapWidth) {
 // Which names to place, most wanted first: the root's, the SubTree nodes',
 // then the leaves' (a big tree: only the first two).
 function labelOrder(nodes) {
+    nodes = nodes.filter((n) => !n.hidden);
     const rank = (n) => (!n.d.parent ? 0 : n.d.data.is_subtree_root ? 1 : n.d.children ? 9 : 2);
     const most = nodes.length > MAX_LABELLED ? 1 : 2;
     return nodes.map((n) => [rank(n), n]).filter(([r]) => r <= most)
@@ -146,18 +153,12 @@ function textEl(n, parent) {
     return t;
 }
 
-// How many nodes lie under a layout node.
-function countBelow(node) {
-    let n = 0;
-    for (const child of node.children || []) n += 1 + countBelow(child);
-    return n;
-}
-
 // A folded node's pill, beyond its dot along the depth axis (below it
-// vertical, right of it horizontal): its +N, and its box as an obstacle.
-// Hidden uids stand in for the dot (standIn: hover, selection).
+// vertical, right of it horizontal): its +N (the shown tree's `below`),
+// and its box as an obstacle. The uids under it, a ⋯ N's inside included,
+// stand in for the dot (standIn: hover, selection, links).
 function pill(n, vertical, parent, standIn) {
-    const text = V.foldCount(countBelow(n.fold));
+    const text = V.foldCount(n.fold.below);
     const w = Math.ceil(textWidth(text)) + PILL.pad;
     const x = vertical ? -w / 2 : DOT + PILL.gap;
     const y = vertical ? DOT + PILL.gap : -PILL.h / 2;
@@ -165,10 +166,39 @@ function pill(n, vertical, parent, standIn) {
     n.pill.dataset.id = n.id;
     svgEl("rect", { width: w, height: PILL.h, rx: PILL.h / 2 }, n.pill);
     svgEl("text", { x: w / 2, y: PILL.h / 2 + 0.5 }, n.pill).textContent = text;
-    svgEl("title", {}, n.pill).textContent = `${text} hidden · Unfold`;
+    n.pillTitle = svgEl("title", {}, n.pill);
     n.pillText = text;
-    R.eachNode(n.fold, (d) => { if (d !== n.fold && d.uid !== undefined) standIn.set(d.uid, n); });
+    R.eachNode(n.fold, (d) => {
+        if (d.pill) for (const uid of d.uids) standIn.set(uid, n);
+        else if (d !== n.fold && d.uid !== undefined) standIn.set(d.uid, n);
+    });
     return [n.x + x, n.y + y, n.x + x + w, n.y + y + PILL.h];
+}
+
+// A ⋯ N pill (focus.js's: a run of hidden siblings) where its dots would
+// be, centred on its place: three dots and the count of the nodes it
+// hides, ringed (paintStatus); an outline round it for hover and links,
+// as a dot's. The uids it hides stand in on it. Its box, as an obstacle.
+const DOTS = { x: 6, gap: 3.5, r: 1, pad: 23 };
+
+function hiddenPill(n, parent, standIn) {
+    const text = KleinFormat.formatCount(n.hidden.count);
+    const w = Math.ceil(textWidth(text)) + DOTS.pad;
+    n.el = svgEl("g", { class: "tm-node tm-pill", "data-part": "pill",
+                        transform: `translate(${n.x} ${n.y})` }, parent);
+    n.el.dataset.id = n.id;
+    svgEl("rect", { class: "tm-hit", x: -w / 2 - 3, y: -PILL.h / 2 - 3, width: w + 6, height: PILL.h + 6,
+                    rx: PILL.h / 2 + 3 }, n.el);
+    svgEl("rect", { class: "tm-pill-body", x: -w / 2, y: -PILL.h / 2, width: w, height: PILL.h,
+                    rx: PILL.h / 2 }, n.el);
+    for (let i = 0; i < 3; i++) {
+        svgEl("circle", { class: "tm-pill-dot", cx: -w / 2 + DOTS.x + i * DOTS.gap, cy: 0, r: DOTS.r }, n.el);
+    }
+    svgEl("text", { class: "tm-pill-count", x: -w / 2 + DOTS.x + 2 * DOTS.gap + 4, y: 0.5 }, n.el)
+        .textContent = text;
+    n.title = svgEl("title", {}, n.el);
+    for (const uid of n.hidden.uids) standIn.set(uid, n);
+    return [n.x - w / 2, n.y - PILL.h / 2, n.x + w / 2, n.y + PILL.h / 2];
 }
 
 // The drawing for a new tree, fold, orientation or size: edges, dots,
@@ -185,12 +215,16 @@ function build(tree, folded, orientation, width, maxHeight) {
     for (const n of g.nodes) {
         if (!n.d.parent) continue;
         const e = edge(byNode.get(n.d.parent), n, vertical);
-        g.edges.set(n.id, svgEl("path", { d: e.d, class: "tm-link" }, edges));
+        g.edges.set(n.id, svgEl("path", { d: e.d, class: n.hidden ? "tm-link to-pill" : "tm-link" }, edges));
         if (g.nodes.length <= MAX_LABELLED) obstacles.push(...e.points.map(([x, y]) => box(x, y, 2)));
     }
     g.byUid = new Map();
     g.standIn = new Map();
     for (const n of g.nodes) {
+        if (n.hidden) {
+            obstacles.push(hiddenPill(n, dots, g.standIn));
+            continue;
+        }
         n.el = svgEl("g", { class: "tm-node", transform: `translate(${n.x} ${n.y})` }, dots);
         if (n.uid !== null) {
             n.el.dataset.uid = n.uid;
@@ -209,11 +243,16 @@ function build(tree, folded, orientation, width, maxHeight) {
     return g;
 }
 
-// Each dot's status mark and tooltip, where its status changed; each pill's
-// ring, the most urgent status it hides.
+// Each dot's status mark and tooltip, where its status changed; each
+// pill's ring, the most urgent status it hides, and its tooltip
+// (KleinView.foldSummary, as on the canvas).
 function paintStatus(status) {
     for (const n of geometry.nodes) {
-        if (n.pill) n.pill.dataset.worst = V.foldSummary(n.fold, status).worst;
+        if (n.hidden) {
+            paintSummary(n.el, n.title, n.hidden, status);
+            continue;
+        }
+        if (n.pill) paintSummary(n.pill, n.pillTitle, n.fold, status);
         const entry = n.uid === null ? null : status[n.uid];
         const s = entry?.status || "IDLE", from = entry?.from || null;
         const key = `${s}:${from}`;
@@ -225,6 +264,12 @@ function paintStatus(status) {
         n.mark.innerHTML = statusBody(s, from);
         n.title.textContent = `${n.d.data.name} · ${statusWord(s, from)}`;
     }
+}
+
+function paintSummary(el, title, node, status) {
+    const sum = V.foldSummary(node, status);
+    el.dataset.worst = sum.worst;
+    if (title.textContent !== sum.title) title.textContent = sum.title;
 }
 
 // The edges into Running nodes, lit.
@@ -246,7 +291,7 @@ function paintSelection(uid) {
     geometry.extra?.el.remove();
     geometry.extra = null;
     for (const n of geometry.nodes) {
-        n.el.toggleAttribute("data-selected", n.uid === uid);
+        n.el.toggleAttribute("data-selected", uid !== null && n.uid === uid);
         if (n.text) {
             n.text.classList.remove("sel");
             n.text.style.visibility = "";
@@ -273,21 +318,25 @@ function paintSelection(uid) {
     }
 }
 
-// A selected key's writers (solid) and readers (dashed).
+// A selected key's writers (solid) and readers (dashed), each on its dot
+// or what stands for it (a folded dot, a ⋯ N: docs/ui-rules.md §5.3).
 function paintLinks(links) {
     const key = links ? `${[...links.writers]}|${[...links.readers]}` : "";
     if (key === linkKey) return;
     linkKey = key;
+    const roles = new Map();
+    const shown = (uid) => geometry.byUid.get(uid) || geometry.standIn.get(uid);
+    for (const uid of links?.readers || []) roles.set(shown(uid), "reader");
+    for (const uid of links?.writers || []) roles.set(shown(uid), "writer");      // wins
     for (const n of geometry.nodes) {
-        const kind = !links ? null : links.writers.has(n.uid) ? "writer"
-            : links.readers.has(n.uid) ? "reader" : null;
+        const kind = roles.get(n);
         if (kind) n.el.setAttribute("data-link", kind);
         else n.el.removeAttribute("data-link");
     }
 }
 
 // The filter: the nodes it doesn't keep (by their name or subtree name, as
-// the rows), at 35 %.
+// the rows), at 35 %; a ⋯ N too (the rows list no pill under a filter).
 function paintFilter(tree, query) {
     if (query === dimKey) return;
     dimKey = query;
@@ -300,9 +349,10 @@ function paintFilter(tree, query) {
 }
 
 // What the map shows, from app.js's render(): the shown tree (focus.js's,
-// with its folds; null before one), and {status, selected (a uid or
-// null), links (a selected key's {writers, readers} uid sets, or null),
-// query, orientation}. The pane hidden (the top folded), nothing.
+// with its folds and pills, a new one for every change of the shape; null
+// before one), and {status, selected (a uid or null), links (a selected
+// key's {writers, readers} uid sets, or null), query, orientation}. The
+// pane hidden (the top folded), nothing.
 let last = null;                    // update's arguments, for a resize (below)
 
 function update(tree, context) {
@@ -317,10 +367,10 @@ function update(tree, context) {
     const width = el.clientWidth, maxHeight = el.clientHeight;
     if (!width || !maxHeight) return;
     const folded = R.foldedIds(tree);
-    const key = `${tree.id}|${folded}|${orientation}|${width}|${maxHeight}`;
-    if (!geometry || geometry.key !== key) {
+    const key = `${orientation}|${width}|${maxHeight}`;
+    if (!geometry || geometry.tree !== tree || geometry.key !== key) {
         geometry = build(tree, new Set(folded), orientation, width, maxHeight);
-        geometry.key = key;
+        Object.assign(geometry, { tree, key });
         painted = {};
         litKey = selKey = linkKey = dimKey = null;
     }
@@ -343,8 +393,15 @@ function hover(uid) {
     for (const m of geometry.nodes) m.el.classList.toggle("hov", m === n);
 }
 
-// A dot's click selects its node; a pill's unfolds it and never selects.
+// A dot's click selects its node; a +N's unfolds it and a ⋯ N's shows its
+// nodes, and neither selects.
 el.addEventListener("click", (event) => {
+    const hidden = event.target.closest(".tm-pill");
+    if (hidden) {
+        const n = geometry.nodes.find((m) => m.id === hidden.dataset.id);
+        hooks.showHidden(n.hidden.members.map((m) => m.id));
+        return;
+    }
     const fold = event.target.closest(".tm-fold");
     if (fold) {
         hooks.fold(fold.dataset.id);
@@ -362,12 +419,18 @@ el.addEventListener("mouseleave", () => hooks.hover(null));
 
 // For the tests: every dot as drawn ({uid, x, y, status, from, selected,
 // link, hover, dim, label: its name shown or null, fold: its pill's +N or
-// null, worst: that pill's ring}), the lit edges' child ids and the
-// drawing's box.
+// null, worst: that pill's ring}), every ⋯ N ({id, uids, count: what it
+// says, x, y, worst, title, link, hover, dim}), the lit edges' child ids
+// and the drawing's box.
 function debug() {
     if (!geometry) return null;
     const b = el.getBoundingClientRect();
-    const nodes = geometry.nodes.map((n) => {
+    const flags = (n) => ({ link: n.el.getAttribute("data-link"), hover: n.el.classList.contains("hov"),
+                            dim: n.el.classList.contains("dim") });
+    const pills = geometry.nodes.filter((n) => n.hidden).map((n) => ({
+        id: n.id, uids: n.hidden.uids, count: n.el.querySelector(".tm-pill-count").textContent,
+        x: b.left + n.x, y: b.top + n.y, worst: n.el.dataset.worst, title: n.title.textContent, ...flags(n) }));
+    const nodes = geometry.nodes.filter((n) => !n.hidden).map((n) => {
         const text = n.text && n.text.style.visibility !== "hidden" ? n.text
             : geometry.extra?.uid === n.uid ? geometry.extra.el : null;
         return { uid: n.uid, id: n.id, x: b.left + n.x, y: b.top + n.y,
@@ -378,7 +441,7 @@ function debug() {
                  worst: n.pill ? n.pill.dataset.worst : null };
     });
     const lit = [...geometry.edges].filter(([, p]) => p.classList.contains("run")).map(([id]) => id);
-    return { nodes, lit, box: { left: b.left, top: b.top, width: b.width, height: geometry.height } };
+    return { nodes, pills, lit, box: { left: b.left, top: b.top, width: b.width, height: geometry.height } };
 }
 
 // app.js gives its hooks (above).

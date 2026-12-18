@@ -318,15 +318,20 @@ function appendCards(nodeEnter) {
 // their place among the cards, 22 px high (a row), three dots and the
 // count of nodes it hides; the fold toggle's +N pill in look (its
 // .fold-pill, .fold-count and .fold-hits, canvas.css), ringed and pulsing
-// by the same rule (paintFolds). Its tooltip names what it hides.
+// by the same rule (paintFolds). Its tooltip names what it hides. Behind
+// it, a key's writer or reader it hides outlines it (.node-link, as a
+// card's; the blackboard panel paints it).
 const HIDDEN_H = 22;
 const DOTS = 12;
 const DOTS_X = 8;               // from the pill's left edge
 const COUNT_GAP = 3;            // between the dots and the count
 const PILL_RIGHT = 9;           // after the count
+const PILL_LINK = 3;            // the outline's gap round the pill
 
 function appendPills(pills) {
     pills.append("title");
+    pills.append("rect").attr("class", "node-link").attr("height", HIDDEN_H + 2 * PILL_LINK)
+        .attr("rx", HIDDEN_H / 2 + PILL_LINK);
     pills.append("rect").attr("class", "fold-pill").attr("height", HIDDEN_H).attr("rx", HIDDEN_H / 2);
     pills.append("g").attr("class", "pill-dots").html(KleinIcons.icon("ellipsis"));
     pills.append("text").attr("class", "fold-count");
@@ -338,6 +343,8 @@ function placePills(pills) {
     const left = (d) => -d.w / 2;
     const countX = (d) => left(d) + DOTS_X + DOTS + COUNT_GAP;
     pills.select(".fold-pill").attr("x", left).attr("y", -HIDDEN_H / 2).attr("width", d => d.w);
+    pills.select(".node-link").attr("x", d => left(d) - PILL_LINK).attr("y", -HIDDEN_H / 2 - PILL_LINK)
+        .attr("width", d => d.w + 2 * PILL_LINK);
     pills.select(".pill-dots svg").attr("x", d => left(d) + DOTS_X).attr("y", -DOTS / 2)
         .attr("width", DOTS).attr("height", DOTS);
     pills.select(".fold-count").attr("x", countX).attr("y", 0.5)
@@ -613,10 +620,10 @@ function hierarchy() {
     return rootNodeSnapshot;
 }
 
-// The cards on the canvas (not the pills): a d3 selection of g.node, each
-// bound to its hierarchy node.
+// The cards on the canvas and the pills: a d3 selection of g.node, each
+// bound to its hierarchy node (shownCard: what stands for a node).
 function cards() {
-    return gNodes.selectAll("g.node:not(.pill)");
+    return gNodes.selectAll("g.node");
 }
 
 // ------------------------------------------------------------------ //
@@ -873,15 +880,15 @@ function runningFrontier(statusMap = lastStatusMap) {
 // for what runs inside it. A finished tree has no frontier, so go to where
 // it last had one; a tree that has never run has nothing truer to show
 // than the whole tree. With the Timeline view shown, the hidden canvas's
-// camera stays as it is: the same nodes' rows are scrolled into view (the
-// Timeline has no pills: a pill's, its nodes').
+// camera stays as it is: the rows of the same cards and pills (one shown
+// tree) are scrolled into view.
 function focusAction() {
     if (!rootNodeSnapshot) return;
     let frontier = runningFrontier();
     if (!frontier.length) frontier = runningFrontier(lastActiveStatusMap);
     const shown = [...new Set(frontier.map(standIn))];      // one card can stand for several
     if (!hooks.canvasShown()) {
-        hooks.revealRows(shown.flatMap(node => (node.data.pill ? node.data.members : [node.data]).map(n => n.id)));
+        hooks.revealRows(shown.map(node => node.data.id));
         return;
     }
     if (!shown.length) {

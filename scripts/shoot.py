@@ -34,6 +34,7 @@ LAYOUT = "horizontal"           # settings.js's klein.layout: the barista's card
 # The barista's nodes, by uid (klein/mock_barista.py).
 BREW, MILK, SERVE = 31, 44, 54
 PILL = "#canvas g.node.pill"
+PILL_ROW = "#tl-rows .tl-row[data-pill] .tl-label"
 
 # Each state: its name and its actions, in turn: ("select", uid), ("key",
 # a press), ("click", a selector), ("type", text) or ("hover", a selector).
@@ -45,6 +46,10 @@ STATES = [
     ("all", HIDE_TWO + [("click", "#focus-all")]),
     ("search-in-pill", [("select", MILK), ("key", "h"), ("click", "#find-input"),
                         ("type", "steamwand"), ("key", "ArrowDown")]),
+    # The Timeline view: the pill rows, the tree map's pills, the Log's hidden count.
+    ("timeline-pill", HIDE_TWO + [("key", "2")]),
+    ("timeline-pill-hover", HIDE_TWO + [("key", "2"), ("hover", PILL_ROW)]),
+    ("timeline-solo", [("select", BREW), ("key", "s"), ("key", "2")]),
 ]
 
 

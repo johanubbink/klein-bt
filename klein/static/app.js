@@ -113,13 +113,14 @@ KleinBar.connect({ seek, selectFailing: (f) => selectIn(f.segId, f.uid), stepRow
 // Every view that selects gets the selection's gestures (gestures): the
 // Timeline (a label, a bar), the tree map (a dot), the Log (a row), the
 // canvas (a card), the Blackboard panel (a key row) and the inspector (a
-// writer, a reader, its path). The folds are one set, the shape's (below):
+// writer, a reader, its path). What the tree shows is one shape (below):
 // the canvas, the Timeline's rows and the tree map fold through it (fold,
-// by layout id); the canvas's pills show what they hide through it too.
+// by layout id), and their pills show what they hide through it
+// (showHidden, the layout ids), each one step.
 const fold = (id) => commit(Focus.fold(shape, drawnTree, id));
 const showHidden = (ids) => commit(Focus.show(shape, ids), { bring: ids });
-KleinTimeline.connect({ seek, ...gestures("timeline"), fold });
-KleinTreemap.connect({ ...gestures("treemap"), fold });
+KleinTimeline.connect({ seek, ...gestures("timeline"), fold, showHidden });
+KleinTreemap.connect({ ...gestures("treemap"), fold, showHidden });
 KleinLog.connect({ ...gestures("log"), pick: KleinBar.goTo });
 // The canvas asks whether it is the view shown (F moves its camera only
 // then), scrolls the Timeline on F, tells the blackboard panel when its
@@ -174,10 +175,10 @@ KleinInspector.connect({
 // ------------------------------------------------------------------ //
 // What the tree shows — one shape (focus.js), held like the selection
 // ------------------------------------------------------------------ //
-// Which nodes are folded and which hidden: the canvas draws the shown tree
-// made from it (Focus.shown), the Timeline's rows and the tree map the
-// same tree with every node shown (they follow the folds, not the hides).
-// Every action that changes it is one commit(): one undo step (none when
+// Which nodes are folded and which hidden: the canvas, the Timeline's
+// rows and the tree map draw the shown tree made from it (Focus.shown),
+// and the Log leaves out the rows of the nodes its pills hide, in the
+// drawn tree's segments. Every action that changes it is one commit(): one undo step (none when
 // it changes nothing), drawn at once, and a selected node it folds away or
 // hides is selected no more. Undo and redo step through those; the
 // selection, the time and the camera are not in them. A different tree
@@ -186,8 +187,8 @@ KleinInspector.connect({
 // See docs/architecture.md, "What the tree shows".
 let shape = Focus.empty();
 const shapeHistory = History.create();
-let shownTree = null;           // Focus.shown(drawnTree, shape): what the canvas draws
-let rowsTree = null;            // the same, nothing hidden: the Timeline's rows, the tree map
+let shownTree = null;           // Focus.shown(drawnTree, shape): what every view draws
+let hiddenUids = new Set();     // the uids its pills hide: the Log leaves their rows out
 
 // An action's new shape: one undo step, unless it is the shape already (a
 // fold that is open, V twice, S twice, a reveal of a shown node).
@@ -217,14 +218,14 @@ function setShape(next, camera) {
 }
 
 // The drawn tree as the shape shows it, onto the canvas and the strip
-// (the other views draw it on the next render). A tree the shape meets for
+// (the Timeline view draws it on the next render). A tree the shape meets for
 // the first time gets its first folds (KleinTree.firstFolds).
 function drawShape(camera) {
     if (!Focus.knows(shape, drawnTree)) {
         shape = Focus.meet(shape, drawnTree, KleinTree.firstFolds(drawnTree));
     }
     shownTree = Focus.shown(drawnTree, shape);
-    rowsTree = Focus.shown(drawnTree, { ...shape, hidden: new Set() });
+    hiddenUids = new Set(Focus.hiddenUids(shownTree));
     KleinTree.setShown(shownTree, camera);
     KleinFocusbar.paint({ all: Focus.showsAll(shape, drawnTree) });
 }
@@ -548,18 +549,18 @@ function render() {
     KleinBar.update(view.pos && rec, view.pos, view.mode,
                     { detail: KleinConnection.detail(), ...context });
     const sel = selection.get(), links = keyLinks(sel);
-    KleinLog.update(view.pos && rec, view.pos, selectedUid());
     drawTree(view);
+    KleinLog.update(view.pos && rec, view.pos, selectedUid(), hiddenUids);
     KleinConnection.paintWaiting(Boolean(shownTree), rec);
     // What the Timeline's window shows, and the strips.
-    KleinTimeline.update(shownRec, view.pos, rowsTree, {
+    KleinTimeline.update(shownRec, view.pos, shownTree, {
         mode: view.mode, status: view.status, statusKey: view.pos ? `${view.pos.seg}:${view.pos.seq}` : "",
         selection: sel, links, query: KleinFind.query(),
     });
     for (const strip of Object.values(strips)) strip.update(shownRec, view.pos, context);
     if (!shownTree) return;
 
-    KleinTreemap.update(rowsTree, {
+    KleinTreemap.update(shownTree, {
         status: view.status, selected: selectedUid(), links, query: KleinFind.query(),
         orientation: KleinSettings.treeLayout(),
     });
@@ -742,7 +743,7 @@ KleinConnection.open({
 // included, as one step (All); how many folds there were. The tests open a
 // tree with it (Page globals).
 function unfoldAll() {
-    const folded = KleinRecording.foldedIds(rowsTree);
+    const folded = KleinRecording.foldedIds(shownTree);
     if (drawnTree) commit(Focus.all(shape, drawnTree));
     return folded.length;
 }

@@ -9,7 +9,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 - A demo of the dashboard on GitHub Pages, linked from the README.
 - Ctrl+Z undoes V and folds; Shift+Ctrl+Z redoes.
-- S solos and H hides a node on the canvas (also the inspector's buttons); hidden siblings show as one pill, and All shows everything.
+- S solos and H hides a node (also the inspector's buttons); hidden siblings show as one pill on the canvas, the Timeline's rows and the tree map, the Log leaves their rows out, and All shows everything.
 - `klein-bt-mock --variants`: edits of the barista, a robot whose tree changes.
 
 ### Changed

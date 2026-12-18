@@ -398,12 +398,13 @@ class BrowserProbe:
             "(h) => document.documentElement.style.setProperty('--split-top', h)", old)
 
     def timeline_row_box(self, uid):
-        """``uid``'s Timeline row on screen (top, bottom), the axis's bottom
-        (below) and height (head), the panel's bottom (end) and how far it
-        is scrolled."""
+        """``uid``'s Timeline row (or the row with id ``uid``, a string) on
+        screen (top, bottom), the axis's bottom (below) and height (head),
+        the panel's bottom (end) and how far it is scrolled."""
         return self.page.evaluate("""(uid) => {
           const p = document.getElementById('tl-panel');
-          const r = document.querySelector(`#tl-rows [data-uid="${uid}"]`).getBoundingClientRect();
+          const at = typeof uid === 'string' ? `[data-id="${uid}"]` : `[data-uid="${uid}"]`;
+          const r = document.querySelector(`#tl-rows ${at}`).getBoundingClientRect();
           const head = p.querySelector('.tl-head').getBoundingClientRect();
           return { top: r.top, bottom: r.bottom, below: head.bottom, head: head.bottom - p.getBoundingClientRect().top,
                    end: p.getBoundingClientRect().top + p.clientHeight, scrolled: p.scrollTop };
@@ -431,18 +432,22 @@ class BrowserProbe:
         return self.page.evaluate(_TIMELINE_SHAPES)
 
     def timeline_row(self, row):
-        """A locator for the Timeline's row of a node (``row`` its uid) or a
-        key (``(board, key)``)."""
+        """A locator for the Timeline's row of a node (``row`` its uid), a
+        key (``(board, key)``) or a pill (its id, ``"pill:…"``)."""
+        if isinstance(row, str):
+            return self.page.locator(f'#tl-rows .tl-row[data-id="{row}"]')
         if isinstance(row, tuple):
             return self.page.locator(f'#tl-rows .tl-row[data-board="{row[0]}"][data-key="{row[1]}"]')
         return self.page.locator(f'#tl-rows .tl-row[data-uid="{row}"]')
 
     def click_row(self, row, part="label", double=False):
         """Click a Timeline row (``timeline_row``) with the mouse: its label
-        (``"label"``: the name or key), its chevron (``"chevron"``) or its
-        folded +N (``"fold"``); then wait for the next frame."""
+        (``"label"``: the name or key), its chevron (``"chevron"``), its
+        folded +N (``"fold"``) or a pill row's ⋯ N (``"pill"``); then wait
+        for the next frame."""
         target = self.timeline_row(row).locator(
-            {"label": ".tl-name, .tl-key", "chevron": "[data-part=chevron]", "fold": "[data-part=fold]"}[part])
+            {"label": ".tl-name, .tl-key", "chevron": "[data-part=chevron]", "fold": "[data-part=fold]",
+             "pill": "[data-part=pill]"}[part])
         (target.dblclick if double else target.click)()
         self.next_frame()
 
@@ -462,7 +467,9 @@ class BrowserProbe:
         """The tree map as drawn (``KleinTreemap.debug``): every dot shown
         with its uid, place, status, "was" status, selected, link, hover and
         dim flags, the name shown beside it and its fold's +N (``fold``,
-        ``None`` unfolded) and ring (``worst``); the lit edges; its box; and
+        ``None`` unfolded) and ring (``worst``); every ⋯ N pill (``pills``:
+        its id, the uids it hides, the count it says, its middle, ring,
+        tooltip, link, hover and dim); the lit edges; its box; and
         the box of the pane it fills (``pane``, the inspector docked at its
         right edge). ``None`` without one."""
         return self.page.evaluate("() => { const d = KleinTreemap.debug(); return d && { ...d,"
@@ -470,8 +477,12 @@ class BrowserProbe:
 
     def click_map(self, uid, part="dot"):
         """Click ``uid``'s dot on the tree map, or its fold's pill (``part``
-        ``"fold"``), then wait for the next frame."""
-        if part == "fold":
+        ``"fold"``), or the ⋯ N pill with this id (``uid`` ``"pill:…"``),
+        then wait for the next frame."""
+        if isinstance(uid, str):
+            pill = next(p for p in self.treemap()["pills"] if p["id"] == uid)
+            self.page.mouse.click(pill["x"], pill["y"])
+        elif part == "fold":
             self.page.click(f'#tl-map .tm-node[data-uid="{uid}"] [data-part="fold"]')
         else:
             dot = next(n for n in self.treemap()["nodes"] if n["uid"] == uid)

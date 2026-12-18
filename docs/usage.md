@@ -54,7 +54,9 @@ you trust, or use an SSH tunnel instead
 - With a node selected, `H` hides it and `S` (Solo) hides everything beside
   its path (also the inspector's buttons). Hidden siblings show as one `⋯ N`
   pill: click it to show them again, or click **All**, top left, to show
-  every node and open every fold. `Ctrl+Z` undoes any of these, and V.
+  every node and open every fold. The Timeline view shows the same: a pill
+  is one row and one pill on the tree map, and the Log leaves out the hidden
+  nodes' rows. `Ctrl+Z` undoes any of these, and V.
 - The rail on the left switches between the **Tree** and the **Timeline**
   (or press `1` and `2`); the selection and the moment you look at stay.
   Its `?` lists every key, and its settings choose the theme (Auto, Light,

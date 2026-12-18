@@ -29,14 +29,19 @@ from tests.make_vectors.store import store_cases
 # Lower case ignores case, an upper-case letter matches it (smart case);
 # "dr" is a subsequence, "Pick" a name in one tree, "patrol" a subtree.
 FILTERS = ["", "door", "dr", "Pick", "PICK", "visit", "patrol", "zzz"]
+# Nodes hidden in the first tree (layout 1): PickLock and DoorClosed.
+HIDDEN = {"layout": 1, "uids": [2, 4]}
 
 
-def expected_rows(rec, needle):
+def expected_rows(rec, needle, hidden=None):
     keep = name_filter(needle)
     rows = []
     for seg in rec.segments:
         table = names(seg.layout.tree)
+        drop = hidden["uids"] if hidden and seg.layout.generation == hidden["layout"] else ()
         for seq, ts, uid, status in seg.iter_records(seg.start_seq, seg.head_seq):
+            if uid in drop:
+                continue
             name, subtree = table[uid]
             if keep and not keep(name, subtree):
                 continue
@@ -54,27 +59,28 @@ def vectors():
     probes = [(s.id, q) for s in rec.segments
               for q in (0, s.start_seq - 1, s.start_seq, s.start_seq + 3, s.head_seq - 1, s.head_seq)]
     probes += [(-1, 0), (99, 0)]
-    for needle in FILTERS:
-        rows = expected_rows(rec, needle)
-        ref, saved = {"$ref": f"rows {needle}"}, f"$rows {needle}"
-        cases.append({"name": f"{needle!r}: rows", "call": "KleinRecording.logRows",
-                      "args": [{"$ref": "s_rec"}, needle], "save": f"rows {needle}"})
-        cases.append({"name": f"{needle!r}: count", "get": f"{saved}.count", "expect": len(rows)})
+    for needle, hidden in [(f, None) for f in FILTERS] + [("", HIDDEN), ("door", HIDDEN)]:
+        rows = expected_rows(rec, needle, hidden)
+        label = needle + (" hidden" if hidden else "")
+        ref, saved = {"$ref": f"rows {label}"}, f"$rows {label}"
+        cases.append({"name": f"{label!r}: rows", "call": "KleinRecording.logRows",
+                      "args": [{"$ref": "s_rec"}, needle, hidden], "save": f"rows {label}"})
+        cases.append({"name": f"{label!r}: count", "get": f"{saved}.count", "expect": len(rows)})
         for i, row in enumerate(rows):
-            cases.append({"name": f"{needle!r}: row {i}", "call": f"{saved}.at", "args": [i],
+            cases.append({"name": f"{label!r}: row {i}", "call": f"{saved}.at", "args": [i],
                           "expect": row})
         for i in (-1, len(rows)):
-            cases.append({"name": f"{needle!r}: no row {i}", "call": f"{saved}.at", "args": [i],
+            cases.append({"name": f"{label!r}: no row {i}", "call": f"{saved}.at", "args": [i],
                           "expect": None})
         keys = [(r["seg"], r["seq"]) for r in rows]
         for seg, seq in probes:
             index = next((i for i, key in enumerate(keys) if key >= (seg, seq)), len(keys))
-            cases.append({"name": f"{needle!r}: index of {seg}:{seq}",
+            cases.append({"name": f"{label!r}: index of {seg}:{seq}",
                           "call": f"{saved}.indexOf", "args": [seg, seq], "expect": index})
-            cases.append({"name": f"{needle!r}: anchor {seg}:{seq}",
+            cases.append({"name": f"{label!r}: anchor {seg}:{seq}",
                           "call": "KleinView.anchorAfter", "args": [ref, {"seg": seg, "seq": seq}],
                           "expect": keys.index((seg, seq)) if (seg, seq) in keys else None})
-        cases += window_cases(needle, rows, ref)
+        cases += window_cases(label, rows, ref)
     cases += [{"name": "no recording: rows", "call": "KleinRecording.logRows", "args": [None, ""],
                "save": "no rows"},
               {"name": "no recording: count", "get": "$no rows.count", "expect": 0},
@@ -125,6 +131,12 @@ class LogRowsTest(unittest.TestCase):
         self.assertEqual([s.layout.generation for s in rec.segments], [1, 1, 2, 3])
         counts = [len(expected_rows(rec, f)) for f in FILTERS]
         self.assertTrue(counts[0] > counts[1] > 0 and counts[-1] == 0, counts)
+        # Hiding drops rows of the first tree and keeps the same uids'
+        # rows in the third (another layout).
+        layout = {s.id: s.layout.generation for s in rec.segments}
+        kept = [(layout[r["seg"]], r["uid"]) for r in expected_rows(rec, "", HIDDEN)]
+        self.assertLess(len(kept), counts[0])
+        self.assertTrue(any(gen == 3 and uid in HIDDEN["uids"] for gen, uid in kept), kept)
         anchors = [c["expect"] for c in data["cases"] if ": anchor " in c["name"]]
         self.assertTrue(None in anchors and any(anchors), "rows found again and gone")
         assert_vectors_pass(self, data)

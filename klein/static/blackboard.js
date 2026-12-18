@@ -21,8 +21,9 @@ import { catMark, icon } from "./icons.js";
 import { restartAttr, syncKeyed, reducedMotion } from "./ui.js";
 
 // app.js: select a key row's key (the selection's gestures, app.js's one
-// set); the canvas's cards, a d3 selection (KleinTree.cards), and the card
-// that stands for a node, itself or a folded ancestor (KleinTree.shownCard);
+// set); the canvas's cards and pills, a d3 selection (KleinTree.cards),
+// and the card that stands for a node, itself, the pill it is hidden in or
+// a folded ancestor (KleinTree.shownCard);
 // and the blackboard frames' changes, for when there is no recording to
 // show (KleinFrames.track): the panel marks changes from it as from a
 // segment's track.

@@ -609,6 +609,22 @@ class TimelineTest(DashboardCase):
         self.assertGreater(box["scrolled"], 0)
         self.assertLessEqual(box["bottom"], box["end"])
         self.assertEqual(self.browser.camera(), camera, "the hidden canvas's camera stays")
+        # Hidden, F shows nothing: its pill's row stands for it, and the
+        # map lights the edge into its pill.
+        self.fold(above)
+        self.browser.select(above)
+        self.page.keyboard.press("h")
+        self.frame()
+        pill = next(r["id"] for r in self.browser.timeline_rows() if r["pill"])
+        self.page.evaluate(f"() => {{ {body}.scrollTop = 0; }}")
+        self.frame()
+        self.assertGreater(self.browser.timeline_row_box(pill)["bottom"], box["end"])
+        self.page.keyboard.press("f")
+        self.frame()
+        box = self.browser.timeline_row_box(pill)
+        self.assertGreater(box["scrolled"], 0)
+        self.assertLessEqual(box["bottom"], box["end"])
+        self.assertIn(pill, self.browser.treemap()["lit"], "the running path into the pill")
 
     def test_open_in_timeline_keeps_selection_and_cursor(self):
         """The inspector's other-view button and the keys 1 and 2 switch views

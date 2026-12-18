@@ -35,7 +35,7 @@ import unittest
 from klein.recording import Recording
 from klein.streaming import Streamer, backfill_frames
 from tests.harness.model import Model, fmt_elapsed, fmt_log, fmt_range, fmt_span, names, transitions
-from tests.harness.probes.page import LONGER, NEXT_FAILURE, PREV_FAILURE, SHORTER
+from tests.harness.probes.page import LONGER, NEXT_FAILURE, PREV_FAILURE, SHORTER, SYNTH_RECORDS
 from tests.helpers import layout
 from tests.ui import LAYOUTS, DashboardCase, mid, overview_x
 
@@ -61,41 +61,6 @@ _LOG_VIEW = """() => {
   return { dropped: dropped.hidden ? null : dropped.textContent,
            droppedTop: dropped.hidden ? null : d.top - head, headBottom: head, rows };
 }"""
-
-# Two million rows built in the page itself (the records frame of
-# klein/streaming.py, one chunk start per 1024 records), so the test doesn't
-# ship 18 MB through Playwright.
-_SYNTH_JS = """([n, uids]) => {
-  const T0 = 1759300000000000;
-  recordingStore.ingest({ type: 'rec', source: 'robot', name: 'synthetic',
-                          keep_us: 6e8, t_origin: T0 });
-  const tree = window.__synthTree;
-  const size = Math.max(...uids) + 1;
-  recordingStore.ingest({ type: 'segment', seg: 0, layout_id: 1, t_begin: T0,
-                          max_uid: size - 1, uids, start_seq: 0, state: new Array(size).fill(0),
-                          layout: tree });
-  for (let seq0 = 0; seq0 < n; seq0 += 1024) {
-    const count = Math.min(1024, n - seq0);
-    const buf = new ArrayBuffer(23 + size + 4 + 9 * count);
-    const v = new DataView(buf);
-    v.setUint8(0, 1); v.setUint32(1, 0, true);
-    v.setUint32(5, seq0, true); v.setUint32(9, seq0, true);
-    v.setBigInt64(13, BigInt(T0 + seq0 * 100), true); v.setUint16(21, size, true);
-    v.setUint32(23 + size, count, true);
-    for (let i = 0; i < count; i++) {
-      const at = 23 + size + 4 + 9 * i;
-      v.setUint32(at, i * 100, true);
-      v.setUint16(at + 6, uids[(seq0 + i) % uids.length], true);
-      v.setUint8(at + 8, 1 + (seq0 + i) % 3);
-    }
-    recordingStore.ingest(buf);
-  }
-  recordingStore.ingest({ type: 'head', seg: 0, t: T0 + (n - 1) * 100,
-                          bytes: [n * 11, 0], capped: [] });
-  recordingStore.ingest({ type: 'backfill_done' });
-  requestRender({ boards: true });
-}"""
-
 
 # How far the page and the bar could scroll sideways.
 _OVERFLOW = """() => [document.documentElement, document.getElementById('bar')]
@@ -581,46 +546,16 @@ class EvictionTest(_EvictionCase):
 
 
 class ManyRecordsTest(_EvictionCase):
-    """Recordings built in the page (``_SYNTH_JS``), too big to draw or list
-    whole. Its busy Timeline check is timed, so the class runs alone
-    (``ALONE`` in tests/run.py)."""
-
-    def test_a_busy_live_timeline_still_reaches_the_head(self):
-        """Following live, a window of 20k records (the most bars are drawn
-        for) is rebuilt only as often as it can afford; a head that moves
-        while a rebuild waits is still drawn (the wait's timer), with no
-        further frame to ask for it."""
-        uids = sorted(names(self.tree))
-        self.page.evaluate("(tree) => { window.__synthTree = tree; }", self.tree)
-        self.page.evaluate(_SYNTH_JS, [40_000, uids])       # 4 s at 10k/s
-        self.frame()                            # rendered: the window is there to zoom
-        self.zoom_to(2_000_000)                 # 20k records in the window
-        self.frame()
-        head = 1_759_300_000_000_000 + 3_000_000           # 3 s in: the window full
-        # Nothing else renders from here on (the mock's status frames would).
-        self.page.evaluate("() => { window.__requestRender = requestRender; requestRender = () => {}; }")
-        self.addCleanup(self.page.evaluate, "() => { requestRender = window.__requestRender; }")
-        # Two head moves in one task: the second lands inside the first's wait.
-        drawn = self.page.evaluate("""(head) => {
-            for (const dt of [0, 5e5]) {
-                recordingStore.ingest({ type: 'head', seg: 0, t: head + dt,
-                                        bytes: [0, 0], capped: [] });
-                render();
-            }
-            const d = KleinTimeline.debug();
-            return [d.t1, d.barsT1]; }""", head)
-        self.assertEqual(drawn[0], head + 500_000, "the window follows the head")
-        self.assertNotEqual(drawn[1], head + 500_000, "the bars wait their turn")
-        # Generous: the wait is 8x a rebuild, which a loaded machine slows.
-        self.page.wait_for_function(f"KleinTimeline.debug().barsT1 === {head + 500_000}",
-                                    timeout=20000)
+    """Recordings built in the page (``SYNTH_RECORDS``), too big to draw or list
+    whole. (How soon a busy window's bars reach the head is measured by
+    scripts/measure.py, not checked here.)"""
 
     def test_a_window_with_too_many_records_asks_to_zoom_in(self):
         """300k records in the default 30 s window: no bars, a note instead,
         while the axis and the playhead work; at 2 s (20k) the bars return."""
         uids = sorted(names(self.tree))
         self.page.evaluate("(tree) => { window.__synthTree = tree; }", self.tree)
-        self.page.evaluate(_SYNTH_JS, [300_000, uids])      # 30 s at 10k/s
+        self.page.evaluate(SYNTH_RECORDS, [300_000, uids])      # 30 s at 10k/s
         self.page.evaluate("() => seek(KleinCursor.pause(0, 150001))")
         self.zoom_to(30_000_000)
         self.frame()
@@ -649,7 +584,7 @@ class ManyRecordsTest(_EvictionCase):
         n = 2_000_000
         uids = sorted(names(self.tree))
         self.page.evaluate("(tree) => { window.__synthTree = tree; }", self.tree)
-        self.page.evaluate(_SYNTH_JS, [n, uids])
+        self.page.evaluate(SYNTH_RECORDS, [n, uids])
         self.page.wait_for_function("document.querySelectorAll('#log-rows .log-row:not([hidden])').length > 0")
         self.page.evaluate("() => KleinWindow.fit()")       # the Log lists the window: make it everything
         self.frame()

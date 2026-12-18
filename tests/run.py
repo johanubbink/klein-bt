@@ -51,13 +51,6 @@ ALONE = {
     "tests.integration.test_gateway_recording.T11RecordingTest",
     # The outage must start within one 5 ms poll of the last answered drain.
     "tests.integration.test_gateway_recording.MockRecordingTest",
-    # No main-thread task over 100 ms: under -j 4 a 9 ms task took 116.
-    "tests.ui.test_log.HundredThousandRowsTraceTest",
-    # A throttled bar rebuild must reach the head within 20 s: under -j 4 it
-    # timed out in about 1 full run in 3, and passed alone every time. (Its
-    # class holds the page-built recordings; the rest of the eviction checks
-    # run with the others.)
-    "tests.ui.test_eviction.ManyRecordsTest",
 }
 
 # Each class's time in the last run that ran it, {name: seconds}; untracked.

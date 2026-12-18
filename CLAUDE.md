@@ -91,8 +91,9 @@ the module's one-line summary, so write that clause to stand alone.
   wire format, shared by the gateway (decode) and the mock (encode).
 - `scripts/` — dev tools: `check.py` (lint, complexity, colour literals and
   `docs.py --check`), `docs.py` (the generated doc sections, and every
-  reference to a doc's section checked), `make_gifs.py` (the README's GIF,
-  opt-in) and `make_demo.py` (the "Try it" demo's static site, which
+  reference to a doc's section checked), `measure.py` (the dashboard's
+  timing budgets, opt-in), `make_gifs.py` (the README's GIF, opt-in) and
+  `make_demo.py` (the "Try it" demo's static site, which
   `.github/workflows/pages.yml` publishes).
 - `tests/` — stdlib unittest, one directory per tier: `unit/` (in-process),
   `smoke/` (one end-to-end run), `integration/` (real robots and gateways),

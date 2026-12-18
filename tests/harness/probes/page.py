@@ -417,3 +417,38 @@ _SUMMARIES = """(boards) => Object.fromEntries(Object.entries(boards).map(([name
 # Open every folded node of the tree on the canvas, with one relayout; how
 # many were folded.
 UNFOLD_ALL = "() => KleinTree.unfoldAll()"
+
+# A recording of ``n`` records of the tree in ``window.__synthTree`` (its
+# ``uids`` in turn), built in the page itself (the records frame of
+# klein/streaming.py, one chunk start per 1024 records), so two million don't
+# ship 18 MB through Playwright; 10k records a second, from 1759300000 s.
+SYNTH_RECORDS = """([n, uids]) => {
+  const T0 = 1759300000000000;
+  recordingStore.ingest({ type: 'rec', source: 'robot', name: 'synthetic',
+                          keep_us: 6e8, t_origin: T0 });
+  const tree = window.__synthTree;
+  const size = Math.max(...uids) + 1;
+  recordingStore.ingest({ type: 'segment', seg: 0, layout_id: 1, t_begin: T0,
+                          max_uid: size - 1, uids, start_seq: 0, state: new Array(size).fill(0),
+                          layout: tree });
+  for (let seq0 = 0; seq0 < n; seq0 += 1024) {
+    const count = Math.min(1024, n - seq0);
+    const buf = new ArrayBuffer(23 + size + 4 + 9 * count);
+    const v = new DataView(buf);
+    v.setUint8(0, 1); v.setUint32(1, 0, true);
+    v.setUint32(5, seq0, true); v.setUint32(9, seq0, true);
+    v.setBigInt64(13, BigInt(T0 + seq0 * 100), true); v.setUint16(21, size, true);
+    v.setUint32(23 + size, count, true);
+    for (let i = 0; i < count; i++) {
+      const at = 23 + size + 4 + 9 * i;
+      v.setUint32(at, i * 100, true);
+      v.setUint16(at + 6, uids[(seq0 + i) % uids.length], true);
+      v.setUint8(at + 8, 1 + (seq0 + i) % 3);
+    }
+    recordingStore.ingest(buf);
+  }
+  recordingStore.ingest({ type: 'head', seg: 0, t: T0 + (n - 1) * 100,
+                          bytes: [n * 11, 0], capped: [] });
+  recordingStore.ingest({ type: 'backfill_done' });
+  requestRender({ boards: true });
+}"""

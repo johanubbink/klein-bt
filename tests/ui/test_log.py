@@ -42,11 +42,9 @@ sample shows no values, and the swap's notice centres over the canvas.
 ``TreeSwapSelectionTest``: on a fixed recording of two trees sharing a uid,
 the selected node's rows are filled in its own tree only, either side of the
 swap.
-``HundredThousandRowsTraceTest``: 100k rows scroll without freezing the page.
 
 Skipped when Playwright is missing.
 """
-import json
 import math
 import random
 import signal
@@ -57,10 +55,9 @@ from klein import mock_robot
 from klein.layout import parse_layout
 from klein.recording import Recording
 from klein.streaming import backfill_frames
-from tests.harness.model import (STATUS, Model, card_label, fmt_abs, fmt_elapsed, fmt_range, names, transitions)
+from tests.harness.model import (STATUS, Model, card_label, fmt_abs, fmt_elapsed, fmt_range, transitions)
 from tests.harness.probes.page import (BACK_TO_LIVE, BOARDS, GO_SHOWN, MODE, NEXT_FRAME, NO_FAILURES, SETTLED,
                                        SHORTER, SHOWN_TIME, SHOWN_TIME_TIP)
-from tests.helpers import layout
 from tests.ui import CARD_LABELS, DashboardCase, mid, overview_span, overview_t, overview_x
 
 SHOTS = "log"
@@ -989,108 +986,6 @@ class TreeSwapSelectionTest(LogView, DashboardCase):
             self.assertEqual([(seg, seq, f) for seg, seq, _u, f in shown], want, row[0])
             self.assertTrue(any(u == uid and tree[seg] != mine for seg, _q, u, _f in shown),
                             "the other tree's rows with that uid are in view")
-
-
-class HundredThousandRowsTraceTest(DashboardCase):
-    """100k rows scrolled by real wheel input and scrollbar-style jumps under a
-    Chrome performance trace (CDP Tracing): the page never freezes, i.e. no
-    main-thread task over 100 ms and no requestAnimationFrame gap over 200 ms.
-    Whole frames, paint included, not only the scroll handler. A stall the
-    page's thread mostly didn't run through (a loaded machine) is traced
-    again."""
-
-    ROWS = 100_000
-    GATEWAY = {"extra_args": ("--record-buffer", "0")}     # the rows come from the test
-    VIEWPORT = (WIDTH, HEIGHT)
-
-    @classmethod
-    def synthetic(cls, tree):
-        """The backfill of a seeded 100k-record recording of ``tree``, as the page's frames."""
-        tree_layout = layout(tree=tree, uids=names(tree))
-        rec = Recording(keep_us=10 ** 15)
-        t = 1_759_300_000_000_000
-        rec.begin_segment(tree_layout, t, bytes(tree_layout.size))
-        rng = random.Random(1)
-        for _ in range(cls.ROWS // 1000):
-            records = []
-            for _ in range(1000):
-                t += rng.choice((0, 5, 40, 2000))
-                records.append((t, rng.choice(tree_layout.uids), rng.choice((1, 2, 3))))
-            rec.append(records)
-        rec.advance_head(t)
-        return backfill_frames("robot", "synthetic", rec)
-
-    def test_scrolling_100k_rows_never_freezes(self):
-        with self.gw.watch() as ws:
-            tree = ws.wait_for(lambda w: w.of_type("layout"))[0]["data"]
-        page = self.page
-        self.browser.view("timeline")           # the Log is the Timeline view's
-        self.browser.feed(self.synthetic(tree))
-        page.wait_for_function(f"KleinLog.debugRows().count === {self.ROWS}")
-        box = page.locator("#log-body").bounding_box()
-        page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-        page.evaluate("() => { const loop = () => requestAnimationFrame(loop); loop(); }")
-        # A freeze is the page's own work. If its thread ran for under half of
-        # a long task or frame gap, the machine stalled Chrome: trace again.
-        for _attempt in range(2):
-            frames, tasks, wheeled = self.traced_scroll()
-            a, b = max(zip(frames, frames[1:]), key=lambda g: g[1] - g[0])
-            ran = sum(cpu * max(0, min(t + d, b) - max(t, a)) / d for t, d, cpu in tasks if d)
-            _t, d, cpu = max(tasks, key=lambda task: task[1])
-            if (b - a <= 200_000 or ran >= (b - a) / 2) and (d <= 100_000 or cpu >= d / 2):
-                break
-            print(f"\n[log] 100k trace: a {(b - a) / 1000:.1f} ms frame gap with the page"
-                  f" running {ran / 1000:.1f} ms of it, the longest task {d / 1000:.1f} ms"
-                  f" with {cpu / 1000:.1f} ms of CPU: traced again")
-        gap = (b - a) / 1000
-        longest = max(d for _t, d, _cpu in tasks) / 1000
-        print(f"\n[log] 100k trace: {len(frames)} frames, max rAF gap {gap:.1f} ms, "
-              f"{len(tasks)} main-thread tasks, max {longest:.2f} ms; wheel moved {wheeled}px")
-        self.assertGreater(wheeled, 2000)
-        self.assertGreater(len(tasks), 100)
-        self.assertLess(longest, 100.0, "a main-thread task froze the page")
-        self.assertLess(gap, 200.0, "a frame gap froze the page")
-
-    def traced_scroll(self):
-        """Scroll from the top under a trace: the renderer main thread's
-        animation frames and tasks ((start, wall duration, thread CPU time)),
-        in µs on the trace's clock, and how far the wheel moved."""
-        page = self.page
-        page.evaluate("() => { document.getElementById('log-body').scrollTop = 0; }")
-        cdp = page.context.new_cdp_session(page)
-        cdp.send("Tracing.start", {"traceConfig": {"includedCategories": [
-            "toplevel", "devtools.timeline", "disabled-by-default-devtools.timeline"]},
-            "transferMode": "ReturnAsStream"})
-        # 40 notches of 300 px: the same 12000 px as 100 of 120 px, in under half the time.
-        for _ in range(40):
-            page.mouse.wheel(0, 300)
-            page.wait_for_timeout(16)
-        wheeled = page.evaluate("document.getElementById('log-body').scrollTop")
-        for i in range(12):
-            page.evaluate(f"() => {{ const b = document.getElementById('log-body');"
-                          f" b.scrollTop = {(i * 7919) % 97 / 97} * b.scrollHeight; }}")
-            page.wait_for_timeout(16)
-        done = {}
-        cdp.on("Tracing.tracingComplete", lambda e: done.setdefault("stream", e["stream"]))
-        cdp.send("Tracing.end")
-        while "stream" not in done:
-            page.wait_for_timeout(20)
-        chunks = []
-        while True:
-            r = cdp.send("IO.read", {"handle": done["stream"]})
-            chunks.append(r["data"])
-            if r.get("eof"):
-                break
-        cdp.detach()
-        trace = json.loads("".join(chunks))
-        events = trace["traceEvents"] if isinstance(trace, dict) else trace
-        main = {(e["pid"], e["tid"]) for e in events if e.get("name") == "thread_name"
-                and e.get("args", {}).get("name") == "CrRendererMain"}
-        on_main = [e for e in events if (e.get("pid"), e.get("tid")) in main]
-        tasks = [(e["ts"], e["dur"], e.get("tdur", e["dur"])) for e in on_main
-                 if e.get("ph") == "X" and e.get("name") == "ThreadControllerImpl::RunTask"]
-        frames = sorted(e["ts"] for e in on_main if e.get("name") == "FireAnimationFrame")
-        return frames, tasks, wheeled
 
 
 if __name__ == "__main__":

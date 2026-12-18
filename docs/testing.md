@@ -37,12 +37,12 @@ class's time in the last run that ran it, kept in `tests/.durations`
 run in discovery order), so a long class never starts last. It prints one summary (failures with their
 tracebacks, skips, the slowest classes) and `-v` also prints each class's
 output. Parallel classes can't collide: every process binds a free port and
-works in its own temp dir. The four real-time checks that still fail on a
+works in its own temp dir. The two real-time checks that still fail on a
 loaded machine are listed in `ALONE` and run after the rest, one at a time:
-the t11 recording (its mission runs on its own clock), the mock recording
-(an outage within one 5 ms poll), the 100k-row Log trace (no task over
-100 ms) and the busy Timeline (a throttled rebuild reaching the head in
-time). `run.py` warns when an `ALONE` entry no longer names a class.
+the t11 recording (its mission runs on its own clock) and the mock recording
+(an outage within one 5 ms poll). `run.py` warns when an `ALONE` entry no
+longer names a class. The dashboard's timing budgets are not in the suite:
+`scripts/measure.py` measures them (see "Measurements").
 Parallelism is per class, so the longest class is the floor of a run: a
 class that grows past about 45 s alone is split by what it guards.
 
@@ -453,6 +453,25 @@ the replay vectors out, to read a failure.
 `groot2_mock.btlog` (written by Groot2 against the mock, 616 records) and
 `t11_filelogger2.btlog` (the real t11's own FileLogger2, 90 records, two
 missions). See [`tests/fixtures/README.md`](../tests/fixtures/README.md).
+
+## Measurements — `scripts/measure.py`
+
+The dashboard's real-time budgets are measured, not tested: a loaded machine
+misses them, so in the suite they flaked. Opt-in, like the GIF below (Playwright
+from the dev extras); about 10 s. Run it on a quiet machine, after a change
+to the Log's scrolling or the Timeline's drawing:
+
+```bash
+python scripts/measure.py            # both; or name one: trace, busy
+```
+
+- `trace`: 100k Log rows scrolled by wheel and by jumps under a Chrome
+  performance trace: the longest main-thread task (budget 100 ms) and
+  requestAnimationFrame gap (200 ms), paint included.
+- `busy`: a live Timeline window of 20k records, its rebuilds throttled: how
+  long after the head moves the bars reach it with no further frame (20 s).
+
+Each prints its numbers beside its budget and fails over it (exit status 1).
 
 ## README GIF — `scripts/make_gifs.py`
 

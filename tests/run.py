@@ -1,6 +1,6 @@
 """Run the test suite in parallel, one test class per task.
 
-    python tests/run.py                  # every tier, -j os.cpu_count()
+    python tests/run.py                  # every tier, as many jobs as memory allows
     python tests/run.py --tier ci        # what CI runs: tests/unit + tests/smoke
     python tests/run.py tests/ui         # one tier (a directory) ...
     python tests/run.py -j 4 tests.ui.test_log   # ... or some modules or classes
@@ -9,12 +9,15 @@
 Finds the same tests as ``python -m unittest discover -s tests -t .``. Most of
 the suite's time is spent waiting on robots, gateways and browsers, so classes
 run side by side in worker processes; ``setUpClass`` still runs once per class.
-The few classes in ``ALONE`` run after the rest, one at a time. Stdlib only.
+The few classes in ``ALONE`` run after the rest, one at a time. ``-j`` defaults
+to one job per CPU, capped by the memory available (``default_jobs``); a
+higher ``-j N`` is honoured with a warning. Stdlib only.
 """
 import argparse
 import contextlib
 import io
 import os
+import re
 import sys
 import time
 import unittest
@@ -46,6 +49,39 @@ ALONE = {
     # timed out in about 1 full run in 3, and passed alone every time.
     "tests.ui.test_eviction.EvictionTest",
 }
+
+# The memory one job is allowed for, in kB as /proc/meminfo counts. Empirical:
+# a UI class drives a real Chrome plus a mock and a gateway, and a 12-core
+# machine with about 27 GiB available crashed twice at one job per CPU, while
+# 4 jobs are known to be safe there. 6 GiB a job gives that 4.
+JOB_MEMORY_KB = 6 * 1024 * 1024
+# Where the available memory can't be read (not Linux): never more than this.
+FALLBACK_JOBS = 4
+
+
+def default_jobs(meminfo, cpus):
+    """How many classes to run side by side: one per CPU, but no more than
+    the available memory allows at ``JOB_MEMORY_KB`` each, and at least one.
+    ``meminfo`` is /proc/meminfo's text, or None where it can't be read
+    (then, as without its MemAvailable line, at most ``FALLBACK_JOBS``)."""
+    found = re.search(r"^MemAvailable:\s+(\d+) kB", meminfo or "", re.MULTILINE)
+    cap = int(found.group(1)) // JOB_MEMORY_KB if found else FALLBACK_JOBS
+    return max(1, min(cpus or FALLBACK_JOBS, cap))
+
+
+def jobs_warning(jobs, cap):
+    """The line to print when ``-j`` asks for more than ``default_jobs`` allows."""
+    if jobs <= cap:
+        return None
+    return (f"warning: -j {jobs} is above the {cap} jobs the available memory allows "
+            f"({JOB_MEMORY_KB // (1024 * 1024)} GiB a job); the machine may run out")
+
+
+def _read_meminfo():
+    try:
+        return Path("/proc/meminfo").read_text()
+    except OSError:
+        return None
 
 
 def _iter_tests(suite):
@@ -114,10 +150,16 @@ def main(argv=None):
     parser.add_argument("names", nargs="*",
                         help="directories, modules or classes (default: the --tier)")
     parser.add_argument("--tier", choices=sorted(TIERS), default="all")
-    parser.add_argument("-j", "--jobs", type=int, default=os.cpu_count() or 4)
+    parser.add_argument("-j", "--jobs", type=int,
+                        help="classes side by side (default: one per CPU, capped by "
+                             "the available memory)")
     parser.add_argument("-v", "--verbose", action="store_true",
                         help="print each class's output as it finishes")
     args = parser.parse_args(argv)
+    cap = default_jobs(_read_meminfo(), os.cpu_count())
+    args.jobs = max(1, args.jobs) if args.jobs else cap
+    if jobs_warning(args.jobs, cap):
+        print(jobs_warning(args.jobs, cap), flush=True)
     _init_worker()
 
     start = time.monotonic()

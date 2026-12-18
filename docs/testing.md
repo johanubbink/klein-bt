@@ -11,7 +11,7 @@ klein's tests are stdlib `unittest`, in one directory per tier:
 
 ```bash
 pip install -e '.[dev]'                         # adds playwright (drives installed Chrome)
-python tests/run.py                             # every tier in parallel, ~25 s on 16 cores
+python tests/run.py                             # every tier in parallel, a few minutes at 4 jobs
 python tests/run.py --tier ci                   # tests/unit + tests/smoke, what CI runs
 python tests/run.py tests/ui                    # one tier
 python tests/run.py tests.ui.test_log tests.unit.test_save.LogRoutesTest   # modules or classes
@@ -25,7 +25,11 @@ them. Run the integration and UI tiers before you push a change to the
 gateway, the recording or the dashboard.
 
 `tests/run.py` (stdlib only) runs each test class in its own worker process,
-`-j N` at once (default: one per CPU); `setUpClass` still runs once per class.
+`-j N` at once; `setUpClass` still runs once per class. The default is one
+per CPU, capped by the memory available (`MemAvailable` in `/proc/meminfo`
+over `JOB_MEMORY_KB`, 6 GiB a job: a UI class drives a real Chrome plus a mock
+and a gateway, and one per CPU has run a machine out of memory); where that
+can't be read, at most 4. A higher `-j N` is honoured, with a warning.
 Most of the time is spent waiting on robots, gateways and browsers, so classes
 side by side finish much sooner. It prints one summary (failures with their
 tracebacks, skips, the slowest classes) and `-v` also prints each class's

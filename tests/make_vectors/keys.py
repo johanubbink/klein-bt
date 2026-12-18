@@ -57,8 +57,8 @@ def _resolve_cases():
     bound = [("ArrowLeft", "stepBack"), ("ArrowUp", "stepBack"), ("ArrowRight", "stepForward"),
              ("ArrowDown", "stepForward"), (" ", "playPause"), ("Home", "oldest"),
              ("End", "live"), ("Escape", "back"), ("f", "followAction"), ("r", "fit"),
-             ("v", "whatRan"), ("[", "previousChange"), ("]", "nextChange"),
-             ("1", "treeView"), ("2", "timelineView"), ("?", "keySheet"), ("/", "search"),
+             ("v", "whatRan"), ("s", "solo"), ("h", "hide"), ("[", "previousChange"),
+             ("]", "nextChange"), ("1", "treeView"), ("2", "timelineView"), ("?", "keySheet"), ("/", "search"),
              ("n", "nextMatch")]
     table = [(f"{key!r} is {action}", {"key": key}, None, action) for key, action in bound]
     in_field = [("Enter", False, "commitNext"), ("Enter", True, "commitPrevious"),
@@ -135,7 +135,7 @@ def _sheet_cases():
                  (["Space"], "Play, pause"), (["Home"], "Oldest"), (["End"], "Live"),
                  (["Esc"], "Close, clear, live")],
         "Tree": [(["F"], "Follow"), (["R"], "Show all"), (["V"], "What ran"),
-                 (["Ctrl+Z"], "Undo"), (["Shift+Ctrl+Z", "Ctrl+Y"], "Redo"),
+                 (["S"], "Solo"), (["H"], "Hide"), (["Ctrl+Z"], "Undo"), (["Shift+Ctrl+Z", "Ctrl+Y"], "Redo"),
                  (["1"], "Tree"), (["2"], "Timeline"), (["?"], "Keys")],
         "Search": [(["/", "Ctrl+F"], "Search"), (["Enter"], "Next match"),
                    (["Shift+Enter"], "Previous match"), (["↑", "↓"], "Preview"),

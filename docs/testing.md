@@ -192,7 +192,7 @@ copy of each read, for tests that combine it with another in one JS task.
 - **`DashboardSocket(url)`**: A WebSocket to the gateway, collecting frames on a background thread. Methods: `of_type`, `wait_for`.
 - `label_to_state(label)`: A card cap's words as `{"status", "from"}`: "Running" is RUNNING, "was Success" is IDLE-from-SUCCESS.
 - `card_state(node)`: A card's state as painted (`nodes()`'s `status` and `from`), or, when its cap's words say otherwise, a status naming the disagreement, so no oracle can pass it.
-- **`BrowserProbe(base_url, viewport=(1400, 900))`**: The dashboard in a real headless browser, via Playwright's sync API. Methods: `start`, `new_page`, `close`, `open`, `unfold_all`, `next_frame`, `go_live`, `feed`, `page_errors`, `wait_for_nodes`, `wait_connected`, `wait_for_status_frames`, `nodes`, `pulsed_cards`, `state`, `snapshot`, `status_frames`, `value_summaries`, `selection`, `select`, `clear_selection`, `inspector`, `blackboard`, `board_row`, `click_log_row`, `click_log_row_in_view`, `board_row_in_view`, `toggle_board`, `click_key`, `timeline_rows`, `short_timeline`, `timeline_row_box`, `scroll_timeline`, `timeline_on_top`, `timeline_shapes`, `timeline_row`, `click_row`, `rows_in_view`, `hover_log_row`, `treemap`, `click_map`, `hover_map`, `on_canvas_background`, `card_box`, `camera`, `klein_debug`, `card`, `click`, `click_card`, `click_inspector_path`, `click_inspector_link`, `click_inspector_open`, `click_inspector_strip`, `click_inspector_step`, `wheel`, `drag`, `key`, `key_acted`, `focus_control`, `click_control`, `waiting_line`, `search`, `find`, `card_search`, `shown_view`, `view`, `toggle_panel`, `panel_size`, `tree_layout`, `popover`, `toggle_popover`, `popover_boxes`, `bar`, `flag`, `scrollbar`, `zoom_buttons`, `click_zoom`, `wait_live_title_change`, `type_span`, `recorder`, `overview`, `strip_box`, `hover_strip`, `strip_tip`, `strips_bare`, `banners`, `rail_icon`, `setting`, `set_setting`, `set_layout`, `focus_released`, `settle`, `wait_settled`, `screenshot`.
+- **`BrowserProbe(base_url, viewport=(1400, 900))`**: The dashboard in a real headless browser, via Playwright's sync API. Methods: `start`, `new_page`, `close`, `open`, `unfold_all`, `next_frame`, `go_live`, `feed`, `page_errors`, `wait_for_nodes`, `wait_connected`, `wait_for_status_frames`, `nodes`, `pills`, `click_pill`, `focusbar`, `pulsed_cards`, `state`, `snapshot`, `status_frames`, `value_summaries`, `selection`, `select`, `clear_selection`, `inspector`, `blackboard`, `board_row`, `click_log_row`, `click_log_row_in_view`, `board_row_in_view`, `toggle_board`, `click_key`, `timeline_rows`, `short_timeline`, `timeline_row_box`, `scroll_timeline`, `timeline_on_top`, `timeline_shapes`, `timeline_row`, `click_row`, `rows_in_view`, `hover_log_row`, `treemap`, `click_map`, `hover_map`, `on_canvas_background`, `card_box`, `camera`, `klein_debug`, `card`, `click`, `click_card`, `click_inspector_path`, `click_inspector_link`, `click_inspector_open`, `click_inspector_strip`, `click_inspector_step`, `wheel`, `drag`, `key`, `key_acted`, `focus_control`, `click_control`, `waiting_line`, `search`, `find`, `card_search`, `shown_view`, `view`, `toggle_panel`, `panel_size`, `tree_layout`, `popover`, `toggle_popover`, `popover_boxes`, `bar`, `flag`, `scrollbar`, `zoom_buttons`, `click_zoom`, `wait_live_title_change`, `type_span`, `recorder`, `overview`, `strip_box`, `hover_strip`, `strip_tip`, `strips_bare`, `banners`, `rail_icon`, `setting`, `set_setting`, `set_layout`, `focus_released`, `settle`, `wait_settled`, `screenshot`.
 <!-- /gen:probes -->
 
 `tests/ui/__init__.py`'s **`DashboardCase`** is the UI tests' base: class
@@ -494,3 +494,21 @@ button, and the Timeline view for 10 s. Nothing else is touched and the real
 mouse leaves klein after the click, so nothing stays hovered. The mission is
 longer than the GIF, so it fades in and out to loop. `assets/klein-tree.png`
 and `assets/klein-timeline.png`, the stills in docs/usage.md, are not made by it.
+
+## Screenshots — `scripts/shoot.py`
+
+A UI change has many states, in two themes; a reviewer should see them.
+`scripts/shoot.py` screenshots a named list of them at 1440 × 900, each in
+Dim and Crisp (`<name>-dim.png`, `<name>-crisp.png`). Opt-in and dev-only
+(Playwright from the dev extras), not part of the suite:
+
+```bash
+python scripts/shoot.py --out shots              # every state; or name some
+python scripts/shoot.py --out shots --url URL    # a running klein-bt instead
+```
+
+Without `--url` it builds the "Try it" demo (`scripts/make_demo.py`) into a
+temporary directory and serves it. A state is a row of its `STATES` table: a
+name and a few page actions (select a node, press a key, click, type,
+hover), run on a fresh page once its tree is drawn. Add a row for the states
+a change brings.

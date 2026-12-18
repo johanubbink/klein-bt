@@ -194,6 +194,10 @@
             <span id="insp-name"></span>
             <span id="insp-sub"></span>
             <span class="insp-space"></span>
+            <button id="insp-solo" class="icon-button" type="button"
+                    aria-label="Solo" title="Solo S"></button>
+            <button id="insp-hide" class="icon-button" type="button"
+                    aria-label="Hide" title="Hide H"></button>
             <button id="insp-open" class="icon-button" type="button"
                     aria-label="Open in Timeline" title="Open in Timeline 2"></button>
             <button id="insp-close" class="icon-button" type="button"
@@ -232,6 +236,13 @@
          moved: Search in the Tree view, with its ranked list under it while
          focused; Filter in the Timeline view (the Timeline's and the Log's
          rows), over the map pane's top right corner. -->
+    <!-- The strip at the top of the canvas (focusbar.js), in the search
+         field's band, the Tree view's only: All. -->
+    <div id="focusbar" role="toolbar" aria-label="Views" hidden>
+        <button id="focus-all" class="text-button" type="button" aria-pressed="false"
+                title="Every node shown, every fold open">All</button>
+    </div>
+
     <div id="find" role="search">
         <div id="find-field">
             <span id="find-icon" aria-hidden="true"></span>

@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 
 from tests.harness.probes.page import (BOARDS, CARDS_SETTLED, FLAG, MODE, NEXT_FRAME, OVERVIEW, SCROLLBAR, SETTLED,
                                        STRIPS, UNFOLD_ALL, ZOOM_BUTTONS, _CAPTURE_WS, _CARD_BOX, _FEED, _READ_BAR,
-                                       _READ_CARD_SEARCH, _READ_CONNECTION, _READ_INSPECTOR, _READ_NODES,
+                                       _READ_CARD_SEARCH, _READ_CONNECTION, _READ_INSPECTOR, _READ_NODES, _READ_PILLS,
                                        _READ_RECORDER, _ROWS_IN_VIEW, _SUMMARIES, _TIMELINE_ROWS, _TIMELINE_SHAPES)
 from tests.harness.targets import REPO_ROOT
 
@@ -231,6 +231,28 @@ class BrowserProbe:
     # -- reading --------------------------------------------------------- #
     def nodes(self):
         return self.page.evaluate(_READ_NODES)
+
+    def pills(self):
+        """The canvas's pills (``_READ_PILLS``), in tree order: per pill of
+        the shown tree its key (``id``), the ``uids`` it hides and its
+        ``count``, and ``drawn``, the pill on the canvas with that key
+        (``None`` if none): the count it says, its tooltip, whether a
+        search's matches are underlined in it, whether it is previewed, and
+        its box. Also ``extra``: keys drawn that the shown tree hasn't."""
+        read = self.page.evaluate(_READ_PILLS)
+        pills = [{**p, "drawn": read["drawn"].pop(p["id"], None)} for p in read["model"]]
+        return {"pills": pills, "extra": sorted(read["drawn"])}
+
+    def click_pill(self, uids):
+        """Click the middle of the pill hiding exactly ``uids`` with the mouse."""
+        box = next(p["drawn"]["box"] for p in self.pills()["pills"] if p["uids"] == list(uids))
+        self.page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+
+    def focusbar(self):
+        """The strip at the top of the canvas: ``{"all"}``, whether All is
+        pressed (chosen)."""
+        return self.page.evaluate(
+            "() => ({ all: document.getElementById('focus-all').getAttribute('aria-pressed') === 'true' })")
 
     def pulsed_cards(self):
         """The uids of the cards F's pulse is on, in the cards' order."""

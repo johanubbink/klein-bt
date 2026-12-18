@@ -1,6 +1,6 @@
 """What the tree shows (``focus.js``) and its undo (``history.js``): a
 sequence of folds, V, reveals, undo and redo on one tree, written out by
-hand from docs/architecture.md, "Folds".
+hand from docs/architecture.md, "What the tree shows".
 """
 from tests.make_vectors.canvas import CANVAS_TREE
 from tests.make_vectors.scenarios import STATIC, _node
@@ -111,6 +111,126 @@ def _below(node, id_):
     return next((b for c in node["children"] if (b := _below(c, id_)) is not None), None)
 
 
+#   1 root ─┬─ 2 P ─┬─ 3 a
+#           │       ├─ 4 b
+#           │       ├─ 5 c ─┬─ 6 c1
+#           │       │       └─ 7 c2
+#           │       └─ 8 d
+#           └─ 9 Q ── 10 e
+C = _node(5, "c", [_node(6, "c1"), _node(7, "c2")])
+A, B, D, E = _node(3, "a"), _node(4, "b"), _node(8, "d"), _node(10, "e")
+P, Q = _node(2, "P", [A, B, C, D]), _node(9, "Q", [E])
+HIDING = _node(1, "root", [P, Q])
+
+
+def _card(node, folded=()):
+    """A node as the shown tree has it, nothing under it hidden."""
+    children = [_card(c, folded) for c in node["children"]]
+    return {**node, "children": children, "folded": bool(children) and node["id"] in folded,
+            "below": sum(1 + c["below"] for c in children)}
+
+
+def _pill(parent, before, members, count):
+    """The pill for a run of hidden siblings: keyed by its parent and the
+    shown sibling before it; it hides ``count`` nodes."""
+    uids = [u for m in members for u in _uids(m)]
+    return {"id": f"pill:{parent}:{before}", "pill": True, "members": members, "uids": uids,
+            "names": [m["name"] for m in members], "count": count, "children": [], "below": 0,
+            "folded": False}
+
+
+def _uids(node):
+    return [node["uid"]] + [u for c in node["children"] for u in _uids(c)]
+
+
+def _hiding_cases():
+    """Hiding P's children top-down, bottom-up and from the middle: after
+    each step P's shown children, a run of hidden siblings one pill keyed by
+    its place (it keeps its key as it grows; two runs never share one; the
+    sibling between two hidden shows no more and they merge under the
+    earlier place), its count every node it hides. Then S, H and All on the
+    root, S twice and S inside a solo, a pill's click, a reveal and V, each
+    as a shape and what shows of it."""
+    pill = lambda before, members, count: _pill("n2", before, members, count)   # noqa: E731
+    cards = {n["id"]: _card(n) for n in (A, B, C, D)}
+    a, b, c, d = (cards[k] for k in ("n3", "n4", "n5", "n8"))
+    sequences = [
+        ("top-down", ["n3", "n4", "n5", "n8"], [
+            [pill("first", [A], 1), b, c, d],
+            [pill("first", [A, B], 2), c, d],
+            [pill("first", [A, B, C], 5), d],
+            [pill("first", [A, B, C, D], 6)]]),
+        ("bottom-up", ["n8", "n5", "n4", "n3"], [
+            [a, b, c, pill("n5", [D], 1)],
+            [a, b, pill("n4", [C, D], 4)],
+            [a, pill("n3", [B, C, D], 5)],
+            [pill("first", [A, B, C, D], 6)]]),
+        ("from the middle", ["n4", "n8", "n5"], [
+            [a, pill("n3", [B], 1), c, d],
+            [a, pill("n3", [B], 1), c, pill("n5", [D], 1)],
+            [a, pill("n3", [B, C, D], 5)]]),
+    ]
+    out = _call("hiding: met", "Focus.meet", "$s0", HIDING, [], save="p0")
+    for what, ids, steps in sequences:
+        ref = "p0"
+        for i, (id_, want) in enumerate(zip(ids, steps)):
+            name = f"hiding {what}, {i + 1}: {id_}"
+            out += _call(name, "Focus.hide", f"${ref}", HIDING, id_, save=f"{what}{i}")
+            out += _call(f"{name}: P shows", "Focus.shown", HIDING, f"${what}{i}", save=f"v{what}{i}")
+            out.append({"name": f"focus: {name}: P's children", "get": f"$v{what}{i}.children.0.children",
+                        "expect": want})
+            ref = f"{what}{i}"
+    root_below = [("top-down3", 4), ("bottom-up3", 4), ("from the middle2", 5)]
+    out += [{"name": f"focus: hiding {r}: the root's +N counts P's pill once", "get":
+             f"$v{r}.below", "expect": n} for r, n in root_below]
+    return out + _hiding_actions(pill, a, b, d)
+
+
+def _hiding_actions(pill, a, b, d):
+    root_pill = _pill("n1", "n2", [Q], 2)
+    soloed_c = [pill("first", [A, B], 2), _card(C), pill("n5", [D], 1)]
+    return [
+        *_call("hide the root: refused", "Focus.hide", "$p0", HIDING, "n1", same="p0"),
+        *_call("solo the root: refused", "Focus.solo", "$p0", HIDING, "n1", same="p0"),
+        *_call("hide a hidden node again", "Focus.hide", "$top-down0", HIDING, "n3",
+               same="top-down0"),
+        *_call("solo c", "Focus.solo", "$p0", HIDING, "n5", save="solo",
+               get=[]),
+        *_call("solo c hides the siblings of c and of P", "Focus.shown", HIDING, "$solo",
+               save="vsolo"),
+        {"name": "focus: solo c: the root shows P and Q's pill", "get": "$vsolo.children",
+         "expect": [{**_card(P), "children": soloed_c, "below": 5}, root_pill]},
+        *_call("solo c again changes nothing", "Focus.solo", "$solo", HIDING, "n5", same="solo"),
+        *_call("solo c1 inside it narrows", "Focus.solo", "$solo", HIDING, "n6", save="solo2"),
+        *_call("solo c1: c's children", "Focus.shown", HIDING, "$solo2", save="vsolo2"),
+        {"name": "focus: solo c1: c shows c1 and c2's pill", "get": "$vsolo2.children.0.children.1",
+         "expect": {**_card(C), "children": [_card(_node(6, "c1")), _pill("n5", "n6", [C["children"][1]], 1)],
+                    "below": 2}},
+        *_call("isShown: a hidden node has no card", "Focus.isShown", "$vsolo2", 7, expect=False),
+        *_call("isShown: its soloed sibling has", "Focus.isShown", "$vsolo2", 6, expect=True),
+        *_call("a pill's click shows its nodes", "Focus.show", "$from the middle2", ["n4", "n5", "n8"],
+               save="shown"),
+        *_call("after the pill's click", "Focus.shown", HIDING, "$shown", save="vshown"),
+        {"name": "focus: a pill's click: P's children all show", "get": "$vshown.children.0.children",
+         "expect": [a, b, _card(C), d]},
+        *_call("a pill's click on shown nodes changes nothing", "Focus.show", "$p0", ["n4"], same="p0"),
+        *_call("fold P over a solo", "Focus.fold", "$solo2", HIDING, "n2", save="folded"),
+        *_call("reveal c2: shown, and P opened", "Focus.reveal", "$folded", HIDING, "n7", save="rev",
+               get=[]),
+        {"name": "focus: reveal c2: c2 and nothing else shown", "get": "$rev.hidden",
+         "expect": ["n3", "n4", "n8", "n9"]},
+        *_call("V after hides: nothing hidden", "Focus.whatRan", "$solo2", HIDING, [1, 2, 3], save="v",
+               get=["n5", "n9"]),
+        {"name": "focus: V after hides: nothing hidden", "get": "$v.hidden", "expect": []},
+        *_call("All: shows all? not after a hide", "Focus.showsAll", "$top-down0", HIDING, expect=False),
+        *_call("not with a fold", "Focus.showsAll", "$folded", HIDING, expect=False),
+        *_call("All", "Focus.all", "$folded", HIDING, save="all", get=[]),
+        {"name": "focus: All: nothing hidden", "get": "$all.hidden", "expect": []},
+        *_call("All shows all", "Focus.showsAll", "$all", HIDING, expect=True),
+        *_call("All again changes nothing", "Focus.all", "$all", HIDING, same="all"),
+    ]
+
+
 def _history_cases():
     """``history.js``: undo goes back one change at a time, redo forward
     again, a new change drops what could be redone, undo with nothing to
@@ -148,4 +268,4 @@ def focus_vectors():
     """``focus.js``'s shapes and shown tree, and ``history.js``'s undo and
     redo of them, one sequence."""
     return {"modules": {"Focus": str(STATIC / "focus.js"), "History": str(STATIC / "history.js")},
-            "cases": _shape_cases() + _shown_cases() + _history_cases()}
+            "cases": _shape_cases() + _shown_cases() + _hiding_cases() + _history_cases()}

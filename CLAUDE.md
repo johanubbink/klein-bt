@@ -51,6 +51,7 @@ the module's one-line summary, so write that clause to stand alone.
   - `findlist.js` — the search field's list as markup.
   - `flag.js` — the cursor flag in a row of tick labels.
   - `focus.js` — what the tree shows: the shape.
+  - `focusbar.js` — the strip at the top of the canvas, in the search field's band, the Tree view's only.
   - `format.js` — the words the dashboard writes times, lengths, counts and sizes in.
   - `frames.js` — the latest frames, for when there is no recording to show.
   - `history.js` — undo and redo: two stacks of the states before and after each change, at most `limit` changes back.

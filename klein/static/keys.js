@@ -28,6 +28,8 @@ const KEYS = [
     { press: "f", action: "followAction", group: "Tree", label: "Follow" },
     { press: "r", action: "fit", group: "Tree", label: "Show all" },
     { press: "v", action: "whatRan", group: "Tree", label: "What ran" },
+    { press: "s", action: "solo", group: "Tree", label: "Solo" },
+    { press: "h", action: "hide", group: "Tree", label: "Hide" },
     { press: "Ctrl+z", action: "undo", group: "Tree", label: "Undo" },
     { press: "Shift+Ctrl+z", action: "redo", group: "Tree", label: "Redo" },
     { press: "Ctrl+y", action: "redo", group: "Tree", label: "Redo" },

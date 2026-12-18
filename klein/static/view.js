@@ -390,30 +390,36 @@ function foldWorst(uids, status) {
     return FOLD_ORDER.find((s) => seen.has(s)) || "IDLE";
 }
 
-// What a folded card hides (docs/ui-rules.md §3, "Fold toggle"): every node
-// under the layout node `node`, by `status` ({uid: {status, from}}): its
-// ring (worst, foldWorst), whether one runs, and its tooltip: how many it
-// hides, then the running frontier among them (a Running node with none
-// Running below it) and the failed ones, by name in tree order, the first
-// FOLD_NAMES of each.
+// What a folded card or a pill hides (docs/ui-rules.md §3, "Fold toggle"),
+// by `status` ({uid: {status, from}}): its ring (worst, foldWorst), whether
+// one runs, and its tooltip, the one every fold and pill has: how many it
+// hides, the count its label shows (a fold's `below`, the items drawn
+// under it, a pill once; a pill's `count` and the names of its nodes),
+// then the running frontier among them (a Running node with none Running
+// below it) and the failed ones, by name in tree order, the first
+// FOLD_NAMES of each. `node` is a shown tree's node (focus.js's shown),
+// whose pills hold their layout nodes as `members`.
 const FOLD_NAMES = 4;
 
 function foldSummary(node, status) {
     const inner = [], running = [], failed = [];
+    const under = (n) => (n.pill ? n.members : n.children) || [];
     // Whether n, or a node under it, is Running.
     function walk(n) {
+        if (n.pill) return under(n).map(walk).some(Boolean);
         const s = status[n.uid]?.status || "IDLE";
         inner.push(n.uid);
         if (s === "FAILURE") failed.push(n.name);
         let below = false;
-        for (const child of n.children || []) below = walk(child) || below;
+        for (const child of under(n)) below = walk(child) || below;
         if (s === "RUNNING" && !below) running.push(n.name);
         return below || s === "RUNNING";
     }
-    for (const child of node.children || []) walk(child);
+    for (const child of under(node)) walk(child);
     const names = (list) => list.slice(0, FOLD_NAMES).join(", ")
         + (list.length > FOLD_NAMES ? ` +${list.length - FOLD_NAMES} more` : "");
-    const parts = [`+${inner.length} hidden`];
+    const parts = [node.pill ? `${node.count} hidden: ${names(node.names)}`
+        : `+${node.below ?? inner.length} hidden`];
     if (running.length) parts.push(`running: ${names(running)}`);
     if (failed.length) parts.push(`failed: ${names(failed)}`);
     return { worst: foldWorst(inner, status), running: running.length > 0, title: parts.join(" · ") };
@@ -485,12 +491,14 @@ function defaultFolds(tree, fit, orientation) {
 // The running path at a moment (docs/ui-rules.md §3, "Edge"): `edges`, the
 // ids of the cards shown whose incoming edge is lit (the node is Running;
 // the root has no edge), and `stubs`, the folded cards shown whose stub into
-// their +N is lit (a Running node hides inside). `status` is {uid: {status,
-// from}} (a "was Running" is not Running), `folded` the ids of the folded
-// nodes. Both in tree order.
+// their +N is lit (a Running node hides inside). A pill (focus.js's shown)
+// runs while a node it hides does. `status` is {uid: {status, from}} (a
+// "was Running" is not Running), `folded` the ids of the folded nodes.
+// Both in tree order.
 function runningPath(tree, status, folded) {
     const isFolded = new Set(folded);
-    const running = (node) => status[node.uid]?.status === "RUNNING";
+    const running = (node) => (node.pill ? node.uids.some((uid) => status[uid]?.status === "RUNNING")
+        : status[node.uid]?.status === "RUNNING");
     const runsBelow = (node) => (node.children || []).some((c) => running(c) || runsBelow(c));
     const edges = [], stubs = [];
     (function walk(node, parent) {
@@ -520,13 +528,15 @@ function foldsToRan(tree, ran) {
 }
 
 // A search on the canvas (docs/ui-rules.md §3, "Fold toggle"): the ids of
-// the nodes with a match below them, from the matched uids. A folded card
-// among them hides matches: it keeps full strength and underlines its +N.
+// the nodes with a match below them, from the matched uids; a pill
+// (focus.js's shown) has its hidden nodes below it. A folded card or a
+// pill among them hides matches: it keeps full strength and underlines
+// its count.
 function matchesBelow(tree, uids) {
     const hits = new Set(uids);
     const out = new Set();
     (function walk(node) {
-        let below = false;
+        let below = Boolean(node.pill && node.uids.some((uid) => hits.has(uid)));
         for (const child of node.children || []) below = walk(child) || below;
         if (below) out.add(node.id);
         return below || hits.has(node.uid);

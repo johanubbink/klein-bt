@@ -178,8 +178,10 @@ Hover never changes size, weight, border width or content.
 | 16 | **Node** | 28 high, as wide as its name (truncated), r6, 1.5 px outline, neutral body (`--node-fill`) | Outline in status colour (`--border-color` Idle, `--color-TRANSITION` "was X"). Cap left (filled only when finished; Success toned to `--cap-SUCCESS`), then category glyph and name; nothing else on the card (type, when it differs from the name, `#uid` and ports are in the inspector). **"was X":** a plain dashed ring in X's colour on an empty cap. **Selected:** 2 px accent ring, 2 px gap. **Writer / reader:** 1.5 px accent outline, solid / dashed. **Match:** accent underline on matched characters. **Non-match:** 35 %. **Stale / offline:** 20 % saturation, 70 % opacity, edges too. **SubTree:** pink outer ring. **Truncated name:** full name in a 500 ms tooltip. | The canvas only. The tree map uses dot + name with the same states. |
 | 17 | **Fold toggle** | 16 px, on the parent's outgoing connector (bottom centre vertical, right middle horizontal), inside the gap between levels | **Open:** a `−` knob, shown on hover or while the parent is selected. **Folded:** `+N`, always shown, ringed in the worst status inside, same spot; accent underline when search matches are hidden inside (the count stays in the search list). A click toggles both ways and never selects. Tooltip: `+N hidden`, then the running and failed nodes inside. **First folds:** a new tree opens unfolded when the whole of it fits the canvas with names at 11 px or more; otherwise its SubTree cards fold (horizontal: only the innermost). Timeline rows keep the left chevron and show the same ringed `+N` after the name when folded; the tree map shows the same ringed `+N` pill beyond the folded dot. One fold set for all three (§4.5). | Every container on the canvas. |
 | 18 | **Edge** | 1.5 px `--link-color`; dashed stub into a `+N` | **Running path:** edges whose child is Running (root to every running node, and into a `+N` hiding one) in `--color-RUNNING` at 2 px, at the cursor's moment (live: now). Static: no flowing dashes, no pulse. Stale: desaturated with the nodes. | The canvas and the Timeline tree map. |
-| 19 | **Inspector** | 300 wide, a full-height column from the top strip to the bar (never shrinks to its content; in the Timeline view docked at the map pane's right edge, down to the Timeline, hidden while the top is folded); panel header (row 13) | **Header:** status mark, name, faint mono `#uid` (a key: the key name mono, its board faint in the uid's place), flexible space, open in the other view, ✕. **Node:** the path (type faint after it when it differs from the name); a 24 px activity strip over the shared window: the node's Timeline-row marks, red failure pins as on the bar's strips (the cursor's current), the accent cursor line; a press moves the cursor (onto a pin within 4 px); ‹ › icon buttons at its two ends ("Previous change [", "Next change ]"); no word, no end times; one line of facts ("Failure after 400 ms", "Running 2.3 s", "Last run 1.1 s · at 2:20.0", elapsed times as §7, never "ago") with `4 ✓ 1 ✕` (status marks) for the whole window, past the cursor too; then the ports with their values at the cursor. **Key:** the value at the cursor; the value strip (a number: step sparkline; enum or string: neutral segments labelled where they fit; anything else: change ticks); "Changed at 2:20.0 · 23 changes"; writers and readers, each with its status mark. | The selected node or key, in both views. |
+| 19 | **Inspector** | 300 wide, a full-height column from the top strip to the bar (never shrinks to its content; in the Timeline view docked at the map pane's right edge, down to the Timeline, hidden while the top is folded); panel header (row 13) | **Header:** status mark, name, faint mono `#uid` (a key: the key name mono, its board faint in the uid's place), flexible space, a node's Solo and Hide (S and H; greyed on the root, tooltip "The whole tree"), open in the other view, ✕. **Node:** the path (type faint after it when it differs from the name); a 24 px activity strip over the shared window: the node's Timeline-row marks, red failure pins as on the bar's strips (the cursor's current), the accent cursor line; a press moves the cursor (onto a pin within 4 px); ‹ › icon buttons at its two ends ("Previous change [", "Next change ]"); no word, no end times; one line of facts ("Failure after 400 ms", "Running 2.3 s", "Last run 1.1 s · at 2:20.0", elapsed times as §7, never "ago") with `4 ✓ 1 ✕` (status marks) for the whole window, past the cursor too; then the ports with their values at the cursor. **Key:** the value at the cursor; the value strip (a number: step sparkline; enum or string: neutral segments labelled where they fit; anything else: change ticks); "Changed at 2:20.0 · 23 changes"; writers and readers, each with its status mark. | The selected node or key, in both views. |
 | 20 | **Splitter** | a 10 px grip straddling a pane's border, a 4 × 36 px `--color-IDLE` pill in its middle (`--text-muted` on hover); `col-resize` / `row-resize` | Drag resizes within its clamps, remembered per browser; a double-click halves (the Log \| map) or folds (the top \| Timeline, to the Log's 32 px header; the map and the docked inspector hide, the selection stays) | The sidebar's edge and the Timeline view's two splitters. |
+| 21 | **Hidden pill** | 22 high (a row), r999, three 12 px dots then the count (fs-2/600), in its nodes' place among their siblings; a dashed edge into it | A run of hidden siblings (S, H): one pill for the run, its count every node it hides. Ringed in the worst status inside and pulsing while a node in it runs, live, as the `+N` (one rule set); accent underline under the count when search matches are hidden inside, and the list's preview outlines it. A click shows its nodes (one step) and never selects; the camera pans only if they are out of view. Tooltip: `5 hidden: a, b, …`, then the running and failed nodes inside, as the `+N`'s. | The canvas only, for now: the Timeline's rows, the tree map and the Log show every node. |
+| 22 | **Views strip** | text buttons (row 2) in the search field's band, top left of the canvas | **All**: every node shown and every fold open, one step; pressed (selected) only while that is what the tree shows, so a tree that opens folded opens with All not pressed. | The Tree view only. |
 
 ## 4. Interaction grammar
 
@@ -202,14 +204,15 @@ Rules:
 2. An unfolded parent shows its `−` toggle on its outgoing connector on hover or while selected. A folded one always shows `+N` in the same spot.
 3. d3's `dblclick.zoom` is off. Canvas wheel pans and Ctrl+wheel zooms, so canvas, Timeline and strip agree and trackpad pinch works.
 4. A 3 px threshold separates click from drag on every surface.
-5. **Folds are shared:** one fold set for the canvas, the Timeline's rows and the tree map. Folding a node anywhere folds it everywhere, in both layouts, and a reconnect to the same tree keeps it. Selecting reveals in the view shown, and the other view reveals the selection when it is opened (§5.2); the hidden canvas's camera stays put.
+5. **Folds are shared:** one fold set for the canvas, the Timeline's rows and the tree map (the hides are the canvas's alone, for now). Folding a node anywhere folds it everywhere, in both layouts, and a reconnect to the same tree keeps it. Selecting reveals in the view shown, and the other view reveals the selection when it is opened (§5.2); the hidden canvas's camera stays put.
 6. No gesture is the only route: every hover and double-click action is also on a key, in the inspector, or both.
 7. **Dropped:** the Timeline header's zoom. The one visible time zoom is the bar's `− 30 s +` (§7.8). Ctrl+wheel and R remain; no fit button on a time axis (R fits). The Tree canvas has `− ⤢ +` (§3 row 4): one Ctrl+wheel notch round the canvas's centre, and R's fit.
+8. **A pill is a container:** its click shows the nodes it hides, as a `+N`'s click opens a fold, and never selects.
 
 ## 5. Selection, focus and cross-linking
 
 1. **One selection**, a node or a key, shared by Tree view, Timeline view, tree map, Log, blackboard, search and inspector.
-2. **Selecting reveals, once.** It unfolds the target's ancestors (the one fold set, §4.5; a key's row: its board's node too) and brings it into the view shown: its card on the canvas, its row in the Timeline. Those unfolds stay; nothing re-folds them later, including Esc after a search.
+2. **Selecting reveals, once.** It shows the target if hidden and unfolds its ancestors (the one fold set, §4.5; a key's row: its board's node too), the least that takes, one undo step, and brings it into the view shown: its card on the canvas, its row in the Timeline. Those unfolds stay; nothing re-folds them later, including Esc after a search.
 3. **The camera moves only if the target is off-screen**: 300 ms ease, panning and zooming only as much as needed. Lists scroll only if the row is out of view. A key's target is its row: committing a key from the search opens its board if closed and scrolls its row into view; selecting a key unfolds no card and moves no camera (its writers and readers are outlined where shown, a folded one on its `+N` card), and the cards the opening inspector covers stay covered, for a key as for a node; R fits beside the inspector.
 4. **Selection survives time.** Scrubbing, playing and going live keep it. A node that no longer exists (new tree) drops the selection silently.
 5. **Hover previews, click commits.** A hover outline disappears on leave; a selection outline stays until replaced or cleared. The search list's ↑ / ↓ preview the same way: the match is outlined (on the `+N` card that hides it, if folded) and brought into view if off-screen, but nothing is selected and nothing unfolds; Enter or a row's click commits it, which selects and so reveals it.
@@ -244,6 +247,8 @@ built from:
 | Tree | `F` | Follow |
 | Tree | `R` | Show all |
 | Tree | `V` | What ran |
+| Tree | `S` | Solo |
+| Tree | `H` | Hide |
 | Tree | `Ctrl+Z` | Undo |
 | Tree | `Shift+Ctrl+Z` `Ctrl+Y` | Redo |
 | Tree | `1` | Tree |
@@ -262,7 +267,8 @@ What some of them do exactly:
   chain in §5.6. Space keeps going to a focused button.
 - **F** follows the action: the camera to the running node; in the Timeline
   view the running rows scroll into view, the canvas's camera untouched. It
-  opens no fold (V does): a folded card or row stands for what runs in it.
+  opens no fold and shows nothing hidden (V does): a folded card, a pill or
+  a row stands for what runs in it.
 - **R** shows everything in the current view (Tree: fit; Timeline: the whole
   recording).
 - **V**, "What ran", folds the tree down to what ran in the zoomed-in strip's
@@ -271,10 +277,18 @@ What some of them do exactly:
   stay open; every other container folds; the camera refits once. A second
   press with the same window changes nothing. The same in the Timeline view
   (the folds are shared).
-- **Ctrl/Cmd+Z** undoes what the tree shows: V, a fold (card, row or tree
-  map) and the folds a selection opened, one step each; Shift+Ctrl/Cmd+Z or
+- **S** (Solo) hides every sibling of the selected node and of each of its
+  ancestors, in one step; nothing inside the node changes, folds included.
+  S again changes nothing; S on a node inside narrows further. There is no
+  unsolo: Ctrl+Z, a pill's click or All. **H** (Hide) hides the selected
+  node: it joins its hidden siblings' pill, and the selection clears.
+  Neither acts on the root. V shows every node again (V always wins); a
+  selection reveals a hidden node.
+- **Ctrl/Cmd+Z** undoes what the tree shows: V, S, H, All, a pill's click,
+  a fold (card, row or tree map) and what a selection revealed, one step
+  each; Shift+Ctrl/Cmd+Z or
   Ctrl+Y redoes. R, F, selecting, time and the camera are not steps. An undo
-  that hides the selected node clears the selection. A new tree arriving
+  that hides or folds away the selected node clears the selection. A new tree arriving
   live starts with nothing to undo.
 - **`/`, Ctrl/Cmd+F** focus search (Ctrl+F again in the field goes to the
   browser). One field, one query in both views: Search (ranked results) in

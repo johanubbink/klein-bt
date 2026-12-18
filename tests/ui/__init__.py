@@ -87,7 +87,7 @@ FOLD_MARKERS = """() => {
   for (const s of ['FAILURE', 'RUNNING', 'SUCCESS', 'SKIPPED', 'IDLE'])
     ring[colour(s === 'IDLE' ? 'var(--border-color)' : `var(--color-${s})`)] = s;
   const box = (e) => e.getBoundingClientRect().toJSON();
-  const cards = [...document.querySelectorAll('#canvas g.node')].map(g => {
+  const cards = [...document.querySelectorAll('#canvas g.node:not(.pill)')].map(g => {
     const t = g.querySelector('.fold-toggle');
     const pill = t && t.querySelector('.fold-pill');
     const folded = pill && getComputedStyle(pill).display !== 'none';

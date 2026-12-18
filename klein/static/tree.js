@@ -4,8 +4,10 @@
 // click selects, a double-click folds and keeps the selection, a click on
 // the background clears it; panning and zooming are camera.js's); a toggle
 // on each container's outgoing connector that says +N while folded, whose
-// click asks app.js to fold (the folds are app.js's shape, focus.js: the
-// canvas draws the shown tree it is given, setShown); the displayed state
+// click asks app.js to fold, and a pill for each run of hidden siblings,
+// whose click asks app.js to show them (the folds and the hides are
+// app.js's shape, focus.js: the canvas draws the shown tree it is given,
+// setShown); the displayed state
 // and the selection on the cards (paintStatus, paintSelection); and what
 // the camera (camera.js) is shown: the whole tree (R), the running
 // frontier (F), the selection revealed.
@@ -20,6 +22,7 @@
 import * as KleinRecording from "./recording.js";
 import * as KleinView from "./view.js";
 import * as KleinIcons from "./icons.js";
+import * as KleinFormat from "./format.js";
 import * as KleinCamera from "./camera.js";
 import { restartClass } from "./ui.js";
 import { measureText, paintMatches } from "./cardtext.js";
@@ -29,20 +32,25 @@ import { measureText, paintMatches } from "./cardtext.js";
 // cards: put them on whichever cards stand for their nodes after a
 // relayout, and a card hovered or left; the uids that ran in the zoomed-in
 // strip's window, or null without a recording; fold or unfold a node (its
-// layout id) and fold the tree down to what ran (V, the uids that ran);
-// and the selection's gestures, app.js's one set.
+// layout id), fold the tree down to what ran (V, the uids that ran) and
+// show the nodes a pill hides (their layout ids); and the selection's
+// gestures, app.js's one set.
 let hooks = { canvasShown: () => true, revealRows() {}, cardsMoved() {}, cardHovered() {},
-              ran: () => null, fold() {}, whatRan() {}, select() {}, restoreSelection() {},
-              clearSelection() {} };
+              ran: () => null, fold() {}, whatRan() {}, showHidden() {}, select() {},
+              restoreSelection() {}, clearSelection() {} };
 
 // The tree on the canvas: d3's hierarchy of the shown tree (setShown), folds
 // and all (a folded node keeps its children in _children), built afresh on
 // every change of what it shows: its nodes, and the caches on them
 // (_statusKey, _foldKey), are new each time, so a change repaints every
-// card once. Null before the first tree. Its nodes by layout id and by uid.
+// card once. Null before the first tree. Its nodes (cards and pills) by
+// layout id, its cards by uid, and the pill each hidden node is in, by
+// layout id and by uid.
 let rootNodeSnapshot = null;
 const byId = new Map();
 const byUid = new Map();
+const pillById = new Map();
+const pillByUid = new Map();
 
 // ------------------------------------------------------------------ //
 // Cards: geometry and labels
@@ -86,18 +94,23 @@ let orientation = "vertical";
 
 // Each node's card geometry (d.w, d.label, d.truncated: BehaviorTree.CPP
 // writes name="Inverter" on an unnamed <Inverter>, so an unnamed node reads
-// as its type), measured once per name, and the number of nodes drawn
-// below it (d.below, what its +N says: the shown tree's, focus.js).
+// as its type), measured once per name, or a pill's width, and the number
+// of items drawn below it (d.below, what its +N says: the shown tree's,
+// focus.js).
 const geometries = new Map();
 function sizeCards(root) {
     KleinRecording.eachNode(root, (node) => {
+        node.below = node.data.below ?? 0;
+        if (node.data.pill) {
+            node.w = pillWidth(node.data.count, true);
+            return;
+        }
         const name = node.data.name;
         if (!geometries.has(name)) geometries.set(name, KleinView.cardGeometry(name, (t) => measureText(t)));
         const geometry = geometries.get(name);
         node.w = geometry.width;
         node.label = geometry.label;
         node.truncated = geometry.truncated;
-        node.below = node.data.below ?? 0;
     });
 }
 
@@ -111,6 +124,7 @@ function categoryOf(node) {
 // a subtree (the pink ring). "node" stays first so every selectAll("g.node")
 // matches. The state is the card's data-status, not a class (paintCards).
 function nodeClasses(d) {
+    if (d.data.pill) return "node pill";
     const category = categoryOf(d.data);
     return "node" + (category ? ` cat-${category}` : "")
         + (d.data.is_subtree_root ? " subtree" : "");
@@ -131,12 +145,18 @@ const svg = KleinCamera.svg;
 // selection can) and puts back the selection that click replaced. A leaf
 // has nothing to fold, so its double-click is just its click. The fold
 // toggle stops its own clicks, so they never select (appendFoldToggles).
-// A fold is app.js's (hooks.fold), which draws it (setShown).
+// A fold is app.js's (hooks.fold), which draws it (setShown). A pill's
+// click shows the nodes it hides (hooks.showHidden), and selects nothing.
 let clickedCard = null;         // the card the last click selected
 
 function cardClick(event, d) {
     event.stopPropagation();
     if (event.detail > 1) return;
+    if (d.data.pill) {
+        clickedCard = null;
+        hooks.showHidden(d.data.members.map((m) => m.id));
+        return;
+    }
     clickedCard = d;
     if (d.data.uid != null) hooks.select({ kind: "node", uid: d.data.uid }, { click: true });
 }
@@ -181,7 +201,7 @@ function layOut(root) {
     }
     d3.tree().nodeSize([ROW, 1]).separation((a, b) => (a.parent === b.parent ? 1 : 1.3))(root);
     const left = KleinView.columnLefts(root.descendants().map((d) => (
-        { depth: d.depth, width: d.w, pill: d._children ? pillWidth(d) : 0 })));
+        { depth: d.depth, width: d.w, pill: d._children ? pillWidth(d.below) : 0 })));
     root.each((d) => { d.y = left[d.depth] + d.w / 2; });
 }
 
@@ -234,7 +254,7 @@ function updateLinks(linksList, { from, to, ms }) {
     const collapsed = (o) => diagonalCurve({ source: o, target: o });
 
     const linkEnter = linkSelection.enter().append("path")
-        .attr("class", "link")
+        .attr("class", d => (d.target.data.pill ? "link to-pill" : "link"))
         .attr("d", d => collapsed(from(d.target)));
 
     animate(linkEnter.merge(linkSelection), ms)
@@ -265,10 +285,12 @@ function updateNodes(nodesList, { from, to, ms }) {
     // node). Everything drawn from the data that can change for the same
     // key is set here, on the merge, on every relayout: the classes
     // (nothing else puts a class on g.node), the fold toggle (a nested
-    // join), its +N and its place.
+    // join), its +N and its place, a pill's count and width (a run that
+    // grows keeps its key).
     const nodeUpdate = nodeEnter.merge(nodeSelection);
     nodeUpdate.attr("class", nodeClasses).attr("data-selected", selectedAttr);
-    joinFoldToggles(nodeUpdate);
+    joinFoldToggles(nodeUpdate.filter(d => !d.data.pill));
+    placePills(nodeUpdate.filter(d => d.data.pill));
 
     animate(nodeUpdate, ms)
         .attr("transform", d => nodeTransform(d.x, d.y));
@@ -280,14 +302,48 @@ function updateNodes(nodesList, { from, to, ms }) {
 
 // The parts of each card entering, in paint order: its tooltip, the rings
 // round it, the card itself (a container's fold toggle comes after,
-// joinFoldToggles).
+// joinFoldToggles); or a pill's (appendPills).
 function appendCards(nodeEnter) {
+    appendPills(nodeEnter.filter(d => d.data.pill));
+    const cards = nodeEnter.filter(d => !d.data.pill);
     // A truncated name in full, as a native tooltip (the card's first child,
     // as SVG wants <title> to be). Everything else is in the inspector.
-    nodeEnter.filter(d => d.truncated).append("title")
+    cards.filter(d => d.truncated).append("title")
         .text(d => d.data.name);
-    appendRings(nodeEnter);
-    appendCard(nodeEnter);
+    appendRings(cards);
+    appendCard(cards);
+}
+
+// A pill (docs/ui-rules.md §3, "Hidden pill"): a run of hidden siblings in
+// their place among the cards, 22 px high (a row), three dots and the
+// count of nodes it hides; the fold toggle's +N pill in look (its
+// .fold-pill, .fold-count and .fold-hits, canvas.css), ringed and pulsing
+// by the same rule (paintFolds). Its tooltip names what it hides.
+const HIDDEN_H = 22;
+const DOTS = 12;
+const DOTS_X = 8;               // from the pill's left edge
+const COUNT_GAP = 3;            // between the dots and the count
+const PILL_RIGHT = 9;           // after the count
+
+function appendPills(pills) {
+    pills.append("title");
+    pills.append("rect").attr("class", "fold-pill").attr("height", HIDDEN_H).attr("rx", HIDDEN_H / 2);
+    pills.append("g").attr("class", "pill-dots").html(KleinIcons.icon("ellipsis"));
+    pills.append("text").attr("class", "fold-count");
+    pills.append("rect").attr("class", "fold-hits").attr("height", 2);     // paintSearch
+}
+
+// A pill's count, width and parts' places, on every relayout.
+function placePills(pills) {
+    const left = (d) => -d.w / 2;
+    const countX = (d) => left(d) + DOTS_X + DOTS + COUNT_GAP;
+    pills.select(".fold-pill").attr("x", left).attr("y", -HIDDEN_H / 2).attr("width", d => d.w);
+    pills.select(".pill-dots svg").attr("x", d => left(d) + DOTS_X).attr("y", -DOTS / 2)
+        .attr("width", DOTS).attr("height", DOTS);
+    pills.select(".fold-count").attr("x", countX).attr("y", 0.5)
+        .text(d => KleinFormat.formatCount(d.data.count));
+    pills.select(".fold-hits").attr("x", countX).attr("y", 7)
+        .attr("width", d => d.w / 2 - PILL_RIGHT - countX(d));
 }
 
 // A rounded rect round the card, `out` px outside it, as each ring needs.
@@ -400,9 +456,12 @@ function appendFoldToggles(enter) {
     toggle.append("rect").attr("class", "fold-hits").attr("height", 2);    // paintSearch
 }
 
-// A +N pill as wide as its count (11 px, 600) and 7 px a side.
-function pillWidth(d) {
-    return Math.ceil(measureText(KleinView.foldCount(d.below), "600 11px")) + PILL_PAD;
+// A fold's +N pill, as wide as its count (11 px, 600) and 7 px a side; a
+// pill (`hidden`) as wide as its dots and count (12 px, 600).
+function pillWidth(count, hidden = false) {
+    if (!hidden) return Math.ceil(measureText(KleinView.foldCount(count), "600 11px")) + PILL_PAD;
+    return Math.ceil(measureText(KleinFormat.formatCount(count), "600 12px")) + DOTS_X + DOTS
+        + COUNT_GAP + PILL_RIGHT;
 }
 
 // The toggle's +N and its parts at their places for the orientation, round
@@ -413,7 +472,7 @@ function placeFoldToggles(cards) {
     cards.select(".fold-toggle").each(function(d) {
         const edge = vertical ? NODE_H / 2 : d.w / 2;
         const [x, y] = vertical ? [0, edge + TOGGLE_OUT] : [edge + TOGGLE_OUT, 0];
-        const pw = pillWidth(d);
+        const pw = pillWidth(d.below);
         const [px, py] = vertical ? [x - pw / 2, y - PILL_H / 2] : [edge + STUB_GAP, -PILL_H / 2];
         const t = d3.select(this);
         t.select(".tog-hit").attr("x", x - 10).attr("y", y - 10);
@@ -467,7 +526,7 @@ function nodeByUid(uid) {
 function diagonalCurve({ source, target }) {
     if (orientation === "vertical") {
         const sY = source.y + NODE_H / 2;
-        const tY = target.y - NODE_H / 2;
+        const tY = target.y - (target.data?.pill ? HIDDEN_H : NODE_H) / 2;
         return `M ${source.x} ${sY}
                 C ${source.x} ${(sY + tY) / 2},
                   ${target.x} ${(sY + tY) / 2},
@@ -506,18 +565,21 @@ function show(treeData) {
     return d3.hierarchy(treeData);
 }
 
-// The shown tree (focus.js's shown: `folded` and `below` on every node)
-// onto the canvas: its hierarchy built afresh, a folded node's children
-// in _children, and every card moved to its place. With `fit` the camera
-// fits the tree once (a new tree, V); otherwise it stays.
-function setShown(shownTree, { fit = false } = {}) {
+// The shown tree (focus.js's shown: `folded` and `below` on every node,
+// a pill for each run of hidden siblings) onto the canvas: its hierarchy
+// built afresh, a folded node's children in _children, and every card
+// moved to its place. The camera: with `fit` it fits the tree once (a new
+// tree, V, S, All); with `bring` (layout ids) it brings those cards into
+// view, only as far as that takes (a pill's click), when the canvas is
+// shown; otherwise it stays.
+function setShown(shownTree, { fit = false, bring = [] } = {}) {
     rootNodeSnapshot = d3.hierarchy(shownTree);
     sizeCards(rootNodeSnapshot);
-    byId.clear();
-    byUid.clear();
+    for (const map of [byId, byUid, pillById, pillByUid]) map.clear();
     KleinRecording.eachNode(rootNodeSnapshot, (node) => {
         byId.set(node.data.id, node);
         if (node.data.uid != null) byUid.set(node.data.uid, node);
+        if (node.data.pill) indexPill(node);
         if (node.data.folded) {
             node._children = node.children;
             node.children = null;
@@ -525,6 +587,18 @@ function setShown(shownTree, { fit = false } = {}) {
     });
     updateTreeLayout();
     if (fit) fitTree();
+    const brought = bring.map((id) => byId.get(id)).filter(Boolean);
+    if (brought.length && hooks.canvasShown()) KleinCamera.bringIntoView(cardBounds(brought));
+}
+
+// Every node a pill hides, its subtrees included, stands in it.
+function indexPill(pill) {
+    for (const member of pill.data.members) {
+        KleinRecording.eachNode(member, (node) => {
+            pillById.set(node.id, pill);
+            if (node.uid != null) pillByUid.set(node.uid, pill);
+        });
+    }
 }
 
 // Lay the whole tree out afresh and fit the camera to it: the layout
@@ -539,10 +613,10 @@ function hierarchy() {
     return rootNodeSnapshot;
 }
 
-// The cards on the canvas: a d3 selection of g.node, each bound to its
-// hierarchy node.
+// The cards on the canvas (not the pills): a d3 selection of g.node, each
+// bound to its hierarchy node.
 function cards() {
-    return gNodes.selectAll("g.node");
+    return gNodes.selectAll("g.node:not(.pill)");
 }
 
 // ------------------------------------------------------------------ //
@@ -580,13 +654,16 @@ function displayed() {
     return lastStatusMap;
 }
 
-// The fold toggles for a state: +N on the folded cards, the "−" knob on
-// the open ones. Like the status, a toggle is rewritten only when what it
-// says changed (_foldKey; null on a card that (re)appears).
+// The fold toggles and the pills for a state: +N on the folded cards, the
+// "−" knob on the open ones, and each pill. Like the status, a toggle or a
+// pill is rewritten only when what it says changed (_foldKey; null on a
+// card that (re)appears).
 function paintFolds(statusMap) {
-    gNodes.selectAll("g.node").filter(d => d.below > 0).each(function(d) {
-        if (d._children) {
-            paintFold(d3.select(this).select(".fold-toggle"), d, statusMap);
+    gNodes.selectAll("g.node").filter(d => d.below > 0 || d.data.pill).each(function(d) {
+        if (d.data.pill) {
+            paintFold(d3.select(this), d, statusMap);
+        } else if (d._children) {
+            paintFold(d3.select(this).select(".fold-toggle").classed("folded", true), d, statusMap);
         } else if (d._foldKey !== "open") {
             d._foldKey = "open";
             d3.select(this).select(".fold-toggle").classed("folded", false)
@@ -596,16 +673,16 @@ function paintFolds(statusMap) {
     });
 }
 
-// One folded card's toggle (KleinView.foldSummary): its ring (data-worst,
-// painted by canvas.css), whether it pulses (a Running node inside) and
-// its tooltip.
-function paintFold(toggle, d, statusMap) {
+// One folded card's toggle, or a pill (KleinView.foldSummary, the one
+// summary of what a fold or a pill hides): its ring (data-worst, painted
+// by canvas.css), whether it pulses (a Running node inside) and its
+// tooltip.
+function paintFold(group, d, statusMap) {
     const { worst, running, title } = KleinView.foldSummary(d.data, statusMap);
     const key = worst + "|" + title;
     if (d._foldKey === key) return;
     d._foldKey = key;
-    toggle.classed("folded", true)
-        .attr("data-worst", worst)
+    group.attr("data-worst", worst)
         .classed("running", running)
         .select("title").text(title);
 }
@@ -697,28 +774,33 @@ function paintSearchMarks() {
 }
 
 // The search list's previewed match (uid, or null for none): outlined on
-// its card, or on the folded card that hides it; with `camera`, that card
-// is brought into view if it is off-screen, and nothing unfolds.
+// its card, or on the folded card or the pill that hides it; with
+// `camera`, that card is brought into view if it is off-screen, and
+// nothing unfolds or shows.
 function preview(uid, camera = false) {
     previewed = uid;
-    paintPreview();
-    const node = nodeByUid(uid);
-    if (camera && node && hooks.canvasShown()) KleinCamera.bringIntoView(cardBox(shownCard(node)));
+    const card = paintPreview();
+    if (camera && card && hooks.canvasShown()) KleinCamera.bringIntoView(cardBox(card));
 }
 
 function paintPreview() {
-    const node = nodeByUid(previewed);
-    const card = node && shownCard(node);
+    const node = previewed == null ? null : byUid.get(previewed) || pillByUid.get(previewed);
+    const card = node ? standIn(node) : null;
     gNodes.selectAll("g.node").attr("data-preview", d => (d === card ? "" : null));
+    return card;
 }
 
 // The card that stands for a node (a hierarchy node, this one's or an
 // earlier one's: the blackboard panel keeps the one show() gave it): its
-// own, or the outermost folded ancestor's when a fold hides it; null for a
-// node not on the canvas.
+// own, or the pill it is hidden in, or the outermost folded ancestor's
+// when a fold hides that; null for a node not on the canvas.
 function shownCard(node) {
-    let card = byId.get(node.data.id);
-    if (!card) return null;
+    const card = byId.get(node.data.id) || pillById.get(node.data.id);
+    return card ? standIn(card) : null;
+}
+
+// A card or a pill, or the outermost folded card above it.
+function standIn(card) {
     for (let a = card.parent; a; a = a.parent) if (a._children) card = a;
     return card;
 }
@@ -771,6 +853,10 @@ function runningFrontier(statusMap = lastStatusMap) {
     if (!rootNodeSnapshot) return [];
     const frontier = [];
     (function walk(node) {
+        if (node.data.pill) {               // a pill stands for what runs in it
+            if (node.data.uids.some((uid) => statusMap[uid]?.status === "RUNNING")) frontier.push(node);
+            return;
+        }
         const entry = statusMap[node.data.uid];
         const before = frontier.length;
         for (const child of node.children || node._children || []) walk(child);
@@ -783,18 +869,19 @@ function runningFrontier(statusMap = lastStatusMap) {
 }
 
 // Take the camera to whatever the robot is doing right now. No fold opens
-// (V does that): a folded card stands for what runs inside it. A finished
-// tree has no frontier, so go to where it last had one; a tree that has
-// never run has nothing truer to show than the whole tree. With the
-// Timeline view shown, the hidden canvas's camera stays as it is: the same
-// nodes' rows are scrolled into view.
+// and nothing hidden shows (V does that): a folded card or a pill stands
+// for what runs inside it. A finished tree has no frontier, so go to where
+// it last had one; a tree that has never run has nothing truer to show
+// than the whole tree. With the Timeline view shown, the hidden canvas's
+// camera stays as it is: the same nodes' rows are scrolled into view (the
+// Timeline has no pills: a pill's, its nodes').
 function focusAction() {
     if (!rootNodeSnapshot) return;
     let frontier = runningFrontier();
     if (!frontier.length) frontier = runningFrontier(lastActiveStatusMap);
-    const shown = [...new Set(frontier.map(shownCard))];     // one card can stand for several
+    const shown = [...new Set(frontier.map(standIn))];      // one card can stand for several
     if (!hooks.canvasShown()) {
-        hooks.revealRows(shown.map(node => node.data.id));
+        hooks.revealRows(shown.flatMap(node => (node.data.pill ? node.data.members : [node.data]).map(n => n.id)));
         return;
     }
     if (!shown.length) {

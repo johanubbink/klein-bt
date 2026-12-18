@@ -69,7 +69,7 @@ _READ_NODES = """
 # The search on each card: data-match, the card's opacity, its underlined
 # characters, its +N's mark for hidden matches, the preview's outline.
 _READ_CARD_SEARCH = """
-() => [...document.querySelectorAll("#canvas g.node")].map((g) => {
+() => [...document.querySelectorAll("#canvas g.node:not(.pill)")].map((g) => {
   const hits = g.querySelector(".fold-toggle.folded .fold-hits");
   return { uid: g.__data__.data.uid, match: g.dataset.match ?? null,
            opacity: Number(getComputedStyle(g).opacity),
@@ -79,10 +79,30 @@ _READ_CARD_SEARCH = """
 })
 """
 
+# The canvas's pills: app.js's shown tree's, in tree order (its key, the
+# uids it hides, its count), and the ones drawn, by key: the count and the
+# tooltip they say, whether the count is underlined (a search's matches
+# hidden in it) and whether it is the search list's preview.
+_READ_PILLS = """
+() => {
+  const model = [];
+  if (shownTree) KleinRecording.eachNode(shownTree, (n) => {
+    if (n.pill) model.push({ id: n.id, uids: n.uids, count: n.count }); });
+  const drawn = Object.fromEntries([...document.querySelectorAll("#canvas g.node.pill")].map((g) => {
+    const hits = g.querySelector(".fold-hits");
+    return [g.__data__.data.id, { count: g.querySelector(".fold-count").textContent,
+      title: g.querySelector("title").textContent, hits: getComputedStyle(hits).display !== "none",
+      preview: g.hasAttribute("data-preview"), box: g.querySelector(".fold-pill").getBoundingClientRect().toJSON() }];
+  }));
+  return { model, drawn };
+}
+"""
+
 # The inspector as shown, or null while it is closed: what it shows
 # (data-kind "node" or "key"), its name (a node's, or a key's) and what
 # follows it ([text, tooltip]: a node's "#uid", a key's board and its full
-# path), ‹ and › enabled, the other view's button ([view, tooltip]), its
+# path), ‹ and › enabled, Solo and Hide ([enabled, tooltip] each, a node's),
+# the other view's button ([view, tooltip]), its
 # box and whether it shows all it holds (no scrolling inside); with a
 # recording shown, its strip (else null): its kind (data-kind "node",
 # "number", "enum", "object"), the window it spans (data-t0, data-t1), its
@@ -107,6 +127,7 @@ _READ_INSPECTOR = """
     kind: p.dataset.kind, name: id("insp-name").textContent,
     sub: [id("insp-sub").textContent, id("insp-sub").title],
     steps: [!id("insp-prev").disabled, !id("insp-next").disabled],
+    shape: ["insp-solo", "insp-hide"].map((b) => [!id(b).disabled, id(b).title]),
     open: [id("insp-open").dataset.view, id("insp-open").title],
     box: p.getBoundingClientRect().toJSON(), fits: p.scrollHeight <= p.clientHeight,
     strip: on ? { kind: strip.dataset.kind, t0: Number(strip.dataset.t0), t1: Number(strip.dataset.t1),

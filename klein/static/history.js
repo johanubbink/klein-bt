@@ -5,7 +5,7 @@
 // there is none; clear() forgets them all. app.js keeps one, of what the
 // tree shows (focus.js).
 // Pure: no DOM.
-// See docs/architecture.md, "Folds".
+// See docs/architecture.md, "What the tree shows".
 
 const LIMIT = 50;
 

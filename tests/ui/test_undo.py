@@ -1,12 +1,13 @@
-"""Undo and redo of what the tree shows (docs/ui-rules.md §6,
-docs/architecture.md "Folds"): V, a fold on the canvas, a Timeline row or
-the tree map, and the folds a selection opens are one step each; R, F,
-selecting and time record none; an undo that folds the selection away
-clears it; in the search field Ctrl+Z is the field's. And across a robot's
-changing tree: looking at an older tree keeps the steps, a new tree drops
-them.
+"""What the tree shows and its undo (docs/ui-rules.md §6, docs/architecture.md
+"What the tree shows"): V, a fold on the canvas, a Timeline row or the tree
+map, S, H, the inspector's Solo and Hide, a pill's click, All and what a
+selection reveals are one step each; R, F, selecting and time record none;
+an undo that folds or hides the selection away clears it; in the search
+field Ctrl+Z is the field's. The pills drawn say what the shown tree says.
+And across a robot's changing tree: looking at an older tree keeps the
+steps, a new tree drops them.
 """
-from tests.ui import FOLD, TOGGLE_BOX, DashboardCase
+from tests.ui import FOLD, FOLD_MARKERS, TOGGLE_BOX, DashboardCase
 
 # The uids of the drawn tree's folded nodes, those under a folded card
 # included, in tree order: the shown tree's, which every view draws.
@@ -19,12 +20,13 @@ UNDO, REDO, REDO_Y = "Control+z", "Control+Shift+z", "Control+y"
 # the browser, not preventDefaulted).
 CTRL_Z_ACTED = """() => !document.body.dispatchEvent(new KeyboardEvent('keydown',
   { key: 'z', ctrlKey: true, bubbles: true, cancelable: true }))"""
-INVERTER, DOOR_CLOSED, TRY_OPEN, PICKLOCK = 5, 7, 8, 11
+SEQUENCE, SCRIPT, UPDATE_POSITION, FALLBACK, INVERTER, IS_DOOR_CLOSED = 1, 2, 3, 4, 5, 6
+DOOR_CLOSED, TRY_OPEN, OPEN_DOOR, RETRY, PICKLOCK, SMASH_DOOR, PASS_THROUGH = 7, 8, 9, 10, 11, 12, 13
 
 
 class UndoTest(DashboardCase):
-    """CrossDoor; each test starts live in the Tree view, every fold open
-    (a step it never undoes), nothing selected."""
+    """CrossDoor; each test starts live in the Tree view, every node shown
+    and every fold open (All: a step it never undoes), nothing selected."""
 
     GATEWAY = {"poll_interval": 0.05}
 
@@ -45,6 +47,121 @@ class UndoTest(DashboardCase):
     def press(self, key):
         self.page.keyboard.press(key)
         self.browser.next_frame()
+
+    def pills(self):
+        """The pills, in tree order, as (the uids each hides, its count);
+        each drawn, saying the shown tree's count, and none drawn besides
+        (once the cards have moved: a pill that went leaves over 250 ms)."""
+        self.browser.next_frame()
+        self.browser.settle()
+        read = self.browser.pills()
+        self.assertEqual(read["extra"], [], "a pill drawn that the shown tree hasn't")
+        for p in read["pills"]:
+            self.assertIsNotNone(p["drawn"], f"pill {p['uids']} drawn")
+            self.assertEqual(p["drawn"]["count"], str(p["count"]), f"pill {p['uids']}'s count")
+        return [(p["uids"], p["count"]) for p in read["pills"]]
+
+    def test_s_h_the_inspectors_solo_and_hide_and_a_pills_click_are_one_step_each(self):
+        """H and the inspector's Hide hide the selection (and clear it); the
+        inspector's Solo and S hide the same nodes; S again records nothing;
+        a pill's click shows its nodes. One undo each, back to nothing
+        hidden. On the root, Solo and Hide are greyed."""
+        b = self.browser
+        b.wait_for_nodes(1)
+        b.select(SEQUENCE)
+        b.next_frame()
+        self.assertEqual(b.inspector()["shape"], [[False, "The whole tree"]] * 2)
+        self.assertFalse(b.key_acted("h"), "H on the root does nothing")
+        b.select(PASS_THROUGH)
+        self.press("h")
+        self.assertIsNone(b.selection(), "H hid the selection")
+        b.select(OPEN_DOOR)
+        b.next_frame()
+        self.assertEqual(b.inspector()["shape"], [[True, "Solo S"], [True, "Hide H"]])
+        self.page.click("#insp-hide")
+        hidden = [([OPEN_DOOR], 1), ([PASS_THROUGH], 1)]
+        self.assertEqual(self.pills(), hidden)
+        b.select(PICKLOCK)
+        self.page.click("#insp-solo")
+        soloed = [([SCRIPT, UPDATE_POSITION], 2), ([INVERTER, IS_DOOR_CLOSED], 2), ([OPEN_DOOR], 1),
+                  ([SMASH_DOOR], 1), ([PASS_THROUGH], 1)]
+        self.assertEqual(self.pills(), soloed)
+        self.assertFalse(b.key_acted("s"), "S again changes nothing")
+        self.press(UNDO)
+        self.assertEqual(self.pills(), hidden)
+        self.press("s")
+        self.assertEqual(self.pills(), soloed, "S as the inspector's Solo")
+        b.settle()
+        b.click_pill([SCRIPT, UPDATE_POSITION])
+        self.assertEqual(self.pills(), soloed[1:], "the pill's nodes shown")
+        self.assertEqual(b.selection(), {"kind": "node", "uid": PICKLOCK}, "a pill selects nothing")
+        for want in (soloed, hidden, hidden[1:], []):
+            self.press(UNDO)
+            self.assertEqual(self.pills(), want)
+
+    def test_pills_say_the_shown_trees_count_as_siblings_hide_top_down(self):
+        """tryOpen's children hidden first to last: one pill that grows,
+        its count and tooltip what it hides, the same as the shown tree's
+        after each hide; the folded parent's +N counts the pill once."""
+        b = self.browser
+        b.wait_for_nodes(1)
+        for uid, count in ((OPEN_DOOR, 1), (RETRY, 3), (SMASH_DOOR, 4)):
+            b.select(uid)
+            self.press("h")
+            pills = self.pills()
+            self.assertEqual(pills, [([OPEN_DOOR, RETRY, PICKLOCK, SMASH_DOOR][:count], count)])
+        title = b.pills()["pills"][0]["drawn"]["title"]
+        self.assertTrue(title.startswith("4 hidden: OpenDoor, RetryUntilSuccessful, SmashDoor"), title)
+        self.fold(TRY_OPEN)
+        b.settle()
+        marker = next(c for c in self.page.evaluate(FOLD_MARKERS)["cards"] if c["uid"] == TRY_OPEN)
+        self.assertEqual(marker["marker"]["count"], "+1")
+        self.assertTrue(marker["marker"]["title"].startswith("+1 hidden"), marker["marker"]["title"])
+
+    def test_v_shows_every_node_and_undo_hides_them_again(self):
+        b = self.browser
+        b.select(PASS_THROUGH)
+        self.press("h")
+        self.press("v")
+        self.assertEqual(self.pills(), [], "V always wins: nothing hidden")
+        self.press(UNDO)
+        self.assertEqual(self.pills(), [([PASS_THROUGH], 1)])
+
+    def test_all_shows_every_node_and_opens_every_fold_and_is_chosen_only_then(self):
+        b = self.browser
+        b.wait_for_nodes(1)
+        self.assertTrue(b.focusbar()["all"], "every node shown, every fold open: All")
+        b.select(PASS_THROUGH)
+        self.press("h")
+        self.assertFalse(b.focusbar()["all"], "a node hidden")
+        self.fold(DOOR_CLOSED)
+        b.click("#focus-all")
+        self.assertEqual((self.folds(), self.pills()), ([], []))
+        self.assertTrue(b.focusbar()["all"])
+        self.press(UNDO)
+        self.assertEqual((self.folds(), self.pills()), ([DOOR_CLOSED], [([PASS_THROUGH], 1)]))
+        self.assertFalse(b.focusbar()["all"], "a fold")
+
+    def test_a_search_match_in_a_pill_is_marked_and_committing_it_shows_it_as_one_step(self):
+        """PickLock hidden: a search for it underlines its pill's count and
+        the list's preview outlines the pill; Enter selects it and shows it,
+        one step: Ctrl+Z hides it again and clears the selection."""
+        b = self.browser
+        b.wait_for_nodes(1)
+        b.select(PICKLOCK)
+        self.press("h")
+        b.click_control("search")
+        self.page.keyboard.type("picklock")
+        self.press("ArrowDown")
+        pill = b.pills()["pills"][0]
+        self.assertEqual((pill["uids"], pill["drawn"]["hits"], pill["drawn"]["preview"]),
+                         ([PICKLOCK], True, True))
+        self.press("Enter")
+        self.assertEqual(b.selection(), {"kind": "node", "uid": PICKLOCK})
+        self.assertEqual(self.pills(), [], "shown")
+        self.press(UNDO)
+        self.assertEqual(self.pills(), [([PICKLOCK], 1)])
+        self.assertIsNone(b.selection(), "hidden again: no longer selected")
 
     def test_v_is_one_step_and_undo_restores_every_fold_in_both_views(self):
         """Folds, then V twice (paused: one window) are one step; Ctrl+Z

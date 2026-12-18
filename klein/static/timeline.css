@@ -84,6 +84,9 @@ body[data-view="timeline"] #past-edge { z-index: 16; }
     color: var(--text-muted);
 }
 .badge:empty { display: none; }
+/* The Log's rows of hidden nodes in the window, faint after its count. */
+#log-hidden { font: 400 var(--fs-1)/16px var(--font-ui); font-variant-numeric: tabular-nums; color: var(--text-faint); }
+#log-hidden:empty { display: none; }
 
 /* ---- The tree map (treemap.js) ------------------------------------------
    A dot and a name per node, fitted to its pane left of the docked
@@ -133,6 +136,22 @@ body:has(#inspector:not([hidden])) #tl-map { right: var(--inspector-width); }
     fill: var(--text-muted);
     dominant-baseline: central;
     text-anchor: middle;
+}
+/* A ⋯ N pill (rules §3 row 21): a run of hidden siblings where their dots
+   would be, a dashed edge into it, ringed as a +N; its click shows them. */
+.tm-link.to-pill { stroke-dasharray: 3 3; }
+.tm-pill-body { fill: var(--panel-bg); stroke: var(--border-color); stroke-width: 1.5px; }
+.tm-pill:hover .tm-hit { fill: transparent; }
+.tm-pill:hover .tm-pill-body { fill: var(--hover); }
+.tm-pill[data-worst="RUNNING"] .tm-pill-body { stroke: var(--color-RUNNING); }
+.tm-pill[data-worst="SUCCESS"] .tm-pill-body { stroke: var(--color-SUCCESS); }
+.tm-pill[data-worst="FAILURE"] .tm-pill-body { stroke: var(--color-FAILURE); }
+.tm-pill[data-worst="SKIPPED"] .tm-pill-body { stroke: var(--color-SKIPPED); }
+.tm-pill-dot { fill: var(--text-faint); }
+.tm-pill-count {
+    font: 600 var(--fs-1) var(--font-ui);
+    fill: var(--text-muted);
+    dominant-baseline: central;
 }
 
 /* ---- The Log ------------------------------------------------------------
@@ -511,6 +530,11 @@ button.tl-chevron:focus-visible { outline: 2px solid var(--accent); }
 .tl-fold[data-worst="SUCCESS"] { border-color: var(--color-SUCCESS); }
 .tl-fold[data-worst="FAILURE"] { border-color: var(--color-FAILURE); }
 .tl-fold[data-worst="SKIPPED"] { border-color: var(--color-SKIPPED); }
+/* A pill's row (rules §3 row 21): its ⋯ N, ringed as a +N, then the names
+   of the nodes it hides, faint; a click anywhere on it shows them. */
+.tl-pill { display: inline-flex; align-items: center; gap: 2px; padding-left: 3px; }
+.tl-pill .icon { width: 12px; height: 12px; stroke-width: 2.5; color: var(--text-faint); }
+.tl-pill-names { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-faint); }
 
 .tl-track {
     position: absolute;

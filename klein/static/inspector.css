@@ -53,6 +53,8 @@ body { --insp-top: 40px; }
 }
 #insp-sub.insp-mono { flex: none; font-family: var(--font-mono); }
 .insp-space { flex: 1; }
+/* A node's Solo and Hide; a key has neither. */
+#inspector[data-kind="key"] :is(#insp-solo, #insp-hide) { display: none; }
 #inspector section {
     display: flex;
     flex-direction: column;

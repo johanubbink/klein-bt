@@ -1,7 +1,10 @@
 // log.js — the Log, the Timeline view's top left pane (its size is
 // splits.js's): a virtual list of the recording's transitions in the
 // Timeline's window (KleinWindow) under the search field's filter (app.js
-// passes it: setFilter), its header counting them. A row is a table row
+// passes it: setFilter), leaving out the rows of the nodes hidden in the
+// drawn tree (app.js passes them: update) in its segments, its header
+// counting them and, faint after, the rows left out in the window ("201
+// hidden"). A row is a table row
 // (docs/ui-rules.md §3 row 12): its time from the session's start
 // ("2:20.603"), its new status's mark, its node, the change ("Idle →
 // Running") and, on a segment's first row after another, why the
@@ -49,18 +52,25 @@ const logCount = document.getElementById("log-count");
 const logRowsEl = document.getElementById("log-rows");
 const logEmpty = document.getElementById("log-empty");
 const logDropped = document.getElementById("log-dropped");
+const logHidden = document.getElementById("log-hidden");
 
 let rec = null;                     // the recording and position last shown
 let pos = null;
 // app.js: select a row's node ({kind: "node", uid, seg}: in its segment's
 // tree), a row hovered (its uid and segment; null, null: none), and the
 // move a row's click makes, pick(segId, seq): pause just after that record
-// (KleinBar.goTo).
-let hooks = { select() {}, hover() {}, pick() {} };
+// (KleinBar.goTo), and a row's menu ({uid, seg}).
+let hooks = { select() {}, hover() {}, pick() {}, menu() {} };
 let query = "";                     // the search field's filter (setFilter)
 let filtering = false;              // whether it keeps any row out
 let selectedUid = null;             // the node selected (update), its rows filled
+// The hidden nodes (update): {layout, uids}, the layoutId of the cursor's
+// segment (its tree is the one drawn) and a Set of the uids the drawn
+// tree's pills hide, left out of that layout's segments only
+// (KleinRecording.logRows); null for none.
+let hidden = null;
 let all = R.logRows(null);          // KleinRecording.logRows: the whole filtered list
+let unhidden = null;                // the same with nothing hidden, while some is
 let allRec = null;
 let allKey = null;
 let rows = V.windowRows(all, 0, 0); // the rows listed: all's, in the window
@@ -277,14 +287,28 @@ function paintEmpty() {
 }
 
 // The whole filtered list, listed again after new records, eviction, a
-// reconnect or a new filter.
+// reconnect, a new filter or other nodes hidden; while some are, the list
+// without them too, for their count. Each carries the last one on, so new
+// records cost only themselves (KleinRecording.logRows).
 function listAll() {
-    const key = query + "|"
+    const key = query + "|" + hiddenKey(hidden) + "|"
         + (rec ? rec.segments.map((s) => `${s.id}:${s.startSeq}:${s.headSeq}`).join(",") : "");
     if (rec === allRec && key === allKey) return;
     allRec = rec;
     allKey = key;
-    all = R.logRows(rec, query);
+    all = R.logRows(rec, query, hidden, all);
+    unhidden = hidden ? R.logRows(rec, query, null, unhidden) : null;
+}
+
+// What the hidden nodes (`hidden`) add to listAll's key.
+function hiddenKey(h) {
+    return h ? `${h.layout}:${[...h.uids].join(",")}` : "";
+}
+
+// The header's "N hidden": the window's rows of hidden nodes, left out.
+function paintHidden(w, t1, shown) {
+    const left = unhidden && w ? V.windowRows(unhidden, w.t0, t1).count - shown.count : 0;
+    setText(logHidden, left > 0 ? `${formatCount(left)} hidden` : "");
 }
 
 // The rows in the window (KleinView.windowRows), listed again when the
@@ -300,6 +324,7 @@ function refreshRows() {
     const t1 = w && pos.live && w.follow ? Infinity : w?.t1;
     const shown = w ? V.windowRows(all, w.t0, t1) : V.windowRows(R.logRows(null), 0, 0);
     const dropped = droppedNote(rec);
+    paintHidden(w, t1, shown);
     const key = `${allKey}|${dropped}|${shown.first}:${shown.count}`;
     if (key === rowsKey) return;
     const anchor = topAnchor();
@@ -319,13 +344,24 @@ function refreshRows() {
     paintEmpty();
 }
 
+// What logRows leaves out: the uids in the segments of the cursor's layout.
+function hiddenIn(uids) {
+    const layout = pos && uids.size ? rec.segment(pos.seg)?.layoutId : null;
+    return layout == null ? null : { layout, uids };
+}
+
 // What the dashboard shows, from app.js's render(): the recording (null
-// without one), the cursor's position (KleinCursor.cursorPos) and the
-// selected node's uid (null for none).
-function update(recording, position, selected = selectedUid) {
+// without one), the cursor's position (KleinCursor.cursorPos), the
+// selected node's uid (null for none) and the uids the drawn tree's pills
+// hide (a Set).
+let hiddenUids = new Set();
+
+function update(recording, position, selected = selectedUid, hide = hiddenUids) {
     rec = recording || null;
     pos = rec ? position : null;
     selectedUid = selected;
+    hiddenUids = hide;
+    hidden = hiddenIn(hide);
     if (pos && pos.live && !wasLive) follow = true;    // back to live, however
     wasLive = !pos || pos.live;
     if (!logShown()) return;
@@ -399,6 +435,11 @@ logRowsEl.addEventListener("mouseover", (event) => {
     if (el) hooks.hover(Number(el.dataset.uid), Number(el.dataset.seg));
 });
 logRowsEl.addEventListener("mouseleave", () => hooks.hover(null));
+// A row right-clicked: its node's menu, as its card's.
+logRowsEl.addEventListener("contextmenu", (event) => {
+    const el = event.target.closest(".log-row");
+    if (el) hooks.menu(event, { uid: Number(el.dataset.uid), seg: Number(el.dataset.seg) });
+});
 logBody.addEventListener("scroll", () => {
     if (!logShown()) return;
     follow = logBody.scrollTop + logBody.clientHeight >= logBody.scrollHeight - ROW_HEIGHT / 2;
@@ -424,17 +465,19 @@ new ResizeObserver(() => {
     update(rec, pos);
 }).observe(logBody);
 
-// For the tests: the whole filtered list ([seg, seq] each) and its count,
-// the filter, and the rows listed, the window's ({first: their index in
-// the whole list, count}).
+// For the tests: the whole filtered list ([seg, seq] each, and each row's
+// uid) and its count, the filter, the rows listed, the window's ({first:
+// their index in the whole list, count}), and the header's hidden count.
 function debugRows() {
     refreshRows();
-    const keys = [];
+    const keys = [], uids = [];
     for (let i = 0; i < all.count; i++) {
         const row = all.at(i);
         keys.push([row.seg, row.seq]);
+        uids.push(row.uid);
     }
-    return { count: all.count, keys, filter: query, window: { first: rows.first, count: rows.count } };
+    return { count: all.count, keys, uids, filter: query, window: { first: rows.first, count: rows.count },
+             hidden: logHidden.textContent };
 }
 
 // app.js gives its hooks (above).

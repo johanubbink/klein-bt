@@ -4,9 +4,9 @@
     .bb-row[data-fresh]::before, .bb-row[data-fresh] .bb-value { animation: none; }
     .bb-chevron .icon { transition: none; }
     .node-rect { transition: none; }
-    .node .mk-arc, .fold-toggle.running .fold-pill { animation: none; }
+    .node .mk-arc, :is(.fold-toggle, .node.pill).running .fold-pill { animation: none; }
     .fold-toggle { transition: none; }
     .node-rect.focused { animation: none; stroke: var(--accent); }
-    .banner, #popover { animation: none; }
+    .banner, #popover, #menu { animation: none; }
     .banner.leaving { transition: none; }
 }

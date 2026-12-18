@@ -479,11 +479,20 @@ function eachNode(root, fn) {
     })(root);
 }
 
-// The ids of a d3 hierarchy's folded nodes (null: none): the one fold set
-// the canvas, the Timeline's rows and the tree map share (tree.js).
-function foldedIds(root) {
+// The first node of a tree (a layout, a shown tree or a d3 hierarchy) that
+// passes `test`, parents first; null for none, or no tree.
+function findNode(root, test) {
+    let found = null;
+    if (root) eachNode(root, (node) => { if (found === null && test(node)) found = node; });
+    return found;
+}
+
+// The ids of a shown tree's folded nodes (focus.js's shown, `folded` on
+// each node; null: none), in tree order: the one fold set the canvas, the
+// Timeline's rows and the tree map draw.
+function foldedIds(tree) {
     const ids = [];
-    if (root) eachNode(root, (node) => { if (node._children) ids.push(node.data.id); });
+    if (tree) eachNode(tree, (node) => { if (node.folded) ids.push(node.id); });
     return ids;
 }
 
@@ -523,36 +532,43 @@ function runNumber(seg, t) {
     return seg.runsDropped + bisectRight(seg.runStarts.length, t, (j) => seg.runStarts[j]);
 }
 
-// The Timeline's rows for one layout tree: one section per subtree, in tree
-// order. The root opens the main tree's section and every SubTree node a
-// section of its own; a section is its header node's row followed by the rows
-// below it, nested sections included where they occur; each row is named
-// after its node, the root's too (not the tree's ID). Each item:
+// The Timeline's rows for a shown tree (focus.js's shown: `folded` and
+// `below` on every node, a pill for each run of hidden siblings): one
+// section per subtree, in tree order. The root opens the main tree's
+// section and every SubTree node a section of its own; a section is its
+// header node's row followed by the rows below it, nested sections
+// included where they occur; each row is named after its node, the root's
+// too (not the tree's ID). Each item:
 //   {id, uid, name, type, category, depth, tint, section, count,
 //    expandable, folded, hidden, inner, context, items}
 // depth is the tree depth, tint the subtree nesting (0 main tree, as the
-// canvas fills); count the nodes below it; inner the uids below it; hidden
-// how many of those a fold hides. Folded nodes (ids in `folded`) hide
-// what is below them. A filter (`query`, the search field's) keeps the
-// nodes whose name or subtree name matches it (search.js's nameFilter), as
-// the Log does, folded or not; a section kept only for what it holds is
-// `context`. Null when nothing matches.
+// canvas fills); count the items below it (a pill one, as `below`); inner
+// the uids below it, a pill's included; hidden the shown tree's count a
+// folded row's +N says (its `below`), else 0. A folded node hides what is
+// below it. A pill is a row of its own:
+//   {id, pill: true, uid: null, names, depth, tint, section: false, count: 0,
+//    expandable: false, folded: false, hidden (its count), inner (its uids),
+//    context: false, items: []}
+// A filter (`query`, the search field's) keeps the nodes whose name or
+// subtree name matches it (search.js's nameFilter), as the Log does,
+// folded or not, and no pill (the Log lists no hidden node); a section
+// kept only for what it holds is `context`. Null when nothing matches.
 // `keys` ({board: [key, …]}) lists blackboard keys as rows of their own,
 // first under the node that opens their board (its `board`), one level
 // deeper: {id, key, board, depth, tint, uid: null, context: false, items}.
 // A fold of that node hides them; a filter keeps those whose key name
 // matches.
-function timelineSections(tree, folded, query = "", keys = {}) {
-    folded = new Set(folded);           // the ids, as any iterable
+function timelineSections(tree, query = "", keys = {}) {
     const filter = nameFilter(query);
     const matches = (name, subtree) => !filter || filter(name, subtree);
     function walk(node, depth, tint, subtree, shown) {
+        if (node.pill) return pillItem(node, depth, Math.min(tint, 3), shown && !filter);
         if (node.is_subtree_root) {
             subtree = node.name;
             tint++;
         }
         const children = node.children || [];
-        const isFolded = folded.has(node.id) && children.length > 0;
+        const isFolded = Boolean(node.folded) && children.length > 0;
         const open = shown && !isFolded;        // the rows below it are shown
         const kids = children.map((c) => walk(c, depth + 1, tint, subtree, open));
         const { count, inner } = below(kids);
@@ -561,7 +577,7 @@ function timelineSections(tree, folded, query = "", keys = {}) {
             type: node.type, category: node.category, depth,
             tint: Math.min(tint, 3), section: depth === 0 || Boolean(node.is_subtree_root),
             count, expandable: children.length > 0, folded: isFolded,
-            hidden: isFolded ? count : 0, inner, context: false, items: [],
+            hidden: isFolded ? node.below : 0, inner, context: false, items: [],
             keep: matches(node.name, subtree) && (shown || Boolean(filter)),
             // What follows this node's row: its keys and the rows below it,
             // unless a fold hides them (a filter lists them anyway).
@@ -574,6 +590,15 @@ function timelineSections(tree, folded, query = "", keys = {}) {
     return root.keep ? strip(root) : null;
 }
 
+// A pill's row (timelineSections), listed where its nodes would be.
+function pillItem(node, depth, tint, keep) {
+    return {
+        id: node.id, pill: true, uid: null, names: node.names, depth, tint, section: false, count: 0,
+        expandable: false, folded: false, hidden: node.count, inner: node.uids, context: false,
+        items: [], keep, flat: [],
+    };
+}
+
 // The key rows under a node opening a board (timelineSections): every key
 // while the node's rows below are shown, else (filtered) the matching ones.
 function keyRows(node, names, depth, tint, open, filter) {
@@ -583,8 +608,8 @@ function keyRows(node, names, depth, tint, open, filter) {
     }));
 }
 
-// What a node's children hold below it: count, the nodes; inner, their
-// uids, in tree order.
+// What a node's children hold below it: count, the items (a pill one);
+// inner, their uids (a pill's), in tree order.
 function below(kids) {
     const inner = [];
     let count = 0;
@@ -735,18 +760,31 @@ function namesOf(seg, uid) {
     return nodeNames(seg.layout).get(uid) || { name: `uid ${uid}`, subtree: "" };
 }
 
-// The seqs of seg's kept records whose node the filter keeps (by its name
-// and subtree name).
-function seqsMatching(seg, filter) {
-    const match = new Set();
-    for (const [uid, { name, subtree }] of nodeNames(seg.layout)) {
-        if (filter(name, subtree)) match.add(uid);
+// seg's part of a filtered listing (logRows): the seqs of its kept records
+// whose node the filter keeps (by its name and subtree name; null: every
+// node) and `drop` (a Set of uids, or null) doesn't hold, as {seqs, head,
+// match}. `prev`, seg's part of an earlier listing under the same filter
+// and drop, is carried on: what eviction dropped is cut off its front and
+// only the records past its head are read, so a listing kept up as records
+// arrive costs what arrived, not the whole segment. Its seqs grow in place:
+// the earlier listing is stale once carried on.
+function seqsMatching(seg, filter, drop, prev) {
+    let match = prev?.match, seqs = prev?.seqs || [];
+    if (!match) {
+        match = new Set();
+        for (const [uid, { name, subtree }] of nodeNames(seg.layout)) {
+            if ((!filter || filter(name, subtree)) && !drop?.has(uid)) match.add(uid);
+        }
     }
-    const seqs = [];
+    const start = seg.startSeq, from = prev?.head ?? 0;
+    if (seqs.length && seqs[0] < start) seqs = seqs.slice(bisectRight(seqs.length, start - 1, (j) => seqs[j]));
     for (const chunk of seg.chunks) {
-        for (let i = 0; i < chunk.length; i++) if (match.has(chunk.uid[i])) seqs.push(chunk.seq0 + i);
+        if (chunk.seq0 + chunk.length <= from) continue;
+        for (let i = Math.max(from - chunk.seq0, 0); i < chunk.length; i++) {
+            if (match.has(chunk.uid[i])) seqs.push(chunk.seq0 + i);
+        }
     }
-    return seqs;
+    return { seqs, head: seg.headSeq, match };
 }
 
 // The status name a node had just before the record at seq: its keyframe
@@ -833,10 +871,21 @@ function rowIndex(parts, count, segId, seq) {
     return count;
 }
 
+// The segments' parts a listing `prev` carries on (logRows) to one of the
+// same rec under the same query and hidden nodes (`key`): none otherwise.
+function carriedOn(prev, rec, key) {
+    return prev && prev.memo.rec === rec && prev.memo.key === key ? prev.memo.bySeg : new Map();
+}
+
 // The Log's rows: every retained record of rec (none without one), oldest
 // first, or with a filter (the search field's query) only those whose node
-// or subtree name matches it (search.js's nameFilter). Listed once, read by
-// index:
+// or subtree name matches it (search.js's nameFilter); `hidden`
+// ({layout, uids}: a segment's layoutId and uids, any iterable; or null)
+// leaves out those uids' records in the segments of that layout only
+// (uids are renumbered between trees). `prev`, an earlier listing of the
+// same rec (or null), is carried on when its query and hidden were the
+// same: only the records since are read (seqsMatching). Listed once, read
+// by index:
 //   count               how many rows
 //   at(i)               row i, {seg, seq, t, uid, name, subtree, from, to},
 //                       or null past the ends; from and to are status names
@@ -844,20 +893,27 @@ function rowIndex(parts, count, segId, seq) {
 //   indexOf(segId, seq) the index of the first row at or after record
 //                       (segId, seq): the row for it when it is one, count
 //                       when nothing follows
-function logRows(rec, query = "") {
+//   memo                what a next listing carries on (pass the listing)
+function logRows(rec, query = "", hidden = null, prev = null) {
     const filter = nameFilter(query);
-    const parts = [];
+    const hide = new Set(hidden?.uids);
+    const key = `${query}\n${hidden?.layout}:${[...hide].sort().join(",")}`;
+    const carried = carriedOn(prev, rec, key);
+    const parts = [], bySeg = new Map();
     let count = 0;
     for (const seg of rec ? rec.segments : []) {
-        const seqs = filter ? seqsMatching(seg, filter) : null;
-        const n = seqs ? seqs.length : seg.headSeq - seg.startSeq;
-        if (n) parts.push({ seg, first: count, seqs });
+        const drop = hide.size && seg.layoutId === hidden.layout ? hide : null;
+        const listed = filter || drop ? seqsMatching(seg, filter, drop, carried.get(seg)) : null;
+        if (listed) bySeg.set(seg, listed);
+        const n = listed ? listed.seqs.length : seg.headSeq - seg.startSeq;
+        if (n) parts.push({ seg, first: count, seqs: listed && listed.seqs });
         count += n;
     }
     return {
         count,
         at: (i) => rowAt(parts, count, i),
         indexOf: (segId, seq) => rowIndex(parts, count, segId, seq),
+        memo: { rec, key, bySeg },
     };
 }
 
@@ -1115,7 +1171,7 @@ function createTrack() {
 export {
     decodeState, stateAtSeq, seqAtTime, stateAt, timeAtSeq, recordsRange, intervals,
     bbAt, bbChange, keyChange, BB_RECENT, describe, logRows, intervalsAll, timelineMarks,
-    timelineSections, historyDropped, gapsIn, treeName, eachNode, foldedIds, sameTree, treeRuns,
+    timelineSections, historyDropped, gapsIn, treeName, eachNode, findNode, foldedIds, sameTree, treeRuns,
     nodeChange, nodeChanges, countIn, busiestColumn, createStore, createTrack, ranIn,
     ranInTree, failures, nodeNames, searchNodes, runNumber, keyLane,
     RUNNING, SUCCESS, FAILURE, IDLE_TRANSITION, isOutcome,

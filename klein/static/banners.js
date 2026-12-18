@@ -7,8 +7,10 @@
 // screen. `kind` picks the dot colour and the sort order (see .banner.* in
 // canvas.css); `timeout` makes a purely informational one clear itself
 // (§8.3: a tree loaded, older history dropped, a file saved), while one
-// that needs a reaction (Save failed) stays until dismissed or replaced. A
-// new kind of message costs one show() call.
+// that needs a reaction (Save failed) stays until dismissed or replaced.
+// `action` ({label, run}) adds one text button before the ✕ (the Delete
+// banner's Undo): its click runs it and takes the banner down. A new kind
+// of message costs one show() call.
 // See docs/architecture.md, "Banners".
 
 import * as KleinIcons from "./icons.js";
@@ -17,7 +19,7 @@ const stack = document.getElementById("banner-stack");
 const FADE_MS = 450;            // must match the .banner.leaving transition
 const banners = new Map();      // key -> { el, text, timers }
 
-function show(key, text, { kind = "info", timeout = 0 } = {}) {
+function show(key, text, { kind = "info", timeout = 0, action = null } = {}) {
     let entry = banners.get(key);
     if (!entry) {
         const el = stack.appendChild(document.createElement("div"));
@@ -31,9 +33,11 @@ function show(key, text, { kind = "info", timeout = 0 } = {}) {
         dismiss.title = "Dismiss";
         dismiss.innerHTML = KleinIcons.icon("x");
         dismiss.addEventListener("click", () => hide(key));
-        entry = { el, text: textEl, timers: [] };
+        entry = { el, text: textEl, dismiss, button: null, timers: [] };
         banners.set(key, entry);
     }
+    entry.button?.remove();
+    entry.button = action && entry.el.insertBefore(actionButton(key, action), entry.dismiss);
     entry.timers.forEach(clearTimeout);     // a repeat restarts the clock
     entry.timers = [];
     // Assigning the same className is a no-op, so a banner that is merely
@@ -51,6 +55,19 @@ function show(key, text, { kind = "info", timeout = 0 } = {}) {
             entry.timers.push(setTimeout(() => hide(key), FADE_MS));
         }, timeout));
     }
+}
+
+function actionButton(key, { label, run }) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "text-button banner-action";
+    button.dataset.action = label;
+    button.textContent = label;
+    button.addEventListener("click", () => {
+        hide(key);
+        run();
+    });
+    return button;
 }
 
 function hide(key) {

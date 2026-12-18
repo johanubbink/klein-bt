@@ -69,7 +69,7 @@ _READ_NODES = """
 # The search on each card: data-match, the card's opacity, its underlined
 # characters, its +N's mark for hidden matches, the preview's outline.
 _READ_CARD_SEARCH = """
-() => [...document.querySelectorAll("#canvas g.node")].map((g) => {
+() => [...document.querySelectorAll("#canvas g.node:not(.pill)")].map((g) => {
   const hits = g.querySelector(".fold-toggle.folded .fold-hits");
   return { uid: g.__data__.data.uid, match: g.dataset.match ?? null,
            opacity: Number(getComputedStyle(g).opacity),
@@ -79,10 +79,32 @@ _READ_CARD_SEARCH = """
 })
 """
 
+# The canvas's pills: app.js's shown tree's, in tree order (its key, the
+# uids it hides, its count), and the ones drawn, by key: the count and the
+# tooltip they say, whether the count is underlined (a search's matches
+# hidden in it) and whether it is the search list's preview.
+_READ_PILLS = """
+() => {
+  const model = [];
+  if (shownTree) KleinRecording.eachNode(shownTree, (n) => {
+    if (n.pill) model.push({ id: n.id, uids: n.uids, count: n.count }); });
+  const drawn = Object.fromEntries([...document.querySelectorAll("#canvas g.node.pill")].map((g) => {
+    const hits = g.querySelector(".fold-hits");
+    const link = g.querySelector(".node-link").classList;
+    return [g.__data__.data.id, { count: g.querySelector(".fold-count").textContent,
+      title: g.querySelector("title").textContent, hits: getComputedStyle(hits).display !== "none",
+      preview: g.hasAttribute("data-preview"), box: g.querySelector(".fold-pill").getBoundingClientRect().toJSON(),
+      link: link.contains("write") ? "write" : link.contains("read") ? "read" : null }];
+  }));
+  return { model, drawn };
+}
+"""
+
 # The inspector as shown, or null while it is closed: what it shows
 # (data-kind "node" or "key"), its name (a node's, or a key's) and what
 # follows it ([text, tooltip]: a node's "#uid", a key's board and its full
-# path), ‹ and › enabled, the other view's button ([view, tooltip]), its
+# path), ‹ and › enabled, Solo and Hide ([enabled, tooltip] each, a node's),
+# the other view's button ([view, tooltip]), its
 # box and whether it shows all it holds (no scrolling inside); with a
 # recording shown, its strip (else null): its kind (data-kind "node",
 # "number", "enum", "object"), the window it spans (data-t0, data-t1), its
@@ -107,6 +129,7 @@ _READ_INSPECTOR = """
     kind: p.dataset.kind, name: id("insp-name").textContent,
     sub: [id("insp-sub").textContent, id("insp-sub").title],
     steps: [!id("insp-prev").disabled, !id("insp-next").disabled],
+    shape: ["insp-solo", "insp-hide"].map((b) => [!id(b).disabled, id(b).title]),
     open: [id("insp-open").dataset.view, id("insp-open").title],
     box: p.getBoundingClientRect().toJSON(), fits: p.scrollHeight <= p.clientHeight,
     strip: on ? { kind: strip.dataset.kind, t0: Number(strip.dataset.t0), t1: Number(strip.dataset.t1),
@@ -199,14 +222,16 @@ GO_SHOWN = "['go-live', 'go-end'].includes(document.getElementById('tr-live').da
 # The Timeline's rows as listed, from their data hooks: a node's (uid) or a
 # key's (board, key), its id, whether it is a section's header, kept only
 # for the rows under it (the filter), folded, a container (its chevron), its
-# +N and that ring's status, selected, and a selected key's link to it.
+# +N (a pill's row, ``pill``: its ⋯ N's count) and that ring's status, the
+# label's tooltip, selected, and a selected key's link to it.
 _TIMELINE_ROWS = """() => [...document.querySelectorAll('#tl-rows .tl-row')].map(r => {
-  const fold = r.querySelector('[data-part=fold]');
+  const fold = r.querySelector('[data-part=fold]') || r.querySelector('[data-part=pill]');
   return { id: r.dataset.id, uid: r.dataset.uid === undefined ? null : Number(r.dataset.uid),
            board: r.dataset.board ?? null, key: r.dataset.key ?? null,
            header: r.hasAttribute('data-header'), context: r.hasAttribute('data-context'),
            folded: r.hasAttribute('data-folded'), expandable: !!r.querySelector('[data-part=chevron]'),
            fold: fold ? fold.textContent : null, worst: fold ? fold.dataset.worst : null,
+           pill: r.hasAttribute('data-pill'), title: r.querySelector('.tl-label').title,
            selected: r.hasAttribute('data-selected'), link: r.dataset.link ?? null,
            hover: r.hasAttribute('data-hover') };
 })"""
@@ -414,9 +439,9 @@ _SUMMARIES = """(boards) => Object.fromEntries(Object.entries(boards).map(([name
     [k, KleinRenderers.renderValue(v).summary]))]))"""
 
 
-# Open every folded node of the tree on the canvas, with one relayout; how
-# many were folded.
-UNFOLD_ALL = "() => KleinTree.unfoldAll()"
+# Open every folded node of the tree on the canvas, as one step; how many
+# were folded.
+UNFOLD_ALL = "() => unfoldAll()"
 
 # A recording of ``n`` records of the tree in ``window.__synthTree`` (its
 # ``uids`` in turn), built in the page itself (the records frame of

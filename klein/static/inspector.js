@@ -4,6 +4,7 @@
 // open only while a node or a key is selected (data-kind). Its header holds the
 // subject's status mark and name, faint after it a node's #uid or a key's
 // board (as the Blackboard panel names it, the full path in the tooltip),
+// a node's Solo and Hide (S and H; greyed on the root, "The whole tree"),
 // the other view's icon ("Open in Timeline 2" from the Tree view, "Open in
 // Tree 1" from the Timeline view) and ✕. A node: its path (each ancestor a
 // button that selects it) and its type when that differs from its name; a
@@ -40,8 +41,9 @@ function width() {
 // app.js: select a node (a path, writer or reader button), clear the
 // selection (✕), step to the selection's previous (-1) or next (+1)
 // change, pause the cursor at a time (the strip), open a view and say which
-// view is shown.
-let hooks = { select() {}, clearSelection() {}, step() {}, seekTo() {}, openView() {}, view: () => "tree" };
+// view is shown, and solo or hide a node (its uid).
+let hooks = { select() {}, clearSelection() {}, step() {}, seekTo() {}, openView() {}, view: () => "tree",
+              solo() {}, hide() {} };
 
 const panel = document.getElementById("inspector");
 const parts = {
@@ -73,6 +75,12 @@ stepButtons[1].innerHTML = KleinIcons.icon("chevronRight");
 document.getElementById("insp-close").addEventListener("click", () => hooks.clearSelection());
 openButton.addEventListener("click", () => hooks.openView(openButton.dataset.view));
 stepButtons.forEach((b, i) => b.addEventListener("click", () => hooks.step(i ? 1 : -1)));
+const shapeButtons = { solo: document.getElementById("insp-solo"), hide: document.getElementById("insp-hide") };
+for (const [action, button] of Object.entries(shapeButtons)) {
+    button.innerHTML = KleinIcons.icon(action);
+    button.dataset.title = button.title;
+    button.addEventListener("click", () => hooks[action](Number(panel.dataset.uid)));
+}
 for (const nodes of [parts.path, parts.links]) {
     nodes.addEventListener("click", (event) => {
         const button = event.target.closest("button[data-uid]");
@@ -206,6 +214,11 @@ function paint(shown) {
 
 function paintNode(shown) {
     panel.dataset.uid = shown.uid;
+    const root = !shown.path.length;            // Solo and Hide would leave nothing
+    for (const button of Object.values(shapeButtons)) {
+        button.disabled = root;
+        button.title = root ? "The whole tree" : button.dataset.title;
+    }
     parts.name.classList.remove("insp-mono");
     parts.sub.classList.add("insp-mono");
     parts.sub.title = "";

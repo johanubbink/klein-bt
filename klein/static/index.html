@@ -96,6 +96,7 @@
                 <header class="panel-header">
                     <span class="panel-title" data-part="title">Log</span>
                     <span id="log-count" class="badge" title="Rows in the window"></span>
+                    <span id="log-hidden" title="Rows of hidden nodes in the window, left out"></span>
                 </header>
                 <div id="log-body">
                     <div class="log-head" aria-hidden="true">
@@ -194,6 +195,10 @@
             <span id="insp-name"></span>
             <span id="insp-sub"></span>
             <span class="insp-space"></span>
+            <button id="insp-solo" class="icon-button" type="button"
+                    aria-label="Solo" title="Solo S"></button>
+            <button id="insp-hide" class="icon-button" type="button"
+                    aria-label="Hide" title="Hide H"></button>
             <button id="insp-open" class="icon-button" type="button"
                     aria-label="Open in Timeline" title="Open in Timeline 2"></button>
             <button id="insp-close" class="icon-button" type="button"
@@ -232,6 +237,10 @@
          moved: Search in the Tree view, with its ranked list under it while
          focused; Filter in the Timeline view (the Timeline's and the Log's
          rows), over the map pane's top right corner. -->
+    <!-- The views strip (focusbar.js), in the search field's band, top
+         left in both views: All, the saved views, a rule, Save. -->
+    <div id="focusbar" role="toolbar" aria-label="Views" hidden></div>
+
     <div id="find" role="search">
         <div id="find-field">
             <span id="find-icon" aria-hidden="true"></span>

@@ -384,6 +384,9 @@ that one frame, keeping no clock of its own.
   After a reconnect (maybe to a restarted klein, generations from 1 again) a
   tree is the same only with the same root id *and* the same JSON. The same
   tree keeps the reader's folds, camera and selection; another resets them.
+- **Joins.** A d3 join's enter sets only what the key alone decides;
+  everything else that is drawn from the data is set on the merged selection
+  on every render.
 - **The blackboard's marks** (`KleinView.rowMarks`). A key's last change at
   or before `t` and its changes in `(t − 3 s, t]` come from the segment's
   track (a value at or before the blackboard's start is not a change). A key
@@ -406,7 +409,8 @@ that one frame, keeping no clock of its own.
   this file.**
 - **Keys and nodes.** A tree's `bindings` give each `(board, key)` its
   writers (`out`, `inout`) and readers (`in`), outlined on the cards (a
-  hidden node on its outermost folded ancestor). The panel paints on the
+  node folded away on its outermost folded ancestor, a hidden one on its
+  pill; the Timeline's rows and the tree map alike). The panel paints on the
   cards; the canvas tells it of a relayout or a hover through app.js's hooks.
 - **An opened file** opens paused at its first moment, once per session;
   "live" is its end.
@@ -415,13 +419,80 @@ The page globals for the tests (`kleinDebug()` and others)
 are set in one block at the end of app.js; the modules share nothing through
 `window` (see [testing.md](testing.md), "Probes").
 
-### Folds
+### What the tree shows
 
-One fold set for the canvas, the Timeline's rows and the tree map: the
-canvas's hierarchy (a folded node keeps its children in `_children`), so
-folding a node anywhere folds it everywhere, and a reconnect to the same
-tree keeps it. A fold's `+N` counts every node below it, and is ringed in
-the most urgent status it hides (Failure, Running, Success, Skipped).
+What the tree shows is one state, app.js's **shape** (`focus.js`, pure):
+every node is open, folded or hidden. It is three sets of layout ids: the
+folded nodes, the hidden ones, and every node it has met. Every action
+changes the shape and the last one wins. `Focus.shown(tree, shape)` is the
+tree the canvas draws: a fresh copy of the layout in which every node
+carries what it displays, `folded` and `below` (the items drawn under it,
+cards and pills one each), and each run of hidden siblings is one **pill**
+(`members`, the layout nodes it hides, their `uids`, `names` and `count`,
+every node it hides). A pill's key is its place, `pill:<parent id>:<the
+shown sibling before it, or "first">`: a run that grows up or down keeps
+its key, two runs under one parent never share one, and hiding the
+sibling between two runs merges them under the earlier place. The canvas
+builds its hierarchy from the shown tree (a folded node keeps its
+children in `_children`) and counts nothing itself; the Timeline's rows
+and the tree map read the same tree (a pill is a row, and a pill on the
+map), so folding or hiding a node anywhere does so everywhere. The Log
+leaves out the rows of the nodes the pills hide (`Focus.hiddenUids`), in
+the segments of the cursor's layout only: uids are renumbered between
+trees, so another tree's uid is another node. A fold's `+N` is its
+`below`, a pill's number its `count`, and both are ringed in the most
+urgent status they hide (Failure, Running, Success, Skipped); their
+tooltips are one function's (`KleinView.foldSummary`), which names the
+running and the failed nodes inside.
+
+The transitions: a fold, **H** (the node hidden; never the root), **S**
+(a one-shot: every sibling of the node and of each ancestor hidden,
+nothing inside the node changed, folds included; S again changes nothing,
+S on a node inside narrows further; there is no unsolo but Ctrl+Z, a pill
+or All), a pill's click (its nodes shown), a **reveal** (selecting a
+node: it and its ancestors shown, the folds above it opened, the least
+that takes), **V** (what ran open, the rest folded, nothing hidden: V
+always wins) and **All** (every node shown, every fold open; the strip's
+All reads as chosen only while that is the shape, so a tree that opens
+with its subtrees folded opens with All not chosen).
+
+Every change to the shape goes through app.js's one `commit()`: a fold
+(the canvas's toggle and double-click, a row's chevron, the map's pill),
+S, H, a pill's click, V, All, what a selection reveals, and the saved
+views' actions ([Saved views](#saved-views)). It records the state before
+(the shape and the views) in the undo history (`history.js`, 50 steps),
+draws, stores, and clears a selection the new shape folds away or hides.
+A change that changes nothing records nothing, and each action is one
+step. A camera effect goes with the commit (`fit` for V, S and All;
+`bring`, the cards a pill showed, panned into view only if they are out
+of it) and is never undone. R, F, selecting, time and the camera never
+change the shape, so they record nothing; a view switch reveals the selection by
+camera and scroll alone. **Ctrl/Cmd+Z** undoes, **Shift+Ctrl/Cmd+Z** and
+**Ctrl+Y** redo; an undo or redo goes through the same drawing and the
+same selection rule, and records nothing.
+
+**The node menu.** A right-click on a node (its card, Timeline row, tree
+map dot, Log row or search result) or on a pill (canvas, row, map) opens
+app.js's node menu: Solo, Hide, a pill's Show N, All, each the same commit
+as its key or click, on that node rather than the selection, and greyed
+where it would change nothing (the commit's own test: the transition
+returns the same shape). The views only report the right-click (their
+`menu` hook, with `{uid}`, a Log row's `seg` too, or `{pill}`: its key);
+app.js builds the items. `menu.js` is a component, like `ui.js`'s helpers:
+it draws any list of items at the pointer and owns its keys (↑ / ↓, Enter,
+each row's key), so while it is open S and H are its rows', and any other
+key closes it before the key listener acts. It closes on a press outside
+it, so a rail popover opening closes it; opening it closes the popover and
+the search list.
+
+**Changing trees.** Ids are per tree (`gen:seq`), so a shape can hold
+several trees' folds and hides; a tree shows only its own. A tree the shape
+hasn't met gets, for each node it doesn't name, the state the stored shape
+gives it ([Saved views](#saved-views)), else its first folds (below);
+looking at an older tree's segment and back keeps every fold and the
+history. A *different* tree arriving live (its JSON unlike the last one
+drawn live) starts a new shape and clears the history; a reconnect or
+restart with the same tree keeps both.
 
 A new tree's first folds: none when the whole tree fits the visible canvas
 at a scale that keeps names readable (11 px of 14), otherwise every SubTree,
@@ -437,6 +508,47 @@ nodes that ran and their ancestors are open, every other container folded
 with the same window changes nothing. Without a recording, ran is every uid
 shown not idle since the tree was drawn.
 
+### Saved views
+
+A **view** is a saved shape, by name. app.js's state is the shape plus the
+views of the drawn tree's main tree and the one chosen (`focus.js`'s
+`{shape, views, active}`); the views strip (`focusbar.js`) paints it (All,
+a tag per view, a rule, Save) and reports what the reader asks for. Every
+view action is one `commit()`, like a fold: **choose** (every node of the
+tree as the view says), **Save** (the shape as a new view, `View N`, chosen;
+the name typed in the field it opens is part of the same step),
+**Update** (the chosen view takes the shape), **Rename** and **Delete**
+(the chosen one deleted: every node shown, the folds kept, none chosen).
+So Ctrl+Z undoes them as it undoes a fold, and a step is a whole state.
+A view is `edited` while the shape shows the tree otherwise than it does,
+and Save is greyed, "Same as X", while the shape is a view's or All's
+(`Focus.edited`, `Focus.sameAs`). All is a built-in view: every node shown
+and every fold open. Delete says so in a banner whose Undo is the undo of
+that step; the next change or tree takes the banner down, so its Undo
+never undoes anything else.
+
+**Name paths.** Ids and uids change with every tree a robot loads, so a
+view names its nodes by **name path** (`namepath.js`): the names from the
+root, `barista/Brew/brew/Rinse`, a name a sibling before it already has
+numbered `~2`. A view holds three lists of paths: the hidden nodes, the
+folded containers and the open ones. A path matches the node that has it,
+else the one node with its last name if only one has it (a node moved
+under another parent), unless the view names that node by its own path;
+otherwise it matches nothing, and is skipped: never a guess, never a
+"missing". So a view follows names: a renamed node is another node to it.
+A node a view names nothing of (new in this tree) is shown, and a
+container folded as a new tree's first folds would fold it.
+
+**Storage.** `localStorage["klein.views.<main tree ID>"]` (the root's
+`root_tree_id`) holds the views, the one chosen and the shape, by name
+path (`Focus.toStorage`): written on every change, read whenever a tree is
+drawn, live or by the cursor, which only reads. A tree of another main tree
+shows its own views; a robot's edited tree keeps its main tree's. Storing
+keeps the stored paths that match nothing in the tree drawn now (an Update
+or a hide while the robot runs a tree that lacks a node never drops it),
+and a step undone while another main tree is drawn puts its views back in
+that tree's store. On a reload the live tree gets the stored shape back.
+
 ### Selection
 
 One selection for the whole page (`docs/ui-rules.md` §5): nothing, a node or
@@ -447,11 +559,14 @@ everywhere on every render, and connects every view to one set of gestures.
   replaced; a double-click on a container folds or unfolds it and puts that
   back, so it never changes the selection. A press that moves more than 3 px
   is a drag.
-- **Revealing, once.** Selecting a node reveals it in the view shown: in the
-  Tree view its folded ancestors unfold, then the camera pans the least that
-  puts its card in view, at the same zoom; in the Timeline view the folds
-  above its row unfold and the row scrolls into view, the camera left be.
-  Selecting a key reveals nothing on the canvas.
+- **Revealing, once.** Selecting a node reveals it in the view shown: it
+  shows if hidden and its folded ancestors unfold (one undo step,
+  [What the tree shows](#what-the-tree-shows)), then in the
+  Tree view the camera pans the least that puts its card in view, at the
+  same zoom; in the Timeline view its row scrolls into view, the camera left
+  be. Selecting a key reveals nothing on the canvas; in the Timeline view
+  its board's row unfolds. Switching views reveals the selection by camera
+  and scroll alone, folding nothing.
 - **The inspector** shows the selection; for a node its ports with the value
   each `{key}` holds at the moment shown, read through the node's binding, so
   stepping to a failure shows what the node saw then.
@@ -463,7 +578,8 @@ everywhere on every render, and connects every view to one set of gestures.
   is no change); the cursor pauses at that time. They stop at the segment's
   ends.
 - **Time and trees.** Scrubbing, playing and going live keep the selection.
-  A new tree drops it. A failure's node in another tree run waits for its
+  A new tree drops it, and so does a fold, S, H, V or an undo that hides
+  the selected node. A failure's node in another tree run waits for its
   tree (`selection.defer`): the next render selects it once it has drawn
   that tree, or drops it.
 
@@ -639,12 +755,19 @@ search field filters the rows and the Log ([Search](#search)).
   `#uid` are its tooltip. The cursor's row and the selected node's rows are
   marked apart; they can differ. With no row: `No matches` (filtered) or
   `Nothing recorded`.
+- **Hidden nodes** ([What the tree shows](#what-the-tree-shows)): the Log
+  leaves out the rows of the nodes the drawn tree's pills hide, in the
+  segments of that layout only (`logRows`' `hidden`; another tree's
+  segments keep every row), and its header says how many of the window's
+  rows it left out, faint after the count (`13  201 hidden`). The steps
+  (↑/↓, the transport) walk what it lists.
 - **The Log's rows** are listed again from the mirror whenever records
-  arrive, eviction drops some, or the filter changes, so an evicted row is
-  never shown. Scrolled up, the top row stays at the top; if eviction
-  dropped it, or the window moved past it, the list shows its top
-  (`anchorAfter`). Only the rows in view exist, and past 10M px (browsers
-  cap an element's height) the scroll range maps linearly onto the rows.
+  arrive, eviction drops some, the filter changes or other nodes are
+  hidden, so an evicted row is never shown. Scrolled up, the top row
+  stays at the top; if eviction dropped it, or the window moved past it,
+  the list shows its top (`anchorAfter`). Only the rows in view exist, and
+  past 10M px (browsers cap an element's height) the scroll range maps
+  linearly onto the rows.
 - **Dropped history.** Once eviction has dropped transitions, the Log's
   first line reads "Transitions older than the kept 10 min were dropped",
   with the span actually kept.
@@ -672,10 +795,13 @@ search field filters the rows and the Log ([Search](#search)).
     (`KleinView.keyLevels`), anything else flat; unset stretches are blank,
     a removal a hollow dot; more than one change per 4 px draws the line
     alone.
-  - **Folds** ([Folds](#folds)): a folded row carries small grey marks
-    where a hidden node changed, and hides its keys too.
-  - **Filter.** The filter keeps the rows the Log keeps, and keys by name;
-    sections around them stay as dimmed context headers.
+  - **Folds and pills** ([What the tree shows](#what-the-tree-shows)): the
+    rows draw the shown tree. A folded row carries small grey marks where a
+    node under it changed, and hides its keys too. A pill is one row where
+    its nodes would be: its ringed `⋯ N` and their names, its lane the
+    changes and failures of the nodes it hides; its click shows them.
+  - **Filter.** The filter keeps the rows the Log keeps (so no pill), and
+    keys by name; sections around them stay as dimmed context headers.
   - **Bars** (`timelineWindow`, `timelineMarks`), over the window, for
     every segment of the drawn tree in it (a resume after an outage is the
     same tree): a soft bar per RUNNING span, filled in the colour of the
@@ -696,14 +822,23 @@ search field filters the rows and the Log ([Search](#search)).
   - **The playhead** pauses the cursor at a time to the µs,
     `pause(seg, seqAtTime(seg, t), t)`, so it stays under the pointer
     between transitions.
+- **The tree map** draws the same shown tree as a dot per node: a folded
+  dot carries its `+N`, a pill is a small `⋯ N` where its dots would be;
+  both ringed and titled by `foldSummary`, and their click folds or shows
+  as the canvas's. The uids under a fold or in a pill stand in on it, for
+  a hover, a key's writers and readers and the running path (lit into a
+  pill while a node in it runs). It is laid out again for each new shown
+  tree (every change of the shape) and size, never as the robot runs.
 
 ## Keys
 
 One table (`keys.js`, pure) and one `keydown` listener (app.js) for the whole
-page. Each key does what its button does; the key sheet lists them.
+page. Each key does what its button does; the key sheet lists them. An open
+menu (`menu.js`) is asked first: its own keys are its, any other closes
+it and goes on.
 
 **Esc** runs an ordered list of steps and stops at the first that acts:
-close the open popover or the search list; clear the search query and leave
+close the menu, the open popover or the search list; clear the search query and leave
 its field; clear the selection; go live.
 
 **Which presses count** (`chord`): matched on `event.key`. Ctrl/Cmd and Alt
@@ -712,10 +847,11 @@ symbol (`\ / ? [ ]`, a printed character that is not a letter), which counts
 as typed whatever Shift or AltGr the layout needs (Windows reports AltGr as
 Ctrl+Alt). On a letter (either case, so caps lock doesn't matter) or a named
 key, Shift makes a press of its own (Shift+← and Shift+→ step failures).
-Ctrl/Cmd+F is the one modified letter the page takes: search.
+Ctrl/Cmd+F (search), Ctrl/Cmd+Z (undo), Shift+Ctrl/Cmd+Z and Ctrl+Y (redo)
+are the modified letters the page takes; Cmd+Y is the browser's.
 
-A text field keeps every key; the search field all but its own presses and
-Esc (`focusKind` in `ui.js`). A press that acted is `preventDefault`ed; one
+A text field keeps every key, Ctrl+Z its own undo; the search field all but
+its own presses and Esc (`focusKind` in `ui.js`). A press that acted is `preventDefault`ed; one
 with nothing to do is left to the browser. ←/↑ at the first Log row and →/↓
 at the last count as acted, so holding an arrow doesn't scroll the Log.
 
@@ -762,7 +898,9 @@ robot · tcp://127.0.0.1:1667`, or `Waiting for klein · host:port`. Banners
 are one stack, each addressed by a key so news about the same thing
 replaces it (`banners.js`). An error ("Save failed") stays until dismissed;
 information ("New behaviour tree loaded", "Saved klein_….zip", the cursor
-moved off a dropped moment) fades.
+moved off a dropped moment) fades. A banner may carry one action, a text
+button before its ✕: the Delete banner's Undo. The stack sits below the
+views strip's band.
 
 ## The camera
 
@@ -770,7 +908,7 @@ moved off a dropped moment) fades.
 with no RUNNING node below it. Parents like `Sequence` are RUNNING whenever a
 child is, so only the frontier tells you what the robot is actually doing. A
 `Parallel` can have several, so `F` frames all of them. `V` folds to what
-ran ([Folds](#folds)).
+ran ([What the tree shows](#what-the-tree-shows)).
 
 Every camera move aims at the part of the canvas you can see
 (`visibleViewport()`): beside the sidebar and the inspector, above the bar,

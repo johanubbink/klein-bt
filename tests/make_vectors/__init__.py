@@ -18,6 +18,8 @@ runs:
 - ``frames``: what one render shows (``KleinView.frame``, ``panel``).
 - ``stream``: a stream file written by ``klein.streaming.encode_stream``
   and read by ``replay.js``.
+- ``views``: saved views (``focus.js``), name paths (``namepath.js``) and
+  what of the views strip gives way (``view.js``), hand tables.
 - ``canvas``, ``inspector``, ``keys``, ``search``, ``words``: hand tables for
   ``view.js``, ``selection.js``, ``facts.js``, ``keys.js``, ``search.js``,
   ``format.js`` and ``words.js``.

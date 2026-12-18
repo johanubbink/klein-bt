@@ -19,6 +19,7 @@ the base the targets share with ``probes.gateway.GatewayProbe``.
 import atexit
 import os
 import shutil
+import signal
 import socket
 import struct
 import subprocess
@@ -262,10 +263,10 @@ class MockTarget(Target):
     """``klein.mock_robot`` on a free port, with its ``--truth-log`` as ground truth.
 
     Options map to the mock's flags: ``tree``, ``switch_every``, ``replay`` (a
-    ``.btlog`` path). ``tree`` is CrossDoor unless asked otherwise, the tree
+    ``.btlog`` path), ``variants``. ``tree`` is CrossDoor unless asked otherwise, the tree
     the tests are written against; ``None`` leaves the mock its own default. ``restart()`` replaces the process on the same port — a
     new publisher UUID, as a real robot restart gives — and keeps appending to
-    the same truth log.
+    the same truth log; ``swap()`` has it load its next tree.
 
     Remember the live mock only advances on STATUS requests: no poller, no
     transitions.
@@ -273,7 +274,7 @@ class MockTarget(Target):
 
     name = "mock"
 
-    def __init__(self, tree="crossdoor", switch_every=0, replay=None):
+    def __init__(self, tree="crossdoor", switch_every=0, replay=None, variants=False):
         super().__init__()
         self.truth_path = self.workdir / "truth.log"
         self.args = []
@@ -283,6 +284,8 @@ class MockTarget(Target):
             self.args += ["--switch-every", str(switch_every)]
         if replay:
             self.args += ["--replay", str(Path(replay).resolve())]
+        if variants:
+            self.args += ["--variants"]
 
     def start(self):
         if self.proc is not None:
@@ -301,6 +304,11 @@ class MockTarget(Target):
         self.stop()
         self._start(pick_port=None)
         return self
+
+    def swap(self):
+        """The robot loads its next tree (SIGUSR1) at its next status poll:
+        a new publisher, as ``--switch-every`` gives."""
+        self.proc.send_signal(signal.SIGUSR1)
 
     def ground_truth(self):
         return read_truth_log(self.truth_path)[0]

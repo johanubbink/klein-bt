@@ -7,10 +7,13 @@
 * ``timelineMarks`` turns those intervals into bars, caps, single marks,
   failures and changes by the rule in docs/architecture.md, written again
   here;
-* ``timelineSections`` lists a tree as sections per subtree, with folds and
-  filters, and blackboard keys under the node opening their board, as
-  written again here in a different shape (a flat walk, then grouping by
-  owning section);
+* ``timelineSections`` lists a shown tree (``focus.js``'s ``shown``, built
+  again here) as sections per subtree, with folds, pills and filters, and
+  blackboard keys under the node opening their board, as written again
+  here in a different shape (a flat walk, then grouping by owning
+  section): a pill is a row of its own (its count, names and uids), a
+  folded row's +N is the shown tree's ``below`` (a pill counted once), and
+  a filter lists no pill;
 * ``keyLane`` gives a key's value at a window's start and its changes in
   it, against ``Model.bb_at`` and ``Model.bb_change``, whole and evicted;
 * ``runNumber`` counts the root's runs over everything the store saw of the
@@ -95,23 +98,63 @@ CASES = [((), ""), (("d",), ""), (("f",), ""), (("c",), ""), (("a",), ""), (("d"
 # and filtered by a key's name or a node's.
 KEY_CASES = [((), ""), (("i",), ""), (("f",), ""), (("a",), ""), ((), "tries"), ((), "door"),
              ((), "goal")]
+# With hidden nodes (folded, hidden, filter): the root's first child, a
+# folded node over a pill, a whole section's nodes in one pill, a node
+# hidden with its subtree, and under a filter.
+HIDDEN_CASES = [((), ("b",), ""), (("g",), ("h",), ""), ((), ("d", "f"), ""), ((), ("c",), ""),
+                ((), ("b",), "door"), (("c",), ("e",), "")]
 
 
-def sections(tree, folded, needle, keys=None):
-    """``timelineSections``, from its definition: walk the whole tree once,
-    decide which nodes (and keys, under the node opening their board) are
-    listed, then group them under their sections."""
+def shown(tree, folded=(), hidden=()):
+    """``Focus.shown`` again: the layout with ``folded`` and ``below`` on
+    every node, each run of hidden siblings one pill keyed by its place."""
+    def uids(n):
+        return ([n["uid"]] if n["uid"] is not None else []) + [u for c in n["children"] for u in uids(c)]
+
+    def size(n):
+        return 1 + sum(size(c) for c in n["children"])
+
+    def pill(parent, before, run):
+        return {"id": f"pill:{parent}:{before}", "pill": True, "members": run,
+                "uids": [u for m in run for u in uids(m)], "names": [m["name"] for m in run],
+                "count": sum(size(m) for m in run), "children": [], "below": 0, "folded": False}
+
+    children, run, before = [], [], "first"
+    for child in tree["children"]:
+        if child["id"] in hidden:
+            run.append(child)
+            continue
+        if run:
+            children.append(pill(tree["id"], before, run))
+        run = []
+        children.append(shown(child, folded, hidden))
+        before = child["id"]
+    if run:
+        children.append(pill(tree["id"], before, run))
+    return {**tree, "children": children, "below": sum(1 + c["below"] for c in children),
+            "folded": bool(children) and tree["id"] in folded}
+
+
+def sections(tree, folded, needle, keys=None, hidden=()):
+    """``timelineSections`` of ``tree`` shown with ``folded`` and ``hidden``,
+    from its definition: walk the whole shown tree once, decide which nodes
+    (and keys, under the node opening their board) are listed, then group
+    them under their sections."""
     keep = name_filter(needle)
     flat = []
 
     def walk(n, depth, tint, subtree, shown, owner):
+        if n.get("pill"):
+            flat.append({"n": n, "depth": depth, "tint": min(tint, 3), "shown": shown,
+                         "owner": owner, "section": False, "below": [], "keys": [], "folded": False})
+            return
         section = depth == 0 or bool(n.get("is_subtree_root"))
         if n.get("is_subtree_root"):
             subtree, tint = n["name"], tint + 1
         info = {"n": n, "depth": depth, "tint": min(tint, 3), "subtree": subtree,
                 "shown": shown, "owner": owner, "section": section, "below": []}
         flat.append(info)
-        is_folded = n["id"] in folded and bool(n["children"])
+        is_folded = n["folded"]
         info["keys"] = [{"id": f"{n['id']}#{key}", "key": key, "board": n["board"],
                          "depth": depth + 1, "tint": min(tint, 3), "uid": None,
                          "context": False, "items": []}
@@ -123,11 +166,15 @@ def sections(tree, folded, needle, keys=None):
                  n["id"] if section else owner)
         info["below"] = flat[start:]
         info["folded"] = is_folded
-    walk(tree, 0, 0, tree.get("root_tree_id") or tree["name"], True, None)
+    walk(shown(tree, folded, hidden), 0, 0, tree.get("root_tree_id") or tree["name"], True, None)
 
     by_id = {i["n"]["id"]: i for i in flat}
-    listed = {i["n"]["id"] for i in flat
-              if (i["shown"] or keep) and (not keep or keep(i["n"]["name"], i["subtree"]))}
+    def is_listed(i):
+        if i["n"].get("pill"):          # a filter lists no pill
+            return i["shown"] and not keep
+        return (i["shown"] or keep) and (not keep or keep(i["n"]["name"], i["subtree"]))
+
+    listed = {i["n"]["id"] for i in flat if is_listed(i)}
     context = set()
     for nid in list(listed) + [i["n"]["id"] for i in flat if i["keys"]]:
         if nid not in listed:           # a section listed only for its keys
@@ -140,14 +187,23 @@ def sections(tree, folded, needle, keys=None):
     if tree["id"] not in listed | context:
         return None
 
+    def uids(b):
+        n = b["n"]
+        return n["uids"] if n.get("pill") else [n["uid"]] if n["uid"] is not None else []
+
     def item(i):
         n, below = i["n"], i["below"]
+        if n.get("pill"):
+            return {"id": n["id"], "pill": True, "uid": None, "names": n["names"], "depth": i["depth"],
+                    "tint": i["tint"], "section": False, "count": 0, "expandable": False,
+                    "folded": False, "hidden": n["count"], "inner": n["uids"], "context": False,
+                    "items": []}
         out = {"id": n["id"], "uid": n["uid"], "name": n["name"], "type": n["type"],
                "category": n["category"], "depth": i["depth"], "tint": i["tint"],
                "section": i["section"],
                "count": len(below), "expandable": bool(n["children"]), "folded": i["folded"],
-               "hidden": len(below) if i["folded"] else 0,
-               "inner": [b["n"]["uid"] for b in below if b["n"]["uid"] is not None],
+               "hidden": n["below"] if i["folded"] else 0,
+               "inner": [u for b in below for u in uids(b)],
                "context": n["id"] in context, "items": []}
         if i["section"]:
             out["items"] = i["keys"] + [item(j) for j in flat
@@ -332,13 +388,18 @@ def vectors():
     for folded, needle in CASES:
         cases.append({"name": f"sections folded={folded} filter={needle!r}",
                       "call": "KleinRecording.timelineSections",
-                      "args": [TREE, list(folded), needle],
+                      "args": [shown(TREE, folded), needle],
                       "expect": sections(TREE, set(folded), needle)})
     for folded, needle in KEY_CASES:
         cases.append({"name": f"sections with keys folded={folded} filter={needle!r}",
                       "call": "KleinRecording.timelineSections",
-                      "args": [TREE, list(folded), needle, KEYS],
+                      "args": [shown(TREE, folded), needle, KEYS],
                       "expect": sections(TREE, set(folded), needle, KEYS)})
+    for folded, hidden, needle in HIDDEN_CASES:
+        cases.append({"name": f"sections with keys folded={folded} hidden={hidden} filter={needle!r}",
+                      "call": "KleinRecording.timelineSections",
+                      "args": [shown(TREE, folded, hidden), needle, KEYS],
+                      "expect": sections(TREE, set(folded), needle, KEYS, hidden)})
     cases += window_cases(rec)
     cases += lane_cases("bb") + lane_cases("bb_evicted", evict_before=5.2)
     return {"modules": {"KleinRecording": str(STATIC / "recording.js"),
@@ -488,6 +549,17 @@ class TimelineModelTest(unittest.TestCase):
         pick = sections(TREE, set(), "pick")
         self.assertTrue(pick["context"] and pick["items"][0]["context"])
         self.assertIsNone(sections(TREE, set(), "zzz"))
+        # A pill is one row where its nodes were; a folded row over one
+        # says the shown tree's count (OpenDoor's pill once: 4, not 5).
+        hid = sections(TREE, set(), "", hidden={"b"})["items"][0]
+        self.assertEqual((hid["pill"], hid["hidden"], hid["names"], hid["inner"]), (True, 1, ["Script"], [2]))
+        door = sections(TREE, {"g"}, "", hidden={"h"})["items"][4]
+        self.assertEqual((door["items"][0]["hidden"], door["items"][0]["inner"]), (4, [8, 9, 10]))
+        two = sections(TREE, set(), "", hidden={"d", "f"})["items"]
+        self.assertEqual([(i.get("name"), i.get("names"), i["hidden"]) for i in two],
+                         [("Script", None, 0), ("Fallback", None, 0),
+                          (None, ["Inverter", "DoorClosed"], 8), ("PassThroughDoor", None, 0)])
+        self.assertNotIn("pill", str(sections(TREE, set(), "door", hidden={"b"})))
 
     @mock.patch.object(recording, "CHUNK_SIZE", 8)
     def test_helpers_equal_the_python_references(self):

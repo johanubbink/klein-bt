@@ -6,7 +6,8 @@
 // window shows (timelineWindow), a folded row's ring (foldWorst) and a
 // key lane's levels (keyLevels); which row the Log keeps at its top
 // (anchorAfter) and which rows it lists, the window's (windowRows); the
-// Timeline view's splitter sizes (splitSize); the canvas's rules: how wide a card is (cardGeometry),
+// Timeline view's splitter sizes (splitSize); what of the views strip
+// gives way when it is too narrow (stripFit); the canvas's rules: how wide a card is (cardGeometry),
 // what a fold's pill says (foldCount), where the horizontal layout's
 // columns start (columnLefts), which cards a new tree opens folded
 // (defaultFolds) and which edges the
@@ -350,6 +351,45 @@ function splitSize(which, px, total) {
 }
 
 // ------------------------------------------------------------------ //
+// The views strip, too narrow for all of it
+// ------------------------------------------------------------------ //
+// What of the views strip (focusbar.js) gives way when it doesn't fit
+// `room` px, from the widths of its parts measured once, all shown: `all`,
+// each view's tag (`views`), `cut` (what cutting the chosen tag's name to
+// 64 px saves), `more` (the +N button), `tail` (the rule and Save) and the
+// `gap` between parts. In order (docs/ui-rules.md §3, "Views strip"): the
+// last views but the chosen one and the one being named (`naming`) behind
+// +N, then the chosen name cut, then All behind +N, then the chosen view
+// too (unless it is being named); the tail never. {all: All shown, views:
+// the indexes of the tags shown, cut, over: what +N lists, "all" first,
+// then the views in order}.
+function stripFit({ room, gap, all, views, cut, more, tail }, active, naming = null) {
+    const fit = { all: true, views: views.map((_, i) => i), cut: false, over: [] };
+    const width = () => {
+        const parts = [...(fit.all ? [all] : []), ...fit.views.map((i) => views[i] - (fit.cut && i === active ? cut : 0)),
+                       ...(fit.over.length ? [more] : []), tail];
+        return parts.reduce((a, b) => a + b, 0) + gap * (parts.length - 1);
+    };
+    const behind = (item) => {
+        fit.views = fit.views.filter((i) => i !== item);
+        fit.over = [...fit.over, item].sort((a, b) => (a === "all" ? -1 : b === "all" ? 1 : a - b));
+    };
+    for (let i = views.length - 1; i >= 0 && width() > room; i--) {
+        if (i !== active && i !== naming) behind(i);
+    }
+    if (width() > room && fit.views.includes(active)) fit.cut = true;
+    if (width() > room) {
+        fit.all = false;
+        behind("all");
+    }
+    if (width() > room && fit.views.includes(active) && active !== naming) {
+        fit.cut = false;
+        behind(active);
+    }
+    return fit;
+}
+
+// ------------------------------------------------------------------ //
 // The canvas: card widths, first folds, the running path
 // ------------------------------------------------------------------ //
 // A card's horizontal parts (docs/ui-rules.md §3, "Node"): the 26 px status
@@ -390,30 +430,36 @@ function foldWorst(uids, status) {
     return FOLD_ORDER.find((s) => seen.has(s)) || "IDLE";
 }
 
-// What a folded card hides (docs/ui-rules.md §3, "Fold toggle"): every node
-// under the layout node `node`, by `status` ({uid: {status, from}}): its
-// ring (worst, foldWorst), whether one runs, and its tooltip: how many it
-// hides, then the running frontier among them (a Running node with none
-// Running below it) and the failed ones, by name in tree order, the first
-// FOLD_NAMES of each.
+// What a folded card or a pill hides (docs/ui-rules.md §3, "Fold toggle"),
+// by `status` ({uid: {status, from}}): its ring (worst, foldWorst), whether
+// one runs, and its tooltip, the one every fold and pill has: how many it
+// hides, the count its label shows (a fold's `below`, the items drawn
+// under it, a pill once; a pill's `count` and the names of its nodes),
+// then the running frontier among them (a Running node with none Running
+// below it) and the failed ones, by name in tree order, the first
+// FOLD_NAMES of each. `node` is a shown tree's node (focus.js's shown),
+// whose pills hold their layout nodes as `members`.
 const FOLD_NAMES = 4;
 
 function foldSummary(node, status) {
     const inner = [], running = [], failed = [];
+    const under = (n) => (n.pill ? n.members : n.children) || [];
     // Whether n, or a node under it, is Running.
     function walk(n) {
+        if (n.pill) return under(n).map(walk).some(Boolean);
         const s = status[n.uid]?.status || "IDLE";
         inner.push(n.uid);
         if (s === "FAILURE") failed.push(n.name);
         let below = false;
-        for (const child of n.children || []) below = walk(child) || below;
+        for (const child of under(n)) below = walk(child) || below;
         if (s === "RUNNING" && !below) running.push(n.name);
         return below || s === "RUNNING";
     }
-    for (const child of node.children || []) walk(child);
+    for (const child of under(node)) walk(child);
     const names = (list) => list.slice(0, FOLD_NAMES).join(", ")
         + (list.length > FOLD_NAMES ? ` +${list.length - FOLD_NAMES} more` : "");
-    const parts = [`+${inner.length} hidden`];
+    const parts = [node.pill ? `${node.count} hidden: ${names(node.names)}`
+        : `+${node.below ?? inner.length} hidden`];
     if (running.length) parts.push(`running: ${names(running)}`);
     if (failed.length) parts.push(`failed: ${names(failed)}`);
     return { worst: foldWorst(inner, status), running: running.length > 0, title: parts.join(" · ") };
@@ -485,12 +531,14 @@ function defaultFolds(tree, fit, orientation) {
 // The running path at a moment (docs/ui-rules.md §3, "Edge"): `edges`, the
 // ids of the cards shown whose incoming edge is lit (the node is Running;
 // the root has no edge), and `stubs`, the folded cards shown whose stub into
-// their +N is lit (a Running node hides inside). `status` is {uid: {status,
-// from}} (a "was Running" is not Running), `folded` the ids of the folded
-// nodes. Both in tree order.
+// their +N is lit (a Running node hides inside). A pill (focus.js's shown)
+// runs while a node it hides does. `status` is {uid: {status, from}} (a
+// "was Running" is not Running), `folded` the ids of the folded nodes.
+// Both in tree order.
 function runningPath(tree, status, folded) {
     const isFolded = new Set(folded);
-    const running = (node) => status[node.uid]?.status === "RUNNING";
+    const running = (node) => (node.pill ? node.uids.some((uid) => status[uid]?.status === "RUNNING")
+        : status[node.uid]?.status === "RUNNING");
     const runsBelow = (node) => (node.children || []).some((c) => running(c) || runsBelow(c));
     const edges = [], stubs = [];
     (function walk(node, parent) {
@@ -520,13 +568,15 @@ function foldsToRan(tree, ran) {
 }
 
 // A search on the canvas (docs/ui-rules.md §3, "Fold toggle"): the ids of
-// the nodes with a match below them, from the matched uids. A folded card
-// among them hides matches: it keeps full strength and underlines its +N.
+// the nodes with a match below them, from the matched uids; a pill
+// (focus.js's shown) has its hidden nodes below it. A folded card or a
+// pill among them hides matches: it keeps full strength and underlines
+// its count.
 function matchesBelow(tree, uids) {
     const hits = new Set(uids);
     const out = new Set();
     (function walk(node) {
-        let below = false;
+        let below = Boolean(node.pill && node.uids.some((uid) => hits.has(uid)));
         for (const child of node.children || []) below = walk(child) || below;
         if (below) out.add(node.id);
         return below || hits.has(node.uid);
@@ -615,5 +665,5 @@ export {
     splitSize, SPLITS,
     cardGeometry, foldCount, columnLefts, defaultFolds, runningPath, shortfall, CARD, COLUMN,
     foldsToRan, matchesBelow, failureAt, failureStep, foldWorst, foldSummary, keyLevels, flagPlace,
-    segmentEnd, MAX_WINDOW_RECORDS,
+    segmentEnd, MAX_WINDOW_RECORDS, stripFit,
 };

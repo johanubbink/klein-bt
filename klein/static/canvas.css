@@ -1,15 +1,17 @@
 /* canvas.css — over and on the tree canvas: the banners, the past's edge, the
-   waiting line, the zoom buttons, then the cards, their marks and the fold
-   toggle. After blackboard.css in the cascade (index.html). */
+   waiting line, the zoom buttons, then the cards, their marks, the fold
+   toggle and the pill, and the strip. After blackboard.css in the cascade
+   (index.html). */
 /* Banners — one stack along the top of the canvas (rules §8.3).
    ------------------------------------------------------------------
    One stack, one look, addressed from app.js by key rather than by id, so a new
    kind of message needs no markup. Centred over the visible canvas (right of
-   the rail and the sidebar at whatever width it is shown). The camera keeps the
-   first banner's strip clear of the tree (BANNER_INSET in camera.js). */
+   the rail and the sidebar at whatever width it is shown), below the views
+   strip's band. The camera keeps the first banner's strip clear of the tree
+   (BANNER_INSET in camera.js). */
 #banner-stack {
     position: absolute;
-    top: 12px;
+    top: calc(var(--bar) + var(--sp-1));
     left: calc(var(--side) + (100% - var(--side)) / 2);
     transform: translateX(-50%);
     z-index: 20;
@@ -51,6 +53,7 @@
     background-color: var(--banner-dot, var(--text-muted));
 }
 .banner-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.banner-action { flex: none; color: var(--text-main); }      /* its one action: the Delete banner's Undo */
 /* Set by showBanner() before the element is removed, so a self-clearing banner
    fades rather than vanishing. */
 .banner.leaving {
@@ -221,37 +224,46 @@ body.telemetry-stale:not(.viewing-file) :is(.node, .link) {
 .node-selected { fill: none; stroke: var(--accent); stroke-width: 2px; display: none; pointer-events: none; }
 .node[data-selected] .node-selected { display: inline; }
 
-/* ---- The fold toggle (tree.js; rules §3, "Fold toggle") -------------------
+/* ---- The fold toggle and the pill (tree.js; rules §3, "Fold toggle",
+   "Hidden pill") -------------------------------------------------------
    On a container's outgoing connector. Open: a "−" knob, shown while the
    card is hovered or selected. Folded: always shown, a dashed stub to a +N
-   pill ringed in the most urgent status it hides (data-worst), pulsing
-   while a Running node hides in it, live. */
+   pill. A pill (.node.pill) is a run of hidden siblings in their place,
+   22 px, its dots and count, a dashed edge into it. Both are ringed in the
+   most urgent status they hide (data-worst), pulsing while a Running node
+   hides in them, live: one rule set. */
 .fold-toggle { cursor: pointer; opacity: 0; transition: opacity var(--t-fast); }
 .node:hover .fold-toggle, .node[data-selected] .fold-toggle, .fold-toggle.folded { opacity: 1; }
 .tog-hit { fill: transparent; }
 .tog-knob { fill: var(--panel-bg); stroke: var(--text-faint); stroke-width: 1px; }
 .fold-toggle:hover .tog-knob { stroke: var(--text-muted); }
 .tog-minus { stroke: var(--text-main); stroke-width: 1.5px; stroke-linecap: round; }
-.fold-stub, .fold-pill, .fold-count { display: none; }
+.fold-toggle :is(.fold-stub, .fold-pill, .fold-count) { display: none; }
 .fold-toggle.folded :is(.fold-stub, .fold-pill, .fold-count) { display: inline; }
 .fold-toggle.folded :is(.tog-knob, .tog-minus, .tog-hit) { display: none; }
 .fold-stub { fill: none; stroke: var(--link-color); stroke-width: 1.5px; stroke-dasharray: 3 3; }
 .fold-pill { fill: var(--panel-bg); stroke: var(--border-color); stroke-width: 1.5px; }
-.fold-toggle:hover .fold-pill { fill: var(--hover); }
-.fold-toggle[data-worst="RUNNING"] .fold-pill { stroke: var(--color-RUNNING); }
-.fold-toggle[data-worst="SUCCESS"] .fold-pill { stroke: var(--color-SUCCESS); }
-.fold-toggle[data-worst="FAILURE"] .fold-pill { stroke: var(--color-FAILURE); }
-.fold-toggle[data-worst="SKIPPED"] .fold-pill { stroke: var(--color-SKIPPED); }
+.node.pill { cursor: pointer; }
+:is(.fold-toggle, .node.pill):hover .fold-pill { fill: var(--hover); }
+:is(.fold-toggle, .node.pill)[data-worst="RUNNING"] .fold-pill { stroke: var(--color-RUNNING); }
+:is(.fold-toggle, .node.pill)[data-worst="SUCCESS"] .fold-pill { stroke: var(--color-SUCCESS); }
+:is(.fold-toggle, .node.pill)[data-worst="FAILURE"] .fold-pill { stroke: var(--color-FAILURE); }
+:is(.fold-toggle, .node.pill)[data-worst="SKIPPED"] .fold-pill { stroke: var(--color-SKIPPED); }
 .fold-count {
     font: 600 var(--fs-1) var(--font-ui);
     fill: var(--text-muted);
     dominant-baseline: central;
     text-anchor: middle;
 }
+.node.pill .fold-count { font-size: var(--fs-2); text-anchor: start; font-variant-numeric: tabular-nums; }
+.node.pill:hover .fold-count { fill: var(--text-main); }
+.pill-dots .icon { width: 12px; height: 12px; stroke-width: 2.5; color: var(--text-faint); }
+.node.pill:hover .pill-dots .icon { color: var(--text-main); }
+.link.to-pill { stroke-dasharray: 3 3; }
 @keyframes klein-pill-pulse { 50% { stroke-width: 3px; } }
-.fold-toggle.running .fold-pill { animation: klein-pill-pulse 1.6s ease-in-out infinite; }
-body.telemetry-stale .fold-toggle.running .fold-pill,
-body.viewing-past .fold-toggle.running .fold-pill { animation: none; }
+:is(.fold-toggle, .node.pill).running .fold-pill { animation: klein-pill-pulse 1.6s ease-in-out infinite; }
+body.telemetry-stale :is(.fold-toggle, .node.pill).running .fold-pill,
+body.viewing-past :is(.fold-toggle, .node.pill).running .fold-pill { animation: none; }
 
 /* The node's category, for its glyph's ink. A node with no .cat-* class
    leaves --cat-ink unset, and each reader falls back to its own default. */
@@ -273,6 +285,73 @@ body.viewing-past .fold-toggle.running .fold-pill { animation: none; }
 .node[data-match="no"], .link.dim { opacity: 0.35; }
 .hit-u { fill: var(--accent); }
 .fold-hits { display: none; fill: var(--accent); }
-.fold-toggle.folded[data-hits] .fold-hits { display: inline; }
-.node[data-preview] .node-rect { stroke: var(--accent); }
+:is(.fold-toggle.folded, .node.pill)[data-hits] .fold-hits { display: inline; }
+.node[data-preview] .node-rect, .node.pill[data-preview] .fold-pill { stroke: var(--accent); }
 .link.run, .fold-toggle.run .fold-stub { stroke: var(--color-RUNNING); stroke-width: 2px; }
+
+/* ---- The views strip (focusbar.js; rules §3, "Views strip") -------------
+   Top left in the search field's band, up to the field: over the canvas
+   in the Tree view, over the tree map in the Timeline view (hidden with
+   it while the top is folded). All, the views' tags, a rule, Save: text
+   buttons (rules §3 row 2), the chosen one pressed. What doesn't fit goes
+   behind +N (stripFit), so nothing is ever clipped. */
+#focusbar {
+    position: absolute;
+    top: var(--sp-1);
+    left: calc(var(--side) + var(--sp-2));
+    right: calc(var(--sp-3) + var(--find-width) + var(--sp-3));
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    height: var(--ctl);
+    overflow: hidden;
+    pointer-events: none;
+}
+#focusbar > * { flex: none; pointer-events: auto; }
+#focusbar[hidden] { display: none; }
+body[data-view="timeline"] #focusbar { left: calc(var(--rail) + var(--split-side) + var(--sp-2)); }
+body[data-view="timeline"]:has(#tl-top.collapsed) #focusbar { visibility: hidden; }
+.view-tag { display: inline-flex; align-items: center; border-radius: var(--r-1); }
+.view-name-text { max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+.view-tag[data-cut="true"] .view-name-text { max-width: 64px; }
+.view-tag .text-button { display: inline-flex; align-items: center; }
+/* The chosen tag: one pressed fill round its name, `edited` and its ✕,
+   2 px from the name. */
+.view-tag.active { background: var(--selected); }
+.view-tag.active .text-button { padding-right: 2px; background: transparent; }
+.view-edited { margin-left: 6px; font: 400 var(--fs-1)/16px var(--font-ui); color: var(--text-muted); }
+.view-x { width: 18px; height: 18px; margin-right: 3px; color: var(--accent); }
+.view-x .icon { width: 14px; height: 14px; }
+.view-name-field {
+    height: var(--ctl);
+    box-sizing: border-box;
+    padding: 0 var(--sp-2);
+    border: 1px solid var(--accent);
+    border-radius: var(--r-1);
+    box-shadow: 0 0 0 1px var(--accent);
+    background: var(--bg-color);
+    font: 500 var(--fs-2)/16px var(--font-ui);
+    color: var(--text-main);
+    outline: none;
+}
+.focus-tail { display: inline-flex; align-items: center; gap: 2px; }
+.focus-rule { width: 1px; height: 16px; margin: 0 var(--sp-1); background: var(--rule); }
+.text-button {
+    height: var(--ctl);
+    padding: 0 var(--sp-2);
+    border: 0;
+    border-radius: var(--r-1);
+    background: transparent;
+    font: 500 var(--fs-2)/16px var(--font-ui);
+    color: var(--text-muted);
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color var(--t-fast), color var(--t-fast);
+}
+.text-button:hover { background: var(--hover); color: var(--text-main); }
+.text-button:active { background: var(--pressed); }
+.text-button:focus { outline: none; }
+.text-button:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+.text-button[aria-pressed="true"] { background: var(--selected); color: var(--accent); }
+.text-button:disabled { opacity: 0.4; background: transparent; color: var(--text-muted); cursor: default; }

@@ -591,7 +591,7 @@ class CameraTest(_PanelsCase):
                 self.settle()
                 with self.subTest("unfolding hundreds of cards doesn't animate"):
                     got = b.page.evaluate(
-                        "() => ({ opened: KleinTree.unfoldAll(),"
+                        "() => ({ opened: unfoldAll(),"
                         " animated: [...document.querySelectorAll('#canvas g.node, #canvas path.link')]"
                         ".filter(el => el.__transition).length })")
                     self.assertEqual(got, {"opened": 2, "animated": 0})

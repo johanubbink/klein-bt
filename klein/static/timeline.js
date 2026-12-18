@@ -7,11 +7,13 @@
 // step line with a dot per change. The root's runs are faint alternating
 // bands, numbered on the axis.
 //
-// Three parts: the rows and the selection's reveal (rows.js), their folds
-// the canvas's (one fold set: a fold asked for here goes to app.js's fold
-// hook); what is drawn along the axis for the window, tracks, bands
-// and ticks (tracks.js, with lanes.js's markup); and this module, which
-// paints both on every update and the playhead, and holds the gestures. A label's click selects; a bar's click
+// Three parts: the rows and the selection's reveal (rows.js), drawn from
+// the shown tree (focus.js: one shape, its folds and its pills; a fold or
+// a pill's click asked for here goes to app.js's fold and showHidden
+// hooks); what is drawn along the axis for the window, tracks, bands and
+// ticks (tracks.js, with lanes.js's markup); and this module, which paints
+// both on every update and the playhead, and holds the gestures. A label's
+// click selects (a pill's shows its nodes); a bar's click
 // selects and moves the cursor there; a click on an empty lane only moves
 // the cursor; a drag pans, Ctrl+wheel zooms. The search field's filter
 // (app.js passes its query) keeps the rows whose node or subtree name
@@ -46,12 +48,13 @@ const empty = document.getElementById("tl-empty");
 // app.js: move the shared cursor; select a node or a key (`click`: a
 // label's click, which a double-click undoes); put back the selection a
 // double-click's first click replaced; a row hovered (its uid, or null);
-// fold or unfold a node (its layout id); unfold what hides hierarchy nodes
-// (unfold(above, open): their folded ancestors, and `open` themselves).
-let hooks = { seek() {}, select() {}, restoreSelection() {}, hover() {}, fold() {}, unfold() {} };
+// fold or unfold a node (its layout id); show the nodes a pill hides
+// (their layout ids); open a row's menu ({uid}, or a pill's {pill}: its id).
+let hooks = { seek() {}, select() {}, restoreSelection() {}, hover() {}, fold() {}, showHidden() {},
+              menu() {} };
 let rec = null;                     // what update() was last given
 let pos = null;
-let root = null;                    // the canvas's d3 hierarchy (its tree)
+let root = null;                    // the shown tree (focus.js's)
 let ctx = { mode: "live", status: {}, statusKey: "", selection: null, links: null, query: "" };
 
 // ------------------------------------------------------------------ //
@@ -72,8 +75,7 @@ function paintEmpty(ready) {
 
 function paint() {
     if (!shown()) return;
-    const target = Rows.takePending(root);
-    if (target) hooks.unfold(target.above, target.open);
+    const scroll = Rows.takePending(root);
     const seg = pos && rec.segment(pos.seg);
     const rowsKey = Rows.refresh(root, seg, ctx.query);
     const rows = Rows.list();
@@ -83,7 +85,7 @@ function paint() {
     Tracks.paint(rec, pos, rows, rowsKey, paint);
     Rows.paintState(ctx);
     Rows.paintValues(rec, pos);
-    if (target) Rows.scrollTo(target.scroll);
+    if (scroll) Rows.scrollTo(scroll);
     paintPlayhead();
 }
 
@@ -103,14 +105,14 @@ function paintPlayhead() {
 }
 
 // What the dashboard shows, from app.js's render(), after KleinWindow.sync:
-// the recording (null without one), the cursor's position, the canvas's
-// hierarchy, and {mode (the bar's), status (the state shown), statusKey (it in a word),
+// the recording (null without one), the cursor's position, the shown tree
+// (focus.js's, null before one), and {mode (the bar's), status (the state shown), statusKey (it in a word),
 // selection, links (a selected key's {writers, readers} uid sets),
 // query (the search field's filter)}.
-function update(recording, position, hierarchy, context) {
+function update(recording, position, tree, context) {
     rec = recording || null;
     pos = rec ? position : null;
-    root = hierarchy || null;
+    root = tree || null;
     ctx = { ...ctx, ...context };
     paint();
 }
@@ -221,10 +223,15 @@ lanes.addEventListener("click", (event) => {
 });
 
 // A label's click selects its node or key; its chevron (or +N) folds the
-// rows and never selects.
+// rows and never selects; a pill's row is a container (rules §4.8): its
+// click shows the nodes it hides, and never selects.
 rowsEl.addEventListener("click", (event) => {
     const row = Rows.rowOf(event.target);
     if (!row || !event.target.closest(".tl-label")) return;
+    if (row.item.pill) {
+        if (event.detail < 2) hooks.showHidden(Rows.membersOf(row.item));
+        return;
+    }
     if (event.target.closest(".tl-chevron, .tl-fold")) {
         if (row.item.expandable) toggleFold(row.item.id);
         return;
@@ -242,12 +249,21 @@ rowsEl.addEventListener("dblclick", (event) => {
     toggleFold(row.item.id);
 });
 
-// A row hovered outlines its node on the tree map.
+// A row hovered outlines its node on the tree map (a pill's row: a node it
+// hides, which outlines the map's pill).
 rowsEl.addEventListener("mouseover", (event) => {
-    const row = Rows.rowOf(event.target);
-    hooks.hover(row?.item.uid ?? null);
+    const item = Rows.rowOf(event.target)?.item;
+    hooks.hover((item?.pill ? item.inner[0] : item?.uid) ?? null);
 });
 rowsEl.addEventListener("mouseleave", () => hooks.hover(null));
+
+// A node's or a pill's label right-clicked: its menu (a key's keeps the
+// browser's).
+rowsEl.addEventListener("contextmenu", (event) => {
+    const item = event.target.closest(".tl-label") && Rows.rowOf(event.target)?.item;
+    if (item?.pill) hooks.menu(event, { pill: item.id });
+    else if (item && item.key === undefined && item.uid !== null) hooks.menu(event, { uid: item.uid });
+});
 
 // Ctrl+wheel zooms around the pointer; a sideways wheel (or Shift+wheel)
 // pans. A plain wheel scrolls the rows.
@@ -277,7 +293,7 @@ new ResizeObserver(() => {
 
 // For the tests: the window (KleinWindow.get), the axis's place on screen,
 // the cursor, the right edge the bars were last drawn for, and the folds
-// the rows show (layout ids: the canvas's).
+// the rows show (layout ids: the shown tree's).
 function debug() {
     return { ...W.get(), ...Tracks.debug(), pos, folds: Rows.folds() };
 }

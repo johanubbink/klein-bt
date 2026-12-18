@@ -47,25 +47,38 @@ function underlines(d, pos) {
 }
 
 // The search's hits (uid -> the matched positions in its name, or null
-// without a query) on these cards (d3's g.node) and edges (path.link) of
-// the tree `tree` (its layout). A card repaints only when what it shows
-// changed (`_hitKey`, on the element).
+// without a query) on these cards (d3's g.node, pills included) and edges
+// (path.link) of the tree `tree` (its layout). A card repaints only when
+// what it shows changed (`_hitKey`, on the element).
 function paintMatches(cards, links, tree, hits) {
     const below = hits ? KleinView.matchesBelow(tree, hits.keys()) : null;
     links.classed("dim", d => Boolean(hits) && !hits.has(d.target.data.uid));
     cards.each(function(d) {
         const own = hits ? hits.get(d.data.uid) : undefined;
-        const hidden = Boolean(hits && d._children && below.has(d.data.id));
+        const hidden = hidesMatches(d, below);
         const key = !hits ? "" : `${own ? own.join(",") : "-"}|${hidden}`;
         if (this._hitKey === key) return;
         this._hitKey = key;
         const card = d3.select(this)
             .attr("data-match", !hits ? null : own || hidden ? "yes" : "no");
-        card.select(".fold-toggle").attr("data-hits", hidden ? "" : null);
-        const shown = own ? own.filter((p) => p < (d.truncated ? d.label.length - 1 : d.data.name.length)) : [];
-        card.select(".hit-u").attr("d", underlines(d, shown) || null)
-            .attr("data-chars", shown.length || null);
+        (d.data.pill ? card : card.select(".fold-toggle")).attr("data-hits", hidden ? "" : null);
+        if (!d.data.pill) underlineName(card, d, own || []);
     });
+}
+
+// Whether a card is a folded card or a pill that hides matches (`below`,
+// KleinView.matchesBelow's ids, or null without a query): its count is
+// underlined.
+function hidesMatches(d, below) {
+    return Boolean(below && (d._children || d.data.pill) && below.has(d.data.id));
+}
+
+// A card's matched characters (positions in its name), those its label
+// shows, underlined.
+function underlineName(card, d, own) {
+    const shown = own.filter((p) => p < (d.truncated ? d.label.length - 1 : d.data.name.length));
+    card.select(".hit-u").attr("d", underlines(d, shown) || null)
+        .attr("data-chars", shown.length || null);
 }
 
 export { measureText, paintMatches };

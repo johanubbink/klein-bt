@@ -30,6 +30,13 @@ def _chord_cases():
         ("Cmd+F too", {"key": "f", "meta": True}, "Ctrl+f"),
         ("Ctrl+Shift+F is the browser's", {"key": "F", "ctrl": True, "shift": True}, None),
         ("Ctrl+Alt+F is the browser's", {"key": "f", "ctrl": True, "alt": True}, None),
+        ("Ctrl+Z is undo's", {"key": "z", "ctrl": True}, "Ctrl+z"),
+        ("Cmd+Z too", {"key": "z", "meta": True}, "Ctrl+z"),
+        ("Shift+Ctrl+Z is redo's", {"key": "Z", "ctrl": True, "shift": True}, "Shift+Ctrl+z"),
+        ("Shift+Cmd+Z too", {"key": "Z", "meta": True, "shift": True}, "Shift+Ctrl+z"),
+        ("Ctrl+Y is redo's too", {"key": "y", "ctrl": True}, "Ctrl+y"),
+        ("Cmd+Y is the browser's (History)", {"key": "y", "meta": True}, None),
+        ("Ctrl+Alt+Z is the browser's", {"key": "z", "ctrl": True, "alt": True}, None),
         ("no key", {"key": ""}, None),
     ]
     return [{"name": f"chord: {what}", "call": "KleinKeys.chord", "args": [_press(press)],
@@ -50,8 +57,8 @@ def _resolve_cases():
     bound = [("ArrowLeft", "stepBack"), ("ArrowUp", "stepBack"), ("ArrowRight", "stepForward"),
              ("ArrowDown", "stepForward"), (" ", "playPause"), ("Home", "oldest"),
              ("End", "live"), ("Escape", "back"), ("f", "followAction"), ("r", "fit"),
-             ("v", "whatRan"), ("[", "previousChange"), ("]", "nextChange"),
-             ("1", "treeView"), ("2", "timelineView"), ("?", "keySheet"), ("/", "search"),
+             ("v", "whatRan"), ("s", "solo"), ("h", "hide"), ("[", "previousChange"),
+             ("]", "nextChange"), ("1", "treeView"), ("2", "timelineView"), ("?", "keySheet"), ("/", "search"),
              ("n", "nextMatch")]
     table = [(f"{key!r} is {action}", {"key": key}, None, action) for key, action in bound]
     in_field = [("Enter", False, "commitNext"), ("Enter", True, "commitPrevious"),
@@ -73,6 +80,15 @@ def _resolve_cases():
         ("Ctrl+R reloads the page", {"key": "r", "ctrl": True}, None, None),
         ("Ctrl+F is search", {"key": "f", "ctrl": True}, None, "search"),
         ("Ctrl+F again in the field is the browser's", {"key": "f", "ctrl": True}, "search", None),
+        ("Ctrl+Z is undo", {"key": "z", "ctrl": True}, None, "undo"),
+        ("Shift+Ctrl+Z is redo", {"key": "Z", "ctrl": True, "shift": True}, None, "redo"),
+        ("Ctrl+Y is redo", {"key": "y", "ctrl": True}, None, "redo"),
+        ("a focused button lets Ctrl+Z through", {"key": "z", "ctrl": True}, "button", "undo"),
+        ("the search field keeps Ctrl+Z: its own undo",
+         {"key": "z", "ctrl": True}, "search", None),
+        ("a text field keeps Shift+Ctrl+Z", {"key": "Z", "ctrl": True, "shift": True}, "text",
+         None),
+        ("Z alone is unbound", {"key": "z"}, None, None),
         ("a text field keeps Ctrl+F", {"key": "f", "ctrl": True}, "text", None),
         ("Shift+N is the previous match", {"key": "N", "shift": True}, None, "previousMatch"),
         ("Enter is unbound outside the search field", {"key": "Enter"}, None, None),
@@ -111,13 +127,15 @@ def _sheet_cases():
     that share it as their chips (``keyName``)."""
     names = [("ArrowLeft", "←"), ("ArrowDown", "↓"), (" ", "Space"), ("Escape", "Esc"),
              ("Home", "Home"), ("f", "F"), ("?", "?"), ("[", "["), ("1", "1"),
-             ("Shift+ArrowRight", "Shift+→"), ("Ctrl+f", "Ctrl+F"), ("Shift+Enter", "Shift+Enter")]
+             ("Shift+ArrowRight", "Shift+→"), ("Ctrl+f", "Ctrl+F"), ("Shift+Enter", "Shift+Enter"),
+             ("Shift+Ctrl+z", "Shift+Ctrl+Z")]
     rows = {
         "Time": [(["←", "→", "↑", "↓"], "Transition"), (["Shift+←", "Shift+→"], "Failure"),
                  (["[", "]"], "Change"),
                  (["Space"], "Play, pause"), (["Home"], "Oldest"), (["End"], "Live"),
                  (["Esc"], "Close, clear, live")],
         "Tree": [(["F"], "Follow"), (["R"], "Show all"), (["V"], "What ran"),
+                 (["S"], "Solo"), (["H"], "Hide"), (["Ctrl+Z"], "Undo"), (["Shift+Ctrl+Z", "Ctrl+Y"], "Redo"),
                  (["1"], "Tree"), (["2"], "Timeline"), (["?"], "Keys")],
         "Search": [(["/", "Ctrl+F"], "Search"), (["Enter"], "Next match"),
                    (["Shift+Enter"], "Previous match"), (["↑", "↓"], "Preview"),

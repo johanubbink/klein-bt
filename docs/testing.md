@@ -148,7 +148,7 @@ Ground truth is always what the robot did, from the robot's side, as
 - **`Process()`**: A tracked subprocess on a free port: `port`, `proc`, `log()`, `stop()`, and a context manager that starts it and stops it again. Methods: `start`, `stop`, `log`, `cleanup`.
 - **`Target()`**: Base: a publisher process with `start`/`stop`/`port`/`ground_truth`. Methods: `ground_truth`.
 - `read_truth_log(path)`: Parse a mock `--truth-log`: `([(abs_us, uid, status)], [publisher markers])`.
-- **`MockTarget(tree='crossdoor', switch_every=0, replay=None)`**: `klein.mock_robot` on a free port, with its `--truth-log` as ground truth. Methods: `start`, `restart`, `ground_truth`, `publishers`.
+- **`MockTarget(tree='crossdoor', switch_every=0, replay=None, variants=False)`**: `klein.mock_robot` on a free port, with its `--truth-log` as ground truth. Methods: `start`, `restart`, `swap`, `ground_truth`, `publishers`.
 - **`ReplayTarget(btlog_path)`**: The mock in `--replay` mode: a recorded `.btlog` served live, looping.
 - `find_btcpp()`: The BehaviorTree.CPP checkout: `$KLEIN_BTCPP_DIR`, or a `BehaviorTree.CPP` directory next to this repo or any parent of it.
 - `build_t11()`: Compile (or reuse) the port-argument t11; returns its path or raises SkipTest.
@@ -192,7 +192,7 @@ copy of each read, for tests that combine it with another in one JS task.
 - **`DashboardSocket(url)`**: A WebSocket to the gateway, collecting frames on a background thread. Methods: `of_type`, `wait_for`.
 - `label_to_state(label)`: A card cap's words as `{"status", "from"}`: "Running" is RUNNING, "was Success" is IDLE-from-SUCCESS.
 - `card_state(node)`: A card's state as painted (`nodes()`'s `status` and `from`), or, when its cap's words say otherwise, a status naming the disagreement, so no oracle can pass it.
-- **`BrowserProbe(base_url, viewport=(1400, 900))`**: The dashboard in a real headless browser, via Playwright's sync API. Methods: `start`, `new_page`, `close`, `open`, `unfold_all`, `next_frame`, `go_live`, `feed`, `page_errors`, `wait_for_nodes`, `wait_connected`, `wait_for_status_frames`, `nodes`, `pulsed_cards`, `state`, `snapshot`, `status_frames`, `value_summaries`, `selection`, `select`, `clear_selection`, `inspector`, `blackboard`, `board_row`, `click_log_row`, `click_log_row_in_view`, `board_row_in_view`, `toggle_board`, `click_key`, `timeline_rows`, `short_timeline`, `timeline_row_box`, `scroll_timeline`, `timeline_on_top`, `timeline_shapes`, `timeline_row`, `click_row`, `rows_in_view`, `hover_log_row`, `treemap`, `click_map`, `hover_map`, `on_canvas_background`, `card_box`, `camera`, `klein_debug`, `card`, `click`, `click_card`, `click_inspector_path`, `click_inspector_link`, `click_inspector_open`, `click_inspector_strip`, `click_inspector_step`, `wheel`, `drag`, `key`, `key_acted`, `focus_control`, `click_control`, `waiting_line`, `search`, `find`, `card_search`, `shown_view`, `view`, `toggle_panel`, `panel_size`, `tree_layout`, `popover`, `toggle_popover`, `popover_boxes`, `bar`, `flag`, `scrollbar`, `zoom_buttons`, `click_zoom`, `wait_live_title_change`, `type_span`, `recorder`, `overview`, `strip_box`, `hover_strip`, `strip_tip`, `strips_bare`, `banners`, `rail_icon`, `setting`, `set_setting`, `set_layout`, `focus_released`, `settle`, `wait_settled`, `screenshot`.
+- **`BrowserProbe(base_url, viewport=(1400, 900))`**: The dashboard in a real headless browser, via Playwright's sync API. Methods: `start`, `new_page`, `close`, `open`, `unfold_all`, `next_frame`, `go_live`, `feed`, `page_errors`, `wait_for_nodes`, `wait_connected`, `wait_for_status_frames`, `nodes`, `pills`, `click_pill`, `menu`, `click_menu`, `keeps_browser_menu`, `focusbar`, `click_strip`, `pulsed_cards`, `state`, `snapshot`, `status_frames`, `value_summaries`, `selection`, `select`, `clear_selection`, `inspector`, `blackboard`, `board_row`, `click_log_row`, `click_log_row_of`, `click_log_row_in_view`, `board_row_in_view`, `toggle_board`, `click_key`, `timeline_rows`, `short_timeline`, `timeline_row_box`, `scroll_timeline`, `timeline_on_top`, `timeline_shapes`, `timeline_row`, `click_row`, `rows_in_view`, `hover_log_row`, `treemap`, `click_map`, `hover_map`, `on_canvas_background`, `card_box`, `camera`, `klein_debug`, `card`, `click`, `click_card`, `click_inspector_path`, `click_inspector_link`, `click_inspector_open`, `click_inspector_strip`, `click_inspector_step`, `wheel`, `drag`, `key`, `key_acted`, `focus_control`, `click_control`, `waiting_line`, `search`, `find`, `click_find_result`, `card_search`, `shown_view`, `view`, `toggle_panel`, `panel_size`, `tree_layout`, `popover`, `toggle_popover`, `popover_boxes`, `bar`, `flag`, `scrollbar`, `zoom_buttons`, `click_zoom`, `wait_live_title_change`, `type_span`, `recorder`, `overview`, `strip_box`, `hover_strip`, `strip_tip`, `strips_bare`, `banners`, `click_banner_action`, `rail_icon`, `setting`, `set_setting`, `set_layout`, `focus_released`, `settle`, `wait_settled`, `screenshot`.
 <!-- /gen:probes -->
 
 `tests/ui/__init__.py`'s **`DashboardCase`** is the UI tests' base: class
@@ -205,7 +205,7 @@ error. Its `assert_hover_links(layout, folded=(), opened_folded=())` hovers ever
 card and checks the outlines and linked rows against `links(layout)`, which
 reads them from the layout's `bindings` on its own. `CARD_LABELS` reads what
 every card's cap says, `FOLD` folds or unfolds a card as its toggle and its
-double-click do (`fold(uid)` waits for the cards), `FOLD_MARKERS` the fold toggles as drawn (shown, and
+double-click do, through app.js's `fold` page global, one undo step (`fold(uid)` waits for the cards), `FOLD_MARKERS` the fold toggles as drawn (shown, and
 a +N's count, ring, pulse and tooltip, checked against `fold_summary`),
 `search_ranking(layout, query)` the Tree view's results in order (from
 `fuzzy_score`),
@@ -335,8 +335,9 @@ against it.
 modules as the browser does (no build step), each under the name the vectors
 give it (`"modules": {"KleinRecording": ".../recording.js", …}`, as app.js
 imports them), runs the JSON cases (`call` such as
-`"KleinRecording.stateAt"`, `args`, `expect`, and `save` + `$ref` for
-stateful objects; `{"$base64": "..."}` in `args` stands for those bytes as
+`"KleinRecording.stateAt"`, `args`, `expect`, `save` + `$ref` for
+stateful objects, and `same`: the result is that saved object itself;
+`{"$base64": "..."}` in `args` stands for those bytes as
 an `ArrayBuffer`), and exits 0 only if all pass. Those modules must not
 touch `document`, `window` or `d3`. Maps and Sets are compared by content,
 an `ArrayBuffer` as `{"$bytes": [...]}`,
@@ -493,3 +494,21 @@ button, and the Timeline view for 10 s. Nothing else is touched and the real
 mouse leaves klein after the click, so nothing stays hovered. The mission is
 longer than the GIF, so it fades in and out to loop. `assets/klein-tree.png`
 and `assets/klein-timeline.png`, the stills in docs/usage.md, are not made by it.
+
+## Screenshots — `scripts/shoot.py`
+
+A UI change has many states, in two themes; a reviewer should see them.
+`scripts/shoot.py` screenshots a named list of them at 1440 × 900, each in
+Dim and Crisp (`<name>-dim.png`, `<name>-crisp.png`). Opt-in and dev-only
+(Playwright from the dev extras), not part of the suite:
+
+```bash
+python scripts/shoot.py --out shots              # every state; or name some
+python scripts/shoot.py --out shots --url URL    # a running klein-bt instead
+```
+
+Without `--url` it builds the "Try it" demo (`scripts/make_demo.py`) into a
+temporary directory and serves it. A state is a row of its `STATES` table: a
+name and a few page actions (select a node, press a key, click, type,
+hover), run on a fresh page once its tree is drawn. Add a row for the states
+a change brings.

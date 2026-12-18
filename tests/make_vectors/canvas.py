@@ -10,7 +10,7 @@ from tests.make_vectors.scenarios import STATIC, _node
 # The canvas (view.js): which edges the running path lights, how wide a card
 # is for its name, and which cards a new tree opens folded. All by hand from
 # docs/ui-rules.md (§3, "Node", "Fold toggle", "Edge") and docs/architecture.md,
-# "Folds".
+# "What the tree shows".
 #
 #   1 Sequence ─┬─ 2 Fallback ─┬─ 3
 #               │              └─ 4
@@ -22,6 +22,13 @@ CANVAS_TREE = _node(1, "Sequence", [
                           _node(7, "Outer", [_node(8, "Inner", [_node(9, "d")], subtree=True)],
                                 subtree=True)])])
 RUN, OK = {"status": "RUNNING", "from": None}, {"status": "SUCCESS", "from": None}
+# CANVAS_TREE as the canvas shows it with the Parallel's children hidden
+# (focus.js's shown): one pill under n5, hiding four nodes.
+_PARALLEL = CANVAS_TREE["children"][1]
+PILL = {"id": "pill:n5:first", "pill": True, "members": _PARALLEL["children"], "uids": [6, 7, 8, 9],
+        "names": ["c", "Outer"], "count": 4, "children": [], "below": 0, "folded": False}
+WITH_PILL = {**CANVAS_TREE, "children": [CANVAS_TREE["children"][0],
+                                         {**_PARALLEL, "children": [PILL], "below": 1}]}
 
 
 def _running_path_cases():
@@ -46,9 +53,15 @@ def _running_path_cases():
         ("a fold hiding a was Running: its edge in lit, its stub dark",
          {**run(1, 2), 3: {"status": "IDLE", "from": "RUNNING"}}, ["n2"], ["n2"], []),
     ]
+    pill = [
+        ("a pill hiding a Running node: the edge into it lit", run(1, 5, 7, 8, 9), [],
+         ["n5", "pill:n5:first"], []),
+        ("a fold over that pill: its stub lit", run(1, 5, 7, 8, 9), ["n5"], ["n5"], ["n5"]),
+    ]
     return [{"name": f"runningPath: {what}", "call": "KleinView.runningPath",
-             "args": [CANVAS_TREE, status, folded], "expect": {"edges": edges, "stubs": stubs}}
-            for what, status, folded, edges, stubs in table]
+             "args": [tree, status, folded], "expect": {"edges": edges, "stubs": stubs}}
+            for tree, rows in ((CANVAS_TREE, table), (WITH_PILL, pill))
+            for what, status, folded, edges, stubs in rows]
 
 
 def _card_geometry_cases():
@@ -161,8 +174,11 @@ def _matches_below_cases():
         ("a container and a leaf below it", [7, 9], ["n1", "n5", "n7", "n8"]),
         ("a uid not in the tree", [99], []),
     ]
-    return [{"name": f"matchesBelow: {what}", "call": "KleinView.matchesBelow",
-             "args": [CANVAS_TREE, uids], "expect": want} for what, uids, want in table]
+    out = [{"name": f"matchesBelow: {what}", "call": "KleinView.matchesBelow",
+            "args": [CANVAS_TREE, uids], "expect": want} for what, uids, want in table]
+    return out + [{"name": "matchesBelow: a match a pill hides: the pill and every node above it",
+                   "call": "KleinView.matchesBelow", "args": [WITH_PILL, [9]],
+                   "expect": ["n1", "n5", "pill:n5:first"]}]
 
 
 def _fold_summary_cases():
@@ -181,6 +197,11 @@ def _fold_summary_cases():
          "+8 hidden · failed: Fallback, a, b, c +1 more"),
         ("was Failure counts as Idle", fallback, {3: {"status": "IDLE", "from": "FAILURE"}}, "IDLE",
          False, "+2 hidden"),
+        ("a pill: how many it hides, their names, what runs in it", PILL, run(5, 7, 8, 9),
+         "RUNNING", True, "4 hidden: c, Outer · running: d"),
+        ("a fold over a pill: its +N counts the items drawn below it, the pill once",
+         WITH_PILL["children"][1], {**run(5, 7, 8, 9), 6: fail}, "FAILURE", True,
+         "+1 hidden · running: d · failed: c"),
     ]
     return [{"name": f"foldSummary: {what}", "call": "KleinView.foldSummary", "args": [node, status],
              "expect": {"worst": worst, "running": running, "title": title}}

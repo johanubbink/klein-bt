@@ -8,6 +8,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 - A demo of the dashboard on GitHub Pages, linked from the README.
+- Focus: S solos and H hides a node (also the inspector's buttons and a right-click menu on any node); hidden siblings show as one pill in both views, the Log leaves out their rows, and All shows everything.
+- Saved views: Save keeps what the tree shows (folds and hidden nodes) by name, per main tree; choose, Update, Rename and Delete them; it survives a reload.
+- Ctrl/Cmd+Z undoes every change to what the tree shows (folds, V, S, H, the views); Shift+Ctrl/Cmd+Z or Ctrl+Y redoes.
+- `klein-bt-mock --variants`: edits of the barista, a robot whose tree changes.
 
 ### Changed
 - `F` goes to the action without opening folds: a folded card or row stands for what runs in it.
@@ -20,6 +24,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `tests/run.py` caps its default `-j` by the memory available; `--changed` runs only what a change can affect.
 - Faster UI test runs: the longest classes first, one browser per worker, quicker drags and fresh opens; the timing budgets move to `scripts/measure.py`.
 - The four biggest files are split by area: `tests/make_vectors/`, `tests/harness/probes/`, `test_render` into four test modules, and the components' stylesheets beside `styles.css`.
+- `scripts/shoot.py` screenshots named dashboard states in both themes.
 
 ### Docs
 - The README opens with a GIF of klein watching the barista mock, made by `scripts/make_gifs.py`.

@@ -83,11 +83,12 @@ svg.on("wheel.pan", (event) => {
 const bottom = document.getElementById("zoomed");
 
 // The top strip is always kept clear for one banner pill (#banner-stack:
-// 12px from the top, a 34px pill, plus a margin), so the camera never puts
+// below the views strip's 32px band and 4px, a 34px pill, plus a margin),
+// so the camera never puts
 // the tree under a pill (a notice, a saved file) and a pill
 // coming or going doesn't move it. A second pill at once may overlap the
 // tree's top for a moment.
-const BANNER_INSET = 12 + 34 + 10;
+const BANNER_INSET = 32 + 4 + 34 + 10;
 
 function viewport() {
     const left = hooks.sidebarWidth();

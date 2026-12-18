@@ -4,7 +4,8 @@
 // on a row's click, a press outside it, a wheel, and any key but its own
 // (key): ↑ / ↓ move between the rows, Enter acts on the one reached, a
 // row's key acts on its row; Esc is the Esc chain's first step (app.js's,
-// close). app.js's node menu uses it.
+// close). app.js's node menu uses it, and focusbar.js's view menu and +N
+// list.
 
 import { el } from "./ui.js";
 
@@ -23,10 +24,12 @@ let rows = [];
 let active = -1;                    // the row ↑ / ↓ reached (or the pointer), -1 none
 
 // Open the menu at the point `at` ({clientX, clientY}: a mouse event), kept
-// inside the window. `items`: [{label, key, enabled, title, rule, action}],
-// in order: `key` the key shown right-aligned (and pressed, its row's),
-// `enabled` false greys it (default true), `title` its tooltip, `rule` a
-// rule above it; `action()` runs once the menu is closed.
+// inside the window. `items`: [{label, key, enabled, title, rule, checked,
+// action, menu}], in order: `key` the key shown right-aligned (and pressed,
+// its row's), `enabled` false greys it (default true), `title` its
+// tooltip, `rule` a rule above it, `checked` marks the one chosen;
+// `action()` runs once the menu is closed, and `menu(event)`, if given, on
+// the row's right-click, in its place (the row's own menu).
 function open(at, list) {
     items = list;
     active = -1;
@@ -36,10 +39,17 @@ function open(at, list) {
         row.setAttribute("role", "menuitem");
         row.disabled = item.enabled === false;
         if (item.title) row.title = item.title;
+        if (item.checked) row.setAttribute("aria-checked", "true");
         row.append(el("span", "", item.label));
         if (item.key) row.append(el("kbd", "", item.key));
         row.addEventListener("click", () => act(i));
         row.addEventListener("pointermove", () => reach(i));
+        row.addEventListener("contextmenu", (event) => {
+            event.preventDefault();
+            if (!item.menu) return;
+            close();
+            item.menu(event);
+        });
         return row;
     });
     menu.replaceChildren(...list.flatMap((item, i) => (item.rule ? [el("div", "menu-sep"), rows[i]] : [rows[i]])));

@@ -58,6 +58,15 @@ you trust, or use an SSH tunnel instead
   every node and open every fold. The Timeline view shows the same: a pill
   is one row and one pill on the tree map, and the Log leaves out the hidden
   nodes' rows. `Ctrl+Z` undoes any of these, and V.
+- **Save**, top left beside All, keeps what the tree shows (its folds and
+  hidden nodes) as a view: name it in place, and click its name later to
+  show the tree that way again. Once you change something the view reads
+  `edited`; right-click it to Update it, Rename it or Delete it (the
+  banner's Undo brings it back). klein keeps the views per tree, by the
+  main tree's ID, in your browser, and names nodes by their names, so a
+  view still applies after the robot loads an edited tree: a node it no
+  longer finds is skipped. The tree as you left it also comes back on a
+  reload.
 - The rail on the left switches between the **Tree** and the **Timeline**
   (or press `1` and `2`); the selection and the moment you look at stay.
   Its `?` lists every key, and its settings choose the theme (Auto, Light,

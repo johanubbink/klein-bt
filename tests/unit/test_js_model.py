@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 
 from tests.make_vectors import (blackboard, canvas, focus, frames, inspector, keys, replay,
-                                scenarios, search, stream, words)
+                                scenarios, search, stream, views, words)
 from tests.harness.js import assert_vectors_pass, run_js_vectors
 
 JS_DIR = Path(__file__).resolve().parents[1] / "js"
@@ -86,6 +86,9 @@ class ReplayVectorsTest(unittest.TestCase):
 
     def test_folds_v_and_reveal_change_the_shape_and_undo_restores_it_exactly(self):
         assert_vectors_pass(self, focus.focus_vectors())
+
+    def test_a_saved_view_names_nodes_by_path_and_shows_the_next_tree_as_far_as_it_can(self):
+        assert_vectors_pass(self, views.views_vectors())
 
     def test_a_click_selects_ports_show_their_entries_and_facts_their_runs(self):
         assert_vectors_pass(self, inspector.inspector_vectors())

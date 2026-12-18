@@ -844,7 +844,7 @@ class AfterATreeSwapTest(LogView, DashboardCase):
     """Paused just after a tree swap: a row older than the new segment's first
     blackboard sample shows no values (not the panel's values from another
     moment), and the swap's notice heads the banner stack, centred over the
-    canvas with the sidebar open or not."""
+    canvas with the sidebar open or not, below the views strip."""
 
     ROBOT = {"switch_every": 40}
     GATEWAY = {"debug": True, "poll_interval": 0.05}
@@ -869,7 +869,7 @@ class AfterATreeSwapTest(LogView, DashboardCase):
     def assert_centred(self, stack):
         canvas = (stack["left"] + stack["width"]) / 2
         self.assertAlmostEqual(stack["centre"], canvas, delta=1, msg=stack)
-        self.assertAlmostEqual(stack["top"], 12, delta=1)
+        self.assertAlmostEqual(stack["top"], 32 + 4, delta=1)     # below the views strip's band
 
     def test_paused_after_a_swap(self):
         b, gw = self.browser, self.gw

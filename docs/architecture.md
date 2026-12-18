@@ -485,11 +485,13 @@ it, so a rail popover opening closes it; opening it closes the popover and
 the search list.
 
 **Changing trees.** Ids are per tree (`gen:seq`), so a shape can hold
-several trees' folds and hides; a tree shows only its own. A tree the shape hasn't met gets its first folds
-(below) for the nodes it doesn't name; looking at an older tree's segment
-and back keeps every fold and the history. A *different* tree arriving live
-(its JSON unlike the last one drawn live) starts a new shape and clears
-the history; a reconnect or restart with the same tree keeps both.
+several trees' folds and hides; a tree shows only its own. A tree the shape
+hasn't met gets, for each node it doesn't name, the state the stored shape
+gives it ([Saved views](#saved-views)), else its first folds (below);
+looking at an older tree's segment and back keeps every fold and the
+history. A *different* tree arriving live (its JSON unlike the last one
+drawn live) starts a new shape and clears the history; a reconnect or
+restart with the same tree keeps both.
 
 A new tree's first folds: none when the whole tree fits the visible canvas
 at a scale that keeps names readable (11 px of 14), otherwise every SubTree,
@@ -504,6 +506,47 @@ nodes that ran and their ancestors are open, every other container folded
 (the root too, when nothing ran). V refits the camera once; a second press
 with the same window changes nothing. Without a recording, ran is every uid
 shown not idle since the tree was drawn.
+
+### Saved views
+
+A **view** is a saved shape, by name. app.js's state is the shape plus the
+views of the drawn tree's main tree and the one chosen (`focus.js`'s
+`{shape, views, active}`); the views strip (`focusbar.js`) paints it (All,
+a tag per view, a rule, Save) and reports what the reader asks for. Every
+view action is one `commit()`, like a fold: **choose** (every node of the
+tree as the view says), **Save** (the shape as a new view, `View N`, chosen;
+the name typed in the field it opens is part of the same step),
+**Update** (the chosen view takes the shape), **Rename** and **Delete**
+(the chosen one deleted: every node shown, the folds kept, none chosen).
+So Ctrl+Z undoes them as it undoes a fold, and a step is a whole state.
+A view is `edited` while the shape shows the tree otherwise than it does,
+and Save is greyed, "Same as X", while the shape is a view's or All's
+(`Focus.edited`, `Focus.sameAs`). All is a built-in view: every node shown
+and every fold open. Delete says so in a banner whose Undo is the undo of
+that step; the next change or tree takes the banner down, so its Undo
+never undoes anything else.
+
+**Name paths.** Ids and uids change with every tree a robot loads, so a
+view names its nodes by **name path** (`namepath.js`): the names from the
+root, `barista/Brew/brew/Rinse`, a name a sibling before it already has
+numbered `~2`. A view holds three lists of paths: the hidden nodes, the
+folded containers and the open ones. A path matches the node that has it,
+else the one node with its last name if only one has it (a node moved
+under another parent), unless the view names that node by its own path;
+otherwise it matches nothing, and is skipped: never a guess, never a
+"missing". So a view follows names: a renamed node is another node to it.
+A node a view names nothing of (new in this tree) is shown, and a
+container folded as a new tree's first folds would fold it.
+
+**Storage.** `localStorage["klein.views.<main tree ID>"]` (the root's
+`root_tree_id`) holds the views, the one chosen and the shape, by name
+path (`Focus.toStorage`): written on every change, read whenever a tree is
+drawn, live or by the cursor, which only reads. A tree of another main tree
+shows its own views; a robot's edited tree keeps its main tree's. Storing
+keeps the stored paths that match nothing in the tree drawn now (an Update
+or a hide while the robot runs a tree that lacks a node never drops it),
+and a step undone while another main tree is drawn puts its views back in
+that tree's store. On a reload the live tree gets the stored shape back.
 
 ### Selection
 
@@ -854,7 +897,9 @@ robot · tcp://127.0.0.1:1667`, or `Waiting for klein · host:port`. Banners
 are one stack, each addressed by a key so news about the same thing
 replaces it (`banners.js`). An error ("Save failed") stays until dismissed;
 information ("New behaviour tree loaded", "Saved klein_….zip", the cursor
-moved off a dropped moment) fades.
+moved off a dropped moment) fades. A banner may carry one action, a text
+button before its ✕: the Delete banner's Undo. The stack sits below the
+views strip's band.
 
 ## The camera
 

@@ -6,7 +6,8 @@
 // window shows (timelineWindow), a folded row's ring (foldWorst) and a
 // key lane's levels (keyLevels); which row the Log keeps at its top
 // (anchorAfter) and which rows it lists, the window's (windowRows); the
-// Timeline view's splitter sizes (splitSize); the canvas's rules: how wide a card is (cardGeometry),
+// Timeline view's splitter sizes (splitSize); what of the views strip
+// gives way when it is too narrow (stripFit); the canvas's rules: how wide a card is (cardGeometry),
 // what a fold's pill says (foldCount), where the horizontal layout's
 // columns start (columnLefts), which cards a new tree opens folded
 // (defaultFolds) and which edges the
@@ -350,6 +351,45 @@ function splitSize(which, px, total) {
 }
 
 // ------------------------------------------------------------------ //
+// The views strip, too narrow for all of it
+// ------------------------------------------------------------------ //
+// What of the views strip (focusbar.js) gives way when it doesn't fit
+// `room` px, from the widths of its parts measured once, all shown: `all`,
+// each view's tag (`views`), `cut` (what cutting the chosen tag's name to
+// 64 px saves), `more` (the +N button), `tail` (the rule and Save) and the
+// `gap` between parts. In order (docs/ui-rules.md §3, "Views strip"): the
+// last views but the chosen one and the one being named (`naming`) behind
+// +N, then the chosen name cut, then All behind +N, then the chosen view
+// too (unless it is being named); the tail never. {all: All shown, views:
+// the indexes of the tags shown, cut, over: what +N lists, "all" first,
+// then the views in order}.
+function stripFit({ room, gap, all, views, cut, more, tail }, active, naming = null) {
+    const fit = { all: true, views: views.map((_, i) => i), cut: false, over: [] };
+    const width = () => {
+        const parts = [...(fit.all ? [all] : []), ...fit.views.map((i) => views[i] - (fit.cut && i === active ? cut : 0)),
+                       ...(fit.over.length ? [more] : []), tail];
+        return parts.reduce((a, b) => a + b, 0) + gap * (parts.length - 1);
+    };
+    const behind = (item) => {
+        fit.views = fit.views.filter((i) => i !== item);
+        fit.over = [...fit.over, item].sort((a, b) => (a === "all" ? -1 : b === "all" ? 1 : a - b));
+    };
+    for (let i = views.length - 1; i >= 0 && width() > room; i--) {
+        if (i !== active && i !== naming) behind(i);
+    }
+    if (width() > room && fit.views.includes(active)) fit.cut = true;
+    if (width() > room) {
+        fit.all = false;
+        behind("all");
+    }
+    if (width() > room && fit.views.includes(active) && active !== naming) {
+        fit.cut = false;
+        behind(active);
+    }
+    return fit;
+}
+
+// ------------------------------------------------------------------ //
 // The canvas: card widths, first folds, the running path
 // ------------------------------------------------------------------ //
 // A card's horizontal parts (docs/ui-rules.md §3, "Node"): the 26 px status
@@ -625,5 +665,5 @@ export {
     splitSize, SPLITS,
     cardGeometry, foldCount, columnLefts, defaultFolds, runningPath, shortfall, CARD, COLUMN,
     foldsToRan, matchesBelow, failureAt, failureStep, foldWorst, foldSummary, keyLevels, flagPlace,
-    segmentEnd, MAX_WINDOW_RECORDS,
+    segmentEnd, MAX_WINDOW_RECORDS, stripFit,
 };

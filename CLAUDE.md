@@ -51,7 +51,7 @@ the module's one-line summary, so write that clause to stand alone.
   - `findlist.js` — the search field's list as markup.
   - `flag.js` — the cursor flag in a row of tick labels.
   - `focus.js` — what the tree shows: the shape.
-  - `focusbar.js` — the strip at the top of the canvas, in the search field's band, the Tree view's only.
+  - `focusbar.js` — the views strip, top left in both views, in the search field's band.
   - `format.js` — the words the dashboard writes times, lengths, counts and sizes in.
   - `frames.js` — the latest frames, for when there is no recording to show.
   - `history.js` — undo and redo: two stacks of the states before and after each change, at most `limit` changes back.
@@ -62,6 +62,7 @@ the module's one-line summary, so write that clause to stand alone.
   - `lanes.js` — the Timeline's lanes as markup.
   - `log.js` — the Log, the Timeline view's top left pane.
   - `menu.js` — a menu at the pointer, a component like ui.js's helpers.
+  - `namepath.js` — a node's name across trees: its name path, the names from the root down joined by "/".
   - `overview.js` — the overview strips: create(el, {zoomed}) makes one in el.
   - `rail.js` — the rail down the window's left edge.
   - `recorder.js` — the rail's recorder: a stack of fixed height above the key sheet and the settings, the same in every mode.

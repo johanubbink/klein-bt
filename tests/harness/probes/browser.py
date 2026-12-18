@@ -272,10 +272,29 @@ class BrowserProbe:
             "new MouseEvent('contextmenu', {bubbles: true, cancelable: true}))", {"ruler": "tl-ruler"}[part])
 
     def focusbar(self):
-        """The strip at the top of the canvas: ``{"all"}``, whether All is
-        pressed (chosen)."""
-        return self.page.evaluate(
-            "() => ({ all: document.getElementById('focus-all').getAttribute('aria-pressed') === 'true' })")
+        """The views strip as shown: ``{"all", "views", "more", "save",
+        "field"}``: whether All is pressed (``None`` while it is behind
+        +N), the tags shown as ``[name, pressed, edited, cut]``, +N as
+        ``[its text, pressed]`` or ``None``, Save as ``[enabled, tooltip]``,
+        and the name field's value or ``None``; and ``"fits"``, whether
+        every part lies inside the strip."""
+        return self.page.evaluate("""() => {
+          const strip = document.getElementById('focusbar'), all = document.getElementById('focus-all');
+          const save = document.getElementById('focus-save'), more = strip.querySelector('.focus-more');
+          const field = strip.querySelector('.view-name-field'), box = strip.getBoundingClientRect();
+          return {
+            all: all ? all.getAttribute('aria-pressed') === 'true' : null,
+            views: [...strip.querySelectorAll('.view-tag')].map(t => [t.querySelector('.view-name-text').textContent,
+              t.classList.contains('active'), Boolean(t.querySelector('.view-edited')), t.classList.contains('cut')]),
+            more: more ? [more.textContent, more.getAttribute('aria-pressed') === 'true'] : null,
+            save: [!save.disabled, save.title], field: field ? field.value : null,
+            fits: [...strip.children].every(c => { const r = c.getBoundingClientRect();
+              return r.left >= box.left - 0.5 && r.right <= box.right + 0.5; }),
+          }; }""")
+
+    def view_tag(self, name):
+        """The views strip's tag of the view ``name``: its button."""
+        return self.page.locator("#focusbar .view-tag .text-button", has_text=name)
 
     def pulsed_cards(self):
         """The uids of the cards F's pulse is on, in the cards' order."""

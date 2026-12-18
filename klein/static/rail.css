@@ -129,6 +129,7 @@ body[data-view="timeline"] #sidebar { visibility: hidden; }
 }
 .menu-row span { flex: 1; }
 .menu-row.active { background: var(--hover); }
+.menu-row[aria-checked="true"] { color: var(--accent); }     /* the one chosen (the views' +N list) */
 .menu-row:disabled { opacity: 0.4; cursor: default; }
 .menu-sep { height: 1px; margin: var(--sp-1) 0; background: var(--rule); }
 

@@ -1,18 +1,22 @@
 // focus.js — what the tree shows: the shape (which nodes are folded, which
-// hidden), the transitions that change it, and the shown tree every view
-// draws from it. app.js holds the one shape, as it holds the one
-// selection, and changes it only through its commit() (docs/architecture.md,
-// "What the tree shows"). A shape is {folded, hidden, known}, three Sets of
-// layout ids: the folded nodes, the hidden ones, and every node the shape
-// names, of any tree it has met (ids are generation-prefixed, so two trees
-// never share one). A node it doesn't name gets the first folds a new tree
-// opens with (meet). Every transition returns a new shape, or the same
-// object when nothing changes, so that records no undo step; the last
-// action wins.
+// hidden), the saved views, the transitions that change them, and the shown
+// tree every view draws from the shape. app.js holds the one state, as it
+// holds the one selection, and changes it only through its commit()
+// (docs/architecture.md, "What the tree shows"). A shape is {folded, hidden,
+// known}, three Sets of layout ids: the folded nodes, the hidden ones, and
+// every node the shape names, of any tree it has met (ids are
+// generation-prefixed, so two trees never share one). A node it doesn't
+// name gets the state a stored shape gives it, else the first folds a new
+// tree opens with (meet). A state is {shape, views, active}: the shape, the
+// views saved for the drawn tree's main tree (each {name, hidden, folded,
+// open}: name paths, namepath.js) and the index of the one chosen, or null.
+// Every transition returns a new shape or state, or the same object when
+// nothing changes, so that records no undo step; the last action wins.
 // Pure: no DOM.
-// See docs/architecture.md, "What the tree shows".
+// See docs/architecture.md, "What the tree shows" and "Saved views".
 
 import { foldsToRan } from "./view.js";
+import * as NamePath from "./namepath.js";
 
 // The shape before any tree: it names no node.
 function empty() {
@@ -43,20 +47,23 @@ function knows(shape, tree) {
     return every(tree);
 }
 
-// The shape meeting `tree`: each node it doesn't name yet is named, folded
-// if it is in firstFolds (the ids a new tree opens folded,
+// The shape meeting `tree`: each node it doesn't name yet is named, hidden
+// and folded as the stored shape `stored` ({hidden, folded, open}: name
+// paths, or null) says, and a container that names nothing of folded if it
+// is in firstFolds (the ids a new tree opens folded,
 // KleinView.defaultFolds). The nodes it names keep their state, so a tree
 // drawn again (the cursor on an older segment, then back) shows as it was.
-function meet(shape, tree, firstFolds) {
+function meet(shape, tree, firstFolds, stored = null) {
     if (knows(shape, tree)) return shape;
-    const first = new Set(firstFolds);
-    const known = new Set(shape.known), folded = new Set(shape.folded);
+    const want = targets(stored, tree, firstFolds);
+    const known = new Set(shape.known), folded = new Set(shape.folded), hidden = new Set(shape.hidden);
     eachNode(tree, (node) => {
         if (known.has(node.id)) return;
         known.add(node.id);
-        if (first.has(node.id)) folded.add(node.id);
+        if (want.folded.has(node.id)) folded.add(node.id);
+        if (want.hidden.has(node.id)) hidden.add(node.id);
     });
-    return { ...shape, folded, known };
+    return { folded, hidden, known };
 }
 
 // The shape with each [id, on] of `changes` set in its Set `field`
@@ -150,6 +157,154 @@ function showsAll(shape, tree) {
     return open(tree);
 }
 
+// ------------------------------------------------------------------ //
+// Saved views: shapes by name path, per main tree
+// ------------------------------------------------------------------ //
+const FIELDS = ["hidden", "folded", "open"];
+
+// What the stored shape `view` ({hidden, folded, open}: name paths, or
+// null) makes of `tree`: {hidden, folded}, Sets of its ids. A path names
+// the node that has it, else the one node with its last name
+// (NamePath.match), unless the view names that node by its own path too:
+// it says what that node is. A node it names nothing of is shown, and a
+// container folded if it is in firstFolds.
+function targets(view, tree, firstFolds) {
+    const idx = NamePath.index(tree);
+    const exact = new Set(FIELDS.flatMap((f) => (view?.[f] || []).map((p) => idx.byPath.get(p))));
+    const ids = (field) => new Set((view?.[field] || []).map((path) => NamePath.match(idx, path))
+        .filter((id, i) => id !== null && (!exact.has(id) || idx.byPath.get(view[field][i]) === id)));
+    const hidden = ids("hidden"), folded = ids("folded"), open = ids("open"), first = new Set(firstFolds);
+    const out = { hidden, folded: new Set() };
+    eachNode(tree, (node) => {
+        if (isContainer(node) && (folded.has(node.id) || (!open.has(node.id) && first.has(node.id)))) {
+            out.folded.add(node.id);
+        }
+    });
+    return out;
+}
+
+// Whether the shape shows `tree` as `want` (targets) says.
+function showsAs(shape, tree, want) {
+    const same = (node) => shape.hidden.has(node.id) === want.hidden.has(node.id)
+        && (!isContainer(node) || shape.folded.has(node.id) === want.folded.has(node.id))
+        && (node.children || []).every(same);
+    return same(tree);
+}
+
+// The shape's nodes of `tree` as name paths, {hidden, folded, open} (open:
+// the containers not folded), each sorted; with `keep` (what was stored
+// before), its paths that match nothing in `tree` kept, so storing while
+// another tree is drawn never drops a node that tree lacks.
+function pathsOf(shape, tree, keep = null) {
+    const idx = NamePath.index(tree);
+    const out = { hidden: [], folded: [], open: [] };
+    eachNode(tree, (node) => {
+        const path = idx.pathOf.get(node.id);
+        if (shape.hidden.has(node.id)) out.hidden.push(path);
+        if (isContainer(node)) out[shape.folded.has(node.id) ? "folded" : "open"].push(path);
+    });
+    for (const field of FIELDS) {
+        out[field].push(...(keep?.[field] || []).filter((path) => NamePath.match(idx, path) === null));
+        out[field].sort();
+    }
+    return out;
+}
+
+// The state with `shape` and the view `active` chosen (default: the one
+// chosen now), or the same state when neither changes.
+function withShape(state, shape, active = state.active) {
+    return shape === state.shape && active === state.active ? state : { ...state, shape, active };
+}
+
+// Choosing view i: every node of `tree` as it says (targets), one step.
+function choose(state, tree, i, firstFolds) {
+    const want = targets(state.views[i], tree, firstFolds);
+    const folded = [], hidden = [];
+    eachNode(tree, (node) => {
+        if (isContainer(node)) folded.push([node.id, want.folded.has(node.id)]);
+        hidden.push([node.id, want.hidden.has(node.id)]);
+    });
+    return withShape(state, withSet(withSet(state.shape, "folded", folded), "hidden", hidden), i);
+}
+
+// Save: the shape as a new view, named `View N` (the first N from the
+// views' count up that no view has), and chosen.
+function save(state, tree) {
+    let n = state.views.length + 1;
+    while (state.views.some((v) => v.name === `View ${n}`)) n++;
+    const views = [...state.views, { name: `View ${n}`, ...pathsOf(state.shape, tree) }];
+    return { ...state, views, active: views.length - 1 };
+}
+
+// Update: the chosen view takes the shape, keeping its paths that match
+// nothing in `tree`.
+function update(state, tree) {
+    const i = state.active, view = state.views[i];
+    if (!view) return state;
+    const next = { name: view.name, ...pathsOf(state.shape, tree, view) };
+    if (JSON.stringify(next) === JSON.stringify(view)) return state;
+    return { ...state, views: state.views.map((v, k) => (k === i ? next : v)) };
+}
+
+// View i named `name` (trimmed); an empty name, or its own, changes nothing.
+function rename(state, i, name) {
+    const named = (name || "").trim();
+    if (!state.views[i] || !named || named === state.views[i].name) return state;
+    return { ...state, views: state.views.map((v, k) => (k === i ? { ...v, name: named } : v)) };
+}
+
+// Delete view i. Deleting the chosen one shows every node of `tree`, the
+// folds kept, and none is chosen.
+function remove(state, i, tree) {
+    if (!state.views[i]) return state;
+    const views = state.views.filter((_, k) => k !== i);
+    if (state.active !== i) {
+        return { ...state, views, active: state.active !== null && state.active > i ? state.active - 1 : state.active };
+    }
+    const ids = [];
+    eachNode(tree, (node) => ids.push(node.id));
+    return { shape: show(state.shape, ids), views, active: null };
+}
+
+// Whether the chosen view shows `tree` otherwise than the shape does.
+function edited(state, tree, firstFolds) {
+    const view = state.views[state.active];
+    return Boolean(view) && !showsAs(state.shape, tree, targets(view, tree, firstFolds));
+}
+
+// The name of the first view that shows `tree` as the shape does, else
+// "All" if the shape shows all of it, else null: Save is greyed, "Same as
+// X".
+function sameAs(state, tree, firstFolds) {
+    const view = state.views.find((v) => showsAs(state.shape, tree, targets(v, tree, firstFolds)));
+    return view ? view.name : showsAll(state.shape, tree) ? "All" : null;
+}
+
+// What is stored for a main tree (localStorage, app.js), as JSON: the
+// views, the one chosen and the shape, by name path (pathsOf), the paths
+// `before` (fromStorage's) held that match nothing in `tree` kept; without
+// a tree, the shape stored before.
+function toStorage(state, tree, before) {
+    const shape = tree ? pathsOf(state.shape, tree, before?.shape) : before?.shape || null;
+    return JSON.stringify({ views: state.views, active: state.active, shape });
+}
+
+// What toStorage stored, {views, active, shape}, anything malformed left
+// out; null for nothing stored.
+function fromStorage(text) {
+    let data = null;
+    try {
+        data = JSON.parse(text);
+    } catch (e) { /* nothing usable */ }
+    if (!data || typeof data !== "object") return null;
+    const paths = (o) => Object.fromEntries(FIELDS.map((f) => [f, Array.isArray(o?.[f]) ? o[f].map(String) : []]));
+    const views = (Array.isArray(data.views) ? data.views : [])
+        .filter((v) => v && typeof v.name === "string" && v.name)
+        .map((v) => ({ name: v.name, ...paths(v) }));
+    const active = Number.isInteger(data.active) && data.active >= 0 && data.active < views.length ? data.active : null;
+    return { views, active, shape: data.shape ? paths(data.shape) : null };
+}
+
 // How many nodes a layout subtree holds, itself included.
 function size(node) {
     return (node.children || []).reduce((n, child) => n + size(child), 1);
@@ -221,5 +376,5 @@ function hiddenUids(node, out = []) {
 
 export {
     empty, knows, meet, fold, unfold, hide, solo, show, reveal, whatRan, all, showsAll, shown, isShown,
-    hiddenUids,
+    hiddenUids, withShape, choose, save, update, rename, remove, edited, sameAs, toStorage, fromStorage,
 };

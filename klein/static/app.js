@@ -120,9 +120,9 @@ KleinBar.connect({ seek, selectFailing: (f) => selectIn(f.segId, f.uid), stepRow
 // (showHidden, the layout ids), each one step. Each of them, and the
 // search's results, opens a node's or a pill's menu on a right-click
 // (nodeMenu).
-const fold = (id) => commit(Focus.fold(shape, drawnTree, id));
-const showHidden = (ids) => commit(Focus.show(shape, ids), { bring: ids });
-const showAll = () => commit(Focus.all(shape, drawnTree), { fit: true });
+const fold = (id) => commitShape(Focus.fold(state.shape, drawnTree, id));
+const showHidden = (ids) => commitShape(Focus.show(state.shape, ids), { bring: ids });
+const showAll = () => commit(Focus.withShape(state, Focus.all(state.shape, drawnTree), null), { fit: true });
 const menu = nodeMenu;
 KleinTimeline.connect({ seek, ...gestures("timeline"), fold, showHidden, menu });
 KleinTreemap.connect({ ...gestures("treemap"), fold, showHidden, menu });
@@ -143,12 +143,9 @@ KleinTree.connect({
     canvasShown: () => KleinRail.view() === "tree", revealRows: KleinTimeline.revealRows,
     cardsMoved: KleinBlackboard.cardsMoved, cardHovered: KleinBlackboard.linkCardRows,
     ran: () => ranInWindow(), fold, showHidden, menu,
-    whatRan: (ran) => commit(Focus.whatRan(shape, drawnTree, ran), { fit: true }),
+    whatRan: (ran) => commitShape(Focus.whatRan(state.shape, drawnTree, ran), { fit: true }),
     ...gestures("tree"),
 });
-// The strip at the top of the canvas: All (every node shown, every fold
-// open; chosen only while that is the shape), one step.
-KleinFocusbar.connect({ all: showAll });
 KleinBlackboard.connect({ ...gestures("blackboard"), cards: KleinTree.cards, shownCard: KleinTree.shownCard,
                           frameTrack: KleinFrames.track });
 // The search field: a match previewed from its list is outlined (a card
@@ -179,46 +176,61 @@ KleinInspector.connect({
 });
 
 // ------------------------------------------------------------------ //
-// What the tree shows — one shape (focus.js), held like the selection
+// What the tree shows — one state (focus.js), held like the selection
 // ------------------------------------------------------------------ //
-// Which nodes are folded and which hidden: the canvas, the Timeline's
-// rows and the tree map draw the shown tree made from it (Focus.shown),
-// and the Log leaves out the rows of the nodes its pills hide, in the
-// drawn tree's segments. Every action that changes it is one commit(): one
-// undo step (none when it changes nothing), drawn at once, and a selected
-// node it folds away or hides is selected no more. Undo and redo step
-// through those; the selection, the time and the camera are not in them.
-// A different tree arriving live starts afresh (drawTree); the cursor
-// drawing an older segment's tree keeps the steps, and each tree's nodes
-// their state.
-// See docs/architecture.md, "What the tree shows".
-let shape = Focus.empty();
-const shapeHistory = History.create();
-let shownTree = null;           // Focus.shown(drawnTree, shape): what every view draws
+// The shape (which nodes are folded and which hidden) and the saved views
+// of the drawn tree's main tree, with the one chosen: the canvas, the
+// Timeline's rows and the tree map draw the shown tree made from the shape
+// (Focus.shown), and the Log leaves out the rows of the nodes its pills
+// hide, in the drawn tree's segments. Every action that changes the state
+// is one commit(): one undo step (none when it changes nothing), drawn at
+// once, stored, and a selected node it folds away or hides is selected no
+// more. Undo and redo step through those; the selection, the time and the
+// camera are not in them. A different tree arriving live starts afresh
+// (drawTree); the cursor drawing an older segment's tree keeps the steps,
+// and each tree's nodes their state.
+// See docs/architecture.md, "What the tree shows" and "Saved views".
+let state = { shape: Focus.empty(), views: [], active: null };
+const shapeHistory = History.create();     // {key, state}: the main tree's key the views were of
+let shownTree = null;           // Focus.shown(drawnTree, state.shape): what every view draws
 let hiddenUids = new Set();     // the uids its pills hide: the Log leaves their rows out
+let viewsKey = null;            // the drawn tree's main tree, which the views are saved for
+let drawnFirstFolds = [];       // the drawn tree's first folds (KleinTree.firstFolds)
 
-// An action's new shape: one undo step, unless it is the shape already (a
+// An action's new state: one undo step, unless it is the state already (a
 // fold that is open, V twice, S twice, a reveal of a shown node).
 // `camera`: KleinTree.setShown's ({fit, bring}).
 function commit(next, camera) {
-    if (!drawnTree || next === shape) return false;
-    shapeHistory.record(shape);
-    setShape(next, camera);
+    if (!drawnTree || next === state) return false;
+    shapeHistory.record({ key: viewsKey, state });
+    setState(next, camera);
     return true;
 }
 
-// Ctrl+Z ("undo") and Shift+Ctrl+Z or Ctrl+Y ("redo"): the shape a step
-// back or forth; whether there was one.
+// An action's new shape, the views as they are.
+function commitShape(next, camera) {
+    return commit(Focus.withShape(state, next), camera);
+}
+
+// Ctrl+Z ("undo") and Shift+Ctrl+Z or Ctrl+Y ("redo"): the state a step
+// back or forth; whether there was one. A step taken while another main
+// tree was drawn (the cursor on an older segment) puts back its views
+// there, in that tree's store, and only its shape here.
 function stepShape(step) {
-    const next = drawnTree && shapeHistory[step](shape);
-    if (!next) return false;
-    setShape(next);
+    const entry = drawnTree && shapeHistory[step]({ key: viewsKey, state });
+    if (!entry) return false;
+    if (entry.key !== viewsKey) {
+        KleinUI.store(storeKey(entry.key), Focus.toStorage(entry.state, null, readViews(entry.key)));
+    }
+    setState(entry.key === viewsKey ? entry.state : Focus.withShape(state, entry.state.shape));
     return true;
 }
 
-function setShape(next, camera) {
-    shape = next;
+function setState(next, camera) {
+    state = next;
+    KleinBanners.hide("deleted");       // its Undo is for the step before this one
     drawShape(camera);
+    KleinUI.store(storeKey(viewsKey), Focus.toStorage(state, drawnTree, readViews(viewsKey)));
     const uid = selectedUid();
     if (uid !== null && !Focus.isShown(shownTree, uid)) clearSelection();
     requestRender();
@@ -226,16 +238,68 @@ function setShape(next, camera) {
 
 // The drawn tree as the shape shows it, onto the canvas and the strip
 // (the Timeline view draws it on the next render). A tree the shape meets for
-// the first time gets its first folds (KleinTree.firstFolds).
+// the first time gets the stored shape's state, else its first folds.
 function drawShape(camera) {
-    if (!Focus.knows(shape, drawnTree)) {
-        shape = Focus.meet(shape, drawnTree, KleinTree.firstFolds(drawnTree));
+    if (!Focus.knows(state.shape, drawnTree)) {
+        const stored = readViews(viewsKey)?.shape;
+        state = { ...state, shape: Focus.meet(state.shape, drawnTree, drawnFirstFolds, stored) };
     }
-    shownTree = Focus.shown(drawnTree, shape);
+    shownTree = Focus.shown(drawnTree, state.shape);
     hiddenUids = new Set(Focus.hiddenUids(shownTree));
     KleinTree.setShown(shownTree, camera);
-    KleinFocusbar.paint({ all: Focus.showsAll(shape, drawnTree) });
+    KleinFocusbar.paint({
+        views: state.views.map((v) => v.name), active: state.active,
+        edited: Focus.edited(state, drawnTree, drawnFirstFolds),
+        sameAs: Focus.sameAs(state, drawnTree, drawnFirstFolds),
+        all: state.active === null && Focus.showsAll(state.shape, drawnTree),
+    });
 }
+
+// ------------------------------------------------------------------ //
+// Saved views — per main tree, in localStorage
+// ------------------------------------------------------------------ //
+// `klein.views.<main tree ID>`: the views, the one chosen and the shape,
+// by name path (Focus.toStorage), written on every change, read when a
+// tree is drawn (live or by the cursor, which only reads). A view is chosen
+// as one step; Save and the name typed in its field are one step; Delete
+// says so in a banner whose Undo is Ctrl+Z's, until the next change or tree.
+const storeKey = (key) => `klein.views.${key}`;
+const readViews = (key) => Focus.fromStorage(KleinUI.stored(storeKey(key)));
+let saved = null;               // the state a Save committed, while its name field is open
+
+// The drawn tree's main tree, its views read (a tree of the same one keeps
+// them).
+function drawViews(tree) {
+    viewsKey = KleinRecording.treeName(tree);
+    const stored = readViews(viewsKey);
+    state = { ...state, views: stored?.views || [], active: stored?.active ?? null };
+}
+
+const viewActions = {
+    choose: (i) => commit(Focus.choose(state, drawnTree, i, drawnFirstFolds), { fit: true }),
+    save: () => {
+        if (!commit(Focus.save(state, drawnTree))) return;
+        saved = state;
+        KleinFocusbar.rename(state.active);
+    },
+    // The name typed after a Save is part of its step.
+    rename: (i, name) => {
+        const next = Focus.rename(state, i, name);
+        if (state !== saved || next === state) commit(next);
+        else setState(next);
+        saved = null;
+    },
+    update: () => commit(Focus.update(state, drawnTree)),
+    remove: (i) => {
+        const name = state.views[i]?.name;
+        if (!commit(Focus.remove(state, i, drawnTree))) return;
+        KleinBanners.show("deleted", `Deleted ${name}`,
+                          { timeout: 6000, action: { label: "Undo", run: () => stepShape("undo") } });
+    },
+};
+// The views strip: All (every node shown, every fold open), a saved view
+// chosen, Save, a view renamed, updated or deleted, each one step.
+KleinFocusbar.connect({ all: showAll, ...viewActions });
 
 // The first node of `tree` (the drawn tree, or the shown one) that passes
 // `test`, or null.
@@ -254,12 +318,12 @@ const idOf = (uid) => idWhere((node) => node.uid === uid);
 // to what is left.
 function soloNode(uid) {
     const id = idOf(uid);
-    return id !== null && commit(Focus.solo(shape, drawnTree, id), { fit: true });
+    return id !== null && commitShape(Focus.solo(state.shape, drawnTree, id), { fit: true });
 }
 
 function hideNode(uid) {
     const id = idOf(uid);
-    return id !== null && commit(Focus.hide(shape, drawnTree, id));
+    return id !== null && commitShape(Focus.hide(state.shape, drawnTree, id));
 }
 
 // Selecting a node shows it and opens the folds above it; in the Timeline
@@ -267,12 +331,12 @@ function hideNode(uid) {
 // step.
 function revealNode(uid) {
     const id = idOf(uid);
-    if (id !== null) commit(Focus.reveal(shape, drawnTree, id));
+    if (id !== null) commitShape(Focus.reveal(state.shape, drawnTree, id));
 }
 
 function revealBoard(board) {
     const id = idWhere((node) => node.board === board);
-    if (id !== null) commit(Focus.unfold(Focus.reveal(shape, drawnTree, id), [id]));
+    if (id !== null) commitShape(Focus.unfold(Focus.reveal(state.shape, drawnTree, id), [id]));
 }
 
 // The node menu (menu.js): a right-click on a node ({uid}: its card, its
@@ -293,13 +357,13 @@ function nodeMenu(event, { uid = null, seg, pill }) {
     KleinRail.closePopover();
     KleinFind.closeList();
     const title = id === drawnTree.id ? "The whole tree" : "";
-    const changes = (next) => id !== null && next(shape, drawnTree, id) !== shape;
+    const changes = (next) => id !== null && next(state.shape, drawnTree, id) !== state.shape;
     KleinMenu.open(event, [
         { label: "Solo", key: "S", title, enabled: changes(Focus.solo), action: () => soloNode(uid) },
         { label: "Hide", key: "H", title, enabled: changes(Focus.hide), action: () => hideNode(uid) },
         ...(group ? [{ label: `Show ${group.count}`, action: () => showHidden(group.members.map((m) => m.id)) }]
             : []),
-        { label: "All", rule: true, enabled: !Focus.showsAll(shape, drawnTree), action: showAll },
+        { label: "All", rule: true, enabled: !Focus.showsAll(state.shape, drawnTree), action: showAll },
     ]);
 }
 
@@ -533,9 +597,12 @@ function showTree(treeData) {
     drawnTree = treeData;
     drawnTreeJson = JSON.stringify(treeData);
     selection.clear();
+    KleinBanners.hide("deleted");
     const root = KleinTree.show(treeData);
     searchNodes = KleinRecording.searchNodes(treeData);
     KleinBlackboard.show(root);
+    drawnFirstFolds = KleinTree.firstFolds(treeData);
+    drawViews(treeData);
     drawShape({ fit: true });
     boardsDirty = true;
     boardsPainted = null;       // its rows are gone, and their marks with them
@@ -543,15 +610,15 @@ function showTree(treeData) {
 
 // The last tree drawn live, as JSON. Another one drawn live is a tree that
 // arrived (a robot that loaded it, or a restarted klein's): the shape and
-// its undo steps start afresh, as they named the trees before it. The
-// cursor on an older segment draws its tree in the past, and changes
-// neither.
+// its undo steps start afresh, as they named the trees before it (the
+// stored shape gives its nodes theirs). The cursor on an older segment
+// draws its tree in the past, and changes neither.
 let liveTreeJson = null;
 function arrived(tree) {
     const json = JSON.stringify(tree);
     if (json === liveTreeJson) return;
     liveTreeJson = json;
-    shape = Focus.empty();
+    state = { ...state, shape: Focus.empty() };
     shapeHistory.clear();
 }
 
@@ -789,7 +856,7 @@ KleinConnection.open({
 // tree with it (Page globals).
 function unfoldAll() {
     const folded = KleinRecording.foldedIds(shownTree);
-    if (drawnTree) commit(Focus.all(shape, drawnTree));
+    if (drawnTree) commit(Focus.withShape(state, Focus.all(state.shape, drawnTree), null));
     return folded.length;
 }
 

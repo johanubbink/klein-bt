@@ -11,6 +11,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Ctrl+Z undoes V and folds; Shift+Ctrl+Z redoes.
 - S solos and H hides a node (also the inspector's buttons); hidden siblings show as one pill on the canvas, the Timeline's rows and the tree map, the Log leaves their rows out, and All shows everything.
 - A right-click on a node or a pill opens its menu: Solo, Hide, Show, All.
+- Saved views: Save keeps what the tree shows by name, per tree; choose, Update, Rename and Delete them (with Undo); the tree as shown survives a reload.
 - `klein-bt-mock --variants`: edits of the barista, a robot whose tree changes.
 
 ### Changed

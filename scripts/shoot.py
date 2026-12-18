@@ -11,7 +11,8 @@ it; with one it opens that page (a running ``klein-bt``, say). Each state is
 a row of ``STATES``: a name and a few page actions, run on a fresh page
 (nothing stored but the theme and the horizontal layout, which shows the
 barista's wide tree larger) once its tree is drawn. Each is written as
-``<name>-dim.png`` and ``<name>-crisp.png``, at 1440 x 900.
+``<name>-dim.png`` and ``<name>-crisp.png``, at 1440 x 900 (or the width
+a state sets).
 """
 import argparse
 import functools
@@ -37,9 +38,28 @@ PILL = "#canvas g.node.pill"
 PILL_ROW = "#tl-rows .tl-row[data-pill] .tl-label"
 
 # Each state: its name and its actions, in turn: ("select", uid), ("key",
-# a press), ("click", a selector), ("type", text), ("hover", a selector) or
-# ("menu", a card's uid or a selector): a right-click, its menu.
+# a press), ("click", a selector), ("type", text), ("hover", a selector),
+# ("menu", a card's uid or a selector): a right-click, its menu, or
+# ("width", px): the window that wide.
 HIDE_TWO = [("select", MILK), ("key", "h"), ("select", SERVE), ("key", "h")]
+
+
+def save(name):
+    """Save, its name typed, Enter."""
+    return [("click", "#focus-save"), ("type", name), ("key", "Enter")]
+
+
+def tag(name):
+    return f"#focusbar .view-tag .text-button:has-text('{name}')"
+
+
+# Three saved views (the prototype's): Brewing, Order, Cleanup.
+VIEWS = ([("select", MILK), ("key", "h")] + save("Brewing") + [("select", SERVE), ("key", "h")]
+         + save("Order") + [("click", "#focus-all"), ("select", BREW), ("key", "s")] + save("Cleanup"))
+EDITED = VIEWS + [("click", tag("Brewing")), ("select", BREW), ("key", "h")]
+NARROW = [("width", 1100)]
+MANY = VIEWS + [x for uid, name in ((BREW, "brew"), (MILK, "milk"), (SERVE, "serve")) for x in
+                [("click", "#focus-all"), ("select", uid), ("key", "h")] + save(f"Without {name}")]
 STATES = [
     ("pill", HIDE_TWO),
     ("pill-hover", HIDE_TWO + [("hover", PILL)]),
@@ -55,6 +75,20 @@ STATES = [
     ("node-menu", HIDE_TWO + [("menu", BREW)]),
     ("node-menu-pill", HIDE_TWO + [("menu", PILL)]),
     ("timeline-node-menu", HIDE_TWO + [("key", "2"), ("menu", f'#tl-rows .tl-row[data-uid="{BREW}"] .tl-name')]),
+    # Saved views: the strip at both widths, a view edited (and Update in
+    # its menu), Save greyed, its name field, the Delete banner, +N's list.
+    ("views", VIEWS),
+    ("views-1100", NARROW + VIEWS),
+    ("views-timeline", VIEWS + [("key", "2")]),
+    ("views-timeline-1100", NARROW + VIEWS + [("key", "2")]),
+    ("views-edited", EDITED),
+    ("views-edited-1100", NARROW + EDITED),
+    ("views-edited-timeline-1100", NARROW + EDITED + [("key", "2")]),
+    ("views-edited-menu", EDITED + [("menu", tag("Brewing"))]),
+    ("views-save-greyed", VIEWS + [("click", tag("Order"))]),
+    ("views-save-name", VIEWS + [("click", "#focus-all"), ("key", "v"), ("click", "#focus-save")]),
+    ("views-delete-banner", VIEWS + [("click", tag("Brewing")), ("click", "#focusbar .view-x")]),
+    ("views-overflow-list", NARROW + MANY + [("key", "2"), ("click", "#focusbar .focus-more")]),
 ]
 
 # The middle of a card, by its node's uid.
@@ -79,6 +113,8 @@ def act(page, kind, arg):
         page.mouse.click(*page.evaluate(CARD_MIDDLE, arg), button="right")
     elif kind == "menu":
         page.click(arg, button="right")
+    elif kind == "width":
+        page.set_viewport_size({**VIEWPORT, "width": arg})
     else:
         raise SystemExit(f"shoot.py: no action {kind!r}")
     page.wait_for_timeout(SETTLE_MS)

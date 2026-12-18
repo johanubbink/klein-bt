@@ -6,11 +6,12 @@
    ------------------------------------------------------------------
    One stack, one look, addressed from app.js by key rather than by id, so a new
    kind of message needs no markup. Centred over the visible canvas (right of
-   the rail and the sidebar at whatever width it is shown). The camera keeps the
-   first banner's strip clear of the tree (BANNER_INSET in camera.js). */
+   the rail and the sidebar at whatever width it is shown), below the views
+   strip's band. The camera keeps the first banner's strip clear of the tree
+   (BANNER_INSET in camera.js). */
 #banner-stack {
     position: absolute;
-    top: 12px;
+    top: calc(var(--bar) + var(--sp-1));
     left: calc(var(--side) + (100% - var(--side)) / 2);
     transform: translateX(-50%);
     z-index: 20;
@@ -52,6 +53,7 @@
     background-color: var(--banner-dot, var(--text-muted));
 }
 .banner-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.banner-action { flex: none; color: var(--text-main); }      /* its one action: the Delete banner's Undo */
 /* Set by showBanner() before the element is removed, so a self-clearing banner
    fades rather than vanishing. */
 .banner.leaving {
@@ -287,20 +289,54 @@ body.viewing-past :is(.fold-toggle, .node.pill).running .fold-pill { animation: 
 .node[data-preview] .node-rect, .node.pill[data-preview] .fold-pill { stroke: var(--accent); }
 .link.run, .fold-toggle.run .fold-stub { stroke: var(--color-RUNNING); stroke-width: 2px; }
 
-/* ---- The strip (focusbar.js; rules §3, "Views strip") ---------------------
-   Top left of the canvas, in the search field's band, the Tree view's
-   only: text buttons (rules §3 row 2), the one chosen pressed. */
+/* ---- The views strip (focusbar.js; rules §3, "Views strip") -------------
+   Top left in the search field's band, up to the field: over the canvas
+   in the Tree view, over the tree map in the Timeline view (hidden with
+   it while the top is folded). All, the views' tags, a rule, Save: text
+   buttons (rules §3 row 2), the chosen one pressed. What doesn't fit goes
+   behind +N (stripFit), so nothing is ever clipped. */
 #focusbar {
     position: absolute;
     top: var(--sp-1);
     left: calc(var(--side) + var(--sp-2));
+    right: calc(var(--sp-3) + var(--find-width) + var(--sp-3));
     z-index: 40;
     display: flex;
     align-items: center;
     gap: 2px;
     height: var(--ctl);
+    overflow: hidden;
+    pointer-events: none;
 }
-#focusbar[hidden], body[data-view="timeline"] #focusbar { display: none; }
+#focusbar > * { flex: none; pointer-events: auto; }
+#focusbar[hidden] { display: none; }
+body[data-view="timeline"] #focusbar { left: calc(var(--rail) + var(--split-side) + var(--sp-2)); }
+body[data-view="timeline"]:has(#tl-top.collapsed) #focusbar { visibility: hidden; }
+.view-tag { display: inline-flex; align-items: center; border-radius: var(--r-1); }
+.view-name-text { max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+.view-tag.cut .view-name-text { max-width: 64px; }
+.view-tag .text-button { display: inline-flex; align-items: center; }
+/* The chosen tag: one pressed fill round its name, `edited` and its ✕,
+   2 px from the name. */
+.view-tag.active { background: var(--selected); }
+.view-tag.active .text-button { padding-right: 2px; background: transparent; }
+.view-edited { margin-left: 6px; font: 400 var(--fs-1)/16px var(--font-ui); color: var(--text-muted); }
+.view-x { width: 18px; height: 18px; margin-right: 3px; color: var(--accent); }
+.view-x .icon { width: 14px; height: 14px; }
+.view-name-field {
+    height: var(--ctl);
+    box-sizing: border-box;
+    padding: 0 var(--sp-2);
+    border: 1px solid var(--accent);
+    border-radius: var(--r-1);
+    box-shadow: 0 0 0 1px var(--accent);
+    background: var(--bg-color);
+    font: 500 var(--fs-2)/16px var(--font-ui);
+    color: var(--text-main);
+    outline: none;
+}
+.focus-tail { display: inline-flex; align-items: center; gap: 2px; }
+.focus-rule { width: 1px; height: 16px; margin: 0 var(--sp-1); background: var(--rule); }
 .text-button {
     height: var(--ctl);
     padding: 0 var(--sp-2);
@@ -318,3 +354,4 @@ body.viewing-past :is(.fold-toggle, .node.pill).running .fold-pill { animation: 
 .text-button:focus { outline: none; }
 .text-button:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
 .text-button[aria-pressed="true"] { background: var(--selected); color: var(--accent); }
+.text-button:disabled { opacity: 0.4; background: transparent; color: var(--text-muted); cursor: default; }

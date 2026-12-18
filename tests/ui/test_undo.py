@@ -8,9 +8,12 @@ an undo that folds or hides the selection away clears it; in the search
 field Ctrl+Z is the field's. The pills drawn say what the shown tree says,
 on the canvas, the Timeline's rows and the tree map alike, and the Log
 leaves out the hidden nodes' rows; a hidden writer outlines its pill.
+Saved views: Save and its name, choosing, edited and Update, Rename,
+Delete and its banner's Undo, a reload, and the strip too narrow for them.
 And across a robot's changing tree: looking at an older tree keeps the
 steps, a new tree drops them, and the Log leaves out a hidden uid in its
-own tree's segments only.
+own tree's segments only; views are the main tree's, and keep the nodes
+a tree lacks.
 """
 from tests.ui import FOLD, FOLD_MARKERS, TOGGLE_BOX, DashboardCase
 
@@ -224,6 +227,9 @@ class UndoTest(DashboardCase):
             self.assertIsNone(b.menu(), f"{where}: Esc closed it")
 
         opened("card", lambda: b.click_card(OPEN_DOOR, button="right"))
+        knob = self.page.evaluate(TOGGLE_BOX, INVERTER)["knob"]
+        opened("its fold toggle: its card's", lambda: self.page.mouse.click(
+            knob["x"] + knob["width"] / 2, knob["y"] + knob["height"] / 2, button="right"))
         opened("root card", lambda: b.click_card(SEQUENCE, button="right"))
         opened("pill on the canvas", lambda: b.click_pill([PASS_THROUGH], button="right"))
         b.click_control("search")
@@ -445,6 +451,191 @@ class UndoTest(DashboardCase):
         self.assertEqual(self.folds(), [], "outside the field, Ctrl+Z undoes the fold")
 
 
+class ViewsTest(DashboardCase):
+    """Saved views (docs/ui-rules.md §3, "Views strip"): CrossDoor, each
+    test on a fresh page (nothing stored), every fold open, live, in the
+    Tree view."""
+
+    GATEWAY = {"poll_interval": 0.05}
+    OPEN = None
+
+    def setUp(self):
+        self.browser.open(wait_nodes=13, fresh=True, unfold=True)
+        self.addCleanup(self.page.set_viewport_size, {"width": self.VIEWPORT[0], "height": self.VIEWPORT[1]})
+
+    def press(self, key):
+        self.page.keyboard.press(key)
+        self.browser.next_frame()
+
+    def shape(self):
+        """(the folded uids, the uids each pill hides), as the shown tree
+        has them: what every view draws."""
+        self.browser.next_frame()
+        return self.page.evaluate(FOLDS), [p["uids"] for p in self.browser.pills()["pills"]]
+
+    def strip(self):
+        self.browser.next_frame()
+        return self.browser.focusbar()
+
+    def save(self, name=None):
+        """Save, then the name typed in its field and Enter (none: Enter
+        keeps `View N`)."""
+        self.page.click("#focus-save")
+        if name:
+            self.page.keyboard.type(name)
+        self.press("Enter")
+
+    def choose(self, name):
+        self.browser.view_tag(name).click()
+        self.browser.next_frame()
+
+    def tag_menu(self, name):
+        self.browser.view_tag(name).click(button="right")
+        self.browser.next_frame()
+        return self.browser.menu()
+
+    def hide(self, uid):
+        self.browser.select(uid)
+        self.press("h")
+
+    def test_a_view_chosen_again_shows_its_shape_exactly_in_both_views(self):
+        """Save opens its name field; the name typed is part of its step.
+        All, then the view chosen in the Timeline view, puts back every
+        fold and hide; Save is greyed while the shape is a view's or All."""
+        b = self.browser
+        self.hide(PASS_THROUGH)
+        self.page.evaluate(FOLD, DOOR_CLOSED)
+        door = self.shape()
+        self.page.click("#focus-save")
+        self.assertEqual(self.strip()["field"], "View 1", "Save names it View 1, its field open")
+        self.page.keyboard.type("Door")
+        self.press("Enter")
+        strip = self.strip()
+        self.assertEqual((strip["views"], strip["save"]), ([["Door", True, False, False]], [False, "Same as Door"]))
+        self.press(UNDO)
+        self.assertEqual((self.strip()["views"], self.shape()), ([], door), "Save and its name: one step")
+        self.press(REDO)
+        b.click("#focus-all")
+        self.assertEqual(self.shape(), ([], []))
+        strip = self.strip()
+        self.assertEqual((strip["all"], strip["views"], strip["save"]),
+                         (True, [["Door", False, False, False]], [False, "Same as All"]))
+        b.view("timeline")
+        self.choose("Door")
+        self.assertEqual(self.shape(), door, "chosen in the Timeline view")
+        self.assertEqual(self.strip()["views"], [["Door", True, False, False]])
+        b.view("tree")
+        self.assertEqual(self.shape(), door, "the same in the Tree view; switching changes nothing")
+        self.press(UNDO)
+        self.assertEqual(self.shape(), ([], []), "choosing it: one step")
+
+    def test_a_change_makes_the_view_edited_and_update_takes_it(self):
+        self.hide(PASS_THROUGH)
+        self.save("Door")
+        self.page.evaluate(FOLD, DOOR_CLOSED)
+        strip = self.strip()
+        self.assertEqual((strip["views"], strip["save"][0]), ([["Door", True, True, False]], True))
+        self.assertEqual(self.tag_menu("Door"), [["Rename", "", True, ""], ["Update", "", True, ""],
+                                                 ["Delete", "", True, ""]])
+        self.browser.click_menu("Update")
+        strip = self.strip()
+        self.assertEqual((strip["views"], strip["save"]), ([["Door", True, False, False]], [False, "Same as Door"]))
+        self.press(UNDO)
+        self.assertEqual(self.strip()["views"], [["Door", True, True, False]], "Update: one step")
+        self.assertEqual(self.tag_menu("Door")[1], ["Update", "", True, ""])
+        self.press("Escape")
+        self.browser.click("#focus-all")
+        self.assertEqual(self.tag_menu("Door")[1], ["Update", "", False, ""], "not chosen: greyed")
+        self.press("Escape")
+
+    def test_rename_keeps_the_typed_name_on_enter_and_the_old_one_on_esc(self):
+        self.hide(PASS_THROUGH)
+        self.save("Door")
+        self.tag_menu("Door")
+        self.browser.click_menu("Rename")
+        self.assertEqual(self.strip()["field"], "Door")
+        self.page.keyboard.type("Exit")
+        self.press("Escape")
+        self.assertEqual((self.strip()["views"][0][0], self.browser.selection()), ("Door", None),
+                         "Esc: the name it had, and only the field's")
+        self.tag_menu("Door")
+        self.browser.click_menu("Rename")
+        self.page.keyboard.type("Exit")
+        self.press("Enter")
+        self.assertEqual(self.strip()["views"][0][0], "Exit")
+        self.press(UNDO)
+        self.assertEqual(self.strip()["views"][0][0], "Door", "a rename: one step")
+
+    def test_a_deleted_views_banner_undo_brings_it_back_until_the_next_change(self):
+        """✕ on the chosen view: gone, its hides shown, a banner `Deleted
+        A · Undo`. Switching views and selecting a shown node change
+        nothing, so its Undo still brings A back, chosen, in its place. A
+        hide after a delete takes the banner away; Ctrl+Z still steps back
+        through both."""
+        b = self.browser
+        self.hide(PASS_THROUGH)
+        self.save("A")
+        self.hide(SMASH_DOOR)
+        self.save("B")
+        self.choose("A")
+        self.page.click("#focusbar .view-x")
+        b.next_frame()
+        self.assertEqual(self.strip()["views"], [["B", False, False, False]])
+        self.assertEqual(self.shape(), ([], []), "deleting the chosen view shows every node")
+        self.assertEqual([(x["key"], x["text"]) for x in b.banners()], [("deleted", "Deleted A")])
+        b.view("timeline")
+        b.view("tree")
+        b.select(PICKLOCK)
+        self.page.locator("#banner-stack .banner-action", has_text="Undo").click()
+        b.next_frame()
+        self.assertEqual(self.strip()["views"], [["A", True, False, False], ["B", False, False, False]])
+        self.assertEqual(self.shape(), ([], [[PASS_THROUGH]]))
+        self.assertEqual(b.banners(), [])
+        self.page.click("#focusbar .view-x")
+        self.hide(OPEN_DOOR)
+        self.assertEqual(b.banners(), [], "the next change takes the banner away")
+        self.press(UNDO)
+        self.press(UNDO)
+        self.assertEqual(self.strip()["views"][0], ["A", True, False, False], "Ctrl+Z: the delete, a step")
+
+    def test_views_the_shape_and_the_one_chosen_survive_a_reload(self):
+        self.hide(PASS_THROUGH)
+        self.save("Door")
+        self.page.evaluate(FOLD, DOOR_CLOSED)
+        before = self.shape()
+        self.browser.open(wait_nodes=1)
+        self.assertEqual(self.shape(), before)
+        self.assertEqual(self.strip()["views"], [["Door", True, True, False]])
+
+    def test_a_narrow_strip_puts_views_behind_n_and_keeps_save(self):
+        """Six views with long names at 1100 px: the last go behind +N,
+        Save stays inside the strip; in the Timeline view, narrower still,
+        All goes too. +N lists them, the chosen one checked; a row's
+        right-click opens its view's menu."""
+        b = self.browser
+        self.page.set_viewport_size({"width": 1100, "height": 800})
+        for i in range(6):
+            self.hide([PASS_THROUGH, OPEN_DOOR, SMASH_DOOR, PICKLOCK, RETRY, IS_DOOR_CLOSED][i])
+            self.save(f"A long view name {i}")
+        strip = self.strip()
+        self.assertTrue(strip["fits"], strip)
+        self.assertEqual((strip["all"], strip["save"][1]), (False, "Same as A long view name 5"))
+        self.assertIsNotNone(strip["more"])
+        self.assertIn(["A long view name 5", True, False, False], strip["views"], "the chosen stays")
+        b.view("timeline")
+        narrow = self.strip()
+        self.assertTrue(narrow["fits"], narrow)
+        self.assertLessEqual(len(narrow["views"]), len(strip["views"]))
+        self.page.click("#focusbar .focus-more")
+        b.next_frame()
+        rows = b.menu()
+        self.assertEqual(rows[0][0], "All")
+        self.page.locator("#menu .menu-row", has_text="A long view name 0").click(button="right")
+        b.next_frame()
+        self.assertEqual([r[0] for r in b.menu()], ["Rename", "Update", "Delete"])
+        self.press("Escape")
+
+
 class UndoAcrossTreesTest(DashboardCase):
     """The barista's variants (``klein-bt-mock --variants``), swapped by
     the test: looking at an older tree and back keeps the undo steps; a
@@ -476,7 +667,7 @@ class UndoAcrossTreesTest(DashboardCase):
 
     def test_an_older_tree_keeps_the_steps_and_a_new_tree_drops_them(self):
         b = self.browser
-        b.open(wait_nodes=1)
+        b.open(wait_nodes=1, fresh=True)
         b.wait_connected()
         self.swap()                                 # renamed: the base tree's segment is older
         renamed = self.generation()
@@ -503,7 +694,7 @@ class UndoAcrossTreesTest(DashboardCase):
         its uid 14 leaves that node's rows out of the Log and keeps uid 14's
         rows of a tree before it."""
         b = self.browser
-        b.open(wait_nodes=1)
+        b.open(wait_nodes=1, fresh=True)
         b.wait_connected()
         renumbered = "() => KleinTree.nodeByUid(4)?.data.name === 'LidClosed'"
         self.assertFalse(self.page.evaluate(renumbered), "a tree before the renumbered one")
@@ -520,6 +711,109 @@ class UndoAcrossTreesTest(DashboardCase):
         mine = self.page.evaluate("() => shownRecording().segment(KleinTimeline.debug().pos.seg).layoutId")
         self.assertFalse([s for s, u, lay in log if u == 14 and lay == mine], "its rows left out")
         self.assertTrue([s for s, u, lay in log if u == 14 and lay != mine], "the earlier trees' kept")
+
+    def key(self):
+        """The drawn tree's main tree ID."""
+        return self.page.evaluate("() => rootNodeSnapshot.data.root_tree_id")
+
+    def uid_of(self, name):
+        """The drawn tree's node `name`'s uid, hidden or not; None if it has none."""
+        return self.page.evaluate(
+            "(n) => { let u = null; KleinRecording.eachNode(shownTree, x => {"
+            " for (const m of [x, ...(x.members || [])]) if (m.name === n) u = m.uid; }); return u; }", name)
+
+    def swap_until(self, test):
+        """Swap trees until `test()` holds (at most a whole cycle)."""
+        for _ in range(10):
+            if test():
+                return
+            self.swap()
+        self.fail("no tree in the cycle")
+
+    def strip(self):
+        self.browser.next_frame()
+        return self.browser.focusbar()
+
+    def save(self, name=None):
+        self.page.click("#focus-save")
+        if name:
+            self.page.keyboard.type(name)
+        self.press("Enter")
+
+    def choose(self, name):
+        self.browser.view_tag(name).click()
+        self.browser.next_frame()
+
+    def test_v_from_a_view_saved_after_v_is_that_view(self):
+        """The reader's case, paused: V, Save, All, the view chosen, V
+        again: the shape V gives, the view's own, Save greyed."""
+        b = self.browser
+        b.open(wait_nodes=1, fresh=True)
+        b.wait_connected()
+        b.key(" ")
+        self.page.wait_for_function("clock.mode === 'paused'")
+        self.press("v")
+        after_v = self.folds()
+        self.assertTrue(after_v, "V folded what didn't run")
+        self.save()
+        b.click("#focus-all")
+        self.choose("View 1")
+        self.press("v")
+        strip = self.strip()
+        self.assertEqual(self.folds(), after_v)
+        self.assertEqual((strip["views"], strip["save"]), ([["View 1", True, False, False]], [False, "Same as View 1"]))
+        b.go_live()
+
+    def test_views_are_the_main_trees_and_a_new_tree_takes_the_delete_banner(self):
+        """A view saved on the barista doesn't show for CrossDoor, and is
+        back on the barista; the Delete banner goes when a tree arrives."""
+        b = self.browser
+        b.open(wait_nodes=1, fresh=True)
+        b.wait_connected()
+        self.swap_until(lambda: self.key() == "BaristaMission")
+        b.select(self.uid_of("Serve"))
+        self.press("h")
+        self.save("Barista")
+        self.swap_until(lambda: self.key() != "BaristaMission")
+        self.assertEqual(self.strip()["views"], [], "CrossDoor: none of the barista's")
+        b.select(self.uid_of("PassThroughDoor"))
+        self.press("h")
+        self.save("Door")
+        self.page.click("#focusbar .view-x")
+        b.next_frame()
+        self.assertIn("deleted", [x["key"] for x in b.banners()])
+        self.swap()
+        self.assertEqual(self.key(), "BaristaMission")
+        self.assertEqual([v[0] for v in self.strip()["views"]], ["Barista"])
+        self.assertNotIn("deleted", [x["key"] for x in b.banners()])
+
+    def test_a_view_keeps_the_nodes_a_tree_lacks(self):
+        """DoseGrounds hidden, saved as Dose; the robot loads the barista
+        without it, the view is chosen and updated there; looking back at
+        the oldest tree, which has it, the view still hides it."""
+        b = self.browser
+        b.open(wait_nodes=1, fresh=True)
+        b.wait_connected()
+        self.swap_until(lambda: self.key() == "BaristaMission" and self.uid_of("DoseGrounds") is not None)
+        b.select(self.uid_of("DoseGrounds"))
+        self.press("h")
+        self.save("Dose")
+        self.swap_until(lambda: self.key() == "BaristaMission" and self.uid_of("DoseGrounds") is None)
+        self.choose("Dose")
+        self.page.evaluate("() => fold(rootNodeSnapshot.data.id)")
+        b.view_tag("Dose").click(button="right")
+        b.click_menu("Update")
+        stored = self.page.evaluate("() => JSON.parse(localStorage.getItem('klein.views.BaristaMission'))")
+        self.assertEqual([p.rsplit("/", 1)[1] for p in stored["views"][0]["hidden"]], ["DoseGrounds"])
+        self.assertIn("DoseGrounds", [p.rsplit("/", 1)[1] for p in stored["shape"]["hidden"]])
+        self.press("Home")
+        self.page.wait_for_function("JSON.stringify(shownTree).includes('\"DoseGrounds\"')")
+        self.choose("Dose")
+        dose = self.uid_of("DoseGrounds")
+        pills = [p["uids"] for p in b.pills()["pills"]]
+        self.assertIn([dose], pills, "the oldest tree: DoseGrounds hidden")
+        self.press("End")
+        b.go_live()
 
     def log_rows(self):
         """The Log's whole list: (segment, uid, the segment's layoutId) per row."""

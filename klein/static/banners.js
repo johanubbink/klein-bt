@@ -61,6 +61,7 @@ function actionButton(key, { label, run }) {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "text-button banner-action";
+    button.dataset.action = label;
     button.textContent = label;
     button.addEventListener("click", () => {
         hide(key);

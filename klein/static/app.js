@@ -248,7 +248,7 @@ function drawShape(camera) {
     hiddenUids = new Set(Focus.hiddenUids(shownTree));
     KleinTree.setShown(shownTree, camera);
     KleinFocusbar.paint({
-        views: state.views.map((v) => v.name), active: state.active,
+        key: viewsKey, views: state.views.map((v) => v.name), active: state.active,
         edited: Focus.edited(state, drawnTree, drawnFirstFolds),
         sameAs: Focus.sameAs(state, drawnTree, drawnFirstFolds),
         all: state.active === null && Focus.showsAll(state.shape, drawnTree),

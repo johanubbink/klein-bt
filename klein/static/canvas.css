@@ -314,7 +314,7 @@ body[data-view="timeline"] #focusbar { left: calc(var(--rail) + var(--split-side
 body[data-view="timeline"]:has(#tl-top.collapsed) #focusbar { visibility: hidden; }
 .view-tag { display: inline-flex; align-items: center; border-radius: var(--r-1); }
 .view-name-text { max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
-.view-tag.cut .view-name-text { max-width: 64px; }
+.view-tag[data-cut="true"] .view-name-text { max-width: 64px; }
 .view-tag .text-button { display: inline-flex; align-items: center; }
 /* The chosen tag: one pressed fill round its name, `edited` and its ✕,
    2 px from the name. */

@@ -259,9 +259,10 @@ class BrowserProbe:
             : [r.querySelector('span').textContent, r.querySelector('kbd')?.textContent ?? '',
                !r.disabled, r.title]); }""")
 
-    def click_menu(self, label):
-        """Click the open menu's row ``label``, then wait for the next frame."""
-        self.page.locator("#menu .menu-row", has_text=label).click()
+    def click_menu(self, label, button="left"):
+        """Click the open menu's row ``label`` (``button`` ``"right"``: its
+        own menu), then wait for the next frame."""
+        self.page.locator("#menu .menu-row", has_text=label).click(button=button)
         self.next_frame()
 
     def keeps_browser_menu(self, part):
@@ -279,22 +280,30 @@ class BrowserProbe:
         and the name field's value or ``None``; and ``"fits"``, whether
         every part lies inside the strip."""
         return self.page.evaluate("""() => {
-          const strip = document.getElementById('focusbar'), all = document.getElementById('focus-all');
-          const save = document.getElementById('focus-save'), more = strip.querySelector('.focus-more');
-          const field = strip.querySelector('.view-name-field'), box = strip.getBoundingClientRect();
+          const strip = document.getElementById('focusbar'), part = (p) => strip.querySelector(`[data-part="${p}"]`);
+          const all = part('all'), save = part('save'), more = part('more'), field = part('field');
+          const box = strip.getBoundingClientRect();
           return {
             all: all ? all.getAttribute('aria-pressed') === 'true' : null,
-            views: [...strip.querySelectorAll('.view-tag')].map(t => [t.querySelector('.view-name-text').textContent,
-              t.classList.contains('active'), Boolean(t.querySelector('.view-edited')), t.classList.contains('cut')]),
+            views: [...strip.querySelectorAll('[data-view]')].map(t => [t.dataset.view,
+              t.querySelector('[data-part="view"]').getAttribute('aria-pressed') === 'true',
+              t.dataset.edited === 'true', t.dataset.cut === 'true']),
             more: more ? [more.textContent, more.getAttribute('aria-pressed') === 'true'] : null,
             save: [!save.disabled, save.title], field: field ? field.value : null,
             fits: [...strip.children].every(c => { const r = c.getBoundingClientRect();
               return r.left >= box.left - 0.5 && r.right <= box.right + 0.5; }),
           }; }""")
 
-    def view_tag(self, name):
-        """The views strip's tag of the view ``name``: its button."""
-        return self.page.locator("#focusbar .view-tag .text-button", has_text=name)
+    def click_strip(self, part, button="left"):
+        """Click a part of the views strip with the mouse, then wait for the
+        next frame: ``"all"``, ``"save"``, ``"more"`` (+N), ``"delete"``
+        (the chosen view's ✕), or a view's tag by its name (``button``
+        ``"right"``: its menu)."""
+        parts = ("all", "save", "more", "delete")
+        where = (f'#focusbar [data-part="{part}"]' if part in parts
+                 else f'#focusbar [data-view="{part}"] [data-part="view"]')
+        self.page.click(where, button=button)
+        self.next_frame()
 
     def pulsed_cards(self):
         """The uids of the cards F's pulse is on, in the cards' order."""
@@ -894,6 +903,11 @@ class BrowserProbe:
         return self.page.evaluate(
             "() => [...banners].map(([key, b]) => ({ key, text: b.text.textContent,"
             " fades: b.timers.length > 0 }))")
+
+    def click_banner_action(self, key):
+        """Click the action button (the Delete banner's Undo) of the banner ``key``."""
+        self.page.click(f'#banner-stack [data-key="{key}"] [data-action]')
+        self.next_frame()
 
     def rail_icon(self, view):
         """A view's rail icon as shown: ``{"title", "label", "pressed"}``,

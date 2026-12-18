@@ -50,7 +50,7 @@ def save(name):
 
 
 def tag(name):
-    return f"#focusbar .view-tag .text-button:has-text('{name}')"
+    return f'#focusbar [data-view="{name}"] [data-part="view"]'
 
 
 # Three saved views (the prototype's): Brewing, Order, Cleanup.
@@ -87,8 +87,8 @@ STATES = [
     ("views-edited-menu", EDITED + [("menu", tag("Brewing"))]),
     ("views-save-greyed", VIEWS + [("click", tag("Order"))]),
     ("views-save-name", VIEWS + [("click", "#focus-all"), ("key", "v"), ("click", "#focus-save")]),
-    ("views-delete-banner", VIEWS + [("click", tag("Brewing")), ("click", "#focusbar .view-x")]),
-    ("views-overflow-list", NARROW + MANY + [("key", "2"), ("click", "#focusbar .focus-more")]),
+    ("views-delete-banner", VIEWS + [("click", tag("Brewing")), ("click", '#focusbar [data-part="delete"]')]),
+    ("views-overflow-list", NARROW + MANY + [("key", "2"), ("click", '#focusbar [data-part="more"]')]),
 ]
 
 # The middle of a card, by its node's uid.

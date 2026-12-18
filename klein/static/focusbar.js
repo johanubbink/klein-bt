@@ -4,7 +4,9 @@
 // and is told what the reader asks for (connect); its own state is only the
 // name field open (rename) and what fits, measured once a paint and decided
 // by KleinView.stripFit. A tag's right-click, or a row's of the +N list,
-// opens the view's menu (menu.js).
+// opens the view's menu (menu.js). Its parts carry `data-part` (all, view,
+// delete, more, save, field) and a tag `data-view`, its name: the tests'
+// hooks.
 // See docs/architecture.md, "Saved views".
 
 import { blurOnClick, el } from "./ui.js";
@@ -21,15 +23,19 @@ const CUT = 64;             // px a chosen name is cut to when the strip is narr
 const strip = document.getElementById("focusbar");
 blurOnClick(strip);
 
-// What app.js painted: {views: [name], active, edited, sameAs, all}, or
-// null before a tree.
+// What app.js painted: {key, views: [name], active, edited, sameAs, all}
+// (key: the main tree the views are of), or null before a tree.
 let model = null;
 let naming = null;          // the view whose name field is open, or null
 let field = null;           // that field, kept across paints
+let pressing = false;       // a press on the strip, until it is let go
+strip.addEventListener("pointerdown", () => { pressing = true; }, true);
+addEventListener("pointerup", () => { pressing = false; }, true);
 
-function textButton(label, onClick) {
+function textButton(label, part, onClick) {
     const button = el("button", "text-button", label);
     button.type = "button";
+    button.dataset.part = part;
     button.addEventListener("click", onClick);
     return button;
 }
@@ -37,17 +43,20 @@ function textButton(label, onClick) {
 // View i's tag: its name (and `edited`, chosen and changed since); the
 // chosen one pressed, with its ✕ (Delete). Its right-click: its menu.
 function tag(name, i) {
-    const button = textButton("", () => hooks.choose(i));
+    const button = textButton("", "view", () => hooks.choose(i));
     button.title = name;
     button.append(el("span", "view-name-text", name));
     const chosen = i === model.active;
     button.setAttribute("aria-pressed", String(chosen));
     if (chosen && model.edited) button.append(el("span", "view-edited", "edited"));
     const out = chosen ? el("span", "view-tag active") : el("span", "view-tag");
+    out.dataset.view = name;
+    out.dataset.edited = String(chosen && model.edited);
     out.append(button);
     if (chosen) {
         const x = el("button", "icon-button view-x");
         x.type = "button";
+        x.dataset.part = "delete";
         x.innerHTML = icon("x");
         x.title = "Delete view";
         x.setAttribute("aria-label", `Delete ${name}`);
@@ -82,6 +91,7 @@ function rename(i) {
 function nameField(name, i) {
     if (field) return field;
     field = el("input", "view-name-field");
+    field.dataset.part = "field";
     field.value = name;
     field.setAttribute("aria-label", "View name");
     const input = field;
@@ -99,14 +109,19 @@ function nameField(name, i) {
         event.stopPropagation();        // the field's own, not the Esc chain
         done(event.key === "Enter");
     });
-    input.addEventListener("blur", () => done(true));
+    // Left by a press on the strip: kept once its click is over, so the
+    // repaint doesn't take the button away under it and lose the click.
+    input.addEventListener("blur", () => {
+        if (!pressing) return done(true);
+        addEventListener("pointerup", () => setTimeout(() => done(true)), { once: true, capture: true });
+    });
     return input;
 }
 
 // +N: the parts that don't fit (`over`: "all" or a view's index), a list
 // of them; pressed while it holds the one chosen.
 function moreButton(over) {
-    const button = textButton(`+${over.length}`, () => {
+    const button = textButton(`+${over.length}`, "more", () => {
         const r = button.getBoundingClientRect();
         KleinMenu.open({ clientX: r.left, clientY: r.bottom + GAP }, over.map((item) => (item === "all"
             ? { label: "All", checked: model.all, action: () => hooks.all() }
@@ -123,15 +138,16 @@ function moreButton(over) {
 // Paint `next` (default: what was painted last): every part laid out
 // once and measured, then what doesn't fit given way (stripFit).
 function paint(next = model) {
+    if (next?.key !== model?.key) naming = field = null;     // another tree's views: its name field goes
     model = next;
     strip.hidden = !model;
     if (!model) return;
-    const all = textButton("All", () => hooks.all());
+    const all = textButton("All", "all", () => hooks.all());
     all.id = "focus-all";
     all.title = "Every node shown, every fold open";
     all.setAttribute("aria-pressed", String(model.all));
     const tags = model.views.map((name, i) => (i === naming ? nameField(name, i) : tag(name, i)));
-    const save = textButton("Save", () => hooks.save());
+    const save = textButton("Save", "save", () => hooks.save());
     save.id = "focus-save";
     save.disabled = Boolean(model.sameAs) || naming !== null;
     save.title = model.sameAs ? `Same as ${model.sameAs}` : "Save view";
@@ -146,8 +162,10 @@ function paint(next = model) {
                          model.active, naming);
     probe.remove();
     if (!fit.all) all.remove();
-    tags.forEach((t, i) => (fit.views.includes(i) ? t.classList.toggle("cut", fit.cut && i === model.active)
-        : t.remove()));
+    tags.forEach((t, i) => {
+        if (!fit.views.includes(i)) return t.remove();
+        t.dataset.cut = String(fit.cut && i === model.active);
+    });
     if (fit.over.length) strip.insertBefore(moreButton(fit.over), tail);
 }
 

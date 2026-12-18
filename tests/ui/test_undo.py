@@ -332,7 +332,7 @@ class UndoTest(DashboardCase):
         self.press("h")
         self.assertFalse(b.focusbar()["all"], "a node hidden")
         self.fold(DOOR_CLOSED)
-        b.click("#focus-all")
+        b.click_strip("all")
         self.assertEqual((self.folds(), self.pills()), ([], []))
         self.assertTrue(b.focusbar()["all"])
         self.press(UNDO)
@@ -451,7 +451,31 @@ class UndoTest(DashboardCase):
         self.assertEqual(self.folds(), [], "outside the field, Ctrl+Z undoes the fold")
 
 
-class ViewsTest(DashboardCase):
+class ViewsStrip:
+    """The views strip's gestures, as a person makes them."""
+
+    def press(self, key):
+        self.page.keyboard.press(key)
+        self.browser.next_frame()
+
+    def strip(self):
+        self.browser.next_frame()
+        return self.browser.focusbar()
+
+    def save(self, name=None):
+        """Save, then the name typed in its field and Enter (none: Enter
+        keeps `View N`)."""
+        self.browser.click_strip("save")
+        if name:
+            self.page.keyboard.type(name)
+        self.press("Enter")
+
+    def tag_menu(self, name):
+        self.browser.click_strip(name, button="right")
+        return self.browser.menu()
+
+
+class ViewsTest(ViewsStrip, DashboardCase):
     """Saved views (docs/ui-rules.md §3, "Views strip"): CrossDoor, each
     test on a fresh page (nothing stored), every fold open, live, in the
     Tree view."""
@@ -463,36 +487,11 @@ class ViewsTest(DashboardCase):
         self.browser.open(wait_nodes=13, fresh=True, unfold=True)
         self.addCleanup(self.page.set_viewport_size, {"width": self.VIEWPORT[0], "height": self.VIEWPORT[1]})
 
-    def press(self, key):
-        self.page.keyboard.press(key)
-        self.browser.next_frame()
-
     def shape(self):
         """(the folded uids, the uids each pill hides), as the shown tree
         has them: what every view draws."""
         self.browser.next_frame()
         return self.page.evaluate(FOLDS), [p["uids"] for p in self.browser.pills()["pills"]]
-
-    def strip(self):
-        self.browser.next_frame()
-        return self.browser.focusbar()
-
-    def save(self, name=None):
-        """Save, then the name typed in its field and Enter (none: Enter
-        keeps `View N`)."""
-        self.page.click("#focus-save")
-        if name:
-            self.page.keyboard.type(name)
-        self.press("Enter")
-
-    def choose(self, name):
-        self.browser.view_tag(name).click()
-        self.browser.next_frame()
-
-    def tag_menu(self, name):
-        self.browser.view_tag(name).click(button="right")
-        self.browser.next_frame()
-        return self.browser.menu()
 
     def hide(self, uid):
         self.browser.select(uid)
@@ -506,7 +505,7 @@ class ViewsTest(DashboardCase):
         self.hide(PASS_THROUGH)
         self.page.evaluate(FOLD, DOOR_CLOSED)
         door = self.shape()
-        self.page.click("#focus-save")
+        b.click_strip("save")
         self.assertEqual(self.strip()["field"], "View 1", "Save names it View 1, its field open")
         self.page.keyboard.type("Door")
         self.press("Enter")
@@ -515,13 +514,13 @@ class ViewsTest(DashboardCase):
         self.press(UNDO)
         self.assertEqual((self.strip()["views"], self.shape()), ([], door), "Save and its name: one step")
         self.press(REDO)
-        b.click("#focus-all")
+        b.click_strip("all")
         self.assertEqual(self.shape(), ([], []))
         strip = self.strip()
         self.assertEqual((strip["all"], strip["views"], strip["save"]),
                          (True, [["Door", False, False, False]], [False, "Same as All"]))
         b.view("timeline")
-        self.choose("Door")
+        self.browser.click_strip("Door")
         self.assertEqual(self.shape(), door, "chosen in the Timeline view")
         self.assertEqual(self.strip()["views"], [["Door", True, False, False]])
         b.view("tree")
@@ -544,11 +543,11 @@ class ViewsTest(DashboardCase):
         self.assertEqual(self.strip()["views"], [["Door", True, True, False]], "Update: one step")
         self.assertEqual(self.tag_menu("Door")[1], ["Update", "", True, ""])
         self.press("Escape")
-        self.browser.click("#focus-all")
+        self.browser.click_strip("all")
         self.assertEqual(self.tag_menu("Door")[1], ["Update", "", False, ""], "not chosen: greyed")
         self.press("Escape")
 
-    def test_rename_keeps_the_typed_name_on_enter_and_the_old_one_on_esc(self):
+    def test_rename_keeps_the_typed_name_on_enter_or_leaving_and_the_old_one_on_esc(self):
         self.hide(PASS_THROUGH)
         self.save("Door")
         self.tag_menu("Door")
@@ -565,6 +564,13 @@ class ViewsTest(DashboardCase):
         self.assertEqual(self.strip()["views"][0][0], "Exit")
         self.press(UNDO)
         self.assertEqual(self.strip()["views"][0][0], "Door", "a rename: one step")
+        self.tag_menu("Door")
+        self.browser.click_menu("Rename")
+        self.page.keyboard.type("Exit")
+        self.browser.click_strip("all")
+        strip = self.strip()
+        self.assertEqual((strip["views"][0][0], strip["all"]), ("Exit", True),
+                         "leaving it for All: the name typed, and All's click not lost")
 
     def test_a_deleted_views_banner_undo_brings_it_back_until_the_next_change(self):
         """✕ on the chosen view: gone, its hides shown, a banner `Deleted
@@ -577,21 +583,19 @@ class ViewsTest(DashboardCase):
         self.save("A")
         self.hide(SMASH_DOOR)
         self.save("B")
-        self.choose("A")
-        self.page.click("#focusbar .view-x")
-        b.next_frame()
+        self.browser.click_strip("A")
+        b.click_strip("delete")
         self.assertEqual(self.strip()["views"], [["B", False, False, False]])
         self.assertEqual(self.shape(), ([], []), "deleting the chosen view shows every node")
         self.assertEqual([(x["key"], x["text"]) for x in b.banners()], [("deleted", "Deleted A")])
         b.view("timeline")
         b.view("tree")
         b.select(PICKLOCK)
-        self.page.locator("#banner-stack .banner-action", has_text="Undo").click()
-        b.next_frame()
+        b.click_banner_action("deleted")
         self.assertEqual(self.strip()["views"], [["A", True, False, False], ["B", False, False, False]])
         self.assertEqual(self.shape(), ([], [[PASS_THROUGH]]))
         self.assertEqual(b.banners(), [])
-        self.page.click("#focusbar .view-x")
+        b.click_strip("delete")
         self.hide(OPEN_DOOR)
         self.assertEqual(b.banners(), [], "the next change takes the banner away")
         self.press(UNDO)
@@ -626,17 +630,15 @@ class ViewsTest(DashboardCase):
         narrow = self.strip()
         self.assertTrue(narrow["fits"], narrow)
         self.assertLessEqual(len(narrow["views"]), len(strip["views"]))
-        self.page.click("#focusbar .focus-more")
-        b.next_frame()
+        b.click_strip("more")
         rows = b.menu()
         self.assertEqual(rows[0][0], "All")
-        self.page.locator("#menu .menu-row", has_text="A long view name 0").click(button="right")
-        b.next_frame()
+        b.click_menu("A long view name 0", button="right")
         self.assertEqual([r[0] for r in b.menu()], ["Rename", "Update", "Delete"])
         self.press("Escape")
 
 
-class UndoAcrossTreesTest(DashboardCase):
+class UndoAcrossTreesTest(ViewsStrip, DashboardCase):
     """The barista's variants (``klein-bt-mock --variants``), swapped by
     the test: looking at an older tree and back keeps the undo steps; a
     different tree arriving live drops them."""
@@ -660,10 +662,6 @@ class UndoAcrossTreesTest(DashboardCase):
     def folds(self):
         self.browser.next_frame()
         return self.page.evaluate(FOLDS)
-
-    def press(self, key):
-        self.page.keyboard.press(key)
-        self.browser.next_frame()
 
     def test_an_older_tree_keeps_the_steps_and_a_new_tree_drops_them(self):
         b = self.browser
@@ -730,20 +728,6 @@ class UndoAcrossTreesTest(DashboardCase):
             self.swap()
         self.fail("no tree in the cycle")
 
-    def strip(self):
-        self.browser.next_frame()
-        return self.browser.focusbar()
-
-    def save(self, name=None):
-        self.page.click("#focus-save")
-        if name:
-            self.page.keyboard.type(name)
-        self.press("Enter")
-
-    def choose(self, name):
-        self.browser.view_tag(name).click()
-        self.browser.next_frame()
-
     def test_v_from_a_view_saved_after_v_is_that_view(self):
         """The reader's case, paused: V, Save, All, the view chosen, V
         again: the shape V gives, the view's own, Save greyed."""
@@ -756,8 +740,8 @@ class UndoAcrossTreesTest(DashboardCase):
         after_v = self.folds()
         self.assertTrue(after_v, "V folded what didn't run")
         self.save()
-        b.click("#focus-all")
-        self.choose("View 1")
+        b.click_strip("all")
+        self.browser.click_strip("View 1")
         self.press("v")
         strip = self.strip()
         self.assertEqual(self.folds(), after_v)
@@ -779,8 +763,7 @@ class UndoAcrossTreesTest(DashboardCase):
         b.select(self.uid_of("PassThroughDoor"))
         self.press("h")
         self.save("Door")
-        self.page.click("#focusbar .view-x")
-        b.next_frame()
+        b.click_strip("delete")
         self.assertIn("deleted", [x["key"] for x in b.banners()])
         self.swap()
         self.assertEqual(self.key(), "BaristaMission")
@@ -799,16 +782,16 @@ class UndoAcrossTreesTest(DashboardCase):
         self.press("h")
         self.save("Dose")
         self.swap_until(lambda: self.key() == "BaristaMission" and self.uid_of("DoseGrounds") is None)
-        self.choose("Dose")
+        self.browser.click_strip("Dose")
         self.page.evaluate("() => fold(rootNodeSnapshot.data.id)")
-        b.view_tag("Dose").click(button="right")
+        self.tag_menu("Dose")
         b.click_menu("Update")
         stored = self.page.evaluate("() => JSON.parse(localStorage.getItem('klein.views.BaristaMission'))")
         self.assertEqual([p.rsplit("/", 1)[1] for p in stored["views"][0]["hidden"]], ["DoseGrounds"])
         self.assertIn("DoseGrounds", [p.rsplit("/", 1)[1] for p in stored["shape"]["hidden"]])
         self.press("Home")
         self.page.wait_for_function("JSON.stringify(shownTree).includes('\"DoseGrounds\"')")
-        self.choose("Dose")
+        self.browser.click_strip("Dose")
         dose = self.uid_of("DoseGrounds")
         pills = [p["uids"] for p in b.pills()["pills"]]
         self.assertIn([dose], pills, "the oldest tree: DoseGrounds hidden")

@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-18
+
 ### Added
 - A demo of the dashboard on GitHub Pages, linked from the README.
 - Focus: S solos and H hides a node (also the inspector's buttons and a right-click menu on any node); hidden siblings show as one pill in both views, the Log leaves out their rows, and All shows everything.
@@ -371,7 +373,8 @@ Initial release.
   and the WebSocket.
 - `klein-bt-mock`: a fake Groot2 publisher for running without a robot.
 
-[Unreleased]: https://github.com/johanubbink/klein-bt/compare/v0.9.1...HEAD
+[Unreleased]: https://github.com/johanubbink/klein-bt/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/johanubbink/klein-bt/compare/v0.9.1...v0.10.0
 [0.9.1]: https://github.com/johanubbink/klein-bt/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/johanubbink/klein-bt/compare/v0.8.2...v0.9.0
 [0.8.2]: https://github.com/johanubbink/klein-bt/compare/v0.8.1...v0.8.2

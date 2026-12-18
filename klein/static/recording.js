@@ -758,7 +758,8 @@ function namesOf(seg, uid) {
 // match}. `prev`, seg's part of an earlier listing under the same filter
 // and drop, is carried on: what eviction dropped is cut off its front and
 // only the records past its head are read, so a listing kept up as records
-// arrive costs what arrived, not the whole segment.
+// arrive costs what arrived, not the whole segment. Its seqs grow in place:
+// the earlier listing is stale once carried on.
 function seqsMatching(seg, filter, drop, prev) {
     let match = prev?.match, seqs = prev?.seqs || [];
     if (!match) {

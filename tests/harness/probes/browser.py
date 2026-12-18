@@ -264,6 +264,13 @@ class BrowserProbe:
         self.page.locator("#menu .menu-row", has_text=label).click()
         self.next_frame()
 
+    def keeps_browser_menu(self, part):
+        """Whether a right-click on ``part`` (``"ruler"``: the Timeline's
+        ruler) is left to the browser: its ``contextmenu`` not cancelled."""
+        return self.page.evaluate(
+            "(id) => document.getElementById(id).dispatchEvent("
+            "new MouseEvent('contextmenu', {bubbles: true, cancelable: true}))", {"ruler": "tl-ruler"}[part])
+
     def focusbar(self):
         """The strip at the top of the canvas: ``{"all"}``, whether All is
         pressed (chosen)."""
@@ -360,6 +367,11 @@ class BrowserProbe:
         any), in view, with the mouse (``button`` ``"right"``: its menu)."""
         where = "" if seg is None else f'[data-seg="{seg}"]'
         self.page.click(f'#log-rows [data-seq="{seq}"]{where}:not([hidden])', button=button)
+
+    def click_log_row_of(self, uid, button="left"):
+        """Click the first Log row of node ``uid`` listed, in view, with the
+        mouse (``button`` ``"right"``: its menu)."""
+        self.page.click(f'#log-rows .log-row[data-uid="{uid}"]:not([hidden])', button=button)
 
     def click_log_row_in_view(self, nth):
         """Click the ``nth`` Log row shown whole (or the last), found and
@@ -683,6 +695,11 @@ class BrowserProbe:
         return self.page.evaluate(
             "() => ({ ...KleinFind.debug(),"
             " box: document.getElementById('find-field').getBoundingClientRect().toJSON() })")
+
+    def click_find_result(self, uid, button="left"):
+        """Click the search list's result for node ``uid`` with the mouse
+        (``button`` ``"right"``: its menu)."""
+        self.page.click(f'#find-list .find-row[data-uid="{uid}"]', button=button)
 
     def card_search(self):
         """Per drawn card's uid, the search on it: whether it matches

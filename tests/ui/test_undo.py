@@ -229,8 +229,7 @@ class UndoTest(DashboardCase):
         b.click_control("search")
         self.page.keyboard.type("picklock")
         b.next_frame()
-        opened("search result", lambda: self.page.click(f'#find-list .find-row[data-uid="{PICKLOCK}"]',
-                                                        button="right"))
+        opened("search result", lambda: b.click_find_result(PICKLOCK, button="right"))
         b.clear_selection()
         self.press("Escape")
         b.key(" ")
@@ -240,11 +239,8 @@ class UndoTest(DashboardCase):
         opened("pill row", lambda: b.click_row(pill, "pill", button="right"))
         opened("map dot", lambda: b.click_map(OPEN_DOOR, button="right"))
         opened("pill on the map", lambda: b.click_map(pill, button="right"))
-        opened("Log row", lambda: self.page.click(
-            f'#log-rows .log-row:not([hidden]):not([data-uid="{SEQUENCE}"])', button="right"))
-        self.assertFalse(self.page.evaluate(
-            "() => !document.getElementById('tl-ruler').dispatchEvent("
-            "new MouseEvent('contextmenu', {bubbles: true, cancelable: true}))"), "the browser's menu")
+        opened("Log row", lambda: b.click_log_row_of(OPEN_DOOR, button="right"))
+        self.assertTrue(b.keeps_browser_menu("ruler"), "the browser's menu")
 
     def test_the_menus_solo_and_hide_act_on_its_node_as_s_and_h_do_one_step_each(self):
         """PickLock selected throughout. The menu on PassThrough, ↓ ↓ Enter:

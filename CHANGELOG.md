@@ -11,6 +11,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Development
 - `tests/run.py` caps its default `-j` by the memory available; `--changed` runs only what a change can affect.
+- The four biggest files are split by area: `tests/make_vectors/`, `tests/harness/probes/`, `test_render` into four test modules, and the components' stylesheets beside `styles.css`.
 
 ### Docs
 - The README opens with a GIF of klein watching the barista mock, made by `scripts/make_gifs.py`.

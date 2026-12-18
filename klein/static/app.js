@@ -612,7 +612,7 @@ KleinConnection.open({
 // Page globals, for the tests
 // ------------------------------------------------------------------ //
 // The modules share nothing through window. The UI tests, BrowserProbe
-// (tests/harness/probes.py) run code in the page that reads and
+// (tests/harness/probes/) run code in the page that reads and
 // drives the dashboard by name, so those names go on window here, and only
 // here: the modules as app.js imports them, a few of their functions, and
 // app.js's own state and functions. Variables are accessors, so a read is

@@ -4,7 +4,7 @@ or a browser, and the t11 test without a BehaviorTree.CPP build."""
 import unittest
 
 from tests.harness.oracles import state_matches
-from tests.harness.probes import GatewayProbe
+from tests.harness.probes.gateway import GatewayProbe
 from tests.harness.targets import MockTarget, T11Target
 from tests.ui import DashboardCase
 

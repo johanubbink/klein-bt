@@ -27,7 +27,7 @@ function create(parent, before) {
     const el = document.createElement("div");
     el.className = "ov-sb";
     el.dataset.part = "scrollbar";
-    // The data-part hooks are for the tests (probes.py).
+    // The data-part hooks are for the tests (tests/harness/probes/).
     el.innerHTML = '<div class="ov-track"></div><div class="ov-thumb" data-part="thumb" hidden></div>'
         + '<div class="ov-sb-tick" data-part="sb-tick"></div>';
     parent.insertBefore(el, before);

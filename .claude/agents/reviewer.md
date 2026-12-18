@@ -54,7 +54,7 @@ Read every changed hunk, with enough context to judge it. In order:
    rather than keep the test. Flag UI
    tests or probes that couple to markup or styling (classes, structural
    selectors, exact pixels, copy text where a data hook would do) or that
-   query the DOM outside `tests/harness/probes.py`; the fix is a `data-*`
+   query the DOM outside `tests/harness/probes/`; the fix is a `data-*`
    hook plus a probe method (`docs/testing.md`, "Writing UI tests").
 4. **Module design**, not only function complexity (`docs/architecture.md`,
    "Module design"):

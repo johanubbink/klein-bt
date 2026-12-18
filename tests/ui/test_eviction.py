@@ -35,7 +35,7 @@ import unittest
 from klein.recording import Recording
 from klein.streaming import Streamer, backfill_frames
 from tests.harness.model import Model, fmt_elapsed, fmt_log, fmt_range, fmt_span, names, transitions
-from tests.harness.probes import LONGER, NEXT_FAILURE, PREV_FAILURE, SHORTER
+from tests.harness.probes.page import LONGER, NEXT_FAILURE, PREV_FAILURE, SHORTER
 from tests.helpers import layout
 from tests.ui import LAYOUTS, DashboardCase, mid, overview_x
 

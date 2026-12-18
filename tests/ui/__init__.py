@@ -3,7 +3,8 @@ import functools
 import unittest
 
 from tests.harness.model import fuzzy_score, long_strip
-from tests.harness.probes import BrowserProbe, GatewayProbe
+from tests.harness.probes.browser import BrowserProbe
+from tests.harness.probes.gateway import GatewayProbe
 from tests.harness.targets import MockTarget
 
 # The layouts of the shown recording's segments, {str(id): layout}, as the

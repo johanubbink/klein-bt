@@ -25,7 +25,9 @@ from pathlib import Path
 from klein.routes import STATIC_DIR
 from tests.harness.oracles import state_in_frames, state_matches
 from tests.harness.model import BB_STREAMING, Model
-from tests.harness.probes import BOARDS, MODE, NO_FAILURES, SHOTS as SHOTS_ON, GatewayProbe
+from tests.harness.probes.browser import SHOTS as SHOTS_ON
+from tests.harness.probes.gateway import GatewayProbe
+from tests.harness.probes.page import BOARDS, MODE, NO_FAILURES
 from tests.harness.targets import PYTHON, MockTarget, _ready_robot, launch
 from klein import mock_robot
 from tests.harness.model import fuzzy_score

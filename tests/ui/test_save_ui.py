@@ -31,7 +31,7 @@ import unittest
 import zipfile
 from pathlib import Path
 
-from tests.harness.probes import GatewayProbe
+from tests.harness.probes.gateway import GatewayProbe
 from tests.harness.targets import free_port
 from tests.ui import DashboardCase
 

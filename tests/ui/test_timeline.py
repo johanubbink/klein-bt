@@ -60,8 +60,8 @@ import unittest
 from pathlib import Path
 
 from tests.harness.model import Model, children, fmt_abs, fmt_elapsed, name_filter, names
-from tests.harness.probes import (BACK_TO_LIVE, GO_SHOWN, LONGER, MODE, NEXT_FRAME, SHORTER, SHOWN_TIME,
-                                   SHOWN_TIME_TIP)
+from tests.harness.probes.page import (BACK_TO_LIVE, GO_SHOWN, LONGER, MODE, NEXT_FRAME, SHORTER, SHOWN_TIME,
+                                       SHOWN_TIME_TIP)
 from tests.harness.targets import ReplayTarget
 from tests.ui import CARD_LABELS, LAYOUTS, DashboardCase, links, mid, overview_t, overview_x, running_path
 

@@ -156,15 +156,18 @@ clock, so a correct client sees offset 0; t11's reply and FileLogger2 differ by
 one clock read (a few µs, constant). `robot_request(port, "S")` sends one
 Groot2 request on its own socket, for driving a target without klein.
 
-### Probes — `probes.py`
+### Probes — `probes/`
 
-Each probe owns its DOM or wire knowledge; a test calls its methods. The
+Each probe owns its DOM or wire knowledge; a test calls its methods:
+`wire.py` (`WireTap`), `gateway.py` (`GatewayProbe`, `DashboardSocket`) and
+`browser.py` (`BrowserProbe`), with the page-side JavaScript it evaluates in
+`page.py`. The
 index below is generated from their docstrings, which say the details
 (what a read returns, what a wait waits for).
 
 The browser reports a dark system (the theme's Auto shows Dim) unless
 `KLEIN_COLOR_SCHEME=light`, which runs the UI tests in Crisp and saves
-their screenshots as `<name>-light.png`. Module-level page snippets
+their screenshots as `<name>-light.png`. `page.py`'s snippets
 (`SETTLED`, `SHOWN_TIME`, `BOARDS`, `CONTROLS`, `THEME`, …) are the one
 copy of each read, for tests that combine it with another in one JS task.
 
@@ -261,7 +264,7 @@ and later changes don't break them for nothing:
    (`data-uid`, `data-status`, `data-state`, `data-key`, …) and app.js's
    "Page globals". Styling classes are not a test interface; new UI adds the
    data hooks its tests need.
-3. **DOM knowledge lives in one place:** `tests/harness/probes.py` (and
+3. **DOM knowledge lives in one place:** `tests/harness/probes/` (and
    `tests/ui/__init__.py`'s helpers). Tests call probe methods, so a UI
    change is fixed there once.
 4. **Pure logic is tested without a browser:** it goes into the DOM-free

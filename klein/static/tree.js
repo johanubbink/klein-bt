@@ -442,7 +442,7 @@ function unfold(above, open = []) {
 }
 
 // Open every fold, nested ones included, with one relayout; how many there
-// were. The test harness opens a tree with it (tests/harness/probes.py).
+// were. The test harness opens a tree with it (tests/harness/probes/).
 function unfoldAll() {
     let opened = 0;
     if (!rootNodeSnapshot) return opened;

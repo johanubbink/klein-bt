@@ -8,7 +8,7 @@ import unittest
 
 from klein import mock_robot
 from tests.harness import btlog_ref
-from tests.harness.probes import GatewayProbe
+from tests.harness.probes.gateway import GatewayProbe
 from tests.harness.targets import MockTarget
 
 

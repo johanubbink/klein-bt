@@ -58,8 +58,8 @@ from klein.layout import parse_layout
 from klein.recording import Recording
 from klein.streaming import backfill_frames
 from tests.harness.model import (STATUS, Model, card_label, fmt_abs, fmt_elapsed, fmt_range, names, transitions)
-from tests.harness.probes import (BACK_TO_LIVE, BOARDS, GO_SHOWN, MODE, NEXT_FRAME, NO_FAILURES, SETTLED,
-                                   SHORTER, SHOWN_TIME, SHOWN_TIME_TIP)
+from tests.harness.probes.page import (BACK_TO_LIVE, BOARDS, GO_SHOWN, MODE, NEXT_FRAME, NO_FAILURES, SETTLED,
+                                       SHORTER, SHOWN_TIME, SHOWN_TIME_TIP)
 from tests.helpers import layout
 from tests.ui import CARD_LABELS, DashboardCase, mid, overview_span, overview_t, overview_x
 

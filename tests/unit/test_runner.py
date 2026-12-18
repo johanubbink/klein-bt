@@ -35,7 +35,7 @@ class RunnerTest(unittest.TestCase):
             ("the dashboard: the unit and UI tiers", ["klein/static/styles.css"],
              ["tests/unit", "tests/ui"]),
             ("klein's Python: the tiers without a browser", ["klein/recording.py"], NO_BROWSER),
-            ("the tests' shared code: everything", ["tests/harness/probes.py"], EVERYTHING),
+            ("the tests' shared code: everything", ["tests/harness/probes/browser.py"], EVERYTHING),
             ("the UI tests' base too", ["tests/ui/__init__.py"], EVERYTHING),
             ("a script: everything", ["scripts/check.py"], EVERYTHING),
             ("docs and the rest: nothing", ["docs/usage.md", "CHANGELOG.md", "pyproject.toml"], []),

@@ -34,7 +34,8 @@ from pathlib import Path
 from klein.recording import decode_state
 from tests.harness import btlog_ref
 from tests.harness.model import BB_SAMPLE, Model, fmt_elapsed, fmt_log, fmt_range, transitions
-from tests.harness.probes import BACK_TO_LIVE, BOARDS, NO_FAILURES, GatewayProbe
+from tests.harness.probes.gateway import GatewayProbe
+from tests.harness.probes.page import BACK_TO_LIVE, BOARDS, NO_FAILURES
 from tests.helpers import T11_BOARDS, T11_SIDECAR, opened, sidecar_at, t11_sidecar
 from tests.ui import LAYOUTS, DashboardCase, mid, overview_span, overview_t
 

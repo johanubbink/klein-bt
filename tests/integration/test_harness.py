@@ -13,7 +13,7 @@ import unittest
 from klein.groot2_protocol import decode_transitions
 from tests.harness import btlog_ref
 from tests.harness.oracles import transitions_match
-from tests.harness.probes import WireTap
+from tests.harness.probes.wire import WireTap
 from tests.harness.targets import MockTarget, read_truth_log, robot_request
 
 

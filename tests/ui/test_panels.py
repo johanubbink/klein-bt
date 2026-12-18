@@ -21,7 +21,8 @@ import unittest
 from pathlib import Path
 
 from tests.harness.model import fmt_hms, fmt_span
-from tests.harness.probes import PARSED_THEME, RECORD_PARSED_THEME, THEME, GatewayProbe
+from tests.harness.probes.gateway import GatewayProbe
+from tests.harness.probes.page import PARSED_THEME, RECORD_PARSED_THEME, THEME
 from tests.harness.targets import MockTarget
 from tests.helpers import write_large_tree
 from tests.ui import FOLD, DashboardCase

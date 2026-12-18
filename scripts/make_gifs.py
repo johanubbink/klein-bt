@@ -33,7 +33,8 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT))
 
-from tests.harness.probes import BrowserProbe, GatewayProbe  # noqa: E402
+from tests.harness.probes.browser import BrowserProbe  # noqa: E402
+from tests.harness.probes.gateway import GatewayProbe  # noqa: E402
 from tests.harness.targets import MockTarget                 # noqa: E402
 
 OUT = REPO_ROOT / "assets" / "klein-demo.gif"

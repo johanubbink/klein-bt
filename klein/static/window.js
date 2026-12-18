@@ -87,7 +87,9 @@ function create() {
         return C.headTime(rec);
     }
 
-    // Keep the window on the recording: never past the head, and never
+    // Keep the window on the recording: never past the head (or the cursor,
+    // paused on a blackboard sample newer than the head: a tree swap's
+    // segment, with no sample yet, can start before it), and never
     // before the oldest record once there is more than a window of it. A
     // window longer than everything kept ends no earlier than the head live,
     // so now is at the right edge from the first second, and no earlier than
@@ -95,7 +97,7 @@ function create() {
     // arrive off its right edge; the time before the oldest record is empty,
     // its start edge marked (timeline.js).
     function clamp() {
-        const end = head();
+        const end = pos.live ? head() : Math.max(head(), pos.t);
         span = onLadder(span);
         const least = Math.min(end, rec.tMin + span, pauseEnd ?? Infinity);
         t1 = Math.max(Math.min(t1, end), least);

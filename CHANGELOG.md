@@ -12,10 +12,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 - `F` goes to the action without opening folds: a folded card or row stands for what runs in it.
 
+### Fixed
+- A pause just before a tree swap no longer leaves the paused moment past the Timeline's right edge, its time flag hidden.
+
 ### Development
 - The dashboard takes klein's frames from a source: the WebSocket, or a recorded stream played back (`replay.js`).
 - `tests/run.py` caps its default `-j` by the memory available; `--changed` runs only what a change can affect.
-- Faster UI test runs: the longest classes start first.
+- Faster UI test runs: the longest classes first, one browser per worker, quicker drags and fresh opens; the timing budgets move to `scripts/measure.py`.
 - The four biggest files are split by area: `tests/make_vectors/`, `tests/harness/probes/`, `test_render` into four test modules, and the components' stylesheets beside `styles.css`.
 
 ### Docs

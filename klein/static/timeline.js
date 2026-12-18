@@ -124,8 +124,8 @@ function toggleFold(id) {
     hooks.fold(id);
 }
 
-// F (the running frontier, tree.js): these nodes' rows (layout ids)
-// unfolded and scrolled into view, now.
+// F (the running frontier's rows shown, tree.js): these nodes' rows
+// (layout ids) scrolled into view, now. None is under a fold.
 function revealRows(ids) {
     Rows.revealIds(ids);
     paint();

@@ -243,12 +243,13 @@ function hover(uid) {
 // ------------------------------------------------------------------ //
 // Reveal
 // ------------------------------------------------------------------ //
-// The rows to unfold to and scroll into view at the next paint: {ids} (F)
-// or {sel} (a selection). Applied there, after a new tree's folds are set.
+// The rows to scroll into view at the next paint: {ids} (F: rows shown
+// already) or {sel} (a selection, unfolded to). Applied there, after a new
+// tree's folds are set.
 let pending = null;
 
-// F (the running frontier, tree.js): these nodes' rows (layout ids), at
-// the next paint.
+// F (the running frontier's rows shown, tree.js): these nodes' rows
+// (layout ids), at the next paint.
 function revealIds(ids) {
     pending = { ids };
 }

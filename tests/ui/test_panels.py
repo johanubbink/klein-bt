@@ -465,6 +465,21 @@ class CameraTest(_PanelsCase):
             self.settle()
             self.assertEqual(b.page.evaluate(_TRANSFORM), fitted)
 
+        with self.subTest("F opens no fold: the folded card stands for what runs in it"):
+            focused = ("() => [...document.querySelectorAll('#canvas g.node')]"
+                       ".filter(g => g.querySelector('.node-rect.focused'))"
+                       ".map(g => g.__data__.data.uid)")
+            cards = "() => [...document.querySelectorAll('#canvas g.node')].map(g => g.__data__.data.uid)"
+            root = b.page.evaluate("() => rootNodeSnapshot.data.uid")
+            self.fold(root)
+            self.addCleanup(b.unfold_all)
+            self.assertEqual(b.page.evaluate(cards), [root])
+            self.assertTrue(self.press_f())
+            self.assertEqual(b.page.evaluate(focused), [root])
+            self.settle()
+            self.assertEqual(b.page.evaluate(cards), [root])
+            b.unfold_all()
+
         with self.subTest("both layouts, above the bar"):
             self.fresh()
             for layout in ("vertical", "horizontal"):

@@ -434,7 +434,7 @@ function toggleFold(d) {
 // Unfold what hides these hierarchy nodes: their folded ancestors (above),
 // and the nodes in `open` themselves; laid out and rendered again if that
 // opened anything. The camera stays: the Timeline view's reveal (a
-// selection's row, F's rows) unfolds the canvas's folds without moving it.
+// selection's row) unfolds the canvas's folds without moving it.
 function unfold(above, open = []) {
     let opened = revealAncestors(above);
     for (const node of open) opened = setFolded(node, false) || opened;
@@ -808,26 +808,39 @@ function runningFrontier(statusMap = lastStatusMap) {
     return frontier;
 }
 
-// Take the camera to whatever the robot is doing right now. A finished tree has
-// no frontier, so go to where it last had one; a tree that has never run has
-// nothing truer to show than the whole tree. With the Timeline view shown,
-// the hidden canvas's camera stays as it is: the frontier's rows are
-// revealed, the folds above them opened (they are the canvas's too).
+// The cards that stand for these nodes: each node's own, or with a folded
+// node above it, its outermost folded ancestor's.
+function shownCards(nodes) {
+    const cards = new Set();
+    for (const node of nodes) {
+        let card = node;
+        for (let a = node.parent; a; a = a.parent) if (a._children) card = a;
+        cards.add(card);
+    }
+    return [...cards];
+}
+
+// Take the camera to whatever the robot is doing right now. No fold opens
+// (V does that): a folded card stands for what runs inside it. A finished
+// tree has no frontier, so go to where it last had one; a tree that has
+// never run has nothing truer to show than the whole tree. With the
+// Timeline view shown, the hidden canvas's camera stays as it is: the same
+// nodes' rows are scrolled into view.
 function focusAction() {
     if (!rootNodeSnapshot) return;
     let frontier = runningFrontier();
     if (!frontier.length) frontier = runningFrontier(lastActiveStatusMap);
+    const shown = shownCards(frontier);
     if (!hooks.canvasShown()) {
-        hooks.revealRows(frontier.map(node => node.data.id));
+        hooks.revealRows(shown.map(node => node.data.id));
         return;
     }
-    if (!frontier.length) {
+    if (!shown.length) {
         fitTree();
         return;
     }
-    if (revealAncestors(frontier)) updateTreeLayout(rootNodeSnapshot);   // sets x/y
-    KleinCamera.frame(cardBounds(frontier));
-    pulseNodes(frontier);
+    KleinCamera.frame(cardBounds(shown));
+    pulseNodes(shown);
 }
 
 let pulseTimer = null;

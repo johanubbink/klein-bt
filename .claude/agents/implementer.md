@@ -62,8 +62,9 @@ module, the DOM and socket code stays thin around it.
 
 - `python tests/run.py --tier ci -j 4`, then `python tests/run.py --changed
   -j 4` (what your changes since `main` can affect; `--changed=BASE` for
-  another base). When it says it runs the whole suite (you changed the
-  harness, the helpers or a script), run the classes you touched instead
+  another base). When it picks the whole UI tier or the whole suite (you
+  changed the dashboard, the harness, the helpers or a script), run the
+  classes that cover what you touched instead
   (`python tests/run.py -j 4 tests.ui.test_x.SomeTest …`).
   **Don't run the full suite**: the reviewer runs it once, as the gate. Never
   more than `-j 4`, and never two Chrome-heavy runs at once: the machine

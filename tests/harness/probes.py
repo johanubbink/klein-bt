@@ -978,6 +978,12 @@ class BrowserProbe:
     def nodes(self):
         return self.page.evaluate(_READ_NODES)
 
+    def pulsed_cards(self):
+        """The uids of the cards F's pulse is on, in the cards' order."""
+        return self.page.evaluate(
+            "() => [...document.querySelectorAll('#canvas g.node')]"
+            ".filter(g => g.querySelector('.node-rect.focused')).map(g => g.__data__.data.uid)")
+
     def state(self, nodes=None):
         """``{uid: {"status", "from"}}`` as the cards show it (``card_state``)."""
         return {n["uid"]: card_state(n)

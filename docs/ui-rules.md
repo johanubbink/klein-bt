@@ -258,8 +258,8 @@ What some of them do exactly:
   selected node or key. Home/End: oldest/live (a file: start/end). Esc: the
   chain in §5.6. Space keeps going to a focused button.
 - **F** follows the action: the camera to the running node; in the Timeline
-  view the running rows unfold and scroll into view, the canvas's camera
-  untouched.
+  view the running rows scroll into view, the canvas's camera untouched. It
+  opens no fold (V does): a folded card or row stands for what runs in it.
 - **R** shows everything in the current view (Tree: fit; Timeline: the whole
   recording).
 - **V**, "What ran", folds the tree down to what ran in the zoomed-in strip's

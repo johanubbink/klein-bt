@@ -453,17 +453,23 @@ class CameraTest(_PanelsCase):
             self.assert_visible(g, [c["uid"] for c in g["cards"]], "after R")
             frontier = self.press_f()
             self.assertTrue(frontier)
-            focused = b.page.evaluate(
-                "() => [...document.querySelectorAll('#canvas g.node')]"
-                ".filter(g => g.querySelector('.node-rect.focused'))"
-                ".map(g => g.__data__.data.uid)")
-            self.assertEqual(sorted(focused), sorted(frontier))
+            self.assertEqual(sorted(b.pulsed_cards()), sorted(frontier))
             self.settle()
             self.assertNotEqual(b.page.evaluate(_TRANSFORM), fitted)
             self.assert_visible(self.geometry(), frontier, "F")
             b.key("r")
             self.settle()
             self.assertEqual(b.page.evaluate(_TRANSFORM), fitted)
+
+        with self.subTest("F opens no fold: the folded card stands for what runs in it"):
+            root = b.page.evaluate("() => rootNodeSnapshot.data.uid")
+            self.fold(root)
+            self.addCleanup(b.unfold_all)
+            self.assertTrue(self.press_f())
+            self.assertEqual(b.pulsed_cards(), [root])
+            self.settle()
+            self.assertEqual([n["uid"] for n in b.nodes()], [root])
+            b.unfold_all()
 
         with self.subTest("both layouts, above the bar"):
             self.fresh()

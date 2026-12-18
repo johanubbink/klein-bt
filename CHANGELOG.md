@@ -6,6 +6,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+- `F` goes to the action without opening folds: a folded card or row stands for what runs in it.
+
 ### Docs
 - The README opens with a GIF of klein watching the barista mock, made by `scripts/make_gifs.py`.
 

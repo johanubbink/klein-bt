@@ -12,7 +12,7 @@ which answers it over HTTP, or lets ``/ws`` upgrade:
   ``/log.zip`` (the Save button);
 * ``/ping``, which answers ``klein <build>``: the dashboard asks it before it
   reconnects its WebSocket, and reloads instead when the build isn't the one
-  its page was served with (see ``app.js``, ``reconnectWhenUp``);
+  its page was served with (see ``static/connection.js``, ``reconnectWhenUp``);
 * with ``--debug``, ``/debug/state``: a read-only dump for the test harness.
 
 Everything else is a 404. The recording and the dump are read through the

@@ -6,10 +6,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- A "Try it" demo on GitHub Pages: the dashboard playing a recorded session of the barista mock, built by `scripts/make_demo.py`.
+
 ### Changed
 - `F` goes to the action without opening folds: a folded card or row stands for what runs in it.
 
 ### Development
+- The dashboard takes klein's frames from a source: the WebSocket, or a recorded stream played back (`replay.js`).
 - `tests/run.py` caps its default `-j` by the memory available; `--changed` runs only what a change can affect.
 - The four biggest files are split by area: `tests/make_vectors/`, `tests/harness/probes/`, `test_render` into four test modules, and the components' stylesheets beside `styles.css`.
 

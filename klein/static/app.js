@@ -6,8 +6,9 @@
 // the Timeline and the two overview strips paint it), the shared cursor,
 // the one selection (selection.js) and how it is revealed, the one key
 // listener (keys.js names a press's action), and the page globals the tests
-// use. The WebSocket, the links' state and the waiting line are
-// connection.js's; the banners banners.js's; the sidebar's pane splits.js's.
+// use. Where the frames come from (the WebSocket, or a recorded stream), the
+// links' state and the waiting line are connection.js's; the banners
+// banners.js's; the sidebar's pane splits.js's.
 // See docs/architecture.md.
 
 import * as KleinRenderers from "./renderers.js";
@@ -395,7 +396,7 @@ function sameTree(tree) {
 function render() {
     const rec = shownRecording();
     const online = KleinConnection.online();
-    KleinRecorder.show(rec, recordingSupport, online);
+    KleinRecorder.show(rec, recordingSupport, online, KleinConnection.saves());
     const view = KleinView.frame({ rec, clock, nowMs: performance.now(), frames,
                                    support: recordingSupport, online });
     clock = view.clock;
@@ -592,7 +593,7 @@ function onGatewayMessage(message) {
     }
 }
 
-// The WebSocket to klein (connection.js): binary frames are the
+// klein's frames (connection.js): binary frames are the
 // recording's records; a reconnect drops the old copy and re-sends
 // everything, and the first tree it names redraws the canvas only if it is
 // another tree (sameTree).

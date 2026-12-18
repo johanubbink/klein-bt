@@ -9,6 +9,8 @@
      "args": [[[0, 11, 1]]], "expect": {}},
     {"name": "KNOWN-BAD: a wrong Set", "call": "KleinSelfTest.uidsTouched",
      "args": [[[0, 11, 1]]], "expect": [4]},
+    {"name": "KNOWN-BAD: a wrong ArrayBuffer", "call": "KleinSelfTest.bytesOf",
+     "args": [[1, 2]], "expect": {"$bytes": [1, 3]}},
     {"name": "KNOWN-BAD: no expect", "call": "KleinSelfTest.replay", "args": [[]]}
   ]
 }

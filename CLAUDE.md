@@ -63,6 +63,7 @@ the module's one-line summary, so write that clause to stand alone.
   - `recorder.js` — the rail's recorder: a stack of fixed height above the key sheet and the settings, the same in every mode.
   - `recording.js` — the browser's mirror of the gateway's Recording.
   - `renderers.js` — how a blackboard value is turned into something readable.
+  - `replay.js` — a recorded stream of klein's frames, played back as a source of frames in place of the WebSocket.
   - `rows.js` — the Timeline's rows (timeline.js paints their tracks).
   - `scrollbar.js` — the long strip's scrollbar, in the 8 px under the bar's overview strip.
   - `search.js` — what a query finds: klein's own fuzzy matcher.
@@ -90,8 +91,9 @@ the module's one-line summary, so write that clause to stand alone.
   wire format, shared by the gateway (decode) and the mock (encode).
 - `scripts/` — dev tools: `check.py` (lint, complexity, colour literals and
   `docs.py --check`), `docs.py` (the generated doc sections, and every
-  reference to a doc's section checked) and `make_gifs.py` (the README's GIF,
-  opt-in).
+  reference to a doc's section checked), `make_gifs.py` (the README's GIF,
+  opt-in) and `make_demo.py` (the "Try it" demo's static site, which
+  `.github/workflows/pages.yml` publishes).
 - `tests/` — stdlib unittest, one directory per tier: `unit/` (in-process),
   `smoke/` (one end-to-end run), `integration/` (real robots and gateways),
   `ui/` (Playwright + Chrome); `harness/` (robot targets, probes, oracles),

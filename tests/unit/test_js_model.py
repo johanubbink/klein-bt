@@ -1,8 +1,8 @@
 """The browser-side models, run under gjs against JSON vectors.
 
 First the runner itself: that it *fails* — with a non-zero exit — on wrong
-expectations (Maps and Sets included), unknown functions and cases with
-nothing to check. Then the dashboard's recording mirror (``recording.js``,
+expectations (Maps, Sets and ArrayBuffers included), unknown functions and
+cases with nothing to check. Then the dashboard's recording mirror (``recording.js``,
 ``cursor.js``) against the vectors ``tests/make_vectors/`` generates from the
 Python model, and what one render shows (``view.js``). Everything skips when
 gjs is missing.
@@ -10,7 +10,8 @@ gjs is missing.
 import unittest
 from pathlib import Path
 
-from tests.make_vectors import blackboard, canvas, frames, inspector, keys, replay, scenarios, search, words
+from tests.make_vectors import (blackboard, canvas, frames, inspector, keys, replay, scenarios,
+                                search, stream, words)
 from tests.harness.js import assert_vectors_pass, run_js_vectors
 
 JS_DIR = Path(__file__).resolve().parents[1] / "js"
@@ -20,11 +21,12 @@ class JsRunnerSelfTest(unittest.TestCase):
     def test_known_bad_vectors_fail(self):
         code, out = run_js_vectors(JS_DIR / "selftest_bad_vectors.json")
         self.assertEqual(code, 1, out)
-        self.assertIn("# 1/6 passed", out)
+        self.assertIn("# 1/7 passed", out)
         self.assertIn('expected {"3":0}', out)          # wrong value
         self.assertIn("is not a function", out)          # unknown function
         self.assertIn('expected {}\n     got [[11,1]]', out)   # a Map is not {}
         self.assertIn('expected [4]\n     got [11]', out)       # a Set is its values
+        self.assertIn('got {"$bytes":[1,2]}', out)      # an ArrayBuffer is its bytes
         self.assertIn('no "expect"', out)                 # a case that checks nothing
 
 
@@ -74,6 +76,9 @@ class ReplayVectorsTest(unittest.TestCase):
 
     def test_the_kept_history_and_the_strips_tooltip_say_what_is_kept(self):
         assert_vectors_pass(self, words.words_vectors())
+
+    def test_a_stream_file_reads_back_as_written_and_its_frames_fall_due_in_time(self):
+        assert_vectors_pass(self, stream.stream_vectors())
 
     def test_the_running_path_card_widths_and_first_folds_follow_the_rules(self):
         assert_vectors_pass(self, canvas.canvas_vectors())

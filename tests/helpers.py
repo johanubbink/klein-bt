@@ -1,10 +1,11 @@
 """Helpers shared by the test modules: reply headers built through the mock's
 encoder rather than restating the wire format, in-process gateways with a
 scripted robot link and a fake dashboard socket for them, test layouts and
-random records, and the ``.bb.jsonl`` blackboard sidecar (the one for the
-t11 fixture included).
+random records, the ``.bb.jsonl`` blackboard sidecar (the one for the
+t11 fixture included), and a script of ``scripts/`` as a module.
 """
 import asyncio
+import importlib.util
 import inspect
 import json
 import struct
@@ -19,6 +20,7 @@ from klein.groot2_protocol import (HEADER_FORMAT, PROTOCOL_ID, REQ_BLACKBOARD, R
 from klein.layout import TreeLayout
 from klein.robot_link import Reply, RobotRefused, RobotTimeout
 from tests.harness import btlog_ref
+from tests.harness.targets import REPO_ROOT
 
 # The UUID the mock publishes by default, and one that is deliberately not it.
 UUID_A = mock_robot.DEFAULT_TREE_UUID
@@ -37,6 +39,14 @@ MODEL_LESS_XML = """<root BTCPP_format="4" main_tree_to_execute="MainTree">
 STATE_VALUES = [0, 1, 2, 3, 4, 10, 11, 12, 13, 14]     # every STATUS-encoded value
 # What a robot can report: never "was IDLE" (10), which transitions can't make.
 REPORTABLE = [v for v in STATE_VALUES if v != 10]
+
+
+def load_script(name):
+    """``scripts/<name>.py`` as a module (``scripts/`` is not a package)."""
+    spec = importlib.util.spec_from_file_location(name, REPO_ROOT / "scripts" / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def reply_header(uuid=UUID_A, request_type=REQ_STATUS):

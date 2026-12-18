@@ -4,10 +4,10 @@ klein's tests are stdlib `unittest`, in one directory per tier:
 
 | Tier | What | Needs | Runs in |
 | --- | --- | --- | --- |
-| `tests/unit/` | in-process: the protocol, gateway logic (a stubbed robot), the recording model, `.btlog` files, streaming, the mock (each request through `handle`), the harness's own oracles, and the dashboard's JS models under gjs | pyzmq; gjs for the JS models | CI, ~3 s |
+| `tests/unit/` | in-process: the protocol, gateway logic (a stubbed robot), the recording model, `.btlog` files, streaming, the mock (each request through `handle`), the harness's own oracles, the demo site `scripts/make_demo.py` writes (two builds the same bytes, every file its page loads), and the dashboard's JS models under gjs | pyzmq; gjs for the JS models | CI, ~3 s |
 | `tests/smoke/` | one end-to-end run: the mock and `klein-bt` as processes, from the page and live frames to a downloaded `.btlog` | — | CI, ~2 s |
 | `tests/integration/` | real processes against ground truth: what the gateway records from the mock and from BT.CPP's real `t11`, the wire tap, the mock target | g++ and a BehaviorTree.CPP build for t11 | locally |
-| `tests/ui/` | the dashboard in a real browser: cards, the rail and its views, settings, the sidebar and the Timeline view's splitters, camera, Log, Timeline, eviction, Save and opening a file | Playwright + Chrome (or Playwright's Chromium) | locally |
+| `tests/ui/` | the dashboard in a real browser: cards, the rail and its views, settings, the sidebar and the Timeline view's splitters, camera, Log, Timeline, eviction, Save, opening a file, and the demo site played from a static server under a sub-path | Playwright + Chrome (or Playwright's Chromium) | locally |
 
 ```bash
 pip install -e '.[dev]'                         # adds playwright (drives installed Chrome)
@@ -69,7 +69,7 @@ The first run that needs t11 builds it (~4 s, cached in `tests/harness/.build/`)
   say) gets its own class.
 - Shared code lives in one place, not in another test module: `tests/helpers.py`
   (in-process gateways and `FakeRobot`, `layout`, `random_records`,
-  `.bb.jsonl` sidecars), `tests/harness/` (targets, probes, oracles, the
+  `.bb.jsonl` sidecars, `load_script` for a script of `scripts/`), `tests/harness/` (targets, probes, oracles, the
   debug-dump `Model`), `tests/make_vectors/` (vector scenarios) and
   `tests/ui/__init__.py` (`DashboardCase`, and `RenderCase` for the checks on a
   live mock: `test_render`, `test_canvas`, `test_blackboard_inspector`,
@@ -327,6 +327,7 @@ imports them), runs the JSON cases (`call` such as
 stateful objects; `{"$base64": "..."}` in `args` stands for those bytes as
 an `ArrayBuffer`), and exits 0 only if all pass. Those modules must not
 touch `document`, `window` or `d3`. Maps and Sets are compared by content,
+an `ArrayBuffer` as `{"$bytes": [...]}`,
 and a case with no `expect` fails unless it only `save`s a setup value.
 `tests.harness.js.run_js_vectors()` is the Python entry point;
 `tests/unit/test_js_model.py` checks the runner fails on bad vectors.
@@ -431,7 +432,10 @@ a sweep past both ends online and offline, a stretch that is exactly the
 outage gap, one over everything with more than three failing nodes),
 expected by hand from the harness `Model`. `KleinView.frame` (`frame_vectors`) also expects
 the bar's mode in each situation: live, the past (even with the robot
-gone), offline and an opened file. `python -m tests.make_vectors FILE.json` writes
+gone), offline and an opened file. `replay.js` (`stream_vectors`): a
+stream file written by `klein.streaming.encode_stream` (text and binary
+frames, non-ASCII text, two frames at one time) read back by `parse`, and
+a table of the frames `due` at a time. `python -m tests.make_vectors FILE.json` writes
 the replay vectors out, to read a failure.
 
 ### Fixtures — `tests/fixtures/`

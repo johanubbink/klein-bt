@@ -1,7 +1,8 @@
 // The JS runner's self-test subject: an ES module shaped like the dashboard's
 // own (recording.js, cursor.js), plain functions exported by name. It
 // applies transitions with the publisher's rule, as tests/harness/btlog_ref.py
-// does, and returns a Map and a Set for the runner's container comparisons.
+// does, and returns a Map, a Set and an ArrayBuffer for the runner's
+// container comparisons.
 
 const IDLE_TRANSITION = 10;
 
@@ -37,4 +38,8 @@ function uidsTouched(records) {
     return new Set(records.map((r) => r[1]));
 }
 
-export { applyTransition, replay, makeStore, countByUid, uidsTouched };
+function bytesOf(values) {
+    return new Uint8Array(values).buffer;
+}
+
+export { applyTransition, replay, makeStore, countByUid, uidsTouched, bytesOf };

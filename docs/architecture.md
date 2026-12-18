@@ -313,6 +313,18 @@ Dashboards only receive. On connect: the recording's backfill (while
 recording), the layout, a `blackboard` snapshot and the robot's
 reachability, then the live stream.
 
+The dashboard depends on that stream of frames, not on the WebSocket.
+`connection.js` takes the frames from one **source**, picked once when the
+page loads: a function handed a sink, on which it calls `opened()` when a
+connection begins (everything is sent again right after), `message(json)`
+and `records(buffer)` for each frame, and `closed()` when it ends. The link
+state, the offline clock and the waiting line follow from those calls, and
+no other module knows which source runs. There are two: the WebSocket
+(with the `/ping` wait above), and `replay.js`, which plays a recorded
+stream back at its recorded pace on a page whose `klein-stream` meta names
+one ([The demo](#the-demo)). A played stream has no klein behind it, so
+Save is off there (`KleinConnection.saves()`).
+
 | type | when | content |
 | --- | --- | --- |
 | `layout` | on connect / re-handshake | the unrolled tree |
@@ -491,7 +503,8 @@ The recorder (`recorder.js`) is a mark and Save; its state (`on`,
 `offline`, `off`, `file`) comes from the mirror, the `robot` frame's
 `recording` and whether the robot is reachable. **Save** fetches `/log.zip`
 and saves it under the gateway's name: one download, so no "download
-multiple files" prompt.
+multiple files" prompt. With no klein to ask (a recorded stream played
+back) it is off, its tooltip "Save needs klein running".
 
 ## The sidebar
 
@@ -808,3 +821,30 @@ so each request type is tested in-process.
 
 The tests, their tiers and the harness are described in
 [testing.md](testing.md).
+
+## The demo
+
+The "Try it" page on GitHub Pages is the dashboard itself with no klein: a
+static copy of `klein/static/` playing a recorded session of the barista
+mock. [`scripts/make_demo.py`](../scripts/make_demo.py) builds it, and
+`.github/workflows/pages.yml` publishes it on every push to `main`.
+
+The generator runs the mock and the gateway in one process with no sockets
+and a made-up clock: the mock answers through `handle()` as the gateway's
+`link=`, the gateway's `clock=` and `broadcast=` take the clock and collect
+the frames, and `poll_status()` / `poll_blackboard()` are one poll each of
+its two pollers. A dashboard connects after 100 s (so the demo opens with
+history, a failed order in it) and what it is sent over the next 120 s is
+written, each frame with its time, to `stream.bin`
+(`klein.streaming.encode_stream`, which documents the format), without the
+10 Hz `status` frames a dashboard showing a recording never reads (95 % of
+the bytes). The clock, the robot's wall time and the session id are fixed,
+so two builds are the same bytes.
+
+In the page, `replay.js` fetches the stream by a relative URL (every path
+in `index.html` is relative, so the site works under `/klein-bt/`) and
+hands the frames over as they fall due. At the end it starts over as a
+restarted klein would: `opened()` again and the `rec` frame under a new
+session, so the mirror is replaced and a paused cursor goes live, the path
+a real gateway restart takes. Shifting the times to append each lap as a
+robot restart would mean rewriting every frame.

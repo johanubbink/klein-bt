@@ -71,7 +71,9 @@ The first run that needs t11 builds it (~4 s, cached in `tests/harness/.build/`)
   (in-process gateways and `FakeRobot`, `layout`, `random_records`,
   `.bb.jsonl` sidecars), `tests/harness/` (targets, probes, oracles, the
   debug-dump `Model`), `tests/make_vectors/` (vector scenarios) and
-  `tests/ui/__init__.py` (`DashboardCase`).
+  `tests/ui/__init__.py` (`DashboardCase`, and `RenderCase` for the checks on a
+  live mock: `test_render`, `test_canvas`, `test_blackboard_inspector`,
+  `test_outage`).
 - Don't loosen an oracle, widen a tolerance or add a skip to make a test pass
   without saying why in the commit. A check that is genuinely timing-bound
   is a measurement, not a test, and stays out of the suite.

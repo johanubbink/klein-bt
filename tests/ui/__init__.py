@@ -1,4 +1,8 @@
-"""The dashboard in a real browser. ``DashboardCase`` is the shared set-up."""
+"""The dashboard in a real browser. ``DashboardCase`` is the shared set-up,
+``RenderCase`` the one of the checks on a live mock and a fast-polling gateway
+(``test_render``, ``test_canvas``, ``test_blackboard_inspector``,
+``test_outage``)."""
+import contextlib
 import functools
 import unittest
 
@@ -496,3 +500,71 @@ class DashboardCase(unittest.TestCase):
     def frame(cls):
         """Wait until the page has painted its next frame."""
         cls.browser.next_frame()
+
+
+# Log the watched blackboard rows after every change the panel makes, in the
+# task that made it (a MutationObserver's callback runs before any animation
+# could end): [ms, key, text, marks (its data-mark, "changed" or "streaming",
+# and "fresh" while it fades), background, segment, the change time the row
+# was painted for].
+WATCH_MARKS = """() => {
+  if (window.__bbObserver) window.__bbObserver.disconnect();
+  window.__bbMarks = [];
+  window.__bbObserver = new MutationObserver(() => {
+    const rows = bbGroupEls.MainTree.rows, now = performance.now();
+    for (const key of ['tick', 'robot_position', 'mission_phase']) {
+      const r = rows[key];
+      if (!r) continue;
+      const marks = [r.row.dataset.mark, r.row.hasAttribute('data-fresh') && 'fresh'];
+      window.__bbMarks.push([now, key, r.value.textContent, marks.filter(Boolean),
+                                    getComputedStyle(r.row).backgroundColor,
+                                    recordingStore.recording?.segments.at(-1)?.id,
+                                    r.tChange, frameTrack.tLast]);
+    }
+  });
+  window.__bbObserver.observe(document.getElementById('bb-groups'), {
+    subtree: true, childList: true, characterData: true, attributes: true,
+    attributeFilter: ['class', 'data-mark'] });
+}"""
+
+
+def find_with_path(layout, uid, path=()):
+    """The layout node of ``uid`` and its ancestors, root first."""
+    if layout["uid"] == uid:
+        return layout, list(path)
+    for child in layout["children"]:
+        found = find_with_path(child, uid, (*path, layout))
+        if found:
+            return found
+    return None
+
+
+class RenderCase(DashboardCase):
+    """The live checks share one recording mock and gateway (``shared()``, fast
+    poll); the checks that need another set-up start their own."""
+
+    GATEWAY = {"poll_interval": 0.05, "debug": True}
+    VIEWPORT = (1680, 1000)     # the camera's 0.8 scale shows the whole CrossDoor tree
+    OPEN = None
+
+    def shared(self):
+        return contextlib.nullcontext(self.gw)
+
+    def _open(self, gw, source, unfold=True):
+        b = self.browser
+        b.base_url = gw.url
+        b.open(wait_nodes=1, unfold=unfold)
+        b.view("tree")                  # a test before may have left the Timeline view
+        b.wait_connected()
+        b.wait_for_status_frames(3)
+        b.page.wait_for_function(
+            f"window.kleinDebug().displaySource === '{source}'", timeout=10000)
+        return b
+
+    def _settled(self, b):
+        """Painted, with no camera move, card or link transition left."""
+        b.next_frame()
+        b.settle()
+
+    def card_uids(self):
+        return {n["uid"] for n in self.browser.nodes()}

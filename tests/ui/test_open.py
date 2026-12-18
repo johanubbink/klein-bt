@@ -298,7 +298,7 @@ class OpenFileTest(DashboardCase):
     def test_hovering_links_keys_and_cards(self):
         layout = self.segment.layout.tree
         self.browser.view("tree")           # the cards and the Blackboard panel
-        self.assert_hover_links(layout)     # folded: test_render's live one
+        self.assert_hover_links(layout)     # folded: test_blackboard_inspector's live one
 
     def test_opening_the_inspector_keeps_the_timeline(self):
         # The inspector docks at the map pane's right edge, under the search

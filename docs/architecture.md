@@ -768,6 +768,31 @@ Timeline view, a folded row) stands for the frontier inside it. Framing only
 zooms out. With nothing running, `F` frames the last frontier, so a finished
 tree shows where it ended; if nothing has run, `F` is `R`.
 
+## Module design
+
+The rules new code follows, in Python and in the dashboard:
+- **Deep modules, narrow interfaces.** A module hides real work behind a few
+  exports: a caller needs its header, not its body. A wrapper that only
+  passes calls on, an export only the module itself uses, and an internal a
+  caller has to know about are each a sign the line is in the wrong place.
+- **One job a module.** Its header's first clause says what that is. Code
+  goes into the module whose job it is; a module doing two jobs, or grown
+  well past its peers, is split along the seam between them, not by size.
+- **Pure logic in pure modules.** What can be decided without the DOM, a
+  socket or a clock lives in a module that has none (the headers say so),
+  takes its inputs as arguments, and is tested in milliseconds. The DOM and
+  socket modules stay thin around it.
+- **One direction.** `app.js` connects the feature modules through hooks;
+  they don't import each other; the pure models import nothing with a DOM.
+  In Python the gateway composes the link, the recorder and the routes the
+  same way.
+- **Add an interface last.** A new export, hook or option is added when a
+  second caller needs it, shaped by what the callers ask, not by what the
+  module happens to hold.
+
+A design that follows these is also the one that is cheap to test
+([testing.md](testing.md), "What a test is worth").
+
 ## Development
 
 [`klein/mock_robot.py`](../klein/mock_robot.py) (`klein-bt-mock`) is a fake

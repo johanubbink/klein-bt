@@ -45,12 +45,19 @@ Read every changed hunk, with enough context to judge it. In order:
 3. **Tests**: does each new or changed test fail without the change? Check
    that for **new or changed tests only**, by reverting the relevant code
    hunk briefly (mutation). Tests should extend existing tables and scenarios,
-   be named by behaviour, and not be duplicated by another test. Flag UI
+   be named by behaviour, and not be duplicated by another test. Judge each
+   one by `docs/testing.md`, "What a test is worth": what mistake does it
+   catch, does it test an interface or pin an implementation, is it at the
+   lowest tier that sees the behaviour, is it worth its seconds? Remove or
+   merge a test that restates the code or guards nothing, and say so; where
+   a test is awkward because the logic sits in a DOM module, move the logic
+   rather than keep the test. Flag UI
    tests or probes that couple to markup or styling (classes, structural
    selectors, exact pixels, copy text where a data hook would do) or that
    query the DOM outside `tests/harness/probes.py`; the fix is a `data-*`
    hook plus a probe method (`docs/testing.md`, "Writing UI tests").
-4. **Module design**, not only function complexity:
+4. **Module design**, not only function complexity (`docs/architecture.md`,
+   "Module design"):
    - **Placement:** new code lives in the module whose job it is, per
      `CLAUDE.md`'s Layout list. Pure, DOM-free logic goes into the pure
      modules (`view.js`, `recording.js`, `cursor.js`, `window.js`, `keys.js`,

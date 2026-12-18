@@ -212,6 +212,34 @@ Variables are accessors; a test can set `recordingSupport` or swap `render`,
 canvas's painter), and app.js uses the new one. A module's exports can't be
 swapped.
 
+### What a test is worth
+
+A test is there to let a change go in fast and to catch a real regression.
+One that does neither costs seconds on every run and a rewrite on every
+refactor.
+1. **Name the mistake it catches** before writing it: a bug someone could
+   plausibly make. It fails when that behaviour breaks, and only then.
+2. **Test a module at its interface:** what a caller or the reader of the
+   dashboard can observe, never how the module gets there. A refactor that
+   keeps the behaviour keeps every test green; a test that has to change
+   with one was pinning the implementation.
+3. **At the lowest tier that can see it:** logic in the unit tier and the
+   gjs vectors (milliseconds), one UI test for the wiring. The same check
+   isn't made again a tier up.
+4. **Hard to test is a design signal.** When a behaviour can't be reached
+   without a browser, a sleep or the module's internals, move the logic into
+   a pure module with a narrow interface ([architecture.md](architecture.md),
+   "Module design") and test that, instead of writing a clever test.
+5. **Ground truth over hand-picked asserts:** a scenario checked by an
+   oracle that shares no code with klein, or a table of cases, beats a
+   dozen single asserts on values copied from a run.
+6. **No tests that restate the code:** a constant equal to itself, a mock
+   that was called, a getter returning what was set, a test per function by
+   rote, a case another test already covers.
+7. **A test is worth its seconds.** A slow or flaky one is paid on every
+   run: make it fast, merge it into the scenario beside it, or delete it and
+   say why. Removing a test that guards nothing is a good change.
+
 ### Writing UI tests
 
 UI tests catch real problems without pinning today's markup, so the redesign

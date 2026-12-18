@@ -42,3 +42,4 @@ tests/ui/artifacts/
 !.claude/settings.json
 !.claude/agents/
 !.claude/hooks/
+!.claude/workflows/

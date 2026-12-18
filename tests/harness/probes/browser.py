@@ -519,8 +519,11 @@ class BrowserProbe:
             if modifier:
                 self.page.keyboard.up(modifier)
 
-    def drag(self, start, end, steps=10):
-        """Mouse-drag from ``(x, y)`` to ``(x, y)`` in viewport pixels."""
+    def drag(self, start, end, steps=2):
+        """Mouse-drag from ``(x, y)`` to ``(x, y)`` in viewport pixels, the
+        mouse down at the start and moved there in ``steps`` moves (by
+        default through the midpoint), as a hand drags; each move costs the
+        page a relayout."""
         mouse = self.page.mouse
         mouse.move(*start)
         mouse.down()

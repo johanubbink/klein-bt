@@ -11,6 +11,9 @@
      "args": [[[0, 11, 1]]], "expect": [4]},
     {"name": "KNOWN-BAD: a wrong ArrayBuffer", "call": "KleinSelfTest.bytesOf",
      "args": [[1, 2]], "expect": {"$bytes": [1, 3]}},
-    {"name": "KNOWN-BAD: no expect", "call": "KleinSelfTest.replay", "args": [[]]}
+    {"name": "KNOWN-BAD: no expect", "call": "KleinSelfTest.replay", "args": [[]]},
+    {"name": "saved", "call": "KleinSelfTest.applyTransition", "args": [{}, 3, 1], "save": "a"},
+    {"name": "KNOWN-BAD: an equal object is not the same", "call": "KleinSelfTest.applyTransition",
+     "args": [{}, 3, 1], "same": "a"}
   ]
 }

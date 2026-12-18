@@ -21,13 +21,14 @@ class JsRunnerSelfTest(unittest.TestCase):
     def test_known_bad_vectors_fail(self):
         code, out = run_js_vectors(JS_DIR / "selftest_bad_vectors.json")
         self.assertEqual(code, 1, out)
-        self.assertIn("# 1/7 passed", out)
+        self.assertIn("# 2/9 passed", out)
         self.assertIn('expected {"3":0}', out)          # wrong value
         self.assertIn("is not a function", out)          # unknown function
         self.assertIn('expected {}\n     got [[11,1]]', out)   # a Map is not {}
         self.assertIn('expected [4]\n     got [11]', out)       # a Set is its values
         self.assertIn('got {"$bytes":[1,2]}', out)      # an ArrayBuffer is its bytes
         self.assertIn('no "expect"', out)                 # a case that checks nothing
+        self.assertIn('not the same object as "a"', out)  # equal, but not the object
 
 
 class ReplayVectorsTest(unittest.TestCase):

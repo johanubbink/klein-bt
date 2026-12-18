@@ -744,7 +744,6 @@ Object.assign(window, {
 Object.defineProperties(window, {
     clock: { get: () => clock },
     selection: { get: () => selection.get() },
-    shape: { get: () => shape },
     rootNodeSnapshot: { get: () => KleinTree.hierarchy() },
     renderQueued: { get: () => renderQueued },
     boardPaints: { get: () => boardPaints },

@@ -19,15 +19,18 @@ OTHER["children"][0]["children"][0]["id"] = "m3"
 _NONE = object()
 
 
-def _call(name, fn, *args, save=None, expect=_NONE, get=None):
+def _call(name, fn, *args, save=None, expect=_NONE, get=None, same=None):
     """A case calling ``fn`` (a "$name" argument is a saved value), saving
     its result as ``save``; it expects ``expect``, or with ``get`` a second
-    case expects the saved shape's folded ids."""
+    case expects the saved shape's folded ids; with ``same`` the result is
+    that saved shape itself (nothing changed: no undo step)."""
     case = {"name": f"focus: {name}", "call": fn,
             "args": [{"$ref": a[1:]} if isinstance(a, str) and a.startswith("$") else a
                      for a in args]}
     if save:
         case["save"] = save
+    if same:
+        case["same"] = same
     if expect is not _NONE:
         case["expect"] = expect
     return [case] + ([{"name": f"focus: {name}: folded", "get": f"${save}.folded",
@@ -38,7 +41,8 @@ def _shape_cases():
     """A sequence on TREE: met with n5 and n7 folded (its first folds); n8
     folded inside folded n7, which a shape keeps; V opens what ran and folds
     the rest; reveal opens only the folds above a node; a leaf has no fold;
-    another tree met keeps this one's folds."""
+    another tree met keeps this one's folds. A transition that changes
+    nothing returns the very shape it was given."""
     return [
         *_call("empty", "Focus.empty", save="s0", get=[]),
         *_call("knows nothing", "Focus.knows", "$s0", TREE, expect=False),
@@ -46,25 +50,27 @@ def _shape_cases():
                get=["n5", "n7"]),
         *_call("knows the tree it met", "Focus.knows", "$s1", TREE, expect=True),
         *_call("met again: a node it names keeps its state", "Focus.meet", "$s1", TREE, ["n2"],
-               save="s1b", get=["n5", "n7"]),
+               save="s1b", get=["n5", "n7"], same="s1"),
         *_call("a fold inside a fold", "Focus.fold", "$s1", TREE, "n8", save="s2",
                get=["n5", "n7", "n8"]),
         *_call("a leaf has nothing to fold", "Focus.fold", "$s2", TREE, "n9", save="s2b",
-               get=["n5", "n7", "n8"]),
+               get=["n5", "n7", "n8"], same="s2"),
         *_call("a node of no tree has nothing to fold", "Focus.fold", "$s2", TREE, "n42",
-               save="s2c", get=["n5", "n7", "n8"]),
+               save="s2c", get=["n5", "n7", "n8"], same="s2"),
         *_call("V: what ran open, every other container folded", "Focus.whatRan", "$s2", TREE,
                [1, 5, 7, 8, 9], save="s3", get=["n2"]),
         *_call("V again changes nothing", "Focus.whatRan", "$s3", TREE, [1, 5, 7, 8, 9],
-               save="s3b", get=["n2"]),
+               save="s3b", get=["n2"], same="s3"),
         *_call("V with nothing ran folds the root too", "Focus.whatRan", "$s3", TREE, [],
                save="s3c", get=["n1", "n2", "n5", "n7", "n8"]),
         *_call("reveal opens the folds above a node", "Focus.reveal", "$s2", TREE, "n9",
                save="s4", get=[]),
         *_call("reveal under an open fold changes nothing", "Focus.reveal", "$s2", TREE, "n3",
-               save="s4b", get=["n5", "n7", "n8"]),
+               save="s4b", get=["n5", "n7", "n8"], same="s2"),
         *_call("reveal does not open the node itself", "Focus.reveal", "$s2", TREE, "n7",
                save="s4c", get=["n7", "n8"]),
+        *_call("unfold of open nodes changes nothing", "Focus.unfold", "$s2", ["n2", "n3"],
+               save="s5b", get=["n5", "n7", "n8"], same="s2"),
         *_call("unfold opens just those", "Focus.unfold", "$s2", ["n7", "n2"], save="s5",
                get=["n5", "n8"]),
         *_call("another tree met keeps this one's folds", "Focus.meet", "$s2", OTHER, ["m2"],

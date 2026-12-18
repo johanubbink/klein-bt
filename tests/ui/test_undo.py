@@ -6,7 +6,7 @@ clears it; in the search field Ctrl+Z is the field's. And across a robot's
 changing tree: looking at an older tree keeps the steps, a new tree drops
 them.
 """
-from tests.ui import TOGGLE_BOX, DashboardCase
+from tests.ui import FOLD, TOGGLE_BOX, DashboardCase
 
 # The uids of the drawn tree's folded nodes, those under a folded card
 # included, in tree order: the shown tree's, which every view draws.
@@ -39,7 +39,7 @@ class UndoTest(DashboardCase):
         return self.page.evaluate(FOLDS)
 
     def fold(self, uid):
-        self.page.evaluate("(u) => fold(KleinTree.nodeByUid(u).data.id)", uid)
+        self.page.evaluate(FOLD, uid)
         self.browser.next_frame()
 
     def press(self, key):
@@ -125,10 +125,10 @@ class UndoTest(DashboardCase):
         """In the search field Ctrl+Z undoes its typing, not a fold."""
         self.fold(INVERTER)
         folded = self.folds()
-        self.page.click("#find-input")
+        self.browser.click_control("search")
         self.page.keyboard.type("pick")
         self.press(UNDO)
-        self.assertNotEqual(self.page.input_value("#find-input"), "pick", "the field's undo")
+        self.assertNotEqual(self.browser.find()["query"], "pick", "the field's undo")
         self.assertEqual(self.folds(), folded, "no fold undone")
         self.press("Escape")
         self.press("Escape")

@@ -335,8 +335,9 @@ against it.
 modules as the browser does (no build step), each under the name the vectors
 give it (`"modules": {"KleinRecording": ".../recording.js", …}`, as app.js
 imports them), runs the JSON cases (`call` such as
-`"KleinRecording.stateAt"`, `args`, `expect`, and `save` + `$ref` for
-stateful objects; `{"$base64": "..."}` in `args` stands for those bytes as
+`"KleinRecording.stateAt"`, `args`, `expect`, `save` + `$ref` for
+stateful objects, and `same`: the result is that saved object itself;
+`{"$base64": "..."}` in `args` stands for those bytes as
 an `ArrayBuffer`), and exits 0 only if all pass. Those modules must not
 touch `document`, `window` or `d3`. Maps and Sets are compared by content,
 an `ArrayBuffer` as `{"$bytes": [...]}`,

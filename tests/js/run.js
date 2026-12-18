@@ -24,8 +24,9 @@
 // its place names a value the same way and reads it. "expect" is
 // compared as canonical JSON: object keys sorted, a Map as its entries sorted
 // by key, a Set as its sorted values, an ArrayBuffer as {"$bytes": [its
-// bytes]}. Every case needs an "expect", except a setup case that only
-// "save"s its result.
+// bytes]}. "same" names a saved value the result must be, the very object
+// (a call that changes nothing returns what it was given). Every case needs
+// an "expect" or a "same", except a setup case that only "save"s its result.
 //
 // The modules are the dashboard's own ES modules, imported as the browser
 // does (no build step), each once: one that imports another shares it, as in
@@ -118,12 +119,15 @@ async function main(argv) {
                 const [fn, self] = resolve(api, saved, c.call);
                 result = fn.apply(self, substitute(c.args || [], saved));
             }
-            if (!("expect" in c) && !c.save) {
+            if (!("expect" in c) && !("same" in c) && !c.save) {
                 ok = false;
                 why = "no \"expect\": the case checks nothing";
             } else if ("expect" in c && canonical(result) !== canonical(c.expect)) {
                 ok = false;
                 why = `expected ${canonical(c.expect)}\n     got ${canonical(result)}`;
+            } else if ("same" in c && result !== saved[c.same]) {
+                ok = false;
+                why = `not the same object as "${c.same}"`;
             }
         } catch (e) {
             ok = false;

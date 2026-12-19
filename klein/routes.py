@@ -5,8 +5,9 @@ server (docs/architecture.md, "Browser side: one port"). Before any
 WebSocket handshake, websockets hands each request to ``Routes.handle``,
 which answers it over HTTP, or lets ``/ws`` upgrade:
 
-* the dashboard: every .html, .css and .js file in ``static/`` at
-  ``/<name>`` (``/`` is ``/index.html``), read into memory once at startup;
+* the dashboard: every .html, .css and .js file under ``static/`` at its
+  path there (``/app.js``, ``/css/styles.css``; ``/`` is ``/index.html``),
+  read into memory once at startup;
 * while recording, the recorded tree runs as downloads: ``/log/runs``,
   ``/log.btlog?run=N``, ``/log.bb.jsonl?run=N``, and all of them in one
   ``/log.zip`` (the Save button);
@@ -39,8 +40,9 @@ from .recording import snapshot_run
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"    # the dashboard's files
 
-# Static files served over HTTP at "/<name>" ("/" is "/index.html"): every file
-# in static/ with one of these types, so a new script needs no list. The
+# Static files served over HTTP at their path under static/ ("/" is
+# "/index.html"): every file there with one of these types, so a new script
+# needs no list. Only those files are answered, so no path leaves static/. The
 # dashboard can't render without the page, D3 and app.js.
 CONTENT_TYPES = {
     ".html": "text/html; charset=utf-8",
@@ -250,12 +252,13 @@ class Routes:
         dashboard (the version can't tell: an editable install keeps it).
         """
         try:
-            files = sorted(f for f in self.static_dir.iterdir() if f.suffix in CONTENT_TYPES)
+            files = sorted(f for f in self.static_dir.rglob("*") if f.suffix in CONTENT_TYPES)
         except OSError:
             files = []
         for f in files:
             try:
-                self._static[f"/{f.name}"] = (f.read_bytes(), CONTENT_TYPES[f.suffix])
+                self._static[f"/{f.relative_to(self.static_dir).as_posix()}"] = (
+                    f.read_bytes(), CONTENT_TYPES[f.suffix])
             except OSError:
                 pass                        # unreadable: its route 404s
         self.build = build_id(self._static)

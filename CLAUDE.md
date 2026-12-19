@@ -86,11 +86,12 @@ the module's one-line summary, so write that clause to stand alone.
   - `words.js` — the dashboard's sentences about a recording, where format.js words one number.
 <!-- /gen:modules -->
 
-- `klein/static/styles.css` — the Dim and Crisp theme blocks (all UI colours
-  come from them) and the page's base; the components are in stylesheets by
-  area beside it (`rail.css`, `blackboard.css`, `canvas.css`, `find.css`,
-  `inspector.css`, `bar.css`, `timeline.css`, `motion.css`), linked by
-  `index.html` in that order, which is the cascade; `d3.v7.min.js` is vendored.
+- `klein/static/css/` — the stylesheets: `styles.css` holds the Dim and Crisp
+  theme blocks (all UI colours come from them) and the page's base; the
+  components are in stylesheets by area beside it (`rail.css`,
+  `blackboard.css`, `canvas.css`, `find.css`, `inspector.css`, `bar.css`,
+  `timeline.css`, `motion.css`), linked by `index.html` in that order, which
+  is the cascade. `klein/static/d3.v7.min.js` is vendored.
 - The DOM-free modules (their headers say so) are checked by gjs vectors
   (`tests/make_vectors/`); `groot2_protocol.py` is the one source of the
   wire format, shared by the gateway (decode) and the mock (encode).
@@ -123,7 +124,7 @@ the module's one-line summary, so write that clause to stand alone.
   `python scripts/check.py` lists the repo's hotspots.
 - Tests are few, real regression tests: extend an existing table or scenario
   before adding a class, and name tests by the behaviour they guard.
-- UI colours come from the theme blocks' tokens in `klein/static/styles.css`
+- UI colours come from the theme blocks' tokens in `klein/static/css/styles.css`
   (`docs/ui-rules.md` §2); never hard-code a hex, rgb or hsl value elsewhere.
   `scripts/check.py` lists them, and `--diff` fails on a new one.
 - Manual run without a robot: `klein-bt-mock --port 1777` in one shell,

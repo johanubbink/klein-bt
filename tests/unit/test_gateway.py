@@ -83,20 +83,22 @@ class StaticAssetsTest(unittest.TestCase):
             f'<meta name="klein-build" content="{self.build()[0]}">'.encode())
 
     def test_every_static_file_served(self):
-        # Every file in static/ is served at "/<name>" with its type, so a new
-        # script needs no list; the package ships the whole directory.
-        files = sorted(gateway.STATIC_DIR.iterdir())
-        self.assertGreaterEqual({f.name for f in files},
-                                {"index.html", "styles.css", "d3.v7.min.js", "app.js"})
-        for f in files:
-            with self.subTest(f.name):
-                r = self.request(f"/{f.name}")
+        # Every file in static/ and its css/ is served at its path there with
+        # its type, so a new script needs no list; the package ships both.
+        static = gateway.STATIC_DIR
+        files = sorted(f.relative_to(static).as_posix() for f in static.rglob("*") if f.is_file())
+        self.assertGreaterEqual(set(files),
+                                {"index.html", "css/styles.css", "d3.v7.min.js", "app.js"})
+        for name in files:
+            with self.subTest(name):
+                r = self.request(f"/{name}")
                 self.assertEqual(r.status_code, 200)
-                self.assertEqual(r.body, self.served_index() if f.name == "index.html"
-                                 else f.read_bytes())
-                self.assertEqual(r.headers["Content-Type"], routes.CONTENT_TYPES[f.suffix])
+                self.assertEqual(r.body, self.served_index() if name == "index.html"
+                                 else (static / name).read_bytes())
+                self.assertEqual(r.headers["Content-Type"],
+                                 routes.CONTENT_TYPES[Path(name).suffix])
         pyproject = (Path(__file__).resolve().parents[2] / "pyproject.toml").read_text()
-        self.assertIn('klein = ["static/*"]', pyproject)
+        self.assertIn('klein = ["static/*", "static/css/*"]', pyproject)
 
     def test_every_script_reference_resolves(self):
         # The page's <script src>s (relative: the page also works under a
@@ -120,8 +122,9 @@ class StaticAssetsTest(unittest.TestCase):
         # show as a broken layout.
         static = gateway.STATIC_DIR
         links = re.findall(r'<link[^>]*\shref="([^"]+\.css)"', (static / "index.html").read_text())
-        self.assertEqual(links[0], "styles.css")
-        self.assertEqual(sorted(links), sorted(f.name for f in static.glob("*.css")))
+        self.assertEqual(links[0], "css/styles.css")
+        self.assertEqual(sorted(links), sorted(f.relative_to(static).as_posix()
+                                               for f in static.rglob("*.css")))
 
     def test_routes(self):
         self.assertIsNone(self.request("/ws"))          # deferred to the upgrade
@@ -131,6 +134,8 @@ class StaticAssetsTest(unittest.TestCase):
             ("root serves index", "/", 200, index),
             ("query string stripped", "/index.html?v=2", 200, index),
             ("unknown path", "/nope", 404, b"not found"),
+            ("a path out of a folder", "/css/../index.html", 404, b"not found"),
+            ("a path out of static/", "/../routes.py", 404, b"not found"),
             ("ping", "/ping", 200, f"klein {self.build()[0]}".encode()),
         ]
         for label, path, status, body in cases:
@@ -152,7 +157,7 @@ class StaticAssetsTest(unittest.TestCase):
             same = Routes(copy)
             same.load()
             self.assertEqual(self.build(same)[0], build)
-            css = copy / "styles.css"
+            css = copy / "css" / "styles.css"
             edits = [("a same-length edit", lambda b: b.swapcase()),
                      ("an appended line", lambda b: b + b"/* changed */\n")]
             for label, edit in edits:
@@ -202,7 +207,7 @@ class StaticAssetsTest(unittest.TestCase):
         with contextlib.redirect_stderr(err):
             empty.load()
         self.assertEqual(answer(empty, "/").body, routes.INDEX_FALLBACK)
-        for path in ("/styles.css", "/app.js", "/d3.v7.min.js"):
+        for path in ("/css/styles.css", "/app.js", "/d3.v7.min.js"):
             with self.subTest(path):
                 self.assertEqual(answer(empty, path).status_code, 404)
         # Both render-critical assets are reported missing.

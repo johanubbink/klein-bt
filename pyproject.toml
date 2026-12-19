@@ -67,7 +67,7 @@ version = { attr = "klein.__version__" }
 
 [tool.setuptools.package-data]
 # Bundle the dashboard web assets (and the vendored D3) so they ship on pip install.
-klein = ["static/*"]
+klein = ["static/*", "static/css/*"]
 
 [tool.ruff]
 target-version = "py310"

@@ -38,7 +38,7 @@ from tests.harness.probes.gateway import GatewayProbe  # noqa: E402
 from tests.harness.targets import MockTarget                 # noqa: E402
 
 OUT = REPO_ROOT / "assets" / "klein-demo.gif"
-STYLES = REPO_ROOT / "klein" / "static" / "styles.css"
+STYLES = REPO_ROOT / "klein" / "static" / "css" / "styles.css"
 
 VIEWPORT = (1280, 800)       # the made-up browser window, outline included
 GIF_WIDTH = 1024             # ffmpeg scales the screenshots down to this

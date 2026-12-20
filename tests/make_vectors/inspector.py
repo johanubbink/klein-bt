@@ -174,6 +174,71 @@ def _facts_cases():
                      "expect": want} for what, values, want in kinds]
 
 
+def _sections_cases():
+    """The inspector's sections (sections.js) by hand: ``describe(world,
+    subject, width, only)`` for a node and a key with no recording shown
+    (each section's data in the panel's order, the activity hidden: null),
+    the root with no ports (no type, ports hidden), ``only`` picking
+    sections; and ``render`` escaping every robot-supplied string."""
+    goal = {"x": 1}
+    world = {"rec": None, "pos": None, "boards": {"MainTree": {"goal": goal}},
+             "status": {"4": {"status": "RUNNING", "from": None}}}
+    move = {"uid": 4, "name": "MoveTo", "type": "MoveBase", "category": "Action",
+            "ports": {"goal": "{goal}", "speed": "0.35"},
+            "bindings": [{"port": "goal", "dir": "in", "board": "MainTree", "key": "goal", "at": [[0, 1]]}]}
+    node = {"kind": "node", "data": move, "steps": [False, False],
+            "path": [{"uid": 0, "name": "Root"}, {"uid": 2, "name": "Fetch"}]}
+    root = {"kind": "node", "data": {"uid": 0, "name": "Root", "type": "Root", "ports": {}, "bindings": []},
+            "steps": [False, False], "path": []}
+    writer = {"uid": 4, "name": "MoveTo", "category": "Action", "type": "MoveBase"}
+    reader = {"uid": 7, "name": "Look", "category": "Condition", "type": "Look"}
+    key = {"kind": "key", "board": "MainTree", "key": "goal", "label": "MainTree", "steps": [True, False],
+           "writers": [writer], "readers": [reader]}
+    unset = {**key, "key": "pose", "writers": [], "readers": []}
+    table = [
+        ("a node", node, None, [
+            {"id": "where", "data": {"path": node["path"], "type": "MoveBase"}},
+            {"id": "activity", "data": None},
+            {"id": "ports", "data": {"ports": [{"port": "goal", "text": "{goal}", "value": '{"x":1}'},
+                                               {"port": "speed", "text": "0.35", "value": None}]}}]),
+        ("the root, named as its type, with no ports", root, None, [
+            {"id": "where", "data": {"path": [], "type": ""}},
+            {"id": "activity", "data": None}, {"id": "ports", "data": None}]),
+        ("a key, its writer running, its reader idle", key, None, [
+            {"id": "key", "data": {"value": '{"x":1}', "missing": False,
+                                   "detail": [[None, '{\n  "x": 1\n}']]}},
+            {"id": "activity", "data": None},
+            {"id": "links", "data": {"writers": [{**writer, "status": "RUNNING", "from": None}],
+                                     "readers": [{**reader, "status": "IDLE", "from": None}]}}]),
+        ("a key not set", unset, ["key"], [
+            {"id": "key", "data": {"value": "(not shown)", "missing": True, "detail": []}}]),
+        ("only the ports", node, ["ports"], [
+            {"id": "ports", "data": {"ports": [{"port": "goal", "text": "{goal}", "value": '{"x":1}'},
+                                               {"port": "speed", "text": "0.35", "value": None}]}}]),
+    ]
+    cases = [{"name": f"sections: {what}", "call": "KleinSections.describe",
+              "args": [world, subject, 0, *([only] if only else [])], "expect": want}
+             for what, subject, only, want in table]
+    marked = [
+        ("a path's names and a type", "node", "where",
+         {"path": [{"uid": 1, "name": "<b>"}, {"uid": 2, "name": "a&b"}], "type": '"T"'},
+         '<nav id="insp-path" aria-label="Path"><button type="button" data-uid="1">&lt;b&gt;</button>'
+         '<span class="insp-slash">/</span><button type="button" data-uid="2">a&amp;b</button></nav>'
+         '<span id="insp-type">&quot;T&quot;</span>'),
+        ("a port's name, value and text", "node", "ports",
+         {"ports": [{"port": "<p>", "text": "{<k>}", "value": "a<b"}]},
+         '<dl id="insp-port-list"><dt>&lt;p&gt;</dt><dd data-port="&lt;p&gt;" data-value="a&lt;b" '
+         'title="a&lt;b {&lt;k&gt;}"><span class="insp-value">a&lt;b</span> '
+         '<span class="insp-via">{&lt;k&gt;}</span></dd></dl>'),
+        ("a value and its detail", "key", "key",
+         {"value": "<b>", "missing": False, "detail": [["<l>", "x&y"], [None, "{\"<\": 1}"]]},
+         '<div id="insp-value">&lt;b&gt;</div><dl id="insp-detail"><dt>&lt;l&gt;</dt><dd>x&amp;y</dd>'
+         '<dd class="insp-block">{&quot;&lt;&quot;: 1}</dd></dl>'),
+    ]
+    return cases + [{"name": f"sections: render escapes {what}", "call": "KleinSections.render",
+                     "args": [kind, id_, data], "expect": want} for what, kind, id_, data, want in marked]
+
+
 def _node_activity_cases():
     """``nodeActivity(rec, pos, uid, t0, t1, maxRecords)``'s facts on
     ``build_named`` (eviction, a restart, a swap, duplicate timestamps), for
@@ -206,12 +271,13 @@ def _node_activity_cases():
 
 
 def inspector_vectors():
-    """The selection, the inspector's ports and facts, each a hand table;
-    a node's facts on a recording, against the harness Model."""
+    """The selection, the inspector's ports, facts and sections, each a
+    hand table; a node's facts on a recording, against the harness Model."""
     with mock.patch.object(recording, "CHUNK_SIZE", CHUNK_SIZE):
         activity = _node_activity_cases()
     return {"modules": {"KleinSelection": str(STATIC / "selection.js"),
                         "KleinRecording": str(STATIC / "recording.js"),
                         "KleinView": str(STATIC / "view.js"),
-                        "KleinFacts": str(STATIC / "facts.js")},
-            "cases": _selection_cases() + _port_value_cases() + _facts_cases() + activity}
+                        "KleinFacts": str(STATIC / "facts.js"),
+                        "KleinSections": str(STATIC / "sections.js")},
+            "cases": _selection_cases() + _port_value_cases() + _facts_cases() + _sections_cases() + activity}

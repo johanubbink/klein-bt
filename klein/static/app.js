@@ -19,7 +19,6 @@ import * as KleinRecording from "./recording.js";
 import * as KleinCursor from "./cursor.js";
 import * as KleinWindow from "./window.js";
 import * as KleinView from "./view.js";
-import * as KleinFacts from "./facts.js";
 import * as KleinUI from "./ui.js";
 import * as KleinFormat from "./format.js";
 import * as KleinRecorder from "./recorder.js";
@@ -729,25 +728,24 @@ function paintSearch(view) {
     KleinBlackboard.paintSearch(KleinFind.keyHits());
 }
 
-// What the inspector shows of the selection at a frame, or null; with a
-// recording shown, its activity over the window (KleinFacts' nodeActivity,
-// keyActivity).
+// What the inspector shows of the selection at a frame, or null: the
+// world its sections are computed from (the recording, the cursor's
+// position, the window, the boards and the state shown; KleinSections) and
+// the subject, as plain data, with whether it has a previous and a next
+// change.
 function inspected(sel, view) {
     const node = sel?.kind === "node" && KleinTree.nodeByUid(sel.uid);
     if (!node && sel?.kind !== "key") return null;
     const rec = shownRecording();
     const pos = view.source === "recording" ? view.pos : null;
     const { t0, t1 } = pos ? KleinWindow.get() : {};
-    const span = pos && { t0, t1, t: pos.t };
-    const subject = { boards: KleinView.boardsAt(view, frames),
-                      steps: KleinCursor.changeSteps(rec, sel, pos).map((target) => target !== null) };
-    if (node) {
-        return { ...subject, kind: "node", node, entry: view.status[sel.uid],
-                 activity: span && { ...span, ...KleinFacts.nodeActivity(rec, pos, sel.uid, t0, t1) } };
-    }
-    return { ...subject, kind: "key", board: sel.board, key: sel.key, status: view.status,
-             ...KleinBlackboard.keyInfo(sel.board, sel.key),
-             activity: span && { ...span, ...KleinFacts.keyActivity(rec, pos, sel.board, sel.key, t0, t1) } };
+    const world = { rec, pos, t0, t1, boards: KleinView.boardsAt(view, frames), status: view.status };
+    const steps = KleinCursor.changeSteps(rec, sel, pos).map((target) => target !== null);
+    const subject = node
+        ? { kind: "node", data: node.data, steps,
+            path: node.ancestors().slice(1).reverse().map((a) => ({ uid: a.data.uid, name: a.data.name })) }
+        : { kind: "key", board: sel.board, key: sel.key, steps, ...KleinBlackboard.keyInfo(sel.board, sel.key) };
+    return { world, subject };
 }
 
 // The board panel, for a new input, or for its marks to age out.

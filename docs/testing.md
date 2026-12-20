@@ -419,7 +419,10 @@ literal, a pointer resolved, missing, remapped to
 another board, `{=}`, a script; and the facts line (`KleinFacts.nodeFacts`,
 `keyFacts`, `keyKind`) for each lead, the ✓ ✕ counts and each strip kind,
 plus `nodeActivity` on a recording against the Model's `node_facts`
-(`tests/harness/model.py`, which the UI tests use too, with `key_facts`).
+(`tests/harness/model.py`, which the UI tests use too, with `key_facts`),
+and the inspector's sections (`KleinSections.describe`, `render`): each
+section's data for a node and a key, and every robot-supplied string
+escaped in the markup.
 The inspector's strips (`lanes.js` `nodeStrip`, `keyStrip`) are hand
 shapes beside the lanes' (`test_timeline_model`). The canvas's rules (`canvas_vectors`) are hand
 tables too: `KleinView.runningPath` (nothing running, one leaf, two branches,

@@ -5,7 +5,8 @@
 /* ------------------------------------------------------------------ */
 /* --inspector-width wide (which the camera keeps clear), a full-height
    column from the top strip (--insp-top) down to the bar, whatever it shows;
-   sections divided by --rule, no boxes. */
+   the header stays put and the body under it scrolls; sections divided by
+   --rule, no boxes. */
 body { --insp-top: 40px; }
 #inspector {
     position: absolute;
@@ -17,7 +18,7 @@ body { --insp-top: 40px; }
     z-index: 15;
     display: flex;
     flex-direction: column;
-    overflow-y: auto;
+    overflow: hidden;
     background: var(--panel-bg);
     border-top: 1px solid var(--rule);
     border-left: 1px solid var(--rule);
@@ -55,6 +56,7 @@ body { --insp-top: 40px; }
 .insp-space { flex: 1; }
 /* A node's Solo and Hide; a key has neither. */
 #inspector[data-kind="key"] :is(#insp-solo, #insp-hide) { display: none; }
+#insp-body { flex: 1; min-height: 0; overflow-y: auto; }
 #inspector section {
     display: flex;
     flex-direction: column;

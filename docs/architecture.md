@@ -570,7 +570,14 @@ everywhere on every render, and connects every view to one set of gestures.
   and scroll alone, folding nothing.
 - **The inspector** shows the selection; for a node its ports with the value
   each `{key}` holds at the moment shown, read through the node's binding, so
-  stepping to a failure shows what the node saw then.
+  stepping to a failure shows what the node saw then. It is built from one
+  table of sections per kind of subject (`sections.js`, pure): each section
+  computes plain data from the world app.js gives once per render (the
+  recording, the cursor, the window, the boards, the state) and the subject,
+  and writes its markup; `inspector.js` keeps the header and one `<section>`
+  per entry in a body that scrolls, repainting a section only when its data
+  changed. `facts.js` stays the raw analysis under it; the words are the
+  sections'.
 - **`[` and `]`** step the cursor, paused, to the selection's previous or
   next change in the shown segment. A node's change is a record that changed
   its state (an IDLE on an idle node changes nothing); the cursor pauses just

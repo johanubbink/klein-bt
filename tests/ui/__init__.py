@@ -384,8 +384,15 @@ class DashboardCase(unittest.TestCase):
         return v, lambda t: overview_x(v, t)
 
     def set_span(self, span):
-        """The Timeline's window ``span`` µs long, keeping its right edge."""
-        self.page.evaluate("(s) => { const w = KleinWindow.get(); if (w) KleinWindow.set(w.t1, s); }", span)
+        """The Timeline's window ``span`` µs long, keeping its right edge:
+        live and following, the head now, not the head at the last paint (a
+        record since would leave the window behind it, no longer following)."""
+        self.page.evaluate("""(s) => {
+          const w = KleinWindow.get();
+          if (!w) return;
+          const live = w.follow && clock.mode === 'live';
+          KleinWindow.set(live ? KleinCursor.headTime(shownRecording()) : w.t1, s);
+        }""", span)
 
     def overview(self, what=""):
         """The overview after the next frame (``BrowserProbe.overview``), its

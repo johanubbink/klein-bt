@@ -194,6 +194,14 @@ class BrowserProbe:
         self.page.evaluate("() => { if (clock.mode !== 'live') KleinBar.goLive(); }")
         self.page.wait_for_function("!document.body.classList.contains('viewing-past')")
 
+    def pause(self):
+        """Pause the cursor where it is (what Space does live), unless already
+        paused, then wait for the paint: the Timeline's window holds still,
+        so what a test reads from it stays where it was read."""
+        self.page.evaluate("() => { if (clock.mode === 'live') KleinBar.actions.playPause(); }")
+        self.page.wait_for_function("document.body.classList.contains('viewing-past')")
+        self.next_frame()
+
     def feed(self, frames):
         """Hand recording frames (``bytes`` binary, ``str`` JSON, as
         ``klein.streaming`` makes them) straight to the page's store, then

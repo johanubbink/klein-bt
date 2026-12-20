@@ -8,6 +8,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Development
 - The stylesheets move into `klein/static/css/`.
+- UI tests no longer flake under load: they pause before reading where to click, and wait for the Log to catch up live.
 
 ## [0.10.0] - 2026-12-18
 

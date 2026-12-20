@@ -173,7 +173,9 @@ class TimelineTest(DashboardCase):
         return box["y"] + box["height"] / 2
 
     def click_time(self, t):
-        """Press the ruler at robot time t (pausing there)."""
+        """Press the ruler at robot time t (pausing there). Paused first: a
+        live window moves on between reading its place and the click."""
+        self.browser.pause()
         self.page.mouse.click(self.x_of(t), self.ruler_y())
         self.frame()
 
@@ -350,8 +352,13 @@ class TimelineTest(DashboardCase):
                 found = [(r["uid"], (bar[0] + bar[1]) / 2, r["y"]) for r in b.timeline_shapes()
                          if r["uid"] not in (None, PICKLOCK) for bar in r["bars"] if bar[1] - bar[0] >= 8]
                 return found if any(f[0] in expandable and abs(f[1] - found[0][1]) > 20 for f in found) else []
+            # Each read paused, so the bars stay where they were read.
             deadline = time.monotonic() + 5
-            while not (bars := wide_bars()) and time.monotonic() < deadline:
+            while True:
+                b.pause()
+                if (bars := wide_bars()) or time.monotonic() > deadline:
+                    break
+                b.go_live()
                 self.page.wait_for_timeout(100)
             self.assertTrue(bars, f"no two bars of 8 px or more: {b.timeline_shapes()}")
             uid, x, y = bars[0]
@@ -480,7 +487,11 @@ class TimelineTest(DashboardCase):
         self.set_span(2_000_000)
         self.addCleanup(self.set_span, 30_000_000)
         self.frame()
-        live = self.page.evaluate(read)
+        # A record can arrive between a paint and the read (newer than the
+        # row marked, or past the window's end): read until a paint caught up.
+        deadline = time.monotonic() + 5
+        while (live := self.page.evaluate(read))["cursor"] != live["newest"] and time.monotonic() < deadline:
+            self.frame()
         self.assertEqual(live["clock"]["mode"], "live")
         self.assertEqual(live["cursor"], live["newest"], "live: the newest row is the cursor's")
         self.assertEqual(live["keys"][-1], live["newest"])
@@ -566,6 +577,7 @@ class TimelineTest(DashboardCase):
     def test_f_scrolls_the_timeline_to_the_running_rows(self):
         _model, runs = self.attempts()
         self.click_time((runs[2][0] + runs[2][1]) / 2)          # PickLock running
+        self.assertEqual(self.page.evaluate(f"kleinDebug().displayed['{PICKLOCK}']?.status"), "RUNNING")
         self.addCleanup(self.browser.short_timeline(120))               # its row out of view
         body = "document.getElementById('tl-panel')"
         self.page.evaluate(f"() => {{ {body}.scrollTop = 0; document.activeElement.blur(); }}")
@@ -582,13 +594,13 @@ class TimelineTest(DashboardCase):
         box = self.browser.timeline_row_box(PICKLOCK)
         self.assertGreater(box["scrolled"], 0)
         self.assertGreaterEqual(box["top"], box["below"] + ROW - 1, "under the sticky header")
-        self.assertLessEqual(box["bottom"], box["end"])
+        self.assertLessEqual(box["bottom"], box["end"] + 1)      # sub-pixel rounding, as at the top
         # In view already, though not at the top, a second F scrolls nothing
         # (rules §5.3).
         self.page.evaluate(f"() => {{ {body}.scrollTop -= 12; }}")
         self.frame()
         box = self.browser.timeline_row_box(PICKLOCK)
-        self.assertLessEqual(box["bottom"], box["end"])
+        self.assertLessEqual(box["bottom"], box["end"] + 1)
         self.page.keyboard.press("f")
         self.frame()
         self.assertEqual(self.browser.timeline_row_box(PICKLOCK)["scrolled"], box["scrolled"])
@@ -607,7 +619,7 @@ class TimelineTest(DashboardCase):
         self.assertNotIn(PICKLOCK, rows)
         box = self.browser.timeline_row_box(above)
         self.assertGreater(box["scrolled"], 0)
-        self.assertLessEqual(box["bottom"], box["end"])
+        self.assertLessEqual(box["bottom"], box["end"] + 1)
         self.assertEqual(self.browser.camera(), camera, "the hidden canvas's camera stays")
         # Hidden, F shows nothing: its pill's row stands for it, and the
         # map lights the edge into its pill.
@@ -623,7 +635,7 @@ class TimelineTest(DashboardCase):
         self.frame()
         box = self.browser.timeline_row_box(pill)
         self.assertGreater(box["scrolled"], 0)
-        self.assertLessEqual(box["bottom"], box["end"])
+        self.assertLessEqual(box["bottom"], box["end"] + 1)
         self.assertIn(pill, self.browser.treemap()["lit"], "the running path into the pill")
 
     def test_open_in_timeline_keeps_selection_and_cursor(self):

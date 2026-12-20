@@ -9,10 +9,9 @@ Without ``--url`` it builds the "Try it" demo (``scripts/make_demo.py``,
 the barista mock's recorded session) into a temporary directory and serves
 it; with one it opens that page (a running ``klein-bt``, say). Each state is
 a row of ``STATES``: a name and a few page actions, run on a fresh page
-(nothing stored but the theme and the horizontal layout, which shows the
-barista's wide tree larger) once its tree is drawn. Each is written as
-``<name>-dim.png`` and ``<name>-crisp.png``, at 1440 x 900 (or the width
-a state sets).
+(nothing stored but the theme, so the tree is in the default horizontal
+layout) once its tree is drawn. Each is written as ``<name>-dim.png`` and
+``<name>-crisp.png``, at 1440 x 900 (or the width a state sets).
 """
 import argparse
 import functools
@@ -30,7 +29,6 @@ from scripts.make_demo import build  # noqa: E402
 VIEWPORT = {"width": 1440, "height": 900}
 THEMES = {"dim": "dark", "crisp": "light"}      # file name: settings.js's klein.theme
 SETTLE_MS = 400                                 # a relayout's 250 ms, and the camera's
-LAYOUT = "horizontal"           # settings.js's klein.layout: the barista's cards read larger
 
 # The barista's nodes, by uid (klein/mock_barista.py).
 BREW, MILK, SERVE = 31, 44, 54
@@ -67,6 +65,7 @@ WIDE = [("select", PARSE_ORDER), ("drag", ("#insp-handle", -150))]
 MANY = VIEWS + [x for uid, name in ((BREW, "brew"), (MILK, "milk"), (SERVE, "serve")) for x in
                 [("click", "#focus-all"), ("select", uid), ("key", "h")] + save(f"Without {name}")]
 STATES = [
+    ("tree", []),                       # the dashboard as first opened
     ("pill", HIDE_TWO),
     ("pill-hover", HIDE_TWO + [("hover", PILL)]),
     ("solo", [("select", BREW), ("key", "s")]),
@@ -149,8 +148,7 @@ def shoot(browser, url, out, states):
     for name, actions in states:
         for suffix, theme in THEMES.items():
             context = browser.new_context(viewport=VIEWPORT, color_scheme=theme)
-            context.add_init_script(f"localStorage.setItem('klein.theme', '{theme}');"
-                                    f" localStorage.setItem('klein.layout', '{LAYOUT}');")
+            context.add_init_script(f"localStorage.setItem('klein.theme', '{theme}');")
             page = context.new_page()
             page.goto(url)
             page.wait_for_function("document.querySelectorAll('#canvas g.node').length > 0")

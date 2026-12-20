@@ -454,6 +454,7 @@ class PanelStorageTest(_PanelsCase):
             b.page.wait_for_function("document.getElementById('inspector').offsetWidth === 400")
         finally:
             b.page.set_viewport_size({"width": WIDTH, "height": HEIGHT})
+        b.page.wait_for_function("document.getElementById('inspector').offsetWidth === 560")
         drag(420)
         b.open(wait_nodes=13, unfold=True)
         b.select(PICKLOCK)
@@ -475,7 +476,7 @@ class PanelStorageTest(_PanelsCase):
 
     def test_storage_that_throws_leaves_the_default_panels(self):
         """Blocked storage: the panels at their defaults, the Tree view, the
-        vertical layout and the theme Auto, so a dark system shows Dim; each
+        horizontal layout and the theme Auto, so a dark system shows Dim; each
         still changes, unsaved."""
         b = self.browser.new_page(color_scheme="dark", init_script=(
             "Object.defineProperty(window, 'localStorage',"
@@ -484,7 +485,7 @@ class PanelStorageTest(_PanelsCase):
         try:
             b.open(wait_nodes=13)                   # CrossDoor as it opens: it fits, so unfolded
             self.assertEqual(b.page.evaluate(THEME), "dark")
-            self.assertEqual((b.shown_view(), b.tree_layout()), ("tree", "vertical"))
+            self.assertEqual((b.shown_view(), b.tree_layout()), ("tree", "horizontal"))
             for panel, p in PANELS.items():
                 with self.subTest(panel):
                     b.view(p["view"])                           # saving throws too
@@ -494,9 +495,35 @@ class PanelStorageTest(_PanelsCase):
                     self.assertEqual(b.panel_size(panel), p["double"])
             with self.subTest("settings"):
                 b.set_setting("theme", "light")
-                b.set_setting("layout", "horizontal")
+                b.set_setting("layout", "vertical")
                 self.assertEqual(b.page.evaluate(THEME), "light")
-                self.assertEqual(b.tree_layout(), "horizontal")
+                self.assertEqual(b.tree_layout(), "vertical")
+            errors = b.page_errors()
+        finally:
+            b.close()
+        self.assertEqual(errors, [])
+
+    def test_a_fresh_browser_grows_the_tree_rightward_and_a_stored_layout_wins(self):
+        """With no layout stored the tree grows left to right (the root's
+        first child right of it, not below) and the settings show
+        Horizontal; Vertical, once chosen, wins over the default on a reload."""
+        b = self.browser.new_page(layout=None)
+        b.base_url = self.gw.url
+
+        def grows():
+            root, child = b.page.evaluate("() => [rootNodeSnapshot.data.uid, rootNodeSnapshot.children[0].data.uid]")
+            r, c = b.card_box(root), b.card_box(child)
+            return "right" if c["left"] >= r["right"] else "down" if c["top"] >= r["bottom"] else None
+
+        try:
+            for stored, layout, way in ((None, "horizontal", "right"), ("vertical", "vertical", "down")):
+                with self.subTest(stored=stored):
+                    if stored:
+                        b.set_layout(stored)
+                    b.open()
+                    b.settle()
+                    self.assertEqual((b.setting("layout"), b.tree_layout(), grows()),
+                                     (layout, layout, way))
             errors = b.page_errors()
         finally:
             b.close()

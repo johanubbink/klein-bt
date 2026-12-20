@@ -621,8 +621,9 @@ canvas keeps measuring a tree drawn meanwhile and the Log keeps its scroll.
 ### The key sheet and the settings
 
 The key sheet is the only place that lists the keys and is built from
-`keys.js`'s table, so it cannot drift from them. The settings are Theme and
-Layout (the tree's orientation).
+`keys.js`'s table, so it cannot drift from them. The settings are Theme
+(Auto unless one is stored) and Layout (the tree's orientation, Horizontal
+unless one is stored).
 
 ### The recorder
 

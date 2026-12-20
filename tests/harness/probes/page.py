@@ -103,12 +103,12 @@ _READ_PILLS = """
 # The inspector as shown, or null while it is closed: what it shows
 # (data-kind "node" or "key"), its name (a node's, or a key's) and what
 # follows it ([text, tooltip]: a node's "#uid", a key's board and its full
-# path), ‹ and › enabled, Solo and Hide ([enabled, tooltip] each, a node's),
-# the other view's button ([view, tooltip]), its
-# box and whether its body shows all it holds (no scrolling inside); with a
-# recording shown, its strip (else null): its kind (data-kind "node",
-# "number", "enum", "object"), the window it spans (data-t0, data-t1), its
-# box, each shape ([data-shape, its data-status or data-value or null]),
+# path), ‹ and › enabled (false while there are none), Solo and Hide
+# ([enabled, tooltip] each, a node's), the other view's button ([view,
+# tooltip]), its box and whether its body shows all it holds (no scrolling
+# inside); with a recording shown, its strip (else null): its kind
+# (data-kind "node", "number", "enum", "object"), the window it spans
+# (data-t0, data-t1), its box, each shape ([data-shape, its data-status or data-value or null]),
 # whether a pin is current and the cursor's x (null when off it); and the
 # facts under it: the lead, and a node's [✓, ✕] counts (null when none
 # shown) or a key's count of changes. A node: its uid (data-uid), the words
@@ -124,11 +124,11 @@ _READ_INSPECTOR = """
   const id = (i) => document.getElementById(i);
   const uids = (i) => [...id(i).querySelectorAll("button[data-uid]")].map((b) => Number(b.dataset.uid));
   const strip = id("insp-strip"), counts = id("insp-counts"), on = !id("insp-activity").hidden;
-  const cursor = strip.querySelector("[data-shape=cursor]");
+  const cursor = strip?.querySelector("[data-shape=cursor]");
   const shown = {
     kind: p.dataset.kind, name: id("insp-name").textContent,
     sub: [id("insp-sub").textContent, id("insp-sub").title],
-    steps: [!id("insp-prev").disabled, !id("insp-next").disabled],
+    steps: ["insp-prev", "insp-next"].map((b) => Boolean(id(b)) && !id(b).disabled),
     shape: ["insp-solo", "insp-hide"].map((b) => [!id(b).disabled, id(b).title]),
     open: [id("insp-open").dataset.view, id("insp-open").title],
     box: p.getBoundingClientRect().toJSON(), fits: id("insp-body").scrollHeight <= id("insp-body").clientHeight,

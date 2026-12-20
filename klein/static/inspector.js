@@ -9,15 +9,16 @@
 // Tree 1" from the Timeline view) and ✕. Under it a body that scrolls, one
 // <section data-section> per section of the subject's kind (sections.js
 // decides and writes them): each hidden while its data is null, rewritten
-// only when its data changed. One listener serves every section's buttons
-// (data-uid selects a node, data-step steps, the strip's press moves the
-// cursor, onto a pin within reach).
+// only when its data changed, and then only where its markup differs (so
+// ‹ › stay the same buttons while the strip moves on). One listener serves
+// every section's buttons (data-uid selects a node, data-step steps, the
+// strip's press moves the cursor, onto a pin within reach).
 // app.js paints it on every render (show) and connects its hooks
 // (connect). See docs/architecture.md, "Selection".
 
 import * as KleinIcons from "./icons.js";
 import * as KleinSections from "./sections.js";
-import { blurOnClick } from "./ui.js";
+import { blurOnClick, setHTML } from "./ui.js";
 
 const PIN_REACH = 4;                // px: a press this close to a pin goes to its failure
 
@@ -56,13 +57,14 @@ body.addEventListener("click", (event) => {
 });
 blurOnClick(panel);
 
-// The strip's width, kept current by an observer on the strip drawn last
+// The strip's width, kept current by an observer on the strip shown
 // rather than read (a layout) on every render; a new width repaints what
 // was last shown.
 let stripWidth = 0;
 let last = null;
+let observed = null;                // the strip the observer watches
 const resized = new ResizeObserver(() => {
-    const w = body.querySelector("#insp-strip")?.clientWidth || 0;
+    const w = observed.clientWidth;
     if (w === stripWidth) return;
     stripWidth = w;
     if (last) show(last);
@@ -122,11 +124,11 @@ function paintSection(kind, id, data) {
     const key = JSON.stringify(data);
     if (data === null || key === sectionKeys.get(id)) return;
     sectionKeys.set(id, key);
-    el.innerHTML = KleinSections.render(kind, id, data);
+    setHTML(el, KleinSections.render(kind, id, data));
     const strip = el.querySelector("#insp-strip");
-    if (strip) {
+    if (strip && strip !== observed) {
         resized.disconnect();
-        resized.observe(strip);
+        resized.observe(observed = strip);
     }
 }
 

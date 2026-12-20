@@ -66,16 +66,23 @@ body { --insp-top: 40px; }
 }
 #inspector section:last-child { border-bottom: 0; }
 #insp-path { display: flex; flex-wrap: wrap; gap: 0 var(--sp-1); font-size: var(--fs-1); color: var(--text-muted); }
-#insp-path button {
+/* A link button: a path's ancestor or a port's {key}. */
+#insp-path button, .insp-key {
     padding: 0;
     border: 0;
     background: none;
     font: inherit;
     color: inherit;
+    text-align: start;
     cursor: pointer;
 }
-#insp-path button:hover { color: var(--text-main); text-decoration: underline; }
-#insp-path button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: var(--r-1); }
+#insp-path button:hover, .insp-key:hover { color: var(--text-main); text-decoration: underline; }
+#insp-path button:focus, .insp-key:focus { outline: none; }
+#insp-path button:focus-visible, .insp-key:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+    border-radius: var(--r-1);
+}
 .insp-slash { color: var(--text-faint); }
 #insp-type { color: var(--text-faint); font-family: var(--font-mono); font-size: var(--fs-1); }
 /* The activity strip (lanes.js's markup) over the shared window, ‹ › at
@@ -118,23 +125,12 @@ body { --insp-top: 40px; }
 .insp-ports + .insp-label { margin-top: var(--sp-1); }
 .insp-port { display: flex; flex-direction: column; min-width: 0; font-family: var(--font-mono); }
 .insp-port-name { font-size: var(--fs-1); line-height: 15px; color: var(--text-faint); overflow-wrap: anywhere; }
-.insp-key {
-    padding: 0;
-    border: 0;
-    background: none;
-    font: inherit;
-    color: var(--text-muted);
-    text-align: start;
-    cursor: pointer;
-}
-.insp-key:hover { color: var(--text-main); text-decoration: underline; }
-.insp-key:focus { outline: none; }
-.insp-key:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: var(--r-1); }
+.insp-key { color: var(--text-muted); }
 .insp-port-value { overflow-wrap: anywhere; }
 .insp-port-value.insp-literal { color: var(--text-muted); }
 .insp-port-value.insp-unset { color: var(--text-faint); }
-/* A key: its name and value mono, the value's fields as the ports are,
-   the board muted (the full path in its tooltip); its writers and readers
+/* A key: its name and value mono, the value's fields a grid of label
+   and text, the board muted (the full path in its tooltip); its writers and readers
    each a button with the node's glyph and name. */
 #insp-name.insp-mono { font-family: var(--font-mono); }
 #insp-value { font-family: var(--font-mono); overflow-wrap: anywhere; }

@@ -114,9 +114,10 @@ _READ_PILLS = """
 # shown) or a key's count of changes. A node: its uid (data-uid), the words
 # its status cap says, its path ([uid, name] per ancestor button), its type
 # (null when it is its name) and each port ([name, the value shown for it or
-# null, its value line's text, whether that line shows all it holds]). A key: its value as shown, the value's detail
-# ([label or null, text] per entry) and the uids of its writers and
-# readers, each a button, with the status each one's mark says.
+# null, its value line's text, whether that line shows all it holds]). A
+# key: its value as shown, the value's detail ([label or null, text] per
+# entry) and the uids of its writers and readers, each a button, with the
+# status each one's mark says.
 _READ_INSPECTOR = """
 () => {
   const p = document.getElementById("inspector");

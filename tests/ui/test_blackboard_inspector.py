@@ -44,6 +44,7 @@ class QuietBoardMock(MockTarget):
 
 
 LONG_NAME = "CloseGripperUntilTheForceSensorReportsAFirmHold"      # no break in it
+LONG_PARENT = "gripWithForceFeedbackUntilTheObjectIsHeldFirmlyOrTheTimeoutRunsOut"  # wider than the path
 LONG_KEY = "grip_force_newtons_measured_at_the_final_close"
 LONG_VALUE = ("closed on the mug at 4.2 N after three attempts; the left finger slipped twice "
               "before the force sensor settled within its band")
@@ -52,8 +53,8 @@ LONG_BOARD = "FetchItem::4/GraspItem::8"
 
 class LongNamesMock(MockTarget):
     """The nested tree, its CloseGripper (12, eight ancestors deep) renamed
-    LONG_NAME, its port pointing at LONG_KEY on its board, which holds
-    LONG_VALUE."""
+    LONG_NAME and its parent grip (11) LONG_PARENT, its port pointing at
+    LONG_KEY on its board, which holds LONG_VALUE."""
 
     def __init__(self):
         super().__init__(tree="nested")
@@ -66,7 +67,8 @@ class LongNamesMock(MockTarget):
                 f"    bb[{LONG_BOARD!r}][{LONG_KEY!r}] = {LONG_VALUE!r}\n"
                 "    return bb\n"
                 "xml = nested.xml.replace('name=\"CloseGripper\" object=\"{object}\"',"
-                f" 'name=\"{LONG_NAME}\" object=\"{{{LONG_KEY}}}\"')\n"
+                f" 'name=\"{LONG_NAME}\" object=\"{{{LONG_KEY}}}\"')"
+                f".replace('name=\"grip\"', 'name=\"{LONG_PARENT}\"')\n"
                 "m.NESTED = m.TREES['nested'] = nested._replace(xml=xml, blackboard=blackboard)\n"
                 "m.main()")
         argv = lambda port: [PYTHON, "-c", code, "--host", "127.0.0.1", "--port", str(port),
@@ -348,8 +350,8 @@ class BlackboardAndInspectorTest(RenderCase):
 
     def test_long_names_and_values_read_in_full(self):
         """At the inspector's 300 px, a long node name (one word, no break
-        in it), its eight-deep path and its port's long value read in full,
-        and so do a long key's name, its board on the line under it and its
+        in it), its eight-deep path (its parent's name as long) and its
+        port's long value read in full, and so do a long key's name, its board on the line under it and its
         value: nothing in the header or the sections (a key's writers and
         readers aside) is cut or wider than its box."""
         with LongNamesMock() as robot, GatewayProbe(robot.port, poll_interval=0.05) as gw:
@@ -358,8 +360,8 @@ class BlackboardAndInspectorTest(RenderCase):
                 b.select(12)
                 b.page.wait_for_function("document.querySelector('#insp-ports [data-value]')")
                 got = b.inspector()
-                self.assertEqual((got["name"], len(got["path"]), got["ports"][0][2]),
-                                 (LONG_NAME, 8, LONG_VALUE))
+                self.assertEqual((got["name"], got["path"][-1][1], len(got["path"]), got["ports"][0][2]),
+                                 (LONG_NAME, LONG_PARENT, 8, LONG_VALUE))
                 self.assertEqual(got["wide"], [], "a node: all of it in full")
                 b.screenshot(SHOTS, "inspector_long_node")
                 b.click_inspector_key("object")

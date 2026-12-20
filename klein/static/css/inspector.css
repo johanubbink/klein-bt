@@ -68,8 +68,9 @@ body { --insp-top: 40px; }
 }
 #inspector section:last-child { border-bottom: 0; }
 /* The path wraps between names (at the spaces round each "/"), inside one
-   only when it alone is too wide. */
-#insp-path { font-size: var(--fs-1); color: var(--text-muted); overflow-wrap: break-word; }
+   only when it alone is too wide: "anywhere", as each name is a button, an
+   inline-block, as wide as its longest word under "break-word". */
+#insp-path { font-size: var(--fs-1); color: var(--text-muted); overflow-wrap: anywhere; }
 /* A link button: a path's ancestor or a port's {key}. */
 #insp-path button, .insp-key {
     padding: 0;

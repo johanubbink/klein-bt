@@ -213,8 +213,10 @@ _READ_CONNECTION = """
   return { mode: box ? box.dataset.mode : null, detail: box ? box.title : null };
 }
 """
-# The bar's mode as a JS expression.
-MODE = "document.getElementById('tr-live').dataset.mode"
+# The bar's mode as a JS expression; undefined while a reloaded page is
+# still parsing, before the bar exists (a wait polls it then, and a throw
+# there is reported as a page error).
+MODE = "document.getElementById('tr-live')?.dataset.mode"
 # Whether the live box is a button (Go live, Go to end), as a JS expression.
 GO_SHOWN = "['go-live', 'go-end'].includes(document.getElementById('tr-live').dataset.state)"
 

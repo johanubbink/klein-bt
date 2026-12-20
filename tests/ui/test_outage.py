@@ -217,9 +217,10 @@ class OutageTest(RenderCase):
             b = self._open(gw, "recording")
             for args in ([], ["--record-buffer", "0"]):
                 with self.subTest(args=args):
-                    statuses = b.page.evaluate("() => __kleinProbe.types.status || 0")
                     gw.stop()
                     b.page.wait_for_function(f"{MODE} === 'offline'")
+                    # Counted once offline: a status frame after it is the new gateway's.
+                    statuses = b.page.evaluate("() => __kleinProbe.types.status || 0")
                     b.page.evaluate(pause)
                     b.next_frame()
                     self.assertEqual(b.page.evaluate("clock.mode"), "paused")

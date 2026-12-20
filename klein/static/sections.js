@@ -5,7 +5,8 @@
 // data-section> and repaints one only when its data changed. A node: where
 // (its path and type), activity (the strip over the shared window with ‹ ›
 // at its ends and the facts line under it; lanes.js, facts.js) and ports
-// (with the value each pointer reaches; view.js portValues). A key: key (its
+// (Inputs and Outputs, each port's {key} a button that selects the key, the
+// value each pointer reaches; view.js portValues). A key: key (its
 // value at the moment shown and the renderer's detail; renderers.js),
 // activity and links (its writers and readers, each a button with the
 // node's status mark). Every robot-supplied string goes through escapeHtml.
@@ -91,6 +92,25 @@ function nodeButtons(nodes) {
         + `${statusMark(n.status, n.from)}${catMark(n.category, n.type)}${esc(n.name)}</button>`).join("");
 }
 
+// A group of ports under its label, each on two lines: the port's name
+// (left out when it is its key's) and its {key}, a button that selects the
+// key; then its value, a literal muted, an unset pointer "Not set".
+function portGroup(label, ports) {
+    if (!ports) return "";
+    return `<span class="insp-label">${label}</span><div class="insp-ports">${ports.map((p) => {
+        const key = p.key === undefined ? ""
+            : `<button type="button" class="insp-key" data-board="${esc(p.board)}" data-key="${esc(p.key)}">`
+              + `{${esc(p.key)}}</button>`;
+        const name = p.port === p.key ? key : esc(p.port) + (key && ` ${key}`);
+        const at = `data-port="${esc(p.port)}"`;
+        let value;
+        if (p.key === undefined) value = `<div class="insp-port-value insp-literal" ${at}>${esc(p.literal)}</div>`;
+        else if (p.value === null) value = `<div class="insp-port-value insp-unset" ${at}>Not set</div>`;
+        else value = `<div class="insp-port-value" ${at} data-value="${esc(p.value)}">${esc(p.value)}</div>`;
+        return `<div class="insp-port"><div class="insp-port-name">${name}</div>${value}</div>`;
+    }).join("")}</div>`;
+}
+
 const NODE = [
     // The path, each ancestor a button that selects it, "/" between them;
     // the type when it differs from the name.
@@ -105,24 +125,22 @@ const NODE = [
             + `</nav><span id="insp-type"${type ? "" : " hidden"}>${esc(type)}</span>`,
     },
     activity,
-    // Each port: its name, then the value its pointer reaches (if set) and
-    // the port as written, faint, or the literal as written.
+    // The ports in two groups, Inputs (inout among them) and Outputs, a
+    // group with none left out: a pointer's {port, board, key, value} (the
+    // value its entry holds at the moment shown, null while unset), a
+    // literal's or a script's {port, literal}.
     {
         id: "ports",
         compute({ subject, boards }) {
-            const ports = portValues(subject.data, boards).map((p) => ({
-                port: p.port, text: p.text, value: p.has ? renderValue(p.value).summary : null,
-            }));
-            return ports.length ? { ports } : null;
+            const groups = {};
+            for (const p of portValues(subject.data, boards)) {
+                const shown = p.ref ? { port: p.port, ...p.ref, value: p.has ? renderValue(p.value).summary : null }
+                    : { port: p.port, literal: p.text };
+                (groups[p.dir === "out" ? "outputs" : "inputs"] ??= []).push(shown);
+            }
+            return groups.inputs || groups.outputs ? groups : null;
         },
-        render: ({ ports }) => `<dl id="insp-port-list">${ports.map(({ port, text, value }) => {
-            const shown = value === null ? ""
-                : ` data-value="${esc(value)}"`;
-            const reached = value === null ? "" : `<span class="insp-value">${esc(value)}</span> `;
-            return `<dt>${esc(port)}</dt><dd data-port="${esc(port)}"${shown} `
-                + `title="${esc(value === null ? text : `${value} ${text}`)}">${reached}`
-                + `<span class="${value === null ? "insp-text" : "insp-via"}">${esc(text)}</span></dd>`;
-        }).join("")}</dl>`,
+        render: ({ inputs, outputs }) => portGroup("Inputs", inputs) + portGroup("Outputs", outputs),
     },
 ];
 

@@ -6,6 +6,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+- The inspector shows a node's ports as Inputs and Outputs, each value in full; a port's `{key}` selects the key.
+
 ### Development
 - The stylesheets move into `klein/static/css/`.
 - The inspector is built from a table of sections (`sections.js`).

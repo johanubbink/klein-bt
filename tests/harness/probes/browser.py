@@ -609,6 +609,13 @@ class BrowserProbe:
         self.page.click(f'#insp-links button[data-uid="{int(uid)}"]')
         self.next_frame()
 
+    def click_inspector_key(self, port):
+        """Click the {key} of a node's port ``port`` in the inspector, and
+        wait for the frame that paints the selection."""
+        self.page.locator("#insp-ports .insp-port").filter(
+            has=self.page.locator(f'[data-port="{port}"]')).locator("button[data-key]").click()
+        self.next_frame()
+
     def click_inspector_open(self):
         """Click the inspector's other-view button (``inspector()["open"]``:
         the view it opens and its tooltip), and wait for the frame that

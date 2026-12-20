@@ -111,16 +111,28 @@ body { --insp-top: 40px; }
 #insp-lead { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #insp-counts { display: inline-flex; align-items: center; gap: 3px; flex: none; font-variant-numeric: tabular-nums; }
 .insp-count-gap { width: var(--sp-1); }
-#insp-port-list {
-    display: grid;
-    grid-template-columns: auto 1fr;
-    gap: 2px var(--sp-3);
-    margin: 0;
-    font-family: var(--font-mono);
+/* The ports, Inputs then Outputs: each on two mono lines, its name faint
+   with its {key} a button that selects the key, then its value in full,
+   wrapping, never cut (a literal muted, "Not set" faint). */
+.insp-ports { display: flex; flex-direction: column; gap: 6px; }
+.insp-ports + .insp-label { margin-top: var(--sp-1); }
+.insp-port { display: flex; flex-direction: column; min-width: 0; font-family: var(--font-mono); }
+.insp-port-name { font-size: var(--fs-1); line-height: 15px; color: var(--text-faint); overflow-wrap: anywhere; }
+.insp-key {
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: var(--text-muted);
+    text-align: start;
+    cursor: pointer;
 }
-#insp-port-list dt { color: var(--text-faint); }
-#insp-port-list dd { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.insp-via { color: var(--text-faint); }
+.insp-key:hover { color: var(--text-main); text-decoration: underline; }
+.insp-key:focus { outline: none; }
+.insp-key:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: var(--r-1); }
+.insp-port-value { overflow-wrap: anywhere; }
+.insp-port-value.insp-literal { color: var(--text-muted); }
+.insp-port-value.insp-unset { color: var(--text-faint); }
 /* A key: its name and value mono, the value's fields as the ports are,
    the board muted (the full path in its tooltip); its writers and readers
    each a button with the node's glyph and name. */

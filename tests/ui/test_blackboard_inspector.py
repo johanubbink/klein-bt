@@ -58,14 +58,15 @@ def _is_pointer(text):
 
 
 def _ports(node, summaries):
-    """The inspector's ports for ``node``: each as written, a pointer's
-    with the value its binding's entry holds in ``summaries`` (as the
-    panel prints it)."""
+    """The inspector's ports for ``node``, each shown in full: a pointer's
+    value line the value its binding's entry holds in ``summaries`` (as the
+    panel prints it) or "Not set", a literal's the port as written."""
     want = []
     for port, text in node.get("ports", {}).items():
         bound = next((x for x in node["bindings"] if x["port"] == port), None)
-        value = summaries.get(bound["board"], {}).get(bound["key"]) if bound and _is_pointer(text) else None
-        want.append([port, value, text if value is None else f"{value} {text}"])
+        pointer = bound and _is_pointer(text)
+        value = summaries.get(bound["board"], {}).get(bound["key"]) if pointer else None
+        want.append([port, value, value if value is not None else "Not set" if pointer else text, True])
     return want
 
 
@@ -197,10 +198,11 @@ class BlackboardAndInspectorTest(RenderCase):
         Fallback, the outermost, which also hides a reader (IsDoorClosed)
         and a writer (DoorClosed) of door_open. A hovered card folded by its
         toggle marks the keys it now hides too. Paused, each card with
-        ports, selected, lists them in the inspector as written, a
-        pointer's with the value its binding's entry holds at that moment
-        (the Model's, printed as the panel prints it); then keys are
-        selected (``_keys_in_the_inspector``)."""
+        ports, selected, lists them in the inspector in full, a pointer's
+        with the value its binding's entry holds at that moment (the
+        Model's, printed as the panel prints it), and a port's {key}
+        selects that key; then keys are selected
+        (``_keys_in_the_inspector``)."""
         with self.shared() as gw:
             b = self._open(gw, "recording")
             b.page.wait_for_function("bbGroupEls['DoorClosed::7']"
@@ -241,9 +243,15 @@ class BlackboardAndInspectorTest(RenderCase):
                     b.click_card(node["uid"])
                     self._settled(b)
                     want = _ports(node, summaries)
-                    resolved += sum(value is not None for _port, value, _text in want)
+                    resolved += sum(value is not None for _port, value, *_rest in want)
                     self.assertEqual(b.inspector()["ports"], want)
             self.assertGreaterEqual(resolved, 3, "pos, door_open and goal have values")
+            node = next(n for n in _nodes(layout) if n.get("ports", {}).get("goal") == "{goal}")
+            b.click_card(node["uid"])
+            b.click_inspector_key("goal")
+            self.assertEqual((b.selection(), b.inspector()["name"]),
+                             ({"kind": "key", "board": "MainTree", "key": "goal"}, "goal"),
+                             "a port's {key} selects the key")
             self._keys_in_the_inspector(b, gw, layout, seg, t)
         finally:
             b.clear_selection()

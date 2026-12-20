@@ -11,8 +11,9 @@
 // decides and writes them): each hidden while its data is null, rewritten
 // only when its data changed, and then only where its markup differs (so
 // ‹ › stay the same buttons while the strip moves on). One listener serves
-// every section's buttons (data-uid selects a node, data-step steps, the
-// strip's press moves the cursor, onto a pin within reach).
+// every section's buttons (data-uid selects a node, data-board / data-key a
+// key, data-step steps, the strip's press moves the cursor, onto a pin
+// within reach).
 // app.js paints it on every render (show) and connects its hooks
 // (connect). See docs/architecture.md, "Selection".
 
@@ -29,10 +30,10 @@ function width() {
     return parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--inspector-width"));
 }
 
-// app.js: select a node (a path, writer or reader button), clear the
-// selection (✕), step to the selection's previous (-1) or next (+1)
-// change, pause the cursor at a time (the strip), open a view and say which
-// view is shown, and solo or hide a node (its uid).
+// app.js: select a node (a path, writer or reader button) or a key (a
+// port's {key}), clear the selection (✕), step to the selection's previous
+// (-1) or next (+1) change, pause the cursor at a time (the strip), open a
+// view and say which view is shown, and solo or hide a node (its uid).
 let hooks = { select() {}, clearSelection() {}, step() {}, seekTo() {}, openView() {}, view: () => "tree",
               solo() {}, hide() {} };
 
@@ -53,6 +54,7 @@ for (const [action, button] of Object.entries(shapeButtons)) {
 body.addEventListener("click", (event) => {
     const button = event.target.closest("button");
     if (button?.dataset.uid) hooks.select({ kind: "node", uid: Number(button.dataset.uid) });
+    else if (button?.dataset.key) hooks.select({ kind: "key", board: button.dataset.board, key: button.dataset.key });
     else if (button?.dataset.step) hooks.step(Number(button.dataset.step));
 });
 blurOnClick(panel);

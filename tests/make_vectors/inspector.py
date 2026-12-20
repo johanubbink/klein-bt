@@ -64,10 +64,11 @@ def _port_value_cases():
     """``portValues(node, boards)``: each port as written, the entry a
     ``{key}`` pointer (or ``{=}``) reaches by the node's binding for that
     port (so a key remapped to another board reads that board), and its
-    value in ``boards`` when set. A literal, or a script naming keys, reaches
-    no one entry."""
-    def port(name, text, ref=None, value=None, has=False):
-        return {"port": name, "text": text, "ref": ref, "has": has, "value": value}
+    value in ``boards`` when set; its direction, the binding's (``in``,
+    ``out``, ``inout``). A literal, or a script naming keys, reaches no one
+    entry and is an input."""
+    def port(name, text, ref=None, value=None, has=False, dir="in"):
+        return {"port": name, "text": text, "ref": ref, "has": has, "value": value, "dir": dir}
 
     def bound(name, board, key, dir="in"):
         return {"port": name, "dir": dir, "board": board, "key": key, "at": [[0, 1]]}
@@ -91,13 +92,15 @@ def _port_value_cases():
          [port("object", "{item}", item, "mug", True)]),
         ("{=} names the port's own key, set to null", {"pos": "{=}"},
          [bound("pos", "MainTree", "pos", "out")], boards,
-         [port("pos", "{=}", {"board": "MainTree", "key": "pos"}, None, True)]),
+         [port("pos", "{=}", {"board": "MainTree", "key": "pos"}, None, True, "out")]),
         ("a bare = names the port's own key too", {"pos": "="},
          [bound("pos", "MainTree", "pos", "out")], boards,
-         [port("pos", "=", {"board": "MainTree", "key": "pos"}, None, True)]),
+         [port("pos", "=", {"board": "MainTree", "key": "pos"}, None, True, "out")]),
         ("a script reaches no one entry", {"_onSuccess": "held:=true"},
          [bound("_onSuccess", "MainTree", "held", "out")], boards,
          [port("_onSuccess", "held:=true")]),
+        ("an inout pointer", {"goal": "{goal}"}, [bound("goal", "MainTree", "goal", "inout")],
+         boards, [port("goal", "{goal}", goal, {"x": 1}, True, "inout")]),
         ("in the order written", {"goal": "{goal}", "speed": "0.35"},
          [bound("goal", "MainTree", "goal")], boards,
          [port("goal", "{goal}", goal, {"x": 1}, True), port("speed", "0.35")]),
@@ -178,14 +181,18 @@ def _sections_cases():
     """The inspector's sections (sections.js) by hand: ``describe(world,
     subject, width, only)`` for a node and a key with no recording shown
     (each section's data in the panel's order, the activity hidden: null),
-    the root with no ports (no type, ports hidden), ``only`` picking
-    sections; and ``render`` escaping every robot-supplied string."""
+    the root with no ports (no type, ports hidden), a node's ports grouped
+    into inputs (inout among them) and outputs, a group with none left out,
+    ``only`` picking sections; and ``render`` escaping every robot-supplied
+    string, a port named as its key showing the key alone."""
     goal = {"x": 1}
-    world = {"rec": None, "pos": None, "boards": {"MainTree": {"goal": goal}},
+    world = {"rec": None, "pos": None, "boards": {"MainTree": {"goal": goal, "plan": "p1"}},
              "status": {"4": {"status": "RUNNING", "from": None}}}
     move = {"uid": 4, "name": "MoveTo", "type": "MoveBase", "category": "Action",
-            "ports": {"goal": "{goal}", "speed": "0.35"},
-            "bindings": [{"port": "goal", "dir": "in", "board": "MainTree", "key": "goal", "at": [[0, 1]]}]}
+            "ports": {"goal": "{goal}", "speed": "0.35", "path": "{plan}", "pose": "{pose}"},
+            "bindings": [{"port": p, "dir": d, "board": "MainTree", "key": k, "at": [[0, 1]]}
+                         for p, d, k in (("goal", "in", "goal"), ("path", "out", "plan"),
+                                         ("pose", "inout", "pose"))]}
     node = {"kind": "node", "data": move, "steps": [False, False],
             "path": [{"uid": 0, "name": "Root"}, {"uid": 2, "name": "Fetch"}]}
     root = {"kind": "node", "data": {"uid": 0, "name": "Root", "type": "Root", "ports": {}, "bindings": []},
@@ -195,12 +202,17 @@ def _sections_cases():
     key = {"kind": "key", "board": "MainTree", "key": "goal", "label": "MainTree", "steps": [True, False],
            "writers": [writer], "readers": [reader]}
     unset = {**key, "key": "pose", "writers": [], "readers": []}
+    look = {"kind": "node", "data": {**move, "ports": {"speed": "0.35"}, "bindings": []},
+            "steps": [False, False], "path": []}
+    inputs = [{"port": "goal", "board": "MainTree", "key": "goal", "value": '{"x":1}'},
+              {"port": "speed", "literal": "0.35"},
+              {"port": "pose", "board": "MainTree", "key": "pose", "value": None}]
+    ports = {"inputs": inputs, "outputs": [{"port": "path", "board": "MainTree", "key": "plan", "value": "p1"}]}
     table = [
         ("a node", node, None, [
             {"id": "where", "data": {"path": node["path"], "type": "MoveBase"}},
             {"id": "activity", "data": None},
-            {"id": "ports", "data": {"ports": [{"port": "goal", "text": "{goal}", "value": '{"x":1}'},
-                                               {"port": "speed", "text": "0.35", "value": None}]}}]),
+            {"id": "ports", "data": ports}]),
         ("the root, named as its type, with no ports", root, None, [
             {"id": "where", "data": {"path": [], "type": ""}},
             {"id": "activity", "data": None}, {"id": "ports", "data": None}]),
@@ -212,9 +224,8 @@ def _sections_cases():
                                      "readers": [{**reader, "status": "IDLE", "from": None}]}}]),
         ("a key not set", unset, ["key"], [
             {"id": "key", "data": {"value": "(not shown)", "missing": True, "detail": []}}]),
-        ("only the ports", node, ["ports"], [
-            {"id": "ports", "data": {"ports": [{"port": "goal", "text": "{goal}", "value": '{"x":1}'},
-                                               {"port": "speed", "text": "0.35", "value": None}]}}]),
+        ("only the ports, no outputs", look, ["ports"], [
+            {"id": "ports", "data": {"inputs": [{"port": "speed", "literal": "0.35"}]}}]),
     ]
     cases = [{"name": f"sections: {what}", "call": "KleinSections.describe",
               "args": [world, subject, 0, *([only] if only else [])], "expect": want}
@@ -225,11 +236,24 @@ def _sections_cases():
          '<nav id="insp-path" aria-label="Path"><button type="button" data-uid="1">&lt;b&gt;</button>'
          '<span class="insp-slash">/</span><button type="button" data-uid="2">a&amp;b</button></nav>'
          '<span id="insp-type">&quot;T&quot;</span>'),
-        ("a port's name, value and text", "node", "ports",
-         {"ports": [{"port": "<p>", "text": "{<k>}", "value": "a<b"}]},
-         '<dl id="insp-port-list"><dt>&lt;p&gt;</dt><dd data-port="&lt;p&gt;" data-value="a&lt;b" '
-         'title="a&lt;b {&lt;k&gt;}"><span class="insp-value">a&lt;b</span> '
-         '<span class="insp-via">{&lt;k&gt;}</span></dd></dl>'),
+        ("ports: a name, a key, a value, unset, a literal; one named as its key", "node", "ports",
+         {"inputs": [{"port": "<p>", "board": "<b>", "key": "<k>", "value": "a<b"},
+                     {"port": "<k>", "board": "B", "key": "<k>", "value": None},
+                     {"port": "s", "literal": "x&y"}],
+          "outputs": [{"port": "o", "board": "B", "key": "o", "value": "1"}]},
+         '<span class="insp-label">Inputs</span><div class="insp-ports">'
+         '<div class="insp-port"><div class="insp-port-name">&lt;p&gt; <button type="button" class="insp-key" '
+         'data-board="&lt;b&gt;" data-key="&lt;k&gt;">{&lt;k&gt;}</button></div>'
+         '<div class="insp-port-value" data-port="&lt;p&gt;" data-value="a&lt;b">a&lt;b</div></div>'
+         '<div class="insp-port"><div class="insp-port-name"><button type="button" class="insp-key" '
+         'data-board="B" data-key="&lt;k&gt;">{&lt;k&gt;}</button></div>'
+         '<div class="insp-port-value insp-unset" data-port="&lt;k&gt;">Not set</div></div>'
+         '<div class="insp-port"><div class="insp-port-name">s</div>'
+         '<div class="insp-port-value insp-literal" data-port="s">x&amp;y</div></div></div>'
+         '<span class="insp-label">Outputs</span><div class="insp-ports">'
+         '<div class="insp-port"><div class="insp-port-name"><button type="button" class="insp-key" '
+         'data-board="B" data-key="o">{o}</button></div>'
+         '<div class="insp-port-value" data-port="o" data-value="1">1</div></div></div>'),
         ("a value and its detail", "key", "key",
          {"value": "<b>", "missing": False, "detail": [["<l>", "x&y"], [None, "{\"<\": 1}"]]},
          '<div id="insp-value">&lt;b&gt;</div><dl id="insp-detail"><dt>&lt;l&gt;</dt><dd>x&amp;y</dd>'

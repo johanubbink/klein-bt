@@ -76,14 +76,6 @@ class LongNamesMock(MockTarget):
         self.xml = launch(self, argv, pick_port, ready=_ready_robot(self))
 
 
-# The inspector's ‹ ›, and its strip, remembered; whether ‹ › are still
-# those buttons.
-_MARK_STEPS = ("() => { window.marked = {steps: ['insp-prev', 'insp-next'].map((i) => document.getElementById(i)),"
-               " strip: document.getElementById('insp-strip')}; }")
-_SAME_STEPS = ("() => ['insp-prev', 'insp-next'].every((i, k) =>"
-               " document.getElementById(i) === window.marked.steps[k])")
-
-
 def _nodes(layout):
     """Every node of a layout, in tree order."""
     yield layout
@@ -398,10 +390,7 @@ class BlackboardAndInspectorTest(RenderCase):
         with self.shared() as gw:
             b = self._open(gw, "recording")
             b.select(11)
-            b.page.wait_for_selector("#insp-strip")
-            b.page.evaluate(_MARK_STEPS)
-            b.page.wait_for_function("document.getElementById('insp-strip') !== window.marked.strip")
-            self.assertTrue(b.page.evaluate(_SAME_STEPS), "‹ › kept while the strip repainted")
+            self.assertTrue(b.inspector_steps_kept(), "‹ › kept while the strip repainted")
             # A whole lap: the Sequence (1) has finished and gone idle.
             b.page.wait_for_function("kleinDebug().stateAtHead['1']?.from", timeout=30000)
             b.page.mouse.move(5, 5)

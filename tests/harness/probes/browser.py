@@ -11,9 +11,10 @@ import unittest
 from urllib.parse import urlsplit
 
 from tests.harness.probes.page import (BOARDS, CARDS_SETTLED, FLAG, MODE, NEXT_FRAME, OVERVIEW, SCROLLBAR, SETTLED,
-                                       STRIPS, UNFOLD_ALL, ZOOM_BUTTONS, _CAPTURE_WS, _CARD_BOX, _FEED, _READ_BAR,
-                                       _READ_CARD_SEARCH, _READ_CONNECTION, _READ_INSPECTOR, _READ_NODES, _READ_PILLS,
-                                       _READ_RECORDER, _ROWS_IN_VIEW, _SUMMARIES, _TIMELINE_ROWS, _TIMELINE_SHAPES)
+                                       STRIPS, UNFOLD_ALL, ZOOM_BUTTONS, _CAPTURE_WS, _CARD_BOX, _FEED, _MARK_STEPS,
+                                       _READ_BAR, _READ_CARD_SEARCH, _READ_CONNECTION, _READ_INSPECTOR, _READ_NODES,
+                                       _READ_PILLS, _READ_RECORDER, _ROWS_IN_VIEW, _SAME_STEPS, _SUMMARIES,
+                                       _TIMELINE_ROWS, _TIMELINE_SHAPES)
 from tests.harness.targets import REPO_ROOT
 
 ARTIFACTS_DIR = REPO_ROOT / "tests" / "ui" / "artifacts"      # gitignored
@@ -646,6 +647,15 @@ class BrowserProbe:
         frame that paints the cursor where it went."""
         self.page.click("#insp-prev" if direction < 0 else "#insp-next")
         self.next_frame()
+
+    def inspector_steps_kept(self):
+        """Whether the inspector's ‹ › are still the same buttons once its
+        strip has been repainted (it waits for a new strip: live, the next
+        frame's)."""
+        self.page.wait_for_selector("#insp-strip")
+        self.page.evaluate(_MARK_STEPS)
+        self.page.wait_for_function("document.getElementById('insp-strip') !== window.marked.strip")
+        return self.page.evaluate(_SAME_STEPS)
 
     def wheel(self, at, dx=0, dy=0, modifier=None):
         """Turn the wheel by ``(dx, dy)`` with the pointer at ``at`` (``(x,

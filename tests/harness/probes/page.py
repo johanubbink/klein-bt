@@ -174,6 +174,13 @@ _READ_INSPECTOR = """
 # "changed"), the rows fading (data-fresh), the selected key ([board, key],
 # aria-current), the boards open (aria-expanded) and the empty line (null
 # while hidden). Also a part of other one-task reads.
+# The inspector's ‹ › and its strip, remembered; whether ‹ › are still
+# those buttons.
+_MARK_STEPS = ("() => { window.marked = {steps: ['insp-prev', 'insp-next'].map((i) => document.getElementById(i)),"
+               " strip: document.getElementById('insp-strip')}; }")
+_SAME_STEPS = ("() => ['insp-prev', 'insp-next'].every((i, k) =>"
+               " document.getElementById(i) === window.marked.steps[k])")
+
 BOARDS = """() => {
   const boards = {}, counts = {}, open = {}, marked = [];
   let selected = null;

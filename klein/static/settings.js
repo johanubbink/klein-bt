@@ -2,8 +2,9 @@
 // choices (docs/ui-rules.md §3, row 5): the theme (Auto, Light, Dark:
 // <html data-theme>, "klein.theme", which index.html's head script applies
 // before the first paint) and the tree's layout (Vertical, Horizontal:
-// "klein.layout", Horizontal unless one is stored). rail.js opens it (build); app.js reads the layout
-// (treeLayout) and connects a hook that lays the tree out (connect).
+// "klein.layout", Horizontal unless one is stored). rail.js opens it
+// (build); app.js reads the layout (treeLayout) and connects a hook that
+// lays the tree out (connect).
 // See docs/architecture.md, "The key sheet and the settings".
 
 import { el, stored, store } from "./ui.js";

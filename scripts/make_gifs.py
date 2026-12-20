@@ -109,7 +109,7 @@ class Film:
         self.dir = workdir
         self.shots = []                         # (time, path)
         self.pointer = (0, 0)
-        self.probe = BrowserProbe(url, viewport=VIEWPORT, layout=None)     # klein's default
+        self.probe = BrowserProbe(url, viewport=VIEWPORT, layout=None)    # the default layout
 
     def open(self):
         """Chrome on the wrapper page, once klein in it has drawn its tree."""

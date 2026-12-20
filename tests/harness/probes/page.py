@@ -105,8 +105,10 @@ _READ_PILLS = """
 # follows it ([text, tooltip]: a node's "#uid", a key's board and its full
 # path), ‹ and › enabled (false while there are none), Solo and Hide
 # ([enabled, tooltip] each, a node's), the other view's button ([view,
-# tooltip]), its box and whether its body shows all it holds (no scrolling
-# inside); with a recording shown, its strip (else null): its kind
+# tooltip]), its box, whether its body shows all it holds (no scrolling
+# inside) and what in it, the activity strip aside, is wider than its box
+# (cut, or spilling out: each one as "<its section or header> <its id, class
+# or tag>"); with a recording shown, its strip (else null): its kind
 # (data-kind "node", "number", "enum", "object"), the window it spans
 # (data-t0, data-t1), its box, each shape ([data-shape, its data-status or data-value or null]),
 # whether a pin is current and the cursor's x (null when off it); and the
@@ -133,6 +135,8 @@ _READ_INSPECTOR = """
     shape: ["insp-solo", "insp-hide"].map((b) => [!id(b).disabled, id(b).title]),
     open: [id("insp-open").dataset.view, id("insp-open").title],
     box: p.getBoundingClientRect().toJSON(), fits: id("insp-body").scrollHeight <= id("insp-body").clientHeight,
+    wide: [...p.querySelectorAll("*")].filter((e) => e.scrollWidth > e.clientWidth && !e.closest("#insp-activity"))
+      .map((e) => `${e.closest("section")?.dataset.section ?? "header"} ${e.id || e.getAttribute("class") || e.tagName}`),
     strip: on ? { kind: strip.dataset.kind, t0: Number(strip.dataset.t0), t1: Number(strip.dataset.t1),
                   box: strip.getBoundingClientRect().toJSON(),
                   shapes: [...strip.querySelectorAll("[data-shape]:not([data-shape=cursor])")]

@@ -49,6 +49,9 @@ FORMAT_TABLE = {
                     (999_950, "1.0M"), (3_500_000, "3.5M")],
     # Markup-safe text: the four characters HTML and its attributes care about.
     "escapeHtml": [('a<b> & "c"', "a&lt;b&gt; &amp; &quot;c&quot;"), ("plain 'x'", "plain 'x'"), (12, "12")],
+    # A name that may wrap: escaped, then a break after each _, / and ::.
+    "wrappableHtml": [("door_open<1>", "door_<wbr>open&lt;1&gt;"), ("Fetch::4/Grasp::8", "Fetch::<wbr>4/<wbr>Grasp::<wbr>8"),
+                      ("a:b", "a:b"), ("CloseGripper", "CloseGripper")],
 }
 
 

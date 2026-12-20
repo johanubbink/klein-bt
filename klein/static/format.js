@@ -12,7 +12,8 @@
 //   wall        wall-clock time of day, only ever in a tooltip: "10:28:06.7"
 //   abs         the same with the date: "10:28:06.7 · 2026-11-28"
 // and the Timeline's and the recorder's older words (formatWindow and the
-// rest, below), and escapeHtml for the markup they go into.
+// rest, below), and escapeHtml for the markup they go into (wrappableHtml
+// for a name that may wrap).
 // Pure: no DOM. Checked by gjs vectors (tests/make_vectors/, format_vectors).
 // See docs/architecture.md, "The bar and strips".
 
@@ -125,6 +126,12 @@ function escapeHtml(text) {
     return String(text).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 }
 
+// escapeHtml's text with a break opportunity (<wbr>) after each "_", "/"
+// and "::": where a long name wraps.
+function wrappableHtml(text) {
+    return escapeHtml(text).replace(/_|\/|::/g, "$&<wbr>");
+}
+
 function formatBytes(bytes) {
     if (bytes < 500) return "<1 kB";        // rounds to 0 kB: there is something
     if (bytes < 1e6) return `${Math.round(bytes / 1e3)} kB`;
@@ -134,5 +141,5 @@ function formatBytes(bytes) {
 
 export {
     elapsed, elapsedTick, logElapsed, since, dur, hms, wall, abs,
-    formatWindow, formatKept, formatCount, formatBytes, escapeHtml,
+    formatWindow, formatKept, formatCount, formatBytes, escapeHtml, wrappableHtml,
 };

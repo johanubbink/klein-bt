@@ -234,7 +234,7 @@ def _sections_cases():
         ("a path's names and a type", "node", "where",
          {"path": [{"uid": 1, "name": "<b>"}, {"uid": 2, "name": "a&b"}], "type": '"T"'},
          '<nav id="insp-path" aria-label="Path"><button type="button" data-uid="1">&lt;b&gt;</button>'
-         '<span class="insp-slash">/</span><button type="button" data-uid="2">a&amp;b</button></nav>'
+         ' <span class="insp-slash">/</span> <button type="button" data-uid="2">a&amp;b</button></nav>'
          '<span id="insp-type">&quot;T&quot;</span>'),
         ("ports: a name, a key, a value, unset, a literal; one named as its key", "node", "ports",
          {"inputs": [{"port": "<p>", "board": "<b>", "key": "<k>", "value": "a<b"},

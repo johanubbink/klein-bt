@@ -38,22 +38,24 @@ body { --insp-top: 40px; }
     font-size: var(--fs-2);
     font-weight: 600;
 }
-#insp-cap { display: flex; flex: none; }
-#insp-cap:empty { display: none; }
-#insp-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* After the name, faint: a node's #uid (never cut), a key's board (cut). */
-#insp-sub {
-    flex: 0 1 auto;
-    min-width: 24px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: var(--fs-1);
-    font-weight: 400;
-    color: var(--text-faint);
+/* The inspector's header grows to fit its name, the buttons at the top
+   right, centred on the name's first line; the name wraps (after a "_",
+   "/" or "::", inside a word only when the word alone is too wide). After
+   it, faint: a node's #uid; under it a key's board (its full path in the
+   tooltip). */
+#inspector > .panel-header {
+    height: auto;
+    min-height: var(--bar);
+    align-items: flex-start;
+    padding-top: var(--sp-1);
+    padding-bottom: var(--sp-1);
 }
-#insp-sub.insp-mono { flex: none; font-family: var(--font-mono); }
-.insp-space { flex: 1; }
+#insp-cap { display: flex; flex: none; padding-top: 5px; }
+#insp-cap:empty { display: none; }
+#insp-title { flex: 1; min-width: 0; padding: var(--sp-1) 0; line-height: 16px; overflow-wrap: break-word; }
+#insp-sub { font-size: var(--fs-1); font-weight: 400; color: var(--text-faint); }
+#insp-sub.insp-mono { margin-left: 6px; font-family: var(--font-mono); white-space: nowrap; }
+#inspector[data-kind="key"] #insp-sub { display: block; }
 /* A node's Solo and Hide; a key has neither. */
 #inspector[data-kind="key"] :is(#insp-solo, #insp-hide) { display: none; }
 #insp-body { flex: 1; min-height: 0; overflow-y: auto; }
@@ -65,7 +67,9 @@ body { --insp-top: 40px; }
     border-bottom: 1px solid var(--rule);
 }
 #inspector section:last-child { border-bottom: 0; }
-#insp-path { display: flex; flex-wrap: wrap; gap: 0 var(--sp-1); font-size: var(--fs-1); color: var(--text-muted); }
+/* The path wraps between names (at the spaces round each "/"), inside one
+   only when it alone is too wide. */
+#insp-path { font-size: var(--fs-1); color: var(--text-muted); overflow-wrap: break-word; }
 /* A link button: a path's ancestor or a port's {key}. */
 #insp-path button, .insp-key {
     padding: 0;

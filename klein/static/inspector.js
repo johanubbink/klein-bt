@@ -1,9 +1,10 @@
 // inspector.js — the inspector (docs/ui-rules.md §3, "Inspector"): a panel
 // on the right, from below the top strip down to the bar (in the Timeline
 // view docked at the map pane's right edge, down to the Timeline: timeline.css),
-// open only while a node or a key is selected (data-kind). Its header holds the
-// subject's status mark and name, faint after it a node's #uid or a key's
-// board (as the Blackboard panel names it, the full path in the tooltip),
+// open only while a node or a key is selected (data-kind). Its header, as tall
+// as it needs, holds the subject's status mark and name (wrapping after a "_",
+// "/" or "::"), faint after it a node's #uid, under it a key's board (as
+// the Blackboard panel names it, the full path in the tooltip),
 // a node's Solo and Hide (S and H; greyed on the root, "The whole tree"),
 // the other view's icon ("Open in Timeline 2" from the Tree view, "Open in
 // Tree 1" from the Timeline view) and ✕. Under it a body that scrolls, one
@@ -20,6 +21,7 @@
 import * as KleinIcons from "./icons.js";
 import * as KleinSections from "./sections.js";
 import { blurOnClick, setHTML } from "./ui.js";
+import { wrappableHtml } from "./format.js";
 
 const PIN_REACH = 4;                // px: a press this close to a pin goes to its failure
 
@@ -149,7 +151,7 @@ function paintHead(h) {
     if (key === headKey) return;
     headKey = key;
     paintOpen(h.other);
-    head.name.textContent = h.name;
+    head.name.innerHTML = wrappableHtml(h.name);
     head.name.title = h.name;
     head.sub.textContent = h.sub;
     const node = h.kind === "node";

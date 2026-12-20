@@ -112,15 +112,15 @@ function portGroup(label, ports) {
 }
 
 const NODE = [
-    // The path, each ancestor a button that selects it, "/" between them;
-    // the type when it differs from the name.
+    // The path, each ancestor a button that selects it, " / " between them
+    // (where a line breaks); the type when it differs from the name.
     {
         id: "where",
         compute: ({ subject: { data, path } }) => ({
             path, type: data.type && data.type !== data.name ? data.type : "",
         }),
         render: ({ path, type }) => `<nav id="insp-path" aria-label="Path">`
-            + path.map((a, i) => `${i ? `<span class="insp-slash">/</span>` : ""}`
+            + path.map((a, i) => `${i ? ` <span class="insp-slash">/</span> ` : ""}`
                 + `<button type="button" data-uid="${a.uid}">${esc(a.name)}</button>`).join("")
             + `</nav><span id="insp-type"${type ? "" : " hidden"}>${esc(type)}</span>`,
     },

@@ -570,7 +570,14 @@ everywhere on every render, and connects every view to one set of gestures.
   and scroll alone, folding nothing.
 - **The inspector** shows the selection; for a node its ports with the value
   each `{key}` holds at the moment shown, read through the node's binding, so
-  stepping to a failure shows what the node saw then.
+  stepping to a failure shows what the node saw then. It is built from one
+  table of sections per kind of subject (`sections.js`, pure): each section
+  computes plain data from the world app.js gives once per render (the
+  recording, the cursor, the window, the boards, the state) and the subject,
+  and writes its markup; `inspector.js` keeps the header and one `<section>`
+  per entry in a body that scrolls, repainting a section only when its data
+  changed. `facts.js` stays the raw analysis under it; the words are the
+  sections'.
 - **`[` and `]`** step the cursor, paused, to the selection's previous or
   next change in the shown segment. A node's change is a record that changed
   its state (an IDLE on an idle node changes nothing); the cursor pauses just
@@ -629,7 +636,11 @@ The Tree view's Blackboard panel (`blackboard.js`, its pane `splits.js`'s):
 a group per board, in tree order. Its width, `--sidebar-width`, also drives
 the banner stack and the past's edge in CSS, and the camera's viewport;
 folding it nudges the camera by half the change so the tree stays centred.
-The Timeline view's two splitters are the same `pane(...)` from `ui.js`.
+The inspector's left edge (`--inspector-width`, one width for both views)
+and the Timeline view's two splitters are the same `pane(...)` from
+`ui.js`; the inspector's width drives the zoom buttons and the tree map in
+CSS and the camera's viewport, and its strip repaints when it resizes. The
+Log's limit leaves the map pane 160 px of map beside it however wide it is.
 
 ## The bar and strips
 

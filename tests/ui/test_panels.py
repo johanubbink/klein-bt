@@ -1,5 +1,6 @@
-"""The resizable panels, the Tree view's sidebar (the Blackboard panel) and
-the Timeline view's two splitters (Log | map, top | Timeline), the camera
+"""The resizable panels, the Tree view's sidebar (the Blackboard panel), the
+inspector's left edge and the Timeline view's two splitters (Log | map, top
+| Timeline), the camera
 that frames the canvas beside the sidebar and above the bar, the settings,
 and the rail's recorder.
 
@@ -91,6 +92,24 @@ _PRESS_F = ("() => { window.dispatchEvent(new KeyboardEvent('keydown', {key: 'f'
             " return runningFrontier().map(n => n.data.uid); }")
 _PRESS_R = "() => window.dispatchEvent(new KeyboardEvent('keydown', {key: 'r'}))"
 _TRANSFORM = "() => document.querySelector('#canvas g.draw-group').getAttribute('transform')"
+# The inspector's width as the token says, its box, the zoom buttons' right
+# edge, the camera's visible viewport, the strip's width and where its cursor
+# line is painted in it (live, at its right end, placed in px: it moves only
+# when the strip repaints), and the tree map's edges (Timeline view).
+_INSPECTOR = """() => {
+  const strip = document.getElementById('insp-strip');
+  const cursor = strip?.querySelector('[data-shape=cursor]');
+  return {
+    token: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--inspector-width')),
+    insp: document.getElementById('inspector').getBoundingClientRect().toJSON(),
+    zoom: document.getElementById('zoom-buttons').getBoundingClientRect().right,
+    view: visibleViewport(),
+    strip: strip ? strip.clientWidth : 0,
+    painted: cursor ? cursor.getBoundingClientRect().right - strip.getBoundingClientRect().left : 0,
+    map: document.getElementById('tl-map').getBoundingClientRect().right,
+    mapLeft: document.getElementById('tl-map').getBoundingClientRect().left,
+  };
+}"""
 _RUNNING = "Object.values(window.kleinDebug().displayed).some(e => e.status === 'RUNNING')"
 
 
@@ -380,6 +399,64 @@ class PanelStorageTest(_PanelsCase):
         self.drag_to("top", 250)                    # dragging the folded top
         self.assertFalse(self.geometry()["collapsed"]["top"])   # opens it at that size
         self.assert_size("top", 250)
+
+    def test_the_inspector_resizes_from_its_left_edge(self):
+        """Dragging the inspector's left edge left widens it, within 260 px
+        and min(560 px, 40 % of the window); the zoom buttons, the camera and
+        the strip follow, the Timeline view's docked inspector and the map
+        beside it too, which keeps 160 px however wide the Log; the width
+        survives a reload, and a double-click on the edge sets it back to
+        300 px."""
+        b = self.browser
+        b.select(PICKLOCK)
+        b.page.wait_for_selector("#insp-strip")
+
+        def drag(size):
+            g = b.page.evaluate(_INSPECTOR)
+            y = (g["insp"]["top"] + g["insp"]["bottom"]) / 2
+            b.drag((g["insp"]["left"], y), (WIDTH - size, y))
+
+        def assert_width(expected, msg):
+            b.next_frame()
+            g = b.page.evaluate(_INSPECTOR)
+            for got in (g["token"], g["insp"]["width"], WIDTH - g["insp"]["left"],
+                        WIDTH - g["zoom"] - 8, WIDTH - g["view"]["left"] - g["view"]["width"]):
+                self.assertAlmostEqual(got, expected, delta=1, msg=f"{msg}: {g}")
+            return g
+
+        before = assert_width(300, "the default")
+        drag(450)
+        after = assert_width(450, "dragged wider")
+        self.assertAlmostEqual(after["strip"] - before["strip"], 150, delta=1, msg="the strip widens")
+        self.assertAlmostEqual(after["painted"] - before["painted"], 150, delta=2,
+                               msg="the strip is repainted at its new width")
+        drag(100)
+        assert_width(260, "the minimum")
+        drag(WIDTH - 50)
+        assert_width(560, "the maximum")
+        b.page.set_viewport_size({"width": 1000, "height": HEIGHT})
+        try:
+            b.page.wait_for_function("document.getElementById('inspector').offsetWidth === 400")
+        finally:
+            b.page.set_viewport_size({"width": WIDTH, "height": HEIGHT})
+        drag(420)
+        b.open(wait_nodes=13, unfold=True)
+        b.select(PICKLOCK)
+        assert_width(420, "after a reload")
+        b.view("timeline")
+        b.next_frame()
+        g = b.page.evaluate(_INSPECTOR)
+        self.assertAlmostEqual(g["insp"]["width"], 420, delta=1, msg="one width in both views")
+        self.assertAlmostEqual(g["map"], g["insp"]["left"], delta=1, msg="the map beside it")
+        self.drag_to("side", WIDTH)     # the Log's limit leaves 160 px of map beside the wider inspector
+        self.assert_size("side", WIDTH - 40 - 460 - 120, "the Log's limit with a wider inspector")
+        drag(450)
+        self.assert_size("side", WIDTH - 40 - 460 - 150, "the Log gives way to the inspector")
+        g = b.page.evaluate(_INSPECTOR)
+        self.assertAlmostEqual(g["insp"]["left"] - g["mapLeft"], 160, delta=1, msg="the map keeps 160 px")
+        b.view("tree")
+        b.page.dblclick("#insp-handle")
+        assert_width(300, "a double-click resets it")
 
     def test_storage_that_throws_leaves_the_default_panels(self):
         """Blocked storage: the panels at their defaults, the Tree view, the

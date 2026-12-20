@@ -43,6 +43,39 @@ class QuietBoardMock(MockTarget):
         self.quiet_path.touch()
 
 
+LONG_NAME = "CloseGripperUntilTheForceSensorReportsAFirmHold"      # no break in it
+LONG_PARENT = "gripWithForceFeedbackUntilTheObjectIsHeldFirmlyOrTheTimeoutRunsOut"  # wider than the path
+LONG_KEY = "grip_force_newtons_measured_at_the_final_close"
+LONG_VALUE = ("closed on the mug at 4.2 N after three attempts; the left finger slipped twice "
+              "before the force sensor settled within its band")
+LONG_BOARD = "FetchItem::4/GraspItem::8"
+
+
+class LongNamesMock(MockTarget):
+    """The nested tree, its CloseGripper (12, eight ancestors deep) renamed
+    LONG_NAME and its parent grip (11) LONG_PARENT, its port pointing at
+    LONG_KEY on its board, which holds LONG_VALUE."""
+
+    def __init__(self):
+        super().__init__(tree="nested")
+
+    def _start(self, pick_port):
+        code = ("from klein import mock_robot as m\n"
+                "nested = m.NESTED\n"
+                "def blackboard(tick):\n"
+                "    bb = m._nested_blackboard(tick)\n"
+                f"    bb[{LONG_BOARD!r}][{LONG_KEY!r}] = {LONG_VALUE!r}\n"
+                "    return bb\n"
+                "xml = nested.xml.replace('name=\"CloseGripper\" object=\"{object}\"',"
+                f" 'name=\"{LONG_NAME}\" object=\"{{{LONG_KEY}}}\"')"
+                f".replace('name=\"grip\"', 'name=\"{LONG_PARENT}\"')\n"
+                "m.NESTED = m.TREES['nested'] = nested._replace(xml=xml, blackboard=blackboard)\n"
+                "m.main()")
+        argv = lambda port: [PYTHON, "-c", code, "--host", "127.0.0.1", "--port", str(port),
+                             "--truth-log", str(self.truth_path), *self.args]
+        self.xml = launch(self, argv, pick_port, ready=_ready_robot(self))
+
+
 def _nodes(layout):
     """Every node of a layout, in tree order."""
     yield layout
@@ -58,14 +91,15 @@ def _is_pointer(text):
 
 
 def _ports(node, summaries):
-    """The inspector's ports for ``node``: each as written, a pointer's
-    with the value its binding's entry holds in ``summaries`` (as the
-    panel prints it)."""
+    """The inspector's ports for ``node``, each shown in full: a pointer's
+    value line the value its binding's entry holds in ``summaries`` (as the
+    panel prints it) or "Not set", a literal's the port as written."""
     want = []
     for port, text in node.get("ports", {}).items():
         bound = next((x for x in node["bindings"] if x["port"] == port), None)
-        value = summaries.get(bound["board"], {}).get(bound["key"]) if bound and _is_pointer(text) else None
-        want.append([port, value, text if value is None else f"{value} {text}"])
+        pointer = bound and _is_pointer(text)
+        value = summaries.get(bound["board"], {}).get(bound["key"]) if pointer else None
+        want.append([port, value, value if value is not None else "Not set" if pointer else text, True])
     return want
 
 
@@ -197,10 +231,11 @@ class BlackboardAndInspectorTest(RenderCase):
         Fallback, the outermost, which also hides a reader (IsDoorClosed)
         and a writer (DoorClosed) of door_open. A hovered card folded by its
         toggle marks the keys it now hides too. Paused, each card with
-        ports, selected, lists them in the inspector as written, a
-        pointer's with the value its binding's entry holds at that moment
-        (the Model's, printed as the panel prints it); then keys are
-        selected (``_keys_in_the_inspector``)."""
+        ports, selected, lists them in the inspector in full, a pointer's
+        with the value its binding's entry holds at that moment (the
+        Model's, printed as the panel prints it), and a port's {key}
+        selects that key; then keys are selected
+        (``_keys_in_the_inspector``)."""
         with self.shared() as gw:
             b = self._open(gw, "recording")
             b.page.wait_for_function("bbGroupEls['DoorClosed::7']"
@@ -241,9 +276,15 @@ class BlackboardAndInspectorTest(RenderCase):
                     b.click_card(node["uid"])
                     self._settled(b)
                     want = _ports(node, summaries)
-                    resolved += sum(value is not None for _port, value, _text in want)
+                    resolved += sum(value is not None for _port, value, *_rest in want)
                     self.assertEqual(b.inspector()["ports"], want)
             self.assertGreaterEqual(resolved, 3, "pos, door_open and goal have values")
+            node = next(n for n in _nodes(layout) if n.get("ports", {}).get("goal") == "{goal}")
+            b.click_card(node["uid"])
+            b.click_inspector_key("goal")
+            self.assertEqual((b.selection(), b.inspector()["name"]),
+                             ({"kind": "key", "board": "MainTree", "key": "goal"}, "goal"),
+                             "a port's {key} selects the key")
             self._keys_in_the_inspector(b, gw, layout, seg, t)
         finally:
             b.clear_selection()
@@ -307,6 +348,32 @@ class BlackboardAndInspectorTest(RenderCase):
         self.assertEqual((b.selection(), b.inspector(), b.blackboard()["selected"]),
                          (None, None, None), "Esc clears a key")
 
+    def test_long_names_and_values_read_in_full(self):
+        """At the inspector's 300 px, a long node name (one word, no break
+        in it), its eight-deep path (its parent's name as long) and its
+        port's long value read in full, and so do a long key's name, its
+        board on the line under it, its value and that node among its
+        links: nothing in the header or the sections is cut or wider than
+        its box."""
+        with LongNamesMock() as robot, GatewayProbe(robot.port, poll_interval=0.05) as gw:
+            b = self._open(gw, "recording")
+            try:
+                b.select(12)
+                b.page.wait_for_function("document.querySelector('#inspector [data-section=ports] [data-value]')")
+                got = b.inspector()
+                self.assertEqual((got["name"], got["path"][-1][1], len(got["path"]), got["ports"][0][2]),
+                                 (LONG_NAME, LONG_PARENT, 8, LONG_VALUE))
+                self.assertEqual(got["wide"], [], "a node: all of it in full")
+                b.screenshot(SHOTS, "inspector_long_node")
+                b.click_inspector_key("object")
+                got = b.inspector()
+                self.assertEqual((got["name"], got["sub"], got["value"], 12 in got["writers"] + got["readers"]),
+                                 (LONG_KEY, ["GraspItem", LONG_BOARD], LONG_VALUE, True))
+                self.assertEqual(got["wide"], [], "a key: all of it in full, its writers and readers too")
+                b.screenshot(SHOTS, "inspector_long_key")
+            finally:
+                b.clear_selection()
+
     # -- the inspector's activity ---------------------------------------- #
     def test_the_inspector_shows_activity_and_facts_at_the_cursor(self):
         """Paused, a node's strip is its Timeline row over the window with a
@@ -317,9 +384,13 @@ class BlackboardAndInspectorTest(RenderCase):
         changes. A key's strip is a sparkline (a number), labelled segments
         (a string) or change ticks (an object), its facts the Model's
         (``key_facts``) and its writers' and readers' marks what their cards
-        say. The panel stays a full-height column, and shows all it holds."""
+        say. The panel stays a full-height column, and shows all it holds.
+        Live, ‹ › stay the same buttons while the strip repaints under them
+        (a press on one is never lost to a rebuilt button)."""
         with self.shared() as gw:
             b = self._open(gw, "recording")
+            b.select(11)
+            self.assertTrue(b.inspector_steps_kept(), "‹ › kept while the strip repainted")
             # A whole lap: the Sequence (1) has finished and gone idle.
             b.page.wait_for_function("kleinDebug().stateAtHead['1']?.from", timeout=30000)
             b.page.mouse.move(5, 5)

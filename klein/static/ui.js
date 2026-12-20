@@ -58,9 +58,9 @@ function blurOnClick(el) {
 
 // A panel dragged to size on one edge and folded by its button, a
 // double-click on that edge or toggle(), remembered in localStorage: the
-// sidebar and the Timeline view's two splitters (splits.js). Its shown
-// size goes in a custom property on <html>, so whatever sits beside it
-// follows in CSS alone.
+// sidebar, the inspector and the Timeline view's two splitters
+// (splits.js). Its shown size goes in a custom property on <html>, so
+// whatever sits beside it follows in CSS alone.
 //   el, handle, button  the panel, its edge, its fold button (or none)
 //   key, sizeName       the storage key, holding {[sizeName]: px, collapsed}
 //   cssVar              the custom property
@@ -72,9 +72,11 @@ function blurOnClick(el) {
 //   onResize()          after every change of the shown size
 //   onFold(before)      after a fold or an unfold, with the size shown before
 //   double()            what a double-click on the edge does instead of
-//                       folding (the Log | map splitter halves)
-// Returns {shown(), collapsed(), toggle(), resize(px)}: resize opens it at
-// px, clamped, and remembers that.
+//                       folding (the Log | map splitter halves, the
+//                       inspector resets)
+// Returns {shown(), collapsed(), toggle(), resize(px), fit()}: resize opens
+// it at px, clamped, and remembers that; fit lays it out again when its
+// limits change other than with the window (the Log's, with the inspector).
 function pane({ el, handle, button = null, key, sizeName, cssVar, axis, grow, initial, clamp,
                 strip, labels = ["", ""], ariaLabel = false, onResize = () => {},
                 onFold = () => {}, double = null }) {
@@ -129,7 +131,7 @@ function pane({ el, handle, button = null, key, sizeName, cssVar, axis, grow, in
     window.addEventListener("resize", apply);   // the limits follow the window
     apply();
     return {
-        shown, collapsed: () => collapsed, toggle,
+        shown, collapsed: () => collapsed, toggle, fit: apply,
         resize: (px) => {
             resize(px);
             save();

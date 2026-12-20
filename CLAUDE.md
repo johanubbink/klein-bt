@@ -72,6 +72,7 @@ the module's one-line summary, so write that clause to stand alone.
   - `rows.js` — the Timeline's rows (timeline.js paints their tracks).
   - `scrollbar.js` — the long strip's scrollbar, in the 8 px under the bar's overview strip.
   - `search.js` — what a query finds: klein's own fuzzy matcher.
+  - `sections.js` — the inspector's sections, decided and written without the DOM.
   - `selection.js` — the one selection the dashboard shares.
   - `settings.js` — the settings, the rail's popover with the reader's two choices.
   - `splits.js` — the dashboard's splitters, each a pane.

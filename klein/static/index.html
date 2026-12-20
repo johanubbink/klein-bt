@@ -184,17 +184,18 @@
     <!-- The inspector (inspector.js): the selected node or key, on the
          right below the top strip, down to the bar (in the Timeline view
          down to the Timeline, and hidden while its top is folded); open only
-         while something is selected (data-kind). Its header: the status
-         mark, the name, the uid (a key: its board), the other view's
-         button and ✕. Then a node's path or a key's value, the activity
-         strip with ‹ › at its ends and the facts under it, a node's ports
-         or a key's writers and readers (the other kind's hidden). -->
+         while something is selected (data-kind); its left edge resizes it
+         (splits.js). Its header: the status
+         mark, the name (wrapping), the uid after it (a key: its board under
+         it), Solo and Hide, the other view's button and ✕. Under it the
+         body, which scrolls: one section per entry of sections.js's table
+         for the subject's kind. -->
     <aside id="inspector" aria-label="Inspector" hidden>
+        <div id="insp-handle" role="separator" aria-orientation="vertical"
+             aria-label="Resize the inspector" title="Drag to resize · double-click to reset"></div>
         <header class="panel-header">
             <span id="insp-cap"></span>
-            <span id="insp-name"></span>
-            <span id="insp-sub"></span>
-            <span class="insp-space"></span>
+            <div id="insp-title"><span id="insp-name"></span><span id="insp-sub"></span></div>
             <button id="insp-solo" class="icon-button" type="button"
                     aria-label="Solo" title="Solo S"></button>
             <button id="insp-hide" class="icon-button" type="button"
@@ -204,33 +205,7 @@
             <button id="insp-close" class="icon-button" type="button"
                     aria-label="Close" title="Close Esc"></button>
         </header>
-        <section id="insp-where">
-            <nav id="insp-path" aria-label="Path"></nav>
-            <span id="insp-type"></span>
-        </section>
-        <section id="insp-key">
-            <div id="insp-value"></div>
-            <dl id="insp-detail"></dl>
-        </section>
-        <section id="insp-activity">
-            <div class="insp-strip-row">
-                <button id="insp-prev" class="icon-button" type="button"
-                        aria-label="Previous change" title="Previous change ["></button>
-                <div id="insp-strip"></div>
-                <button id="insp-next" class="icon-button" type="button"
-                        aria-label="Next change" title="Next change ]"></button>
-            </div>
-            <div id="insp-facts"><span id="insp-lead"></span><span id="insp-counts"></span></div>
-        </section>
-        <section id="insp-ports">
-            <dl id="insp-port-list"></dl>
-        </section>
-        <section id="insp-links">
-            <span class="insp-label">Writers</span>
-            <div id="insp-writers"></div>
-            <span class="insp-label">Readers</span>
-            <div id="insp-readers"></div>
-        </section>
+        <div id="insp-body"></div>
     </aside>
 
     <!-- The search field (find.js), top right in both views and never

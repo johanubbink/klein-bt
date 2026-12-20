@@ -6,8 +6,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- Drag the inspector's left edge to resize it; the width is remembered, a double-click resets it.
+
+### Changed
+- The inspector shows a node's ports as Inputs and Outputs, each value in full; a port's `{key}` selects the key.
+- The inspector's header, a node's path and a key's writers and readers wrap instead of cutting a long name; a key's board gets its own line.
+
 ### Development
 - The stylesheets move into `klein/static/css/`.
+- The inspector is built from a table of sections (`sections.js`).
 - UI tests no longer flake under load: they pause before reading where to click, and wait for the Log to catch up live.
 
 ## [0.10.0] - 2026-12-18

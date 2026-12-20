@@ -136,7 +136,7 @@ def _sheet_cases():
                  (["Esc"], "Close, clear, live")],
         "Tree": [(["F"], "Follow"), (["R"], "Show all"), (["V"], "What ran"),
                  (["S"], "Solo"), (["H"], "Hide"), (["Ctrl+Z"], "Undo"), (["Shift+Ctrl+Z", "Ctrl+Y"], "Redo"),
-                 (["1"], "Tree"), (["2"], "Timeline"), (["?"], "Keys")],
+                 (["1"], "Tree"), (["2"], "Timeline"), (["B"], "Blackboard"), (["?"], "Keys")],
         "Search": [(["/", "Ctrl+F"], "Search"), (["Enter"], "Next match"),
                    (["Shift+Enter"], "Previous match"), (["↑", "↓"], "Preview"),
                    (["N", "Shift+N"], "Next, previous")],

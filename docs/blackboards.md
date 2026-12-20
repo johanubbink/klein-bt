@@ -6,10 +6,10 @@ while the tree runs.
 ## The list
 
 The **Blackboard** panel follows the tree. Its header counts the keys; the
-button at its right folds the panel away (the Tree icon in the rail brings it
-back). Boards appear in tree order, nested ones indented under their parent,
-each labelled with its subtree name (the full path in the tooltip) and its
-number of keys. The root board opens on load; click the others to open them.
+button at its right folds the panel away (the `{ }` icon in the rail, or `B`,
+brings it back). Boards appear in tree order, nested ones indented under
+their parent, each labelled with its subtree name (the full path in the
+tooltip) and its number of keys. The root board opens on load; click the others to open them.
 Hover a board to highlight its node in the tree.
 
 A value that just changed gets a soft mark: a thin blue (accent) edge at the

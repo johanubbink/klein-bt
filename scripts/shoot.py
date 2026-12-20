@@ -101,6 +101,10 @@ STATES = [
     ("timeline-inspector-node", [("select", PARSE_ORDER), ("key", "2")]),
     ("timeline-inspector-key", INSPECT_KEY + [("key", "2")]),
     ("timeline-inspector-wide", WIDE + [("key", "2")]),
+    # The Blackboard panel's rail icon: open, folded, and disabled in the Timeline view.
+    ("bb-open", []),
+    ("bb-folded", [("key", "b")]),
+    ("bb-timeline", [("key", "2")]),
 ]
 
 # The middle of a card, by its node's uid.

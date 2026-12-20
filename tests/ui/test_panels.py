@@ -7,9 +7,9 @@ and the rail's recorder.
 Checked in a real browser (Playwright) against the mock robot. Each panel
 drags to resize within its clamps (at 1280×720 too), keeps its size across a
 reload, and falls back to its default when storage throws, as do the theme,
-the layout and the view. The sidebar folds by double-click or its toggle (the
-active Tree icon in the rail); the Log | map splitter's double-click splits
-the top in half, the top | Timeline one's folds the top to its 32 px strip,
+the layout and the view. The sidebar folds by double-click, its rail icon or
+B; the Log | map splitter's double-click splits the top in half, the top |
+Timeline one's folds the top to its 32 px strip,
 hiding the map and the docked inspector but keeping the selection, folded
 across a reload too. R and F frame the space the panels leave,
 and banners stay over it. The recorder shows the length kept (its tooltip
@@ -162,8 +162,8 @@ class _PanelsCase(DashboardCase):
             self.browser.drag((edge, y), (g["rail"] + size, y))
 
     def toggle(self, panel):
-        """Fold or unfold a panel by its toggle: the sidebar's rail icon,
-        the top's splitter."""
+        """Fold or unfold a panel by its toggle: the sidebar's rail icon
+        (the Blackboard's), the top's splitter."""
         self.browser.toggle_panel(panel)
 
     def assert_size(self, panel, expected, msg=None):
@@ -309,7 +309,9 @@ class PanelStorageTest(_PanelsCase):
     def test_the_size_survives_a_reload_and_collapse_toggles(self):
         """The sidebar's size and fold, the view it is in, and the settings
         survive a reload. The Blackboard panel folds to 0 px by its rail
-        icon, its edge and its header's button."""
+        icon (pressed while it is open), B, its edge and its header's
+        button; the Tree icon only switches views, and in the Timeline view
+        the Blackboard icon is disabled and B does nothing."""
         b = self.browser
         panel, p = "sidebar", PANELS["sidebar"]
         with self.subTest(panel):
@@ -324,14 +326,27 @@ class PanelStorageTest(_PanelsCase):
             g = self.assert_size(panel, 0, "collapsed")
             self.assertTrue(g["collapsed"][panel])
             self.assertFalse(b.page.is_visible("#bb-panel"))       # nothing left of it, the rail says so
-            self.assertEqual(b.rail_icon("tree"),
-                             {"title": "Blackboard", "label": "Blackboard", "pressed": True})
+            self.assertEqual(b.rail_icon("blackboard"), {"title": "Blackboard B", "label": "Blackboard",
+                                                         "pressed": False, "disabled": False})
             b.open(wait_nodes=13, unfold=True)
             self.assertTrue(self.geometry()["collapsed"][panel], "collapsed after a reload")
             self.assert_size(panel, 0)
             self.toggle(panel)
             self.assertFalse(self.geometry()["collapsed"][panel])
             self.assert_size(panel, 420, "expanding restores the size")
+            self.assertTrue(b.rail_icon("blackboard")["pressed"], "open: its icon pressed")
+            b.click_rail_icon("tree")                           # the shown view's icon: nothing
+            self.assert_size(panel, 420, "the Tree icon only switches views")
+            self.assertTrue(b.key_acted("b"))
+            self.assert_size(panel, 0, "B folds it")
+            self.assertFalse(b.rail_icon("blackboard")["pressed"])
+            b.view("timeline")
+            self.assertTrue(b.rail_icon("blackboard")["disabled"], "the Tree view's panel")
+            self.assertFalse(b.key_acted("b"), "B in the Timeline view")
+            b.view("tree")
+            self.assert_size(panel, 0)
+            self.assertTrue(b.key_acted("b"))
+            self.assert_size(panel, 420, "B opens it")
             self.toggle(panel)                  # the toggle folds it again
             self.assert_size(panel, 0)
             self.toggle(panel)

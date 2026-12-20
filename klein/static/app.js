@@ -80,13 +80,17 @@ function seek(next) {
 // Arrows, so a render or requestRender a test swaps in reaches them too.
 KleinRecorder.connect({ showBanner: KleinBanners.show });
 KleinConnection.connect({ changed: () => requestRender() });
-KleinRail.connect({ togglePanel: KleinSplits.toggleSidebar });
+KleinRail.connect({ togglePanel: KleinSplits.toggleSidebar, panelOpen: KleinSplits.sidebarOpen });
 // The sidebar or the inspector resized, or the sidebar folded: the canvas
 // changed width with it. A fold nudges the view by half the change, so the
-// tree stays centred in the space that is actually visible.
+// tree stays centred in the space that is actually visible, and the rail's
+// Blackboard icon follows.
 KleinSplits.connect({
     resized: () => requestRender(),
-    folded: (delta) => KleinTree.hierarchy() && KleinCamera.nudge(delta / 2),
+    folded: (delta) => {
+        KleinRail.paintPanel();
+        if (KleinTree.hierarchy()) KleinCamera.nudge(delta / 2);
+    },
 });
 KleinSettings.connect({ layout: (v) => KleinTree.setOrientation(v) });
 KleinTree.setOrientation(KleinSettings.treeLayout());
@@ -516,7 +520,7 @@ const keyActions = {
     back: () => escapeSteps.some((step) => step()),
     previousChange: () => stepChange(-1), nextChange: () => stepChange(1),
     treeView: () => KleinRail.setView("tree"), timelineView: () => KleinRail.setView("timeline"),
-    keySheet: () => KleinRail.togglePopover("keys"),
+    keySheet: () => KleinRail.togglePopover("keys"), blackboard: KleinRail.togglePanel,
     undo: () => stepShape("undo"), redo: () => stepShape("redo"),
     solo: () => selectedUid() !== null && soloNode(selectedUid()),
     hide: () => selectedUid() !== null && hideNode(selectedUid()),

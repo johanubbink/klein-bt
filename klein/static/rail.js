@@ -1,12 +1,14 @@
 // rail.js — the rail down the window's left edge (docs/ui-rules.md §3, §6):
-// the two views, Tree and Timeline, at the top, and the key sheet (?,
-// keysheet.js) and the settings (settings.js) at the bottom, each a click
-// popover; the recorder above them is recorder.js's. It shows which view
+// the two views, Tree and Timeline, at the top, the Blackboard panel's
+// toggle under them, and the key sheet (?, keysheet.js) and the settings
+// (settings.js) at the bottom, each a click popover; the recorder above
+// them is recorder.js's. It shows which view
 // is shown (views.js's view, setView and onView, passed on here; body
 // [data-view]) and switches it, and keeps the open popover (togglePopover,
 // closePopover).
-// app.js connects its hook (connect): fold the side panel (the active Tree
-// icon).
+// app.js connects its hooks (connect): fold the side panel (togglePanel:
+// the Blackboard icon and B), and whether it is open (the icon pressed;
+// paintPanel repaints it). The view icons only switch views.
 // See docs/architecture.md, "The rail".
 
 import * as KleinIcons from "./icons.js";
@@ -15,41 +17,51 @@ import * as KleinSettings from "./settings.js";
 import { view, setView, onView } from "./views.js";
 import { blurOnClick } from "./ui.js";
 
-// app.js: fold the Tree view's side panel.
-let hooks = { togglePanel() {} };
+// app.js: fold the Tree view's side panel; whether it is open.
+let hooks = { togglePanel() {}, panelOpen: () => true };
 
 const rail = document.getElementById("rail");
 const viewButtons = [...rail.querySelectorAll("[data-view]")];
+const panelButton = document.getElementById("rail-bb");
 const popoverButtons = [...rail.querySelectorAll("[data-popover]")];
 
 // ------------------------------------------------------------------ //
 // Views
 // ------------------------------------------------------------------ //
-// Each icon's state: pressed while its view is shown. The shown Tree's icon
-// folds the Blackboard panel, and says so (rules §6.5), its name too.
-const VIEW_NAMES = { tree: ["Tree", "1"], timeline: ["Timeline", "2"] };
+// Each icon's state: pressed while its view is shown (rules §6.5).
 function paintViews() {
     const shownView = view();
     document.body.dataset.view = shownView;
     for (const button of viewButtons) {
-        const active = button.dataset.view === shownView;
-        const [name, key] = active && button.dataset.view === "tree" ? ["Blackboard", ""]
-            : VIEW_NAMES[button.dataset.view];
-        button.setAttribute("aria-pressed", String(active));
-        button.setAttribute("aria-label", name);
-        button.title = key ? `${name} ${key}` : name;
+        button.setAttribute("aria-pressed", String(button.dataset.view === shownView));
     }
+    paintPanel();
+}
+
+// The Blackboard icon: pressed while the panel is open, disabled in the
+// Timeline view (the panel is the Tree view's).
+function paintPanel() {
+    const timeline = view() === "timeline";
+    panelButton.disabled = timeline;
+    panelButton.setAttribute("aria-pressed", String(!timeline && hooks.panelOpen()));
+}
+
+// Fold or open the Blackboard panel (its icon, B); says whether it did:
+// not in the Timeline view.
+function togglePanel() {
+    if (view() !== "tree") return false;
+    hooks.togglePanel();
+    return true;
 }
 
 onView(paintViews);
 
 for (const button of viewButtons) {
     button.innerHTML = KleinIcons.icon(button.dataset.view);
-    button.addEventListener("click", () => {
-        if (button.dataset.view !== view()) setView(button.dataset.view);
-        else if (view() === "tree") hooks.togglePanel();
-    });
+    button.addEventListener("click", () => setView(button.dataset.view));
 }
+panelButton.innerHTML = KleinIcons.icon("braces");
+panelButton.addEventListener("click", togglePanel);
 
 // ------------------------------------------------------------------ //
 // Popovers
@@ -133,6 +145,7 @@ paintViews();
 // app.js gives its hooks (above).
 function connect(h) {
     hooks = { ...hooks, ...h };
+    paintPanel();
 }
 
-export { view, setView, onView, togglePopover, close as closePopover, connect };
+export { view, setView, onView, togglePanel, paintPanel, togglePopover, close as closePopover, connect };

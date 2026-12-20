@@ -35,6 +35,7 @@ const KEYS = [
     { press: "Ctrl+y", action: "redo", group: "Tree", label: "Redo" },
     { press: "1", action: "treeView", group: "Tree", label: "Tree" },
     { press: "2", action: "timelineView", group: "Tree", label: "Timeline" },
+    { press: "b", action: "blackboard", group: "Tree", label: "Blackboard" },
     { press: "?", action: "keySheet", group: "Tree", label: "Keys" },
     { press: "/", action: "search", group: "Search", label: "Search" },
     { press: "Ctrl+f", action: "search", group: "Search", label: "Search" },

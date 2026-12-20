@@ -79,8 +79,8 @@ you trust, or use an SSH tunnel instead
   values are shown.
 - Hover a key to see which nodes use it: writers outlined solid, readers
   dashed. Hover a node to ring its keys.
-- Drag the side panel's right edge to resize it, or fold it away by
-  clicking the Tree icon in the rail again (or double-clicking the edge).
+- Drag the side panel's right edge to resize it, or fold it away with the
+  `{ }` icon in the rail or `B` (or by double-clicking the edge).
   klein remembers both.
 
 ## Record, rewind and replay

@@ -104,11 +104,21 @@ body { --insp-top: 40px; }
 .insp-slash { color: var(--text-faint); }
 #insp-type { color: var(--text-faint); font-family: var(--font-mono); font-size: var(--fs-1); }
 /* The activity strip (lanes.js's markup) over the shared window, ‹ › at
-   its ends, the cursor in the accent; the facts under it. */
-.insp-strip-row { display: flex; align-items: center; gap: var(--sp-1); margin: 0 calc(-1 * var(--sp-1)); }
+   its ends (the panel's own, round the section's markup, which is laid out
+   as if they held it), the cursor in the accent; the facts under it. */
+#inspector [data-section="activity"] {
+    display: grid;
+    grid-template: "prev strip next" auto "facts facts facts" auto / auto 1fr auto;
+    align-items: center;
+    gap: var(--sp-1);
+    padding-inline: var(--sp-2);
+}
+#insp-prev { grid-area: prev; }
+#insp-next { grid-area: next; }
+.insp-activity { display: contents; }
 #insp-strip {
+    grid-area: strip;
     position: relative;
-    flex: 1;
     min-width: 0;
     height: var(--ctl);
     overflow: hidden;
@@ -132,7 +142,7 @@ body { --insp-top: 40px; }
 .ln-base { stroke: var(--rule); stroke-width: 1px; }
 .ln-tick { stroke: var(--text-faint); stroke-width: 1.5px; }
 .ln-tick.on { stroke: var(--changed); stroke-width: 2px; }
-#insp-facts { display: flex; align-items: center; gap: var(--sp-2); min-height: 16px; color: var(--text-muted); }
+#insp-facts { grid-area: facts; padding-inline: var(--sp-1); display: flex; align-items: center; gap: var(--sp-2); min-height: 16px; color: var(--text-muted); }
 #insp-lead { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #insp-counts { display: inline-flex; align-items: center; gap: 3px; flex: none; font-variant-numeric: tabular-nums; }
 .insp-count-gap { width: var(--sp-1); }
@@ -149,7 +159,8 @@ body { --insp-top: 40px; }
 .insp-port-value.insp-unset { color: var(--text-faint); }
 /* A key: its name and value mono, the value's fields a grid of label
    and text, the board muted (the full path in its tooltip); its writers and readers
-   each a button with the node's glyph and name. */
+   each a button with the node's status mark, glyph and name, the name
+   wrapping in full, the marks on its first line. */
 #insp-name.insp-mono { font-family: var(--font-mono); }
 #insp-value { font-family: var(--font-mono); overflow-wrap: anywhere; }
 #insp-value.insp-unset { color: var(--text-faint); }
@@ -166,28 +177,28 @@ body { --insp-top: 40px; }
 .insp-label { font-size: var(--fs-1); color: var(--text-muted); }
 #insp-writers, #insp-readers { display: flex; flex-direction: column; align-items: flex-start; }
 #insp-writers + .insp-label { margin-top: var(--sp-1); }
-#insp-links button {
+[data-section="links"] button {
     display: inline-flex;
-    align-items: center;
+    align-items: flex-start;
     gap: var(--sp-1);
     max-width: 100%;
-    height: var(--ctl);
-    padding: 0 var(--sp-2);
+    padding: calc((var(--ctl) - 16px) / 2) var(--sp-2);
     margin-left: calc(-1 * var(--sp-2));
     border: 0;
     border-radius: var(--r-1);
     background: none;
     font: inherit;
     color: var(--text-main);
+    text-align: start;
+    overflow-wrap: anywhere;
     cursor: pointer;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
 }
-#insp-links button:hover { background: var(--hover); }
-#insp-links button:active { background: var(--pressed); }
-#insp-links button:focus { outline: none; }
-#insp-links button:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+[data-section="links"] .mk { margin-top: 1px; }
+[data-section="links"] .cat-mark { margin-top: 2px; }
+[data-section="links"] button:hover { background: var(--hover); }
+[data-section="links"] button:active { background: var(--pressed); }
+[data-section="links"] button:focus { outline: none; }
+[data-section="links"] button:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
 .insp-none { color: var(--text-faint); }
 
 /* An icon button (rules §3, row 1): 24 × 24, a 16 px icon, no border. Every

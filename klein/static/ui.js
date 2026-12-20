@@ -1,9 +1,9 @@
 // ui.js — the dashboard's toolkit: the DOM helpers every view uses (a
 // pointer drag, a panel dragged to size and folded to a strip, a stored
 // choice that survives blocked storage, writes that skip what is
-// unchanged (markup too), a new element, keyed reconciliation of a list, a
-// restarted animation, the reader's reduced-motion preference, where the
-// focus is for the keys). The words times,
+// unchanged, a new element, keyed reconciliation of a list, a restarted
+// animation, the reader's reduced-motion preference, where the focus is for
+// the keys). The words times,
 // counts and sizes are written in are format.js's. Generic: it knows no view
 // and keeps no state of its own. The bar, the recorder, the Log, the
 // Timeline, its splitters, the overview, the tree, the blackboard panel,
@@ -192,40 +192,6 @@ function setStyle(el, name, value) {
     if (el.style[name] !== value) el.style[name] = value;
 }
 
-// Make el's content the markup `html`, writing only what differs: an
-// element that keeps its place and tag stays (its attributes and content
-// brought up to date), so a button under the pointer or with the focus
-// survives a repaint and a press on it still clicks.
-function setHTML(el, html) {
-    const next = document.createElement("template");
-    next.innerHTML = html;
-    patchChildren(el, next.content);
-}
-
-function patchChildren(el, next) {
-    const was = [...el.childNodes], now = [...next.childNodes];
-    now.forEach((node, i) => {
-        const old = was[i];
-        if (!old) el.append(node);
-        else if (old.nodeName !== node.nodeName) old.replaceWith(node);
-        else if (node.nodeType !== Node.ELEMENT_NODE) setNodeValue(old, node.nodeValue);
-        else {
-            patchAttributes(old, node);
-            patchChildren(old, node);
-        }
-    });
-    for (const old of was.slice(now.length)) old.remove();
-}
-
-function setNodeValue(node, value) {
-    if (node.nodeValue !== value) node.nodeValue = value;
-}
-
-function patchAttributes(el, next) {
-    for (const { name } of [...el.attributes]) if (!next.hasAttribute(name)) el.removeAttribute(name);
-    for (const { name, value } of next.attributes) setAttr(el, name, value);
-}
-
 // A new element: tag, its class (or ""), its text (or none).
 function el(tag, className, text) {
     const e = document.createElement(tag);
@@ -284,6 +250,6 @@ function reducedMotion() {
 }
 
 export {
-    drag, blurOnClick, focusKind, pane, stored, store, setText, setAttr, setStyle, setHTML, el, restartClass, restartAttr,
+    drag, blurOnClick, focusKind, pane, stored, store, setText, setAttr, setStyle, el, restartClass, restartAttr,
     syncKeyed, reducedMotion,
 };

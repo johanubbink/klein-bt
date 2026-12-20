@@ -39,7 +39,8 @@ PILL_ROW = "#tl-rows .tl-row[data-pill] .tl-label"
 
 # Each state: its name and its actions, in turn: ("select", uid), ("key",
 # a press), ("click", a selector), ("type", text), ("hover", a selector),
-# ("menu", a card's uid or a selector): a right-click, its menu, or
+# ("menu", a card's uid or a selector): a right-click, its menu,
+# ("drag", (a selector, dx)): a press on its middle moved dx px across, or
 # ("width", px): the window that wide.
 HIDE_TWO = [("select", MILK), ("key", "h"), ("select", SERVE), ("key", "h")]
 
@@ -58,6 +59,11 @@ VIEWS = ([("select", MILK), ("key", "h")] + save("Brewing") + [("select", SERVE)
          + save("Order") + [("click", "#focus-all"), ("select", BREW), ("key", "s")] + save("Cleanup"))
 EDITED = VIEWS + [("click", tag("Brewing")), ("select", BREW), ("key", "h")]
 NARROW = [("width", 1100)]
+# The inspector: ParseOrder (its three ports), a key (a Blackboard row),
+# and the inspector dragged from 300 to 450 px wide.
+PARSE_ORDER = 16
+INSPECT_KEY = [("click", '#bb-groups [data-key="drink"] >> nth=0')]
+WIDE = [("select", PARSE_ORDER), ("drag", ("#insp-handle", -150))]
 MANY = VIEWS + [x for uid, name in ((BREW, "brew"), (MILK, "milk"), (SERVE, "serve")) for x in
                 [("click", "#focus-all"), ("select", uid), ("key", "h")] + save(f"Without {name}")]
 STATES = [
@@ -89,6 +95,12 @@ STATES = [
     ("views-save-name", VIEWS + [("click", "#focus-all"), ("key", "v"), ("click", "#focus-save")]),
     ("views-delete-banner", VIEWS + [("click", tag("Brewing")), ("click", '#focusbar [data-part="delete"]')]),
     ("views-overflow-list", NARROW + MANY + [("key", "2"), ("click", '#focusbar [data-part="more"]')]),
+    ("inspector-node", [("select", PARSE_ORDER)]),
+    ("inspector-key", INSPECT_KEY),
+    ("inspector-wide", WIDE),
+    ("timeline-inspector-node", [("select", PARSE_ORDER), ("key", "2")]),
+    ("timeline-inspector-key", INSPECT_KEY + [("key", "2")]),
+    ("timeline-inspector-wide", WIDE + [("key", "2")]),
 ]
 
 # The middle of a card, by its node's uid.
@@ -113,6 +125,14 @@ def act(page, kind, arg):
         page.mouse.click(*page.evaluate(CARD_MIDDLE, arg), button="right")
     elif kind == "menu":
         page.click(arg, button="right")
+    elif kind == "drag":
+        selector, dx = arg
+        box = page.locator(selector).bounding_box()
+        x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x + dx, y, steps=5)
+        page.mouse.up()
     elif kind == "width":
         page.set_viewport_size({**VIEWPORT, "width": arg})
     else:

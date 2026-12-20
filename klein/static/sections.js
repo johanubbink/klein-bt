@@ -3,8 +3,8 @@
 // compute(ctx) gives the plain data the section shows (null hides it),
 // render(data) its markup; inspector.js puts each into its <section
 // data-section> and repaints one only when its data changed. A node: where
-// (its path and type), activity (the strip over the shared window with ‹ ›
-// at its ends and the facts line under it; lanes.js, facts.js) and ports
+// (its path and type), activity (the strip over the shared window and the
+// facts line under it; lanes.js, facts.js) and ports
 // (Inputs and Outputs, each port's {key} a button that selects the key, the
 // value each pointer reaches; view.js portValues). A key: key (its
 // value at the moment shown and the renderer's detail; renderers.js),
@@ -19,7 +19,7 @@ import * as F from "./facts.js";
 import * as KleinLanes from "./lanes.js";
 import { portValues } from "./view.js";
 import { renderValue } from "./renderers.js";
-import { catMark, icon, statusMark } from "./icons.js";
+import { catMark, statusMark } from "./icons.js";
 import { escapeHtml as esc } from "./format.js";
 
 // What every section is computed from: the world (app.js, once per render:
@@ -54,9 +54,11 @@ function strip({ act, subject, width }) {
     return { ...drawn, t0, t1, cursor: x >= 0 && x <= width ? Math.round(x * 100) / 100 : null };
 }
 
-// The strip with ‹ › at its ends and the facts line under it, a node's
-// with its ✓ / ✕ counts in the window, a key's with its count of changes.
-// The strip carries its window and failures for a press on it.
+// The strip and the facts line under it, a node's with its ✓ / ✕ counts
+// in the window, a key's with its count of changes; its data says whether
+// there is a previous and a next change, for the panel's ‹ › at the
+// strip's ends. The strip carries its window and failures for a press on
+// it.
 const activity = {
     id: "activity",
     compute(ctx) {
@@ -65,10 +67,7 @@ const activity = {
         return { steps: ctx.subject.steps, strip: strip(ctx), failures: ctx.act.marks?.failures || [],
                  lead, ok, bad, count };
     },
-    render({ steps, strip: s, failures, lead, ok, bad, count }) {
-        const step = (dir, id, name, mark) => `<button id="${id}" class="icon-button" type="button" `
-            + `data-step="${dir}" aria-label="${name}" title="${name} ${dir < 0 ? "[" : "]"}"`
-            + `${steps[dir < 0 ? 0 : 1] ? "" : " disabled"}>${icon(mark)}</button>`;
+    render({ strip: s, failures, lead, ok, bad, count }) {
         const cursor = s?.cursor == null ? ""
             : `<i class="insp-cursor" data-shape="cursor" style="left:${s.cursor}px"></i>`;
         const counted = ok || bad;
@@ -76,10 +75,8 @@ const activity = {
             ? `<span id="insp-counts" title="In the window" data-ok="${ok}" data-bad="${bad}">`
               + `${ok}${statusMark("SUCCESS")}<span class="insp-count-gap"></span>${bad}${statusMark("FAILURE")}</span>`
             : `<span id="insp-counts">${esc(count || "")}</span>`;
-        return `<div class="insp-strip-row">${step(-1, "insp-prev", "Previous change", "chevronLeft")}`
-            + `<div id="insp-strip" data-kind="${s?.kind || ""}" data-t0="${s?.t0 ?? ""}" data-t1="${s?.t1 ?? ""}" `
+        return `<div id="insp-strip" data-kind="${s?.kind || ""}" data-t0="${s?.t0 ?? ""}" data-t1="${s?.t1 ?? ""}" `
             + `data-failures="${failures.join(" ")}">${s?.html || ""}${cursor}</div>`
-            + `${step(1, "insp-next", "Next change", "chevronRight")}</div>`
             + `<div id="insp-facts"><span id="insp-lead">${esc(lead)}</span>${counts}</div>`;
     },
 };

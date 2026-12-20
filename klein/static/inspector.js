@@ -10,17 +10,17 @@
 // Tree 1" from the Timeline view) and ✕. Under it a body that scrolls, one
 // <section data-section> per section of the subject's kind (sections.js
 // decides and writes them): each hidden while its data is null, rewritten
-// only when its data changed, and then only where its markup differs (so
-// ‹ › stay the same buttons while the strip moves on). One listener serves
-// every section's buttons (data-uid selects a node, data-board / data-key a
-// key, data-step steps, the strip's press moves the cursor, onto a pin
-// within reach).
+// only when its data changed. ‹ › are the panel's own, made once and set
+// round the activity section's strip, so they stay the same buttons while
+// the strip moves on. One listener serves every section's buttons
+// (data-uid selects a node, data-board / data-key a key, data-step steps,
+// the strip's press moves the cursor, onto a pin within reach).
 // app.js paints it on every render (show) and connects its hooks
 // (connect). See docs/architecture.md, "Selection".
 
 import * as KleinIcons from "./icons.js";
 import * as KleinSections from "./sections.js";
-import { blurOnClick, setHTML } from "./ui.js";
+import { blurOnClick, el } from "./ui.js";
 import { wrappableHtml } from "./format.js";
 
 const PIN_REACH = 4;                // px: a press this close to a pin goes to its failure
@@ -61,14 +61,23 @@ body.addEventListener("click", (event) => {
 });
 blurOnClick(panel);
 
+// ‹ and ›, enabled while the subject has a previous or a next change.
+const stepButtons = [[-1, "insp-prev", "Previous change", "[", "chevronLeft"],
+                     [1, "insp-next", "Next change", "]", "chevronRight"]].map(([dir, id, name, key, mark]) => {
+    const b = el("button", "icon-button");
+    Object.assign(b, { id, type: "button", title: `${name} ${key}`, innerHTML: KleinIcons.icon(mark) });
+    b.dataset.step = dir;
+    b.setAttribute("aria-label", name);
+    return b;
+});
+
 // The strip's width, kept current by an observer on the strip shown
 // rather than read (a layout) on every render; a new width repaints what
 // was last shown.
 let stripWidth = 0;
 let last = null;
-let observed = null;                // the strip the observer watches
 const resized = new ResizeObserver(() => {
-    const w = observed.clientWidth;
+    const w = body.querySelector("#insp-strip")?.clientWidth || 0;
     if (w === stripWidth) return;
     stripWidth = w;
     if (last) show(last);
@@ -118,21 +127,25 @@ function open(kind, sections) {
         delete panel.dataset.kind;
         delete panel.dataset.uid;
     }
-    body.innerHTML = sections.map(({ id }) => `<section data-section="${id}" id="insp-${id}" hidden></section>`)
-        .join("");
+    body.innerHTML = sections.map(({ id }) => `<section data-section="${id}" hidden></section>`).join("");
+    const activity = body.querySelector("[data-section=activity]");
+    activity?.append(stepButtons[0], el("div", "insp-activity"), stepButtons[1]);
 }
 
+// A section's markup goes in it, the activity's between ‹ and ›, which
+// are enabled by its data.
 function paintSection(kind, id, data) {
-    const el = body.querySelector(`[data-section="${id}"]`);
-    el.hidden = data === null;
+    const section = body.querySelector(`[data-section="${id}"]`);
+    section.hidden = data === null;
+    if (id === "activity") stepButtons.forEach((b, i) => { b.disabled = !data?.steps[i]; });
     const key = JSON.stringify(data);
     if (data === null || key === sectionKeys.get(id)) return;
     sectionKeys.set(id, key);
-    setHTML(el, KleinSections.render(kind, id, data));
-    const strip = el.querySelector("#insp-strip");
-    if (strip && strip !== observed) {
+    (section.querySelector(".insp-activity") || section).innerHTML = KleinSections.render(kind, id, data);
+    const strip = section.querySelector("#insp-strip");
+    if (strip) {
         resized.disconnect();
-        resized.observe(observed = strip);
+        resized.observe(strip);
     }
 }
 

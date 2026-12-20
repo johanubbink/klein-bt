@@ -76,6 +76,14 @@ class LongNamesMock(MockTarget):
         self.xml = launch(self, argv, pick_port, ready=_ready_robot(self))
 
 
+# The inspector's ‹ ›, and its strip, remembered; whether ‹ › are still
+# those buttons.
+_MARK_STEPS = ("() => { window.marked = {steps: ['insp-prev', 'insp-next'].map((i) => document.getElementById(i)),"
+               " strip: document.getElementById('insp-strip')}; }")
+_SAME_STEPS = ("() => ['insp-prev', 'insp-next'].every((i, k) =>"
+               " document.getElementById(i) === window.marked.steps[k])")
+
+
 def _nodes(layout):
     """Every node of a layout, in tree order."""
     yield layout
@@ -351,14 +359,15 @@ class BlackboardAndInspectorTest(RenderCase):
     def test_long_names_and_values_read_in_full(self):
         """At the inspector's 300 px, a long node name (one word, no break
         in it), its eight-deep path (its parent's name as long) and its
-        port's long value read in full, and so do a long key's name, its board on the line under it and its
-        value: nothing in the header or the sections (a key's writers and
-        readers aside) is cut or wider than its box."""
+        port's long value read in full, and so do a long key's name, its
+        board on the line under it, its value and that node among its
+        links: nothing in the header or the sections is cut or wider than
+        its box."""
         with LongNamesMock() as robot, GatewayProbe(robot.port, poll_interval=0.05) as gw:
             b = self._open(gw, "recording")
             try:
                 b.select(12)
-                b.page.wait_for_function("document.querySelector('#insp-ports [data-value]')")
+                b.page.wait_for_function("document.querySelector('#inspector [data-section=ports] [data-value]')")
                 got = b.inspector()
                 self.assertEqual((got["name"], got["path"][-1][1], len(got["path"]), got["ports"][0][2]),
                                  (LONG_NAME, LONG_PARENT, 8, LONG_VALUE))
@@ -366,11 +375,9 @@ class BlackboardAndInspectorTest(RenderCase):
                 b.screenshot(SHOTS, "inspector_long_node")
                 b.click_inspector_key("object")
                 got = b.inspector()
-                self.assertEqual((got["name"], got["sub"], got["value"]),
-                                 (LONG_KEY, ["GraspItem", LONG_BOARD], LONG_VALUE))
-                # Its writers and readers stay one line each, a long name cut.
-                self.assertEqual([w for w in got["wide"] if not w.startswith("links ")], [],
-                                 "a key: all of it in full")
+                self.assertEqual((got["name"], got["sub"], got["value"], 12 in got["writers"] + got["readers"]),
+                                 (LONG_KEY, ["GraspItem", LONG_BOARD], LONG_VALUE, True))
+                self.assertEqual(got["wide"], [], "a key: all of it in full, its writers and readers too")
                 b.screenshot(SHOTS, "inspector_long_key")
             finally:
                 b.clear_selection()
@@ -385,9 +392,16 @@ class BlackboardAndInspectorTest(RenderCase):
         changes. A key's strip is a sparkline (a number), labelled segments
         (a string) or change ticks (an object), its facts the Model's
         (``key_facts``) and its writers' and readers' marks what their cards
-        say. The panel stays a full-height column, and shows all it holds."""
+        say. The panel stays a full-height column, and shows all it holds.
+        Live, ‹ › stay the same buttons while the strip repaints under them
+        (a press on one is never lost to a rebuilt button)."""
         with self.shared() as gw:
             b = self._open(gw, "recording")
+            b.select(11)
+            b.page.wait_for_selector("#insp-strip")
+            b.page.evaluate(_MARK_STEPS)
+            b.page.wait_for_function("document.getElementById('insp-strip') !== window.marked.strip")
+            self.assertTrue(b.page.evaluate(_SAME_STEPS), "‹ › kept while the strip repainted")
             # A whole lap: the Sequence (1) has finished and gone idle.
             b.page.wait_for_function("kleinDebug().stateAtHead['1']?.from", timeout=30000)
             b.page.mouse.move(5, 5)

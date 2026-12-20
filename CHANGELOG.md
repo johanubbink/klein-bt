@@ -11,7 +11,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 - The inspector shows a node's ports as Inputs and Outputs, each value in full; a port's `{key}` selects the key.
-- The inspector's header and a node's path wrap instead of cutting a long name; a key's board gets its own line.
+- The inspector's header, a node's path and a key's writers and readers wrap instead of cutting a long name; a key's board gets its own line.
 
 ### Development
 - The stylesheets move into `klein/static/css/`.

@@ -126,7 +126,7 @@ _READ_INSPECTOR = """
   if (p.hidden) return null;
   const id = (i) => document.getElementById(i);
   const uids = (i) => [...id(i).querySelectorAll("button[data-uid]")].map((b) => Number(b.dataset.uid));
-  const strip = id("insp-strip"), counts = id("insp-counts"), on = !id("insp-activity").hidden;
+  const strip = id("insp-strip"), counts = id("insp-counts"), on = !p.querySelector("[data-section=activity]").hidden;
   const cursor = strip?.querySelector("[data-shape=cursor]");
   const shown = {
     kind: p.dataset.kind, name: id("insp-name").textContent,
@@ -135,7 +135,7 @@ _READ_INSPECTOR = """
     shape: ["insp-solo", "insp-hide"].map((b) => [!id(b).disabled, id(b).title]),
     open: [id("insp-open").dataset.view, id("insp-open").title],
     box: p.getBoundingClientRect().toJSON(), fits: id("insp-body").scrollHeight <= id("insp-body").clientHeight,
-    wide: [...p.querySelectorAll("*")].filter((e) => e.scrollWidth > e.clientWidth && !e.closest("#insp-activity"))
+    wide: [...p.querySelectorAll("*")].filter((e) => e.scrollWidth > e.clientWidth && !e.closest("[data-section=activity]"))
       .map((e) => `${e.closest("section")?.dataset.section ?? "header"} ${e.id || e.getAttribute("class") || e.tagName}`),
     strip: on ? { kind: strip.dataset.kind, t0: Number(strip.dataset.t0), t1: Number(strip.dataset.t1),
                   box: strip.getBoundingClientRect().toJSON(),
@@ -163,7 +163,7 @@ _READ_INSPECTOR = """
     path: [...p.querySelectorAll("#insp-path button[data-uid]")]
       .map((b) => [Number(b.dataset.uid), b.textContent]),
     type: id("insp-type").hidden ? null : id("insp-type").textContent,
-    ports: [...p.querySelectorAll("#insp-ports [data-port]")]
+    ports: [...p.querySelectorAll("[data-section=ports] [data-port]")]
       .map((d) => [d.dataset.port, d.dataset.value ?? null, d.textContent, d.scrollWidth <= d.clientWidth]) };
 }
 """

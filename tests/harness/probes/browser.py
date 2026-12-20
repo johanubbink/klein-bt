@@ -614,13 +614,13 @@ class BrowserProbe:
     def click_inspector_link(self, uid):
         """Click the writer or reader ``uid`` in a key's inspector, and wait
         for the frame that paints the selection."""
-        self.page.click(f'#insp-links button[data-uid="{int(uid)}"]')
+        self.page.click(f'#inspector [data-section=links] button[data-uid="{int(uid)}"]')
         self.next_frame()
 
     def click_inspector_key(self, port):
         """Click the {key} of a node's port ``port`` in the inspector, and
         wait for the frame that paints the selection."""
-        self.page.locator("#insp-ports .insp-port").filter(
+        self.page.locator("#inspector [data-section=ports] .insp-port").filter(
             has=self.page.locator(f'[data-port="{port}"]')).locator("button[data-key]").click()
         self.next_frame()
 

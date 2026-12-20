@@ -6,6 +6,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+- The tree grows left to right by default; Vertical stays in the settings.
+
 ## [0.11.0] - 2026-12-20
 
 ### Added

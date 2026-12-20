@@ -7,8 +7,9 @@ suite; see docs/testing.md, "README GIF".
 It films one barista mock (``klein-bt-mock``'s default tree) running live,
 recorded for ``--warm`` seconds first so the bar's strips have history: the
 Tree view for ``--seconds``, then a click on the rail's Timeline button, then
-the Timeline view for ``--seconds``. The Tree view uses the horizontal layout,
-which fits the barista's wide, shallow tree far larger than the vertical one.
+the Timeline view for ``--seconds``. The Tree view is in the default
+(horizontal) layout, which fits the barista's wide, shallow tree far larger
+than the vertical one.
 
 Needs Playwright (``pip install -e '.[dev]'``) and ``ffmpeg``. Chrome draws
 klein inside a plain, made-up browser outline (a wrapper page with a tab and
@@ -45,12 +46,6 @@ GIF_WIDTH = 1024             # ffmpeg scales the screenshots down to this
 FPS = 10
 FADE = 0.4                   # s, at each end
 MOCK_PORT = 1777             # the README's mock port
-
-# klein's settings, before it loads: the horizontal layout (settings.js). Only
-# in klein's frame, not the wrapper's file:// page.
-SETTINGS = """if (location.protocol.startsWith("http")) {
-  try { localStorage.setItem("klein.layout", "horizontal"); } catch (e) {}
-}"""
 
 # The outline: a tab strip and a toolbar above an iframe, in klein's tokens,
 # and a drawn pointer over it all.
@@ -114,14 +109,13 @@ class Film:
         self.dir = workdir
         self.shots = []                         # (time, path)
         self.pointer = (0, 0)
-        self.probe = BrowserProbe(url, viewport=VIEWPORT)
+        self.probe = BrowserProbe(url, viewport=VIEWPORT, layout=None)     # klein's default
 
     def open(self):
         """Chrome on the wrapper page, once klein in it has drawn its tree."""
         wrapper = self.dir / "wrapper.html"
         wrapper.write_text(WRAPPER % {"root": dim_tokens(), "url": self.probe.base_url})
         self.page = self.probe.start().page
-        self.page.add_init_script(SETTINGS)
         self.page.goto(wrapper.as_uri())
         self.app = self.page.frame_locator("#app")
         self.app.locator("#canvas g.node").first.wait_for()

@@ -89,9 +89,10 @@ const STUB_GAP = KleinView.COLUMN.stub;
 // How far a folded card's pill reaches past its outgoing edge, for framing.
 const FOLD_REACH = { vertical: TOGGLE_OUT + PILL_H / 2, horizontal: STUB_GAP + 44 };
 
-// "vertical" is the standard BT convention: root at the top, children below,
-// siblings ticked left-to-right. "horizontal" grows the tree rightward.
-let orientation = "vertical";
+// "horizontal", the default, grows the tree rightward: root at the left,
+// children to its right, siblings top to bottom. "vertical" puts the root at
+// the top and its children below. app.js sets it from the settings.
+let orientation = "horizontal";
 
 // Each node's card geometry (d.w, d.label, d.truncated: BehaviorTree.CPP
 // writes name="Inverter" on an unnamed <Inverter>, so an unnamed node reads

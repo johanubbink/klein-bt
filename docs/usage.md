@@ -71,7 +71,8 @@ you trust, or use an SSH tunnel instead
 - The rail on the left switches between the **Tree** and the **Timeline**
   (or press `1` and `2`); the selection and the moment you look at stay.
   Its `?` lists every key, and its settings choose the theme (Auto, Light,
-  Dark) and a vertical or horizontal tree.
+  Dark) and the tree's layout: Horizontal (the default, growing left to
+  right) or Vertical (growing down).
 - The **Blackboard** panel shows every subtree's values. A value that just
   changed gets a thin blue edge that fades; a key that changes all the time
   (a position, a counter) gets a steady dim edge instead. Hover a board to

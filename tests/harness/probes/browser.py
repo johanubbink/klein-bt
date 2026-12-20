@@ -5,6 +5,7 @@ import asyncio
 import atexit
 import base64
 import contextlib
+import json
 import os
 import time
 import unittest
@@ -22,6 +23,13 @@ SHOTS = bool(os.environ.get("KLEIN_SHOTS"))     # BrowserProbe.screenshot saves 
 # The system colour scheme the browser reports, which the dashboard's Auto
 # theme follows: dark (Dim) unless KLEIN_COLOR_SCHEME=light (Crisp).
 COLOR_SCHEME = os.environ.get("KLEIN_COLOR_SCHEME", "dark")
+# The tree's layout a probe's page starts in while none is stored: the UI
+# tests' geometry is written for the vertical one, so a probe stores it before
+# each load where the page has no layout stored (``layout=None``: the
+# dashboard's own default, horizontal).
+LAYOUT = "vertical"
+_STORE_LAYOUT = ("(l) => { try { if (localStorage.getItem('klein.layout') === null)"
+                 " localStorage.setItem('klein.layout', l); } catch (e) {} }")
 
 
 def label_to_state(label):
@@ -106,9 +114,10 @@ class BrowserProbe:
     colour scheme), closed by ``stop()``.
     """
 
-    def __init__(self, base_url, viewport=(1400, 900)):
+    def __init__(self, base_url, viewport=(1400, 900), layout=LAYOUT):
         self.base_url = base_url
         self.viewport = {"width": viewport[0], "height": viewport[1]}
+        self.layout = layout
         self.browser = self.page = None
         self.console = []                   # console messages + page errors
 
@@ -119,20 +128,24 @@ class BrowserProbe:
 
     def _new_page(self, color_scheme, init_script=None):
         """A page of the browser for this probe, the WebSocket tapped, its
-        console and errors kept; ``init_script`` runs before the page's own."""
+        console and errors kept, its ``layout`` stored before each load
+        where none is (``LAYOUT``); ``init_script`` runs before the page's own."""
         self.page = self.browser.new_page(viewport=self.viewport, color_scheme=color_scheme)
         self.page.add_init_script(_CAPTURE_WS)
+        if self.layout:
+            self.page.add_init_script(f"({_STORE_LAYOUT})({json.dumps(self.layout)})")
         if init_script:
             self.page.add_init_script(init_script)
         self.page.on("console", lambda m: self.console.append(f"{m.type}: {m.text}"))
         self.page.on("pageerror", lambda e: self.console.append(f"pageerror: {e}"))
 
-    def new_page(self, init_script=None, color_scheme=COLOR_SCHEME):
+    def new_page(self, init_script=None, color_scheme=COLOR_SCHEME, layout=LAYOUT):
         """Another page of this browser, as a probe of its own (same base
         URL and viewport, a context of its own), with ``init_script`` run
-        before the page's own (storage that throws, say). End it with
-        ``close()``."""
-        other = BrowserProbe(self.base_url, (self.viewport["width"], self.viewport["height"]))
+        before the page's own (storage that throws, say); ``layout=None``
+        stores no layout, so the page starts in the dashboard's default.
+        End it with ``close()``."""
+        other = BrowserProbe(self.base_url, (self.viewport["width"], self.viewport["height"]), layout)
         other.browser = self.browser
         other._new_page(color_scheme, init_script)
         return other
@@ -159,7 +172,8 @@ class BrowserProbe:
     def open(self, path="/", wait_nodes=1, timeout=10.0, fresh=False, unfold=False):
         """Load the dashboard and wait for ``wait_nodes`` settled cards (0:
         don't wait). ``fresh`` clears its localStorage first (panel sizes,
-        the view, the settings), so it opens as on a first visit. A tree opens with
+        the view, the settings), so it opens as on a first visit (in the
+        probe's ``LAYOUT``). A tree opens with
         its SubTree cards folded; ``unfold`` keeps opening every fold while
         it waits (``wait_for_nodes``), so ``wait_nodes`` can count every node."""
         url = self.base_url + path

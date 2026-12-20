@@ -2,7 +2,7 @@
 // choices (docs/ui-rules.md §3, row 5): the theme (Auto, Light, Dark:
 // <html data-theme>, "klein.theme", which index.html's head script applies
 // before the first paint) and the tree's layout (Vertical, Horizontal:
-// "klein.layout"). rail.js opens it (build); app.js reads the layout
+// "klein.layout", Horizontal unless one is stored). rail.js opens it (build); app.js reads the layout
 // (treeLayout) and connects a hook that lays the tree out (connect).
 // See docs/architecture.md, "The key sheet and the settings".
 
@@ -14,14 +14,14 @@ let hooks = { layout() {} };
 const THEMES = [["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]];
 const LAYOUTS = [["vertical", "Vertical"], ["horizontal", "Horizontal"]];
 
-// A stored choice among `options`, else the first.
-function choice(key, options) {
+// A stored choice among `options`, else `fallback`.
+function choice(key, options, fallback) {
     const value = stored(key);
-    return options.some(([v]) => v === value) ? value : options[0][0];
+    return options.some(([v]) => v === value) ? value : fallback;
 }
 
-let theme = choice("klein.theme", THEMES);
-let layout = choice("klein.layout", LAYOUTS);
+let theme = choice("klein.theme", THEMES, "auto");
+let layout = choice("klein.layout", LAYOUTS, "horizontal");
 
 // Theme and Layout, each a segmented control (rules §3, row 5: only here):
 // an ARIA radio group whose arrows move the choice, and whose buttons keep

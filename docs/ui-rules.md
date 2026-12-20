@@ -254,6 +254,7 @@ built from:
 | Tree | `Shift+Ctrl+Z` `Ctrl+Y` | Redo |
 | Tree | `1` | Tree |
 | Tree | `2` | Timeline |
+| Tree | `B` | Blackboard |
 | Tree | `?` | Keys |
 | Search | `/` `Ctrl+F` | Search |
 | Search | `Enter` | Next match (in the search field) |
@@ -309,7 +310,7 @@ What some of them do exactly:
 2. No hint bar, watermark or legend on screen.
 3. A key with nothing to do does nothing and is left to the browser (no preventDefault). **Exception:** ←/↑ at the first Log row and →/↓ at the last stay preventDefaulted, so holding an arrow doesn't scroll the Log.
 4. Each key does exactly what a visible control does.
-5. Clicking the active view's rail icon toggles that view's side panel (Tree: the Blackboard, tooltip "Blackboard"). A collapsed side panel takes 0 px; there is no collapsed strip. The Timeline view has no side panel: its top (the Log and the tree map) folds to the Log's 32 px header by a double-click on its splitter.
+5. The rail's view icons only switch views. Under them, after a 16 px `--rule`, the Blackboard icon `{ }` (tooltip "Blackboard B") folds and opens the Tree view's side panel, as B does; it is pressed while the panel is open, and disabled in the Timeline view, where B does nothing. The panel's header button and a double-click on its edge fold it too. A collapsed side panel takes 0 px; there is no collapsed strip. The Timeline view has no side panel: its top (the Log and the tree map) folds to the Log's 32 px header by a double-click on its splitter.
 
 ## 7. Time and mode
 

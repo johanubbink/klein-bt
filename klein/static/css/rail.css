@@ -8,7 +8,8 @@
    floating card: eight boards and seventeen root entries need the screen. It
    overlays rather than insets so the canvas keeps the whole viewport. Right
    of the rail; its width is --sidebar-width (app.js), dragged on the right
-   edge, and folded it takes nothing (the rail's Tree icon brings it back).
+   edge, and folded it takes nothing (the rail's Blackboard icon, or B,
+   brings it back).
    The Tree view's only: hidden in the Timeline view. It ends above the bar
    (docs/ui-rules.md §7.8). */
 #sidebar {
@@ -46,9 +47,10 @@ body[data-view="timeline"] #sidebar { visibility: hidden; }
 /* ------------------------------------------------------------------ */
 /* The rail (rail.js; rules §3, §6) and its popovers                    */
 /* ------------------------------------------------------------------ */
-/* Down the whole left edge: the views at the top; the recorder, ? and the
-   settings at the bottom. The shown view's icon is selected (rules §3:
-   --selected fill, accent icon). */
+/* Down the whole left edge: the views at the top, the Blackboard toggle
+   under them; the recorder, ? and the settings at the bottom. The shown
+   view's icon, and the toggle while its panel is open, are selected
+   (rules §3: --selected fill, accent icon). */
 #rail {
     position: absolute;
     top: 0;
@@ -66,6 +68,8 @@ body[data-view="timeline"] #sidebar { visibility: hidden; }
     border-right: 1px solid var(--rule);
 }
 .rail-space { flex: 1; }
+/* The rule between the views and the Blackboard panel's toggle. */
+.rail-rule { width: 16px; height: 1px; margin: var(--sp-1) 0; background: var(--rule); flex: none; }
 /* The recorder (recorder.js; rules §7.9): its mark (16) and Save (24), one
    height in every mode, Save's row kept blank for an opened file. Its
    tooltip is #rec-info's. */

@@ -701,7 +701,7 @@ class BrowserProbe:
     # Tree view.
     CONTROLS = {
         "transport button": ("#tr-play", None, None),
-        "rail button": ("#rail-tree", None, None),
+        "rail button": ("#rail-bb", None, None),
         "setting": ('#popover [data-setting="theme"] [aria-checked="true"]', "settings", None),
         "board disclosure": ("#bb-groups button[aria-expanded]", None, None),
         "filter": ("#find-input", None, "timeline"),
@@ -775,15 +775,15 @@ class BrowserProbe:
 
     def toggle_panel(self, panel="sidebar"):
         """Fold or unfold a panel, its view shown first: the Tree view's
-        side panel (``"sidebar"``) by its rail icon, again; the Timeline
-        view's top (``"top"``) by a double-click on its splitter."""
+        side panel (``"sidebar"``) by the rail's Blackboard icon; the
+        Timeline view's top (``"top"``) by a double-click on its splitter."""
         if panel == "top":
             self.view("timeline")
             self.page.dblclick("#split-top")
             self.next_frame()
             return
         self.view("tree")
-        self.page.click('#rail [data-view="tree"]')
+        self.page.click("#rail-bb")
 
     def panel_size(self, panel):
         """A panel's size as shown, px: the side panel's width
@@ -934,13 +934,16 @@ class BrowserProbe:
         self.page.click(f'#banner-stack [data-key="{key}"] [data-action]')
         self.next_frame()
 
-    def rail_icon(self, view):
-        """A view's rail icon as shown: ``{"title", "label", "pressed"}``,
-        its tooltip, its aria-label and whether it is pressed."""
+    def rail_icon(self, name):
+        """A rail icon as shown, a view's (``"tree"``, ``"timeline"``) or
+        the Blackboard panel's (``"blackboard"``): ``{"title", "label",
+        "pressed", "disabled"}``, its tooltip, its aria-label and whether it
+        is pressed and disabled."""
         return self.page.evaluate("""(v) => {
-          const b = document.querySelector(`#rail [data-view="${v}"]`);
+          const b = v === 'blackboard' ? document.getElementById('rail-bb')
+            : document.querySelector(`#rail [data-view="${v}"]`);
           return { title: b.title, label: b.getAttribute('aria-label'),
-                   pressed: b.getAttribute('aria-pressed') === 'true' }; }""", view)
+                   pressed: b.getAttribute('aria-pressed') === 'true', disabled: b.disabled }; }""", name)
 
     def setting(self, setting):
         """The value chosen for ``setting`` (``"theme"``, ``"layout"``), as

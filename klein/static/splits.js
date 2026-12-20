@@ -4,9 +4,9 @@
 //
 // The sidebar, the Tree view's side panel right of the rail and above the
 // bar (--sidebar-width, "klein.sidebar"): dragged to size on its right
-// edge, folded to nothing and back by the active Tree icon in the rail
+// edge, folded to nothing and back by the rail's Blackboard icon and B
 // (rules §6.5), the Blackboard panel's header button and a double-click on
-// its edge. The banner stack's centre and the past's edge follow it in CSS
+// its edge (sidebarOpen says which way). The banner stack's centre and the past's edge follow it in CSS
 // alone (--side); the camera reads sidebarWidth().
 //
 // The inspector, on the right in both views, one width for both
@@ -134,5 +134,6 @@ function connect(h) {
 }
 
 const toggleSidebar = () => sidebar.toggle();
+const sidebarOpen = () => !sidebar.collapsed();
 
-export { sidebarWidth, toggleSidebar, debug, connect };
+export { sidebarWidth, toggleSidebar, sidebarOpen, debug, connect };

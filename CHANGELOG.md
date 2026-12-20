@@ -12,6 +12,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 - The inspector shows a node's ports as Inputs and Outputs, each value in full; a port's `{key}` selects the key.
 - The inspector's header, a node's path and a key's writers and readers wrap instead of cutting a long name; a key's board gets its own line.
+- The Blackboard panel folds by its own `{ }` rail icon or `B`; the Tree icon only switches views.
 
 ### Development
 - The stylesheets move into `klein/static/css/`.

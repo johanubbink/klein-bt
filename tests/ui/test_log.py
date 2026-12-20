@@ -675,8 +675,8 @@ class LogTest(LogView, DashboardCase):
         self.page.keyboard.press("ArrowRight")
         self.assert_at(rows[seq - self.state["segments"][0]["start_seq"]])
         # Guards: with a modifier or in the filter no key moves the cursor
-        # or plays; a focused rail button keeps Space (the Tree icon folds the
-        # Blackboard panel), and a focused setting its arrows.
+        # or plays; a focused rail button keeps Space (the Blackboard icon
+        # folds its panel), and a focused setting its arrows.
         self.browser.view("tree")
         at = self.page.evaluate("clock")
         folded = "document.getElementById('sidebar').classList.contains('collapsed')"

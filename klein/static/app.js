@@ -81,9 +81,9 @@ function seek(next) {
 KleinRecorder.connect({ showBanner: KleinBanners.show });
 KleinConnection.connect({ changed: () => requestRender() });
 KleinRail.connect({ togglePanel: KleinSplits.toggleSidebar });
-// The sidebar resized or folded: the canvas changed width with it. A fold
-// nudges the view by half the change, so the tree stays centred in the
-// space that is actually visible.
+// The sidebar or the inspector resized, or the sidebar folded: the canvas
+// changed width with it. A fold nudges the view by half the change, so the
+// tree stays centred in the space that is actually visible.
 KleinSplits.connect({
     resized: () => requestRender(),
     folded: (delta) => KleinTree.hierarchy() && KleinCamera.nudge(delta / 2),

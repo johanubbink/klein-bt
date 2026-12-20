@@ -639,7 +639,8 @@ folding it nudges the camera by half the change so the tree stays centred.
 The inspector's left edge (`--inspector-width`, one width for both views)
 and the Timeline view's two splitters are the same `pane(...)` from
 `ui.js`; the inspector's width drives the zoom buttons and the tree map in
-CSS and the camera's viewport, and its strip repaints when it resizes.
+CSS and the camera's viewport, and its strip repaints when it resizes. The
+Log's limit leaves the map pane 160 px of map beside it however wide it is.
 
 ## The bar and strips
 

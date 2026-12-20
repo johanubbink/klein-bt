@@ -29,8 +29,8 @@ import { blurOnClick, pane } from "./ui.js";
 import { icon } from "./icons.js";
 import { splitSize, SPLITS } from "./view.js";
 
-// app.js: the sidebar or the inspector resized (the canvas changed width with it, so a
-// render follows), and folded or unfolded by `delta` px.
+// app.js: the sidebar or the inspector resized (the canvas changed width
+// with it, so a render follows), and folded or unfolded by `delta` px.
 let hooks = { resized() {}, folded() {} };
 
 // The rail's width (--rail), left of everything.
@@ -76,13 +76,16 @@ const INSPECTOR_DEFAULT = 300;              // px
 const INSPECTOR_MIN = 260;                  // px; at most 560 px and 40 % of the window
 const INSPECTOR_MAX = 560;
 
-// Left is wider.
+// Left is wider. The Log | map splitter's limit depends on it (below).
 const inspector = pane({
     el: document.getElementById("inspector"), handle: document.getElementById("insp-handle"),
     key: "klein.inspector", sizeName: "width", cssVar: "--inspector-width", axis: "x", grow: -1,
     initial: INSPECTOR_DEFAULT, strip: () => 0,
     clamp: (w) => Math.round(Math.max(INSPECTOR_MIN, Math.min(w, INSPECTOR_MAX, 0.4 * window.innerWidth))),
-    onResize: () => hooks.resized(),
+    onResize: () => {
+        side.fit();
+        hooks.resized();
+    },
     double: () => inspector.resize(INSPECTOR_DEFAULT),
 });
 
@@ -102,11 +105,14 @@ function height() {
     return view.clientHeight || window.innerHeight;
 }
 
+// SPLITS.side.rest keeps the map pane room for 160 px of map beside the
+// docked inspector at its default width; a wider inspector takes the rest
+// of its width from the Log's limit.
 const side = pane({
     el: document.getElementById("log-panel"), handle: document.getElementById("split-side"),
     key: "klein.split.side", sizeName: "width", cssVar: "--split-side", axis: "x", grow: 1,
     initial: Math.round(SPLITS.side.initial * width()), strip: () => 0,
-    clamp: (w) => splitSize("side", w, width()),
+    clamp: (w) => splitSize("side", w, width() - (inspector.shown() - INSPECTOR_DEFAULT)),
     double: () => side.resize(width() / 2),
 });
 

@@ -93,19 +93,21 @@ _PRESS_F = ("() => { window.dispatchEvent(new KeyboardEvent('keydown', {key: 'f'
 _PRESS_R = "() => window.dispatchEvent(new KeyboardEvent('keydown', {key: 'r'}))"
 _TRANSFORM = "() => document.querySelector('#canvas g.draw-group').getAttribute('transform')"
 # The inspector's width as the token says, its box, the zoom buttons' right
-# edge, the camera's visible viewport, the strip's width and how far right it
-# is painted, and the tree map's right edge (Timeline view).
+# edge, the camera's visible viewport, the strip's width and where its cursor
+# line is painted in it (live, at its right end, placed in px: it moves only
+# when the strip repaints), and the tree map's edges (Timeline view).
 _INSPECTOR = """() => {
   const strip = document.getElementById('insp-strip');
-  const marks = strip ? [...strip.querySelectorAll('i')].map(i => i.getBoundingClientRect().right) : [];
+  const cursor = strip?.querySelector('[data-shape=cursor]');
   return {
     token: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--inspector-width')),
     insp: document.getElementById('inspector').getBoundingClientRect().toJSON(),
     zoom: document.getElementById('zoom-buttons').getBoundingClientRect().right,
     view: visibleViewport(),
     strip: strip ? strip.clientWidth : 0,
-    painted: marks.length ? Math.max(...marks) - strip.getBoundingClientRect().left : 0,
+    painted: cursor ? cursor.getBoundingClientRect().right - strip.getBoundingClientRect().left : 0,
     map: document.getElementById('tl-map').getBoundingClientRect().right,
+    mapLeft: document.getElementById('tl-map').getBoundingClientRect().left,
   };
 }"""
 _RUNNING = "Object.values(window.kleinDebug().displayed).some(e => e.status === 'RUNNING')"
@@ -402,8 +404,9 @@ class PanelStorageTest(_PanelsCase):
         """Dragging the inspector's left edge left widens it, within 260 px
         and min(560 px, 40 % of the window); the zoom buttons, the camera and
         the strip follow, the Timeline view's docked inspector and the map
-        beside it too; the width survives a reload, and a double-click on
-        the edge sets it back to 300 px."""
+        beside it too, which keeps 160 px however wide the Log; the width
+        survives a reload, and a double-click on the edge sets it back to
+        300 px."""
         b = self.browser
         b.select(PICKLOCK)
         b.page.wait_for_selector("#insp-strip")
@@ -445,6 +448,12 @@ class PanelStorageTest(_PanelsCase):
         g = b.page.evaluate(_INSPECTOR)
         self.assertAlmostEqual(g["insp"]["width"], 420, delta=1, msg="one width in both views")
         self.assertAlmostEqual(g["map"], g["insp"]["left"], delta=1, msg="the map beside it")
+        self.drag_to("side", WIDTH)     # the Log's limit leaves 160 px of map beside the wider inspector
+        self.assert_size("side", WIDTH - 40 - 460 - 120, "the Log's limit with a wider inspector")
+        drag(450)
+        self.assert_size("side", WIDTH - 40 - 460 - 150, "the Log gives way to the inspector")
+        g = b.page.evaluate(_INSPECTOR)
+        self.assertAlmostEqual(g["insp"]["left"] - g["mapLeft"], 160, delta=1, msg="the map keeps 160 px")
         b.view("tree")
         b.page.dblclick("#insp-handle")
         assert_width(300, "a double-click resets it")

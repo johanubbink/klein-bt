@@ -56,8 +56,8 @@
        top height (over the Timeline; 32 px folded). */
     --split-side: 620px;
     --split-top: 340px;
-    /* The inspector's width, which the camera keeps clear while it is open
-       (inspector.js). */
+    /* Set by splits.js: the inspector's width in both views, which the
+       camera keeps clear while it is open (inspector.js). */
     --inspector-width: 300px;
     /* The search field's width (find.js), the same in both views. */
     --find-width: 276px;

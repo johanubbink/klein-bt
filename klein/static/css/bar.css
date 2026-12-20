@@ -123,15 +123,15 @@ body:not([data-view="timeline"]) #bar {
     box-shadow: inset 0 0 0 1px var(--accent);
 }
 
-/* The grips: the sidebar's right edge and the Timeline view's splitters, a
-   pill in the middle that only says so. */
-.split::after, #sidebar-handle::after {
+/* The grips: the sidebar's right edge, the inspector's left edge and the
+   Timeline view's splitters, a pill in the middle that only says so. */
+.split::after, #sidebar-handle::after, #insp-handle::after {
     content: "";
     position: absolute;
     border-radius: 2px;
     background: var(--color-IDLE);
 }
-.split:hover::after, #sidebar-handle:hover::after { background: var(--text-muted); }
+.split:hover::after, #sidebar-handle:hover::after, #insp-handle:hover::after { background: var(--text-muted); }
 
 /* The overview strips (overview.js; rules §7.8), both a 24 px band: the
    bar's long strip, flexible to the right edge, its scrollbar under it;

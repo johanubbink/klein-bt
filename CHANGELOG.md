@@ -6,6 +6,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- Drag the inspector's left edge to resize it; the width is remembered, a double-click resets it.
+
 ### Changed
 - The inspector shows a node's ports as Inputs and Outputs, each value in full; a port's `{key}` selects the key.
 - The inspector's header and a node's path wrap instead of cutting a long name; a key's board gets its own line.

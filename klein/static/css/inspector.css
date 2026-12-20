@@ -6,7 +6,8 @@
 /* --inspector-width wide (which the camera keeps clear), a full-height
    column from the top strip (--insp-top) down to the bar, whatever it shows;
    the header stays put and the body under it scrolls; sections divided by
-   --rule, no boxes. */
+   --rule, no boxes. Its left edge is the grip (splits.js; its pill in
+   bar.css), so nothing clips the panel's box: the body keeps its own. */
 body { --insp-top: 40px; }
 #inspector {
     position: absolute;
@@ -18,7 +19,6 @@ body { --insp-top: 40px; }
     z-index: 15;
     display: flex;
     flex-direction: column;
-    overflow: hidden;
     background: var(--panel-bg);
     border-top: 1px solid var(--rule);
     border-left: 1px solid var(--rule);
@@ -26,6 +26,17 @@ body { --insp-top: 40px; }
     font: 400 var(--fs-2)/16px var(--font-ui);
     color: var(--text-main);
 }
+#insp-handle {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -5px;
+    width: 10px;
+    z-index: 1;
+    cursor: col-resize;
+    touch-action: none;
+}
+#insp-handle::after { top: 50%; left: 3px; width: 4px; height: 36px; margin-top: -18px; }
 .panel-header {
     height: var(--bar);
     flex: none;
@@ -50,11 +61,13 @@ body { --insp-top: 40px; }
     padding-top: var(--sp-1);
     padding-bottom: var(--sp-1);
 }
-#insp-cap { display: flex; flex: none; padding-top: 5px; }
+/* The 14 px mark centred on the buttons' row (--ctl high), as the name's
+   first line is. */
+#insp-cap { display: flex; flex: none; padding-top: calc((var(--ctl) - 14px) / 2); }
 #insp-cap:empty { display: none; }
 #insp-title { flex: 1; min-width: 0; padding: var(--sp-1) 0; line-height: 16px; overflow-wrap: break-word; }
 #insp-sub { font-size: var(--fs-1); font-weight: 400; color: var(--text-faint); }
-#insp-sub.insp-mono { margin-left: 6px; font-family: var(--font-mono); white-space: nowrap; }
+#insp-sub.insp-mono { margin-left: var(--sp-1); font-family: var(--font-mono); white-space: nowrap; }
 #inspector[data-kind="key"] #insp-sub { display: block; }
 /* A node's Solo and Hide; a key has neither. */
 #inspector[data-kind="key"] :is(#insp-solo, #insp-hide) { display: none; }

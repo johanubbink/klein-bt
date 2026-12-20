@@ -636,7 +636,10 @@ The Tree view's Blackboard panel (`blackboard.js`, its pane `splits.js`'s):
 a group per board, in tree order. Its width, `--sidebar-width`, also drives
 the banner stack and the past's edge in CSS, and the camera's viewport;
 folding it nudges the camera by half the change so the tree stays centred.
-The Timeline view's two splitters are the same `pane(...)` from `ui.js`.
+The inspector's left edge (`--inspector-width`, one width for both views)
+and the Timeline view's two splitters are the same `pane(...)` from
+`ui.js`; the inspector's width drives the zoom buttons and the tree map in
+CSS and the camera's viewport, and its strip repaints when it resizes.
 
 ## The bar and strips
 

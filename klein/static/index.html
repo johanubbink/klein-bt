@@ -184,12 +184,15 @@
     <!-- The inspector (inspector.js): the selected node or key, on the
          right below the top strip, down to the bar (in the Timeline view
          down to the Timeline, and hidden while its top is folded); open only
-         while something is selected (data-kind). Its header: the status
+         while something is selected (data-kind); its left edge resizes it
+         (splits.js). Its header: the status
          mark, the name (wrapping), the uid after it (a key: its board under
          it), Solo and Hide, the other view's button and ✕. Under it the
          body, which scrolls: one section per entry of sections.js's table
          for the subject's kind. -->
     <aside id="inspector" aria-label="Inspector" hidden>
+        <div id="insp-handle" role="separator" aria-orientation="vertical"
+             aria-label="Resize the inspector" title="Drag to resize · double-click to reset"></div>
         <header class="panel-header">
             <span id="insp-cap"></span>
             <div id="insp-title"><span id="insp-name"></span><span id="insp-sub"></span></div>

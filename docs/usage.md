@@ -45,7 +45,8 @@ you trust, or use an SSH tunnel instead
   ports, with the blackboard value each `{key}` holds at the moment shown.
   Click a blackboard key to select it instead: the inspector shows its
   value, its board and the nodes that write and read it. `[` and `]` step
-  to the selection's previous and next change. Click the background, or
+  to the selection's previous and next change. Drag the inspector's left
+  edge to widen it; a double-click sets it back. Click the background, or
   press Esc, to clear the selection. Press `/` to search for a node or key
   by name.
 - Press `R` to see the whole tree again, or `F` to jump to whatever is

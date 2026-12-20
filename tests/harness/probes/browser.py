@@ -783,7 +783,7 @@ class BrowserProbe:
             self.next_frame()
             return
         self.view("tree")
-        self.page.click("#rail-bb")
+        self.page.click(self._rail_selector("blackboard"))
 
     def panel_size(self, panel):
         """A panel's size as shown, px: the side panel's width
@@ -934,16 +934,25 @@ class BrowserProbe:
         self.page.click(f'#banner-stack [data-key="{key}"] [data-action]')
         self.next_frame()
 
+    @staticmethod
+    def _rail_selector(name):
+        return "#rail-bb" if name == "blackboard" else f'#rail [data-view="{name}"]'
+
+    def click_rail_icon(self, name):
+        """Click a rail icon (as ``rail_icon`` names it), whatever it does:
+        the shown view's icon too, which ``view`` leaves alone."""
+        self.page.click(self._rail_selector(name))
+        self.next_frame()
+
     def rail_icon(self, name):
         """A rail icon as shown, a view's (``"tree"``, ``"timeline"``) or
         the Blackboard panel's (``"blackboard"``): ``{"title", "label",
         "pressed", "disabled"}``, its tooltip, its aria-label and whether it
         is pressed and disabled."""
-        return self.page.evaluate("""(v) => {
-          const b = v === 'blackboard' ? document.getElementById('rail-bb')
-            : document.querySelector(`#rail [data-view="${v}"]`);
+        return self.page.evaluate("""(sel) => {
+          const b = document.querySelector(sel);
           return { title: b.title, label: b.getAttribute('aria-label'),
-                   pressed: b.getAttribute('aria-pressed') === 'true', disabled: b.disabled }; }""", name)
+                   pressed: b.getAttribute('aria-pressed') === 'true', disabled: b.disabled }; }""", self._rail_selector(name))
 
     def setting(self, setting):
         """The value chosen for ``setting`` (``"theme"``, ``"layout"``), as

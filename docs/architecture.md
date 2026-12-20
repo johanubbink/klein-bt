@@ -607,8 +607,9 @@ off, so the stylesheet alone follows the system.
 The rail (`rail.js`) holds the two views' icons, the Blackboard panel's
 toggle, the recorder, the key sheet and the settings. The view icons only
 switch views; the toggle (and B) folds the sidebar, and its pressed state
-follows every fold through `splits.js`'s `folded` hook. Kept choices go through `ui.js`, which falls back to the
-default when `localStorage` is missing or throws.
+follows every fold through `splits.js`'s `folded` hook. Kept choices go
+through `ui.js`, which falls back to the default when `localStorage` is
+missing or throws.
 
 ### Views
 

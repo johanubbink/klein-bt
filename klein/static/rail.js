@@ -1,7 +1,8 @@
 // rail.js — the rail down the window's left edge (docs/ui-rules.md §3, §6):
 // the two views, Tree and Timeline, at the top, the Blackboard panel's
-// toggle under them, and the key sheet (?, keysheet.js) and the settings (settings.js) at the bottom, each a click
-// popover; the recorder above them is recorder.js's. It shows which view
+// toggle under them, and the key sheet (?, keysheet.js) and the settings
+// (settings.js) at the bottom, each a click popover; the recorder above
+// them is recorder.js's. It shows which view
 // is shown (views.js's view, setView and onView, passed on here; body
 // [data-view]) and switches it, and keeps the open popover (togglePopover,
 // closePopover).

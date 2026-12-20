@@ -8,8 +8,8 @@ Checked in a real browser (Playwright) against the mock robot. Each panel
 drags to resize within its clamps (at 1280×720 too), keeps its size across a
 reload, and falls back to its default when storage throws, as do the theme,
 the layout and the view. The sidebar folds by double-click, its rail icon or
-B; the Log | map splitter's double-click splits
-the top in half, the top | Timeline one's folds the top to its 32 px strip,
+B; the Log | map splitter's double-click splits the top in half, the top |
+Timeline one's folds the top to its 32 px strip,
 hiding the map and the docked inspector but keeping the selection, folded
 across a reload too. R and F frame the space the panels leave,
 and banners stay over it. The recorder shows the length kept (its tooltip
@@ -335,7 +335,7 @@ class PanelStorageTest(_PanelsCase):
             self.assertFalse(self.geometry()["collapsed"][panel])
             self.assert_size(panel, 420, "expanding restores the size")
             self.assertTrue(b.rail_icon("blackboard")["pressed"], "open: its icon pressed")
-            b.page.click('#rail [data-view="tree"]')            # the shown view's icon: nothing
+            b.click_rail_icon("tree")                           # the shown view's icon: nothing
             self.assert_size(panel, 420, "the Tree icon only switches views")
             self.assertTrue(b.key_acted("b"))
             self.assert_size(panel, 0, "B folds it")

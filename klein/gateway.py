@@ -377,7 +377,7 @@ class KleinGateway:
                 await websocket.send(snapshot)
             await websocket.send(self._robot_state_json)
             async for _message in websocket:
-                pass
+                pass                    # dashboards are receive-only
         except websockets.ConnectionClosed:
             pass
         finally:
@@ -419,7 +419,7 @@ class KleinGateway:
                 asyncio.get_running_loop().run_in_executor(None, _open_browser, self.url)
             if self._file is not None:
                 await asyncio.Future()      # an opened file: nothing to poll
-            await self.fetch_layout()
+            await self.fetch_layout()      # retries until the robot answers
             await asyncio.gather(self.status_poller(), self.blackboard_poller())
 
 

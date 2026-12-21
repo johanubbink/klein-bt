@@ -36,7 +36,8 @@ function gateway(up) {
 // A source is handed a sink: opened() each time a connection begins (klein
 // sends everything right after), records(buffer) and message(json) per
 // frame, closed() when it ends. The demo's page names a recorded stream
-// (scripts/make_demo.py fills the meta in).
+// (scripts/make_demo.py fills the meta in). Nothing else knows which source
+// it is, but Save, which asks klein for the file.
 const STREAM = document.querySelector('meta[name="klein-stream"]')?.content;
 const source = STREAM ? (sink) => KleinReplay.play(STREAM, sink) : socket;
 // klein/routes.py fills it in.
@@ -80,7 +81,8 @@ function socket(sink) {
 
 // Firefox delays a WebSocket to an endpoint that has failed, for up to a
 // minute and in new tabs too; failed HTTP requests don't count. So wait for
-// "klein <this page's build>" over HTTP first. A klein serving another build
+// "klein <this page's build>" over HTTP first (not another app on the
+// port, nor a 403). A klein serving another build
 // has a changed dashboard: reload rather than run old code against it.
 function reconnectWhenUp(sink) {
     const again = () => reconnectWhenUp(sink);

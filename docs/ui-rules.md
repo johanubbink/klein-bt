@@ -273,16 +273,18 @@ What some of them do exactly:
   window: ran nodes and their ancestors open, every other container folded,
   nothing hidden; the camera refits once.
 - **S** (Solo) hides every sibling of the node and of each ancestor, nothing
-  inside it changed; there is no unsolo but Ctrl+Z, a pill or All. **H** hides
+  inside it changed; S again changes nothing; there is no unsolo but Ctrl+Z, a pill or All. **H** hides
   the node. Neither acts on the root. While the node menu is open, S and H act
   on its node.
 - **Ctrl/Cmd+Z** undoes what the tree shows (folds, S, H, V, All, a pill's
   click, a reveal, the saved views' actions), one step each. R, F, selecting,
-  time and the camera are not steps. A new tree arriving live starts with
+  time and the camera are not steps. An undo that hides the selected node
+  clears the selection. A new tree arriving live starts with
   nothing to undo.
 - **Search** (`/`, Ctrl/Cmd+F): one field and one query in both views,
   ranked results in the Tree view, a filter of the Timeline's and the Log's
-  rows by node or subtree name in the Timeline view. Enter / Shift+Enter go
+  rows by node or subtree name in the Timeline view (`is:` filters nothing
+  there). Enter / Shift+Enter go
   to the next / previous match and leave the field, so n / N work at once;
   ↑ / ↓ preview.
 

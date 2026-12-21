@@ -707,8 +707,8 @@ function runningFrontier(statusMap = lastStatusMap) {
 }
 
 // F: no fold opens (V does that); a folded card or a pill stands for what
-// runs inside it. A finished tree goes where it last ran; in the Timeline
-// view the rows are scrolled instead.
+// runs inside it. A finished tree goes where it last ran, one that never ran
+// shows whole; in the Timeline view the rows are scrolled instead.
 function focusAction() {
     if (!rootNodeSnapshot) return;
     let frontier = runningFrontier();
@@ -738,7 +738,9 @@ function pulseNodes(nodes) {
         () => gNodes.selectAll(".node-rect.focused").classed("focused", false), 1100);
 }
 
-// The canvas's keys' actions (keys.js); each says whether it acted.
+// The canvas's keys' actions (keys.js); each says whether it acted. Two
+// camera keys, for the camera's only two questions: where is the action (F),
+// and where is everything (R).
 const actions = {
     followAction: () => onTree(focusAction),
     fit: () => onTree(fitTree),

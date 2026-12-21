@@ -101,7 +101,8 @@ function fly(transform) {
 // The root at the conventional entry point: top centre for a vertical tree,
 // left middle for a horizontal one. Never zooms in past 1:1. A tree too big
 // to fit at MIN_ZOOM lowers the zoom floor to its fit; the floor moves only
-// here (R, a new tree, the layout setting).
+// here (R, a new tree, the layout setting), so after unfolding more the
+// wheel stops at the old floor until R.
 function fit(box, orientation) {
     const view = viewport();
     const fitted = fitScale(box);

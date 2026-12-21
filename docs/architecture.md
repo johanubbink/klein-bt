@@ -210,7 +210,8 @@ seen, as a pure data model (no asyncio, no ZeroMQ).
 - **Eviction** goes by the keep window (`--record-buffer`), then the
   blackboard's sub-cap, then the total size cap, in that order, so the
   blackboard can't push out transitions that fit beside it. Only whole sealed
-  chunks go, so the keyframes stay valid. Each key keeps its latest change at
+  chunks go, so the keyframes stay valid, and a slow tree can keep up to a
+  chunk of records older than the window. Each key keeps its latest change at
   or before the new start, so `at(t)` stays correct for every retained time.
 - **Blackboard track**, one per segment: per `(board, key)`, the times and
   JSON strings of each change, as the robot sent them (so an object's fields
@@ -322,7 +323,8 @@ records nothing. Time, selection and the camera never change the shape.
 
 A **saved view** names its nodes by **name path** (`namepath.js`), not by id,
 because ids and uids change with every tree a robot loads. A path that
-matches no node is skipped, never guessed. Views are stored in `localStorage`
+matches no node is skipped, never guessed, so a renamed node is another
+node to a view. Views are stored in `localStorage`
 per main tree ID.
 
 ### Selection

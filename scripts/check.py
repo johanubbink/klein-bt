@@ -310,7 +310,10 @@ def size_report(files, read):
 def size(ref=None):
     """Print the size report; with ref, the net change since its merge base,
     and fail over a SIZE_BUDGETS entry."""
-    now = size_report(git("ls-files").split(), lambda p: (ROOT / p).read_text())
+    # The working tree: new files not yet added count, deleted ones don't.
+    files = git("ls-files", "--cached", "--others", "--exclude-standard").split()
+    now = size_report([p for p in files if (ROOT / p).is_file()],
+                      lambda p: (ROOT / p).read_text())
     print("\nsize (scripts/check.py SIZE_BUDGETS):")
     if not ref:
         for key in sorted(now):

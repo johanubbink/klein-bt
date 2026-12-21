@@ -921,7 +921,8 @@ function gapsIn(rec, t0, t1) {
 }
 
 // e[i] < ts <= e[i + 1], seqAtTime's convention, so neighbouring spans share
-// none. One bisection per edge: the overview asks for a few hundred columns.
+// none and need no clamp to tStart. One bisection per edge: the overview asks
+// for a few hundred columns.
 function countIn(rec, edges) {
     const counts = new Array(Math.max(0, edges.length - 1)).fill(0);
     for (const seg of rec.segments) {

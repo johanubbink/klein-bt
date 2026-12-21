@@ -242,7 +242,9 @@ class OutageTest(RenderCase):
         # Old JS must not talk to a new gateway: klein restarted with changed
         # static files (an editable install) names another build at /ping,
         # and the page reloads instead of reconnecting, then loads the new
-        # build's files (each build's URLs are cached for good).
+        # build's files (each build's URLs are cached for good). A page served
+        # just before the restart asks for its old build's files, which 404:
+        # it reloads onto the new build rather than stay blank.
         with MockTarget() as robot, GatewayProbe(robot.port) as gw, \
                 tempfile.TemporaryDirectory() as tmp:
             changed = Path(tmp) / "static"
@@ -250,6 +252,7 @@ class OutageTest(RenderCase):
             with open(changed / "css" / "styles.css", "a") as css:
                 css.write("/* changed */\n")
             b = self._open(gw, "recording")
+            stale = gw.fetch("/")[2]
             with self._requests(b) as (sockets, _pings):
                 gw.stop()                   # the reload proves the page asked /ping
                 b.page.wait_for_function(f"{MODE} === 'offline'")
@@ -260,6 +263,14 @@ class OutageTest(RenderCase):
                 self.assertIn("/* changed */", b.page.evaluate(
                     "fetch(document.querySelector('link[rel=stylesheet]').href)"
                     ".then(r => r.text())"))
+            build = gw.fetch("/ping")[2].decode().split()[1]
+            b.page.route(gw.url + "/", lambda route: route.fulfill(
+                body=stale, content_type="text/html"), times=1)
+            b.page.goto(gw.url)
+            b.page.wait_for_function(
+                f"document.querySelector('meta[name=klein-build]').content === '{build}'",
+                timeout=10000)
+            b.wait_connected(timeout=5)
 
 
 if __name__ == "__main__":

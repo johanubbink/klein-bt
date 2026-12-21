@@ -239,6 +239,9 @@ relative URLs there with a `<base>` and lists every module as a
 `modulepreload`, so a warm load asks only for the page and a cold one
 fetches the module graph at once, not import by import. The files are
 gzipped once at startup and sent so to a browser that takes gzip.
+A page served just before a restart asks for its old build's files, which
+404: a few inline lines in index.html then ask `/ping` and reload onto the
+new build.
 When its WebSocket closes, the page reconnects only after `/ping` has
 answered with its own build (another build: the page reloads). It doesn't
 retry the WebSocket itself because Firefox delays a WebSocket to an endpoint

@@ -150,11 +150,8 @@ class BlackboardTest(unittest.TestCase):
                 self.assertEqual(sorted(parse_blackboard(reply(request))), names)
         with self.subTest("no match is msgpack nil"):
             self.assertEqual(reply([b"header", b"Nope;AlsoNope"]), b"\xc0")
-        with self.subTest("private key stripped"):
-            # The gateway strips the mock's private key before the browser sees it.
+        with self.subTest("has a private key"):    # the gateway's to strip (test_gateway)
             self.assertIn("_debug_internal", mock_robot.CROSSDOOR.blackboard(0)["MainTree"])
-            boards = parse_blackboard(reply([b"header", b"MainTree"]))
-            self.assertNotIn("_debug_internal", boards["MainTree"])
         with self.subTest("ros messages survive json"):
             board = parse_blackboard(reply([b"header", b"MainTree"]))["MainTree"]
             json.dumps(board)      # must not raise: this is what reaches the browser

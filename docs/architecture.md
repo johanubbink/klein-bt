@@ -13,7 +13,7 @@ dashboard itself.
                             serve dashboard ──HTTP GET──>   (HTTP + WebSocket)
 ```
 
-The module map is CLAUDE.md's Layout. The dashboard (`klein/static/`) is
+The [module map](#module-map) is at the end. The dashboard (`klein/static/`) is
 native ES modules with no build step: `index.html` loads D3 as a classic
 script (the modules use its global `d3`) and `app.js` as a module, the
 composition root, which imports the rest and connects their hooks. D3 is
@@ -396,3 +396,71 @@ In the page, `replay.js` fetches the stream by a relative URL (every path in
 starts over as a restarted klein would: `opened()` again and a new session,
 the path a real gateway restart takes, rather than rewriting every frame's
 time to append a lap.
+
+## Module map
+
+Generated from each module's header (`scripts/docs.py`): its first clause is
+the module's one-line summary, so write that clause to stand alone.
+
+<!-- gen:modules -->
+- `klein/btlog.py` — FileLogger2 `.btlog` files, read and written in memory.
+- `klein/cli.py` — the `klein-bt` command: parse the flags, build the gateway.
+- `klein/gateway.py` — ZeroMQ→WebSocket telemetry gateway for BehaviorTree.CPP v4.
+- `klein/groot2_protocol.py` — the Groot2 publisher wire protocol.
+- `klein/layout.py` — a FULLTREE reply's XML, unrolled into the dashboard's tree.
+- `klein/mock_barista.py` — the robot barista, `klein-bt-mock`'s default tree.
+- `klein/mock_robot.py` — a fake BehaviorTree.CPP Groot2 publisher for testing klein.
+- `klein/recorder.py` — the recording session: one publisher, recorded into a `Recording`.
+- `klein/recording.py` — the in-memory recording of a robot's transitions.
+- `klein/robot_link.py` — the one ZeroMQ REQ socket to a Groot2 publisher.
+- `klein/routes.py` — the plain-HTTP side of the gateway's one port.
+- `klein/streaming.py` — the recording, streamed to dashboards over the WebSocket.
+- `klein/static/` — the dashboard, native ES modules, no build step; `index.html` sets the theme and loads D3, then `app.js`:
+  - `app.js` — the dashboard's entry point and composition root.
+  - `banners.js` — one stack of banners along the top of the canvas.
+  - `bar.js` — the bottom bar, one row: the transport.
+  - `blackboard.js` — the Blackboard panel, the sidebar's one panel.
+  - `camera.js` — the tree canvas's camera: pan and zoom by hand, and every move the dashboard makes.
+  - `cardtext.js` — the text on the canvas's cards.
+  - `connection.js` — the two links the dashboard depends on.
+  - `cursor.js` — the shared cursor: which moment of a recording the dashboard shows.
+  - `facts.js` — the inspector's activity strip and facts line, decided without the DOM.
+  - `find.js` — the search field, top right in both views, at one place that never moves.
+  - `findlist.js` — the search field's list as markup.
+  - `flag.js` — the cursor flag in a row of tick labels.
+  - `focus.js` — what the tree shows: the shape.
+  - `focusbar.js` — the views strip, top left in both views, in the search field's band.
+  - `format.js` — the words the dashboard writes times, lengths, counts and sizes in.
+  - `frames.js` — the latest frames, for when there is no recording to show.
+  - `history.js` — undo and redo: two stacks of the states before and after each change, at most `limit` changes back.
+  - `icons.js` — klein's marks as SVG markup: the category glyph a node wears.
+  - `inspector.js` — the inspector: a panel on the right, from below the top strip down to the bar.
+  - `keys.js` — the dashboard's keys: one table of what each key does.
+  - `keysheet.js` — the key sheet (?), the rail's popover that lists the keys.
+  - `lanes.js` — the Timeline's lanes as markup.
+  - `log.js` — the Log, the Timeline view's top left pane.
+  - `menu.js` — a menu at the pointer, a component like ui.js's helpers.
+  - `namepath.js` — a node's name across trees: its name path, the names from the root down joined by "/".
+  - `overview.js` — the overview strips: create(el, {zoomed}) makes one in el.
+  - `rail.js` — the rail down the window's left edge.
+  - `recorder.js` — the rail's recorder: a stack of fixed height above the key sheet and the settings, the same in every mode.
+  - `recording.js` — the browser's mirror of the gateway's Recording.
+  - `renderers.js` — how a blackboard value is turned into something readable.
+  - `replay.js` — a recorded stream of klein's frames, played back as a source of frames in place of the WebSocket.
+  - `rows.js` — the Timeline's rows (timeline.js paints their tracks).
+  - `scrollbar.js` — the long strip's scrollbar, in the 8 px under the bar's overview strip.
+  - `search.js` — what a query finds: klein's own fuzzy matcher.
+  - `sections.js` — the inspector's sections, decided and written without the DOM.
+  - `selection.js` — the one selection the dashboard shares.
+  - `settings.js` — the settings, the rail's popover with the reader's two choices.
+  - `splits.js` — the dashboard's splitters, each a pane.
+  - `timeline.js` — the Timeline, the top of the Timeline view.
+  - `tracks.js` — what the Timeline draws along its time axis for the window shown.
+  - `tree.js` — the tree canvas: a card per node of the tree shown.
+  - `treemap.js` — the tree map, the Timeline view's top right pane, beside the Log.
+  - `ui.js` — the dashboard's toolkit: the DOM helpers every view uses.
+  - `view.js` — what the dashboard shows, decided without the DOM.
+  - `views.js` — which of the two views is shown, "tree" or "timeline", kept across visits.
+  - `window.js` — the Timeline's window: the stretch of the recording it shows.
+  - `words.js` — the dashboard's sentences about a recording, where format.js words one number.
+<!-- /gen:modules -->

@@ -48,7 +48,7 @@ saying why in your report.
 colours only from the theme tokens in `styles.css`, CHANGELOG, lean tests). Also: the pure dashboard
 modules (`recording.js`, `cursor.js`, `window.js`, `view.js`, `keys.js`) stay
 DOM-free.
-UI work follows `docs/ui-rules.md`. Put code where `CLAUDE.md`'s Layout says
+UI work follows `docs/ui-rules.md`. Put code where the module map (`docs/architecture.md`) says
 it belongs.
 
 Design before you type (`docs/architecture.md`, "Module design"): decide

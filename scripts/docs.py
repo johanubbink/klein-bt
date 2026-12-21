@@ -7,7 +7,7 @@ generated from it, and every reference to a doc's section must resolve.
 A generated section sits between ``<!-- gen:NAME -->`` and ``<!-- /gen:NAME
 -->`` in a Markdown file; edit its source, not the section. The sources:
 
-- ``modules``: CLAUDE.md's module list, from each module's header (a Python
+- ``modules``: docs/architecture.md's module map, from each module's header (a Python
   module's docstring, a dashboard module's leading ``//`` comment): its first
   clause or two (``first_clause``).
 - ``cli-flags``: docs/usage.md's flag table, from ``klein.cli.build_parser``.
@@ -63,7 +63,7 @@ def py_header(path):
 
 
 def gen_modules():
-    """CLAUDE.md's module list: the Python package, then the dashboard."""
+    """docs/architecture.md's module map: the Python package, then the dashboard."""
     out = []
     for path in sorted((ROOT / "klein").glob("*.py")):
         if path.name != "__init__.py":
@@ -212,7 +212,7 @@ GENERATORS = {
     "keys": gen_keys,
     "tokens": gen_tokens,
 }
-GENERATED_IN = ["CLAUDE.md", "docs/usage.md", "docs/testing.md", "docs/ui-rules.md"]
+GENERATED_IN = ["docs/architecture.md", "docs/usage.md", "docs/testing.md", "docs/ui-rules.md"]
 
 
 def regenerate(text):

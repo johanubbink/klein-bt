@@ -40,7 +40,7 @@ Read every changed hunk, with enough context to judge it. In order:
    `CLAUDE.md` (protocol mirrored in `docs/protocol.md`, CHANGELOG entry)?
    Generated sections (`<!-- gen:NAME -->`) come from their sources, so
    review the source instead: a new or changed module's header must open
-   with a clause that stands alone as its summary in the Layout list.
+   with a clause that stands alone as its summary in the module map.
    `scripts/check.py` fails on a stale section or a broken doc reference.
 3. **Tests**: does each new or changed test fail without the change? Check
    that for **new or changed tests only**, by reverting the relevant code
@@ -59,10 +59,10 @@ Read every changed hunk, with enough context to judge it. In order:
 4. **Module design**, not only function complexity (`docs/architecture.md`,
    "Module design"):
    - **Placement:** new code lives in the module whose job it is, per
-     `CLAUDE.md`'s Layout list. Pure, DOM-free logic goes into the pure
+     the module map (`docs/architecture.md`). Pure, DOM-free logic goes into the pure
      modules (`view.js`, `recording.js`, `cursor.js`, `window.js`, `keys.js`,
      or a new pure module) with gjs vectors, not into DOM modules. A new module is
-     justified, and its header summarises it for the Layout list.
+     justified, and its header summarises it for the module map.
    - **Deep modules, narrow interfaces:** a module exports a small interface
      that hides real work. Flag shallow pass-through wrappers, exports used
      only internally, and leaked internals that make callers depend on

@@ -37,10 +37,12 @@ tests/harness/.build/
 tests/ui/artifacts/
 tests/.durations
 
-# Claude Code: the shared agents, hooks and settings are tracked; agent
-# worktrees, local settings and personal skills are not.
+# Claude Code: the shared agents, hooks, skills and settings are tracked;
+# agent worktrees and local settings are not. Personal skills go in
+# ~/.claude/skills.
 .claude/*
 !.claude/settings.json
 !.claude/agents/
 !.claude/hooks/
+!.claude/skills/
 !.claude/workflows/

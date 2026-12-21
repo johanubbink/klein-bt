@@ -80,7 +80,7 @@ function createBBGroup(info) {
     body.className = "bb-group-body";
     body.hidden = !bbGroupOpen[info.board];
 
-    const entry = { board: info.board, group, header: toggle, toggle, body, count, rows: {}, nodes: [group] };
+    const entry = { board: info.board, group, toggle, body, count, rows: {}, nodes: [group] };
     toggle.addEventListener("click", () => setOpen(entry, !bbGroupOpen[info.board]));
     group.append(toggle, body);
     return entry;

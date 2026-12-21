@@ -806,7 +806,7 @@ function treeRuns(rec) {
 
 // The canvas's V. Ran: not IDLE in the state at t0 (at the kept start, for a
 // t0 before it), or set to a non-IDLE status in (t0, t1].
-function ranIn(rec, seg, t0, t1) {
+function ranIn(seg, t0, t1) {
     const out = new Set();
     if (t1 < seg.tBegin) return out;
     const a = t0 < seg.tStart ? seg.startSeq : seqAtTime(seg, t0);
@@ -825,7 +825,7 @@ function ranInTree(rec, treeId, t0, t1) {
     const ran = new Set();
     for (const seg of rec.segments) {
         if (seg.layout.id !== treeId || (seg.tEnd !== null && seg.tEnd < t0)) continue;
-        for (const uid of ranIn(rec, seg, t0, t1)) ran.add(uid);
+        for (const uid of ranIn(seg, t0, t1)) ran.add(uid);
     }
     return ran;
 }

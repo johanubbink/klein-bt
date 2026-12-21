@@ -107,7 +107,7 @@ def _failure_and_ran_cases(name, rec):
         for t0, t1 in windows:
             cases.append({"name": f"{name}_s{s.id}: ranIn {t0 - T0}..{t1 - T0}",
                           "call": "KleinRecording.ranIn",
-                          "args": [ref, {"$ref": f"{name}_s{s.id}"}, t0, t1],
+                          "args": [{"$ref": f"{name}_s{s.id}"}, t0, t1],
                           "expect": sorted(model.ran_in(s.id, t0, t1))})
     # ranInTree: per tree drawn, over the segments of that tree that had
     # not ended before the window.

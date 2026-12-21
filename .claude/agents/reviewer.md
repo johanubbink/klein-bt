@@ -40,7 +40,7 @@ Read every changed hunk, with enough context to judge it. In order:
    `CLAUDE.md` (protocol mirrored in `docs/protocol.md`, CHANGELOG entry)?
    Generated sections (`<!-- gen:NAME -->`) come from their sources, so
    review the source instead: a new or changed module's header must open
-   with a clause that stands alone as its summary in the Layout list.
+   with a clause that stands alone as its summary in the module map.
    `scripts/check.py` fails on a stale section or a broken doc reference.
 3. **Tests**: does each new or changed test fail without the change? Check
    that for **new or changed tests only**, by reverting the relevant code
@@ -59,10 +59,10 @@ Read every changed hunk, with enough context to judge it. In order:
 4. **Module design**, not only function complexity (`docs/architecture.md`,
    "Module design"):
    - **Placement:** new code lives in the module whose job it is, per
-     `CLAUDE.md`'s Layout list. Pure, DOM-free logic goes into the pure
+     the module map (`docs/architecture.md`). Pure, DOM-free logic goes into the pure
      modules (`view.js`, `recording.js`, `cursor.js`, `window.js`, `keys.js`,
      or a new pure module) with gjs vectors, not into DOM modules. A new module is
-     justified, and its header summarises it for the Layout list.
+     justified, and its header summarises it for the module map.
    - **Deep modules, narrow interfaces:** a module exports a small interface
      that hides real work. Flag shallow pass-through wrappers, exports used
      only internally, and leaked internals that make callers depend on
@@ -77,6 +77,9 @@ Read every changed hunk, with enough context to judge it. In order:
 5. **Simplification**: duplication with existing helpers, dead code, names
    that don't say what things are, functions doing two jobs, and anything
    that breaks a `CLAUDE.md` rule.
+   **Size** (`CLAUDE.md`, "Size"): what did this change delete? Is any fact
+   now stated in two homes (a number in prose beside its constant or test)?
+   Does a new comment restate the code? Report `check.py --diff`'s net lines.
 6. **UI rules**, for any change under `klein/static/`: check it against
    `docs/ui-rules.md`: tokens and sizes (§2), component states (§3),
    gestures (§4), selection and Esc (§5), keys (§6), time and mode (§7),

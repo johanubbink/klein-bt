@@ -1,16 +1,9 @@
 """klein.recording — the in-memory recording of a robot's transitions.
 
-Pure data model: no asyncio, no ZeroMQ. The recorder (klein/recorder.py)
-feeds it from a robot, and ``load_btlog`` from a file; everything that shows
-a past moment reads it back. See docs/architecture.md, "Recording model".
-
-State is a ``bytearray`` indexed by uid, in the STATUS byte encoding: 0–4 is a
-live status, ``10 + X`` is "IDLE after X". Replaying transitions through
-``apply_transition`` therefore gives bytes identical to a STATUS reply, and
-``decode_state`` gives the ``{uid: {status, from}}`` shape the dashboard paints.
-
-Times are absolute robot µs. A sequence number counts records applied within a
-segment, so the state at seq ``n`` is the state after the segment's first
+Pure data model: no asyncio, no ZeroMQ. See docs/architecture.md, "Recording
+model". State is a uid-indexed ``bytearray`` in the STATUS byte encoding
+(``10 + X`` is "IDLE after X"), so a replay gives a STATUS reply's bytes.
+Times are absolute robot µs; seq ``n`` is the state after a segment's first
 ``n`` records.
 """
 
@@ -26,21 +19,13 @@ _MIB = 1024 * 1024
 _RECORD_BYTES = 11          # array storage per record: q (8) + H (2) + B (1)
 
 
-# --------------------------------------------------------------------------- #
-# State encoding
-# --------------------------------------------------------------------------- #
 def apply_transition(state, uid, status):
-    """Apply one live-status transition — the publisher's callback rule
+    """Apply one transition by the publisher's callback rule
     (groot2_publisher.cpp :: callback): IDLE is stored as ``10 + previous``.
 
-    An IDLE on a node that is already idle (0 or ``10 + X``) changes nothing.
-    A robot sends one only after a change klein missed (an overflow, or a
-    publisher created mid-tick; the node then keeps its stale value), but
-    arming replays the records between ``r start`` and the baseline ``S`` on
-    top of that baseline, which already holds them; with this rule the replay
-    ends on the baseline's bytes (every other status is idempotent).
-
-    Returns False for such an ignored IDLE, else True."""
+    An IDLE on an already idle node changes nothing and returns False: arming
+    replays records the baseline already holds, and this makes that replay
+    end on the baseline's bytes."""
     if status == _IDLE:
         current = state[uid]
         if not 0 < current < IDLE_TRANSITION:
@@ -86,11 +71,8 @@ def diff_to_transitions(current, target):
     return out
 
 
-# --------------------------------------------------------------------------- #
-# Segments and chunks
-# --------------------------------------------------------------------------- #
 class Chunk:
-    """Up to ``CHUNK_SIZE`` records, plus the state before its first one."""
+    """Records, plus the state before its first one."""
 
     __slots__ = ("seq0", "keyframe", "ts", "uid", "status")
 
@@ -124,10 +106,9 @@ class Segment:
     """One continuous arm: everything recorded between one ``r start`` and the
     next arm, swap or outage.
 
-    ``layout`` is the tree it was recorded under, a ``klein.layout.TreeLayout``
-    (``generation``, ``xml``, ``tree``, ``uids``); segments of the same XML
-    share one object. ``t_start`` is the earliest time ``state_at`` can answer:
-    ``t_begin``, or once chunks are evicted, the last evicted record's time.
+    Segments of the same XML share one ``layout`` object. ``t_start`` is the
+    earliest time ``state_at`` can answer: ``t_begin``, or once chunks are
+    evicted, the last evicted record's time.
     """
 
     def __init__(self, id, layout, t_begin, baseline):
@@ -147,11 +128,10 @@ class Segment:
 
     @property
     def start_seq(self):
-        """The first retained seq (state_at_seq answers from here to head_seq)."""
+        """The first retained seq."""
         return self.chunks[0].seq0 if self.chunks else self.head_seq
 
     def append(self, records):
-        """Append ``(abs_us, uid, status)`` records, in order."""
         state = self.state
         chunk = self.chunks[-1] if self.chunks else None
         for ts, uid, status in records:
@@ -220,9 +200,6 @@ class Segment:
         self.transition_bytes -= chunk.nbytes
 
 
-# --------------------------------------------------------------------------- #
-# Blackboard history
-# --------------------------------------------------------------------------- #
 class BlackboardDiff:
     """The newest value of every key, to diff whole ``{board: {key: value}}``
     samples against: the recording's track and the gateway's live frames."""
@@ -231,9 +208,8 @@ class BlackboardDiff:
         self.current = {}           # board -> {key: json with sorted keys}
 
     def update(self, boards):
-        """Take one sample. Returns its changes as ``[(board, key, json_or_None)]``:
-        keys set or changed, and (None) keys gone from a board in the sample.
-        A board missing from the sample keeps its keys."""
+        """Take one sample; returns ``[(board, key, json_or_None)]``. A board
+        missing from the sample keeps its keys."""
         changes = []
         for board, entries in boards.items():
             current = self.current.setdefault(board, {})
@@ -256,11 +232,8 @@ class BlackboardDiff:
 
 
 class BlackboardTrack:
-    """Per-key blackboard changes of one segment.
-
-    Each ``(board, key)`` keeps parallel lists of change times and JSON strings
-    (``None`` marks a removal). Unchanged values are not stored again.
-    """
+    """Per-key blackboard changes of one segment: parallel lists of times and
+    JSON strings (``None`` a removal) per ``(board, key)``."""
 
     def __init__(self):
         self.t_start = None         # the first sample, moved up by eviction
@@ -273,12 +246,9 @@ class BlackboardTrack:
 
     @property
     def boards(self):
-        """``{board: time first seen}``, in first-seen order."""
         return self._boards
 
     def add(self, t, boards):
-        """Record one ``{board: {key: value}}`` sample. Returns the changes as
-        ``[(board, key, json_or_None)]``."""
         if self.t_start is None:
             self.t_start = t
         self.t_last = t
@@ -292,13 +262,12 @@ class BlackboardTrack:
         return changes
 
     def changes(self):
-        """Every retained change as ``(t, board, key, json_or_None)``, in time order."""
         return sorted((t, board, key, text)
                       for (board, key), times in self._ts.items()
                       for t, text in zip(times, self._values[(board, key)]))
 
     def at(self, t):
-        """``{board: {key: value}}`` as of time ``t``, or None before ``t_start``."""
+        """The values as of ``t``, or None before ``t_start``."""
         if self.t_start is None or t < self.t_start:
             return None
         out = {board: {} for board, seen in self._boards.items() if seen <= t}
@@ -348,9 +317,6 @@ class BlackboardTrack:
         self.__init__()
 
 
-# --------------------------------------------------------------------------- #
-# Recording
-# --------------------------------------------------------------------------- #
 class Recording:
     """Segments in time order, gaps between or inside them, and the limits.
 
@@ -373,12 +339,7 @@ class Recording:
         # that history reaches (shown by the rail's recorder).
         self.transitions_capped = False
         self.blackboard_capped = False
-        # Called as listener(event, *args) after each change, for streaming to
-        # dashboards (klein/streaming.py). Events: ("segment", segment),
-        # ("segment_end", segment), ("append", segment, first_seq), ("head",),
-        # ("gap", gap), ("bb", segment, t, changes, new_boards), and ("evict",)
-        # when eviction changed the extent().
-        self.listener = None
+        self.listener = None        # listener(event, *args) after each change (klein/streaming.py)
 
     def _notify(self, *event):
         if self.listener is not None:
@@ -392,12 +353,10 @@ class Recording:
 
     @property
     def t_min(self):
-        """The earliest retained time, or None when nothing is recorded."""
         return self.segments[0].t_start if self.segments else None
 
     @property
     def ended_at(self):
-        """When the newest segment ended: None while it is open, or with none."""
         return self.segments[-1].t_end if self.segments else None
 
     def extent(self):
@@ -439,8 +398,7 @@ class Recording:
             self._notify("append", segment, first_seq)
 
     def append_after_overflow(self, records):
-        """Append records the robot dropped others before (its buffer
-        overflowed): an ``overflow`` gap from the newest record to their first."""
+        """Append records after an ``overflow`` gap from the newest record."""
         self.add_gap(self.open_segment.last_ts, records[0][0], "overflow")
         self.append(records)
 
@@ -463,14 +421,11 @@ class Recording:
         return changes
 
     def bytes_used(self):
-        """``(transition_bytes, blackboard_bytes)``, an estimate of storage."""
         return (sum(s.transition_bytes for s in self.segments),
                 sum(s.blackboard.nbytes for s in self.segments))
 
     def debug_dump(self):
-        """Everything retained, as JSON-able data, for ``GET /debug/state``:
-        the segments, runs, gaps, every record, the head state, the
-        blackboard history and the bytes used."""
+        """Everything retained, as JSON-able data, for ``GET /debug/state``."""
         segment = self.open_segment
         return {
             "head": self.head,
@@ -495,8 +450,7 @@ class Recording:
 
     def runs(self):
         """The retained segments grouped into tree runs: maximal consecutive
-        segments sharing one layout object (a same-XML restart stays in its
-        run, a swap starts a new one). One ``.btlog`` is saved per run."""
+        segments sharing one layout object. One ``.btlog`` is saved per run."""
         runs = []
         for segment in self.segments:
             if runs and runs[-1][-1].layout is segment.layout:
@@ -518,8 +472,7 @@ class Recording:
             self._notify("evict")
 
     def _evict_window(self, cutoff):
-        """The keep window: sealed chunks wholly before ``cutoff``, and the
-        blackboard before it (all of an ended segment's that ended before it)."""
+        """The keep window: sealed chunks and blackboard wholly before ``cutoff``."""
         while (segment := self._oldest_sealed()) and segment.chunks[0].ts[-1] < cutoff:
             segment._drop_first_chunk()
         for segment in self.segments:
@@ -529,17 +482,15 @@ class Recording:
                 segment.blackboard.evict_before(cutoff)
 
     def _cap_blackboard(self):
-        """The blackboard sub-cap: the oldest changes go while over it. True
-        if it cut any."""
+        """The blackboard sub-cap; True if it cut any."""
         cut = False
         while self.bytes_used()[1] > self.bb_max_bytes and self._evict_oldest_blackboard():
             cut = True
         return cut
 
     def _cap_total(self):
-        """The total cap: the oldest sealed chunks go while over it. True if it
-        cut any. Applied after the sub-cap, so the blackboard can't push out
-        transitions that fit beside it."""
+        """The total cap; True if it cut any. After the sub-cap, so the
+        blackboard can't push out transitions that fit beside it."""
         cut = False
         total = sum(self.bytes_used())
         while total > self.max_bytes and (segment := self._oldest_sealed()):
@@ -549,8 +500,7 @@ class Recording:
         return cut
 
     def _drop_dead(self, cutoff):
-        """An ended segment wholly before the window has nothing left to show,
-        nor a gap that ends before the earliest retained time."""
+        """Drop ended segments wholly before the window, and gaps before ``t_min``."""
         self.segments = [s for s in self.segments if not _ended_before(s, cutoff)]
         self.gaps = [gap for gap in self.gaps if self.t_min is not None and gap[1] >= self.t_min]
 
@@ -586,7 +536,6 @@ class Recording:
 
 
 def _ended_before(segment, t):
-    """Whether ``segment`` ended before ``t`` (an open one hasn't)."""
     return segment.t_end is not None and segment.t_end < t
 
 

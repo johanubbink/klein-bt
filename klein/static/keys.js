@@ -1,17 +1,12 @@
 // keys.js — the dashboard's keys: one table of what each key does (KEYS),
-// what a press means (resolve), from event.key, its modifiers and where the
-// focus is, and the ? sheet the table makes (sheet, keyName). app.js has
-// the one keydown listener: it asks resolve for the action and runs that
-// action's handler, which says whether it acted; only a press that acted is
-// preventDefaulted, so a key with nothing to do is left to the browser. The
-// sheet (rail.js) is the one place that lists the keys (docs/ui-rules.md
-// §6), so it is built from this table and cannot drift from it.
+// what a press means (resolve), and the ? sheet the table makes. app.js's one
+// keydown listener preventDefaults only a press whose handler acted, so a key
+// with nothing to do is left to the browser. The sheet is built from the
+// table so it cannot drift from it.
 // Pure: no DOM.
-// See docs/ui-rules.md, "Keyboard", and docs/architecture.md, "Keys".
+// See docs/ui-rules.md §6.
 
-// Each row: the press (chord's name for it), the action app.js runs, and
-// where the ? sheet lists it: its group and its words, which the presses
-// of one action share (one sheet row, a chip per press).
+// The presses of one action share a label: one sheet row, a chip per press.
 const KEYS = [
     { press: "ArrowLeft", action: "stepBack", group: "Time", label: "Transition" },
     { press: "ArrowRight", action: "stepForward", group: "Time", label: "Transition" },
@@ -47,14 +42,11 @@ const KEYS = [
     { press: "n", action: "nextMatch", group: "Search", label: "Next, previous" },
     { press: "Shift+n", action: "previousMatch", group: "Search", label: "Next, previous" },
 ];
-// The rows for presses in the search field (field: true), and the rest.
 const IN_FIELD = new Map(KEYS.filter((row) => row.field).map((row) => [row.press, row]));
 const BY_PRESS = new Map(KEYS.filter((row) => !row.field).map((row) => [row.press, row]));
 
-// What the focus keeps for itself: a text field every key, the search
-// field every key but its own (IN_FIELD) and Esc (a second Ctrl+F is the
-// browser's), a choice (a radio or checkbox) its arrows and Space, a
-// button (or a disclosure) Space.
+// What the focus keeps for itself; in the search field a second Ctrl+F is
+// the browser's.
 const KEPT = {
     text: () => true,
     search: (press) => !IN_FIELD.has(press) && press !== "Escape",
@@ -62,13 +54,11 @@ const KEPT = {
     button: (press) => press === " ",
 };
 
-// A press as the table names it, or null when the browser keeps it. A
-// symbol (a printed character that is not a letter: \ / ? [ ]) counts as
-// typed, whatever Shift or AltGr the layout types it with; Windows reports
-// AltGr as Ctrl+Alt. Otherwise Ctrl/Cmd and Alt leave the press to the
-// browser (Ctrl+R reloads, Alt+← goes Back) except the few the page takes
-// (ctrlChord), and on a letter (either case: caps lock) or a named key
-// Shift makes a press of its own ("Shift+r").
+// A press as the table names it, or null when the browser keeps it. A symbol
+// (\ / ? [ ]) counts as typed whatever Shift or AltGr the layout needs;
+// Windows reports AltGr as Ctrl+Alt. Otherwise Ctrl/Cmd and Alt leave the
+// press to the browser (Ctrl+R reloads, Alt+← goes Back) but for ctrlChord's;
+// a letter is lowercased (caps lock) and Shift makes a press of its own.
 function chord(event) {
     const { key, shift, ctrl, meta, alt } = event;
     if (!key) return null;
@@ -78,9 +68,7 @@ function chord(event) {
     return shift ? `Shift+${name}` : name;
 }
 
-// The Ctrl/Cmd letters the page takes, or null: Ctrl/Cmd+F ("Ctrl+f",
-// search), Ctrl/Cmd+Z and Shift+Ctrl/Cmd+Z (undo and redo), and Ctrl+Y
-// (redo; Cmd+Y is a Mac browser's History). Never with Alt.
+// Not Cmd+Y: that is a Mac browser's History.
 function ctrlChord({ key, shift, ctrl, meta, alt }) {
     if (alt || !(ctrl || meta)) return null;
     const letter = key.toLowerCase();
@@ -90,22 +78,16 @@ function ctrlChord({ key, shift, ctrl, meta, alt }) {
     return letter === "y" && ctrl && !meta ? "Ctrl+y" : null;
 }
 
-// A printed character with no case (not a letter), Space aside.
 function isSymbol(key) {
     return key.length === 1 && key !== " " && key.toLowerCase() === key.toUpperCase();
 }
 
-// Whether a symbol was typed rather than a browser shortcut: no Cmd, and
-// Ctrl or Alt only as AltGr.
 function symbolTyped({ ctrl, meta, alt, altGraph }) {
     const altGr = altGraph || (ctrl && alt);
     return !meta && (altGr || !(ctrl || alt));
 }
 
-// The action a press names, or null: none bound, the browser's, or the
-// focus keeps it. ctx.focus is where the focus is: "text", "search" (the
-// search field, whose own presses name its actions), "choice", "button"
-// or null (see KEPT).
+// ctx.focus: "text", "search", "choice", "button" or null (see KEPT).
 function resolve(event, ctx = {}) {
     const press = chord(event);
     if (!press || KEPT[ctx.focus]?.(press)) return null;
@@ -113,8 +95,6 @@ function resolve(event, ctx = {}) {
     return row ? row.action : null;
 }
 
-// A press as its key chip shows it: an arrow, "Space", "Esc", a letter in
-// capitals, anything else as typed; "Shift+" before it.
 const NAMES = { ArrowLeft: "←", ArrowRight: "→", ArrowUp: "↑", ArrowDown: "↓", " ": "Space",
                 Escape: "Esc" };
 function keyName(press) {
@@ -124,8 +104,6 @@ function keyName(press) {
     return NAMES[press] || (press.length === 1 ? press.toUpperCase() : press);
 }
 
-// The ? sheet: per group, in the table's order, a row per label with the
-// chips of every press that shares it. [{group, rows: [{keys, label}]}]
 function sheet() {
     const groups = [];
     for (const { press, group, label } of KEYS) {

@@ -223,7 +223,7 @@ def fold_summary(layout, displayed, uid):
 
 def search_ranking(layout, query):
     """The uids the Tree view's search lists for a one-word ``query``, in
-    its order (docs/architecture.md, "Search"): by score, best first, ties
+    its order (search.js): by score, best first, ties
     in tree order; a node scores by its name, else 0.85 of its type's."""
     found = []
 

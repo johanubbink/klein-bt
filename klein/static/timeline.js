@@ -1,28 +1,9 @@
 // timeline.js — the Timeline, the top of the Timeline view: one row per node
-// of the drawn tree, in tree order, with a section per subtree, and each
-// node's RUNNING spans as soft bars capped in their outcome along a shared
-// time axis, its ticks elapsed from the session's start; the shared cursor
-// is its playhead.
-// Blackboard keys are rows too, under the node that opens their board: a
-// step line with a dot per change. The root's runs are faint alternating
-// bands, numbered on the axis.
-//
-// Three parts: the rows and the selection's reveal (rows.js), drawn from
-// the shown tree (focus.js: one shape, its folds and its pills; a fold or
-// a pill's click asked for here goes to app.js's fold and showHidden
-// hooks); what is drawn along the axis for the window, tracks, bands and
-// ticks (tracks.js, with lanes.js's markup); and this module, which paints
-// both on every update and the playhead, and holds the gestures. A label's
-// click selects (a pill's shows its nodes); a bar's click
-// selects and moves the cursor there; a click on an empty lane only moves
-// the cursor; a drag pans, Ctrl+wheel zooms. The search field's filter
-// (app.js passes its query) keeps the rows whose node or subtree name
-// matches. What the window shows is decided from the browser's recording
-// mirror by KleinView.timelineWindow (view.js), so dragging the playhead,
-// stepping and playing only move the cursor (app.js seek hook) and never
-// ask the gateway. The window shown is KleinWindow's (window.js). app.js
-// calls KleinTimeline.update on every render and connects its hooks.
-// See docs/architecture.md, "The Timeline view".
+// of the drawn tree, in tree order, with its RUNNING spans as bars along a
+// shared time axis, and a row per blackboard key. The rows are rows.js's, the
+// axis's bars, bands and ticks tracks.js's; this module paints both and the
+// playhead, and holds the gestures. It reads only the browser's recording
+// mirror, so scrubbing and stepping never ask the gateway.
 
 import * as C from "./cursor.js";
 import * as W from "./window.js";
@@ -34,7 +15,6 @@ import * as KleinViews from "./views.js";
 import { drag } from "./ui.js";
 import { paintFlag } from "./flag.js";
 
-// The panel scrolls its rows under the axis.
 const panel = document.getElementById("tl-panel");
 const ruler = document.getElementById("tl-ruler");
 const grip = document.getElementById("tl-grip");
@@ -45,23 +25,16 @@ const rowsEl = document.getElementById("tl-rows");
 const playhead = document.getElementById("tl-playhead");
 const empty = document.getElementById("tl-empty");
 
-// app.js: move the shared cursor; select a node or a key (`click`: a
-// label's click, which a double-click undoes); put back the selection a
-// double-click's first click replaced; a row hovered (its uid, or null);
-// fold or unfold a node (its layout id); show the nodes a pill hides
-// (their layout ids); open a row's menu ({uid}, or a pill's {pill}: its id).
+// app.js: select(sel, {click: true}) is a click its double-click undoes
+// (restoreSelection); menu gets a node's {uid} or a pill's {pill}.
 let hooks = { seek() {}, select() {}, restoreSelection() {}, hover() {}, fold() {}, showHidden() {},
               menu() {} };
-let rec = null;                     // what update() was last given
+let rec = null;
 let pos = null;
 let root = null;                    // the shown tree (focus.js's)
 let ctx = { mode: "live", status: {}, statusKey: "", selection: null, links: null, query: "" };
 
-// ------------------------------------------------------------------ //
-// Painting
-// ------------------------------------------------------------------ //
-// The Timeline is shown in its view. Nothing is painted otherwise; showing
-// it renders, which paints again.
+// Nothing is painted while hidden; showing the view renders, which paints again.
 function shown() {
     return KleinViews.view() === "timeline";
 }
@@ -89,9 +62,6 @@ function paint() {
     paintPlayhead();
 }
 
-// The playhead and its grip on the axis at the moment shown (live: at the
-// head), hidden outside the window; in the past and a file, the cursor
-// flag over the grip, among the ticks (rules §7.3).
 function paintPlayhead() {
     const w = W.get(), t = C.shownTime(pos, rec), width = Tracks.trackWidth();
     const x = (t - w.t0) * width / w.span;
@@ -104,11 +74,7 @@ function paintPlayhead() {
               (fw) => V.flagPlace(x, fw, width));
 }
 
-// What the dashboard shows, from app.js's render(), after KleinWindow.sync:
-// the recording (null without one), the cursor's position, the shown tree
-// (focus.js's, null before one), and {mode (the bar's), status (the state shown), statusKey (it in a word),
-// selection, links (a selected key's {writers, readers} uid sets),
-// query (the search field's filter)}.
+// From app.js's render(), after KleinWindow.sync.
 function update(recording, position, tree, context) {
     rec = recording || null;
     pos = rec ? position : null;
@@ -117,44 +83,32 @@ function update(recording, position, tree, context) {
     paint();
 }
 
-// ------------------------------------------------------------------ //
-// Folds and reveal (rows.js)
-// ------------------------------------------------------------------ //
-// A fold asked for here (a chevron, a +N, a double-click): the shared
-// fold, through app.js, which renders it.
 function toggleFold(id) {
     hooks.fold(id);
 }
 
-// F (the running frontier's rows shown, tree.js): these nodes' rows
-// (layout ids) scrolled into view, now. None is under a fold.
+// F (tree.js): these nodes' rows (layout ids) scrolled into view, now.
 function revealRows(ids) {
     Rows.revealIds(ids);
     paint();
 }
 
-// The selection's row, once (rules §5.2), at the next paint: the render
-// the selection asks for, which has drawn its tree.
+// Once (rules §5.2), at the next paint: the render the selection asks for,
+// which has drawn its tree.
 function reveal(sel) {
     Rows.reveal(sel);
 }
 
-// A node hovered elsewhere (a Log row; its uid, or null): its row outlined.
 function hover(uid) {
     Rows.hover(uid);
 }
 
-// ------------------------------------------------------------------ //
-// Gestures
-// ------------------------------------------------------------------ //
 function seekTime(t) {
     hooks.seek(C.pauseAt(rec, t));
 }
 
-// A scrub, from a press on the ruler or on the playhead in the lanes: the
-// cursor pauses at the time under the pointer and follows it while the
-// window holds still. el keeps the pointer (the playhead moves, and hides
-// once outside the window).
+// The window holds still. el keeps the pointer, as the playhead moves (and
+// hides once outside the window).
 function scrub(el, event) {
     event.preventDefault();
     W.hold(true);
@@ -162,21 +116,16 @@ function scrub(el, event) {
     drag(el, event, (e) => seekTime(Tracks.timeAt(e.clientX)), () => W.hold(false));
 }
 
-// The ruler: press to put the playhead there, drag to scrub.
 ruler.addEventListener("pointerdown", (event) => {
     if (event.button !== 0 || !pos) return;
     scrub(ruler, event);
 });
 
-// The press on the lanes that a click ends: the row pressed (the release's
-// target is the lanes, which hold the pointer) and whether it panned; and
-// whether the last click selected (its double-click undoes that).
+// The release's target is the lanes, which hold the pointer, so the press
+// notes its row; pressSelected: the last click selected, for its double-click.
 let press = null;
 let pressSelected = false;
 
-// The lanes: grab the playhead to scrub; elsewhere, drag to pan the time
-// axis, and a release without a drag moves the cursor there. The label
-// column selects and folds (below).
 lanes.addEventListener("pointerdown", (event) => {
     press = null;
     if (event.button !== 0 || !pos || event.target.closest(".tl-label")) return;
@@ -198,12 +147,9 @@ lanes.addEventListener("pointerdown", (event) => {
     });
 });
 
-// A click on a lane without a drag: on a bar (or a key's lane) it selects
-// its row's node (key), as a click its double-click undoes; a double-click's
-// second click puts back the selection its first one replaced and, on a
-// container's bar, folds its row, as a label's double-click does (rules §4).
-// The press's capture (drag) keeps the clicks on the lanes, so the rows'
-// dblclick below never folds a bar's row a second time.
+// A double-click's second click puts back the selection its first one
+// replaced (rules §4). The press's capture keeps the clicks on the lanes, so
+// the rows' dblclick below never folds a bar's row a second time.
 lanes.addEventListener("click", (event) => {
     const pressed = press;
     press = null;
@@ -222,9 +168,7 @@ lanes.addEventListener("click", (event) => {
     if (on && row.item.expandable) toggleFold(row.item.id);
 });
 
-// A label's click selects its node or key; its chevron (or +N) folds the
-// rows and never selects; a pill's row is a container (rules §4.8): its
-// click shows the nodes it hides, and never selects.
+// A pill's row is a container (rules §4.8): its click shows the nodes it hides.
 rowsEl.addEventListener("click", (event) => {
     const row = Rows.rowOf(event.target);
     if (!row || !event.target.closest(".tl-label")) return;
@@ -240,8 +184,6 @@ rowsEl.addEventListener("click", (event) => {
     if (sel && event.detail < 2) hooks.select(sel, { click: true });
 });
 
-// A double-click on a container's row folds it, keeping the selection the
-// first click changed (rules §4, "Double-click").
 rowsEl.addEventListener("dblclick", (event) => {
     const row = Rows.rowOf(event.target);
     if (!row || !row.item.expandable || event.target.closest(".tl-chevron, .tl-fold")) return;
@@ -249,24 +191,19 @@ rowsEl.addEventListener("dblclick", (event) => {
     toggleFold(row.item.id);
 });
 
-// A row hovered outlines its node on the tree map (a pill's row: a node it
-// hides, which outlines the map's pill).
+// A pill's row hovers a node it hides, which outlines the map's pill.
 rowsEl.addEventListener("mouseover", (event) => {
     const item = Rows.rowOf(event.target)?.item;
     hooks.hover((item?.pill ? item.inner[0] : item?.uid) ?? null);
 });
 rowsEl.addEventListener("mouseleave", () => hooks.hover(null));
 
-// A node's or a pill's label right-clicked: its menu (a key's keeps the
-// browser's).
 rowsEl.addEventListener("contextmenu", (event) => {
     const item = event.target.closest(".tl-label") && Rows.rowOf(event.target)?.item;
     if (item?.pill) hooks.menu(event, { pill: item.id });
     else if (item && item.key === undefined && item.uid !== null) hooks.menu(event, { uid: item.uid });
 });
 
-// Ctrl+wheel zooms around the pointer; a sideways wheel (or Shift+wheel)
-// pans. A plain wheel scrolls the rows.
 panel.addEventListener("wheel", (event) => {
     if (!pos) return;
     if (event.ctrlKey) {
@@ -284,21 +221,16 @@ W.onMove(() => {
     Tracks.noWait();
     paint();
 });
-// The axis changed width (the window resized): its bars and ticks again,
-// after the render that caused it.
+// The axis changed width: its bars and ticks again, after the render that caused it.
 new ResizeObserver(() => {
     Tracks.redraw();
     paint();
 }).observe(document.getElementById("tl-ruler-track"));
 
-// For the tests: the window (KleinWindow.get), the axis's place on screen,
-// the cursor, the right edge the bars were last drawn for, and the folds
-// the rows show (layout ids: the shown tree's).
 function debug() {
     return { ...W.get(), ...Tracks.debug(), pos, folds: Rows.folds() };
 }
 
-// app.js gives its hooks (above).
 function connect(h) {
     hooks = { ...hooks, ...h };
 }

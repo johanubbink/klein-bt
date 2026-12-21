@@ -1,16 +1,8 @@
 // sections.js — the inspector's sections, decided and written without the
 // DOM: one table per kind of subject, each section {id, compute, render}.
-// compute(ctx) gives the plain data the section shows (null hides it),
-// render(data) its markup; inspector.js puts each into its <section
-// data-section> and repaints one only when its data changed. A node: where
-// (its path and type), activity (the strip over the shared window and the
-// facts line under it; lanes.js, facts.js) and ports
-// (Inputs and Outputs, each port's {key} a button that selects the key, the
-// value each pointer reaches; view.js portValues). A key: key (its
-// value at the moment shown and the renderer's detail; renderers.js),
-// activity and links (its writers and readers, each a button with the
-// node's status mark). Every robot-supplied string goes through escapeHtml.
-// facts.js is the raw analysis; the words and the markup are made here.
+// compute gives plain data (null hides the section), so inspector.js repaints
+// one only when its data changed. facts.js is the raw analysis; the words and
+// the markup are made here. Every robot-supplied string goes through escapeHtml.
 // Pure: no DOM, no d3. Checked by gjs vectors (tests/make_vectors/,
 // inspector_vectors).
 // See docs/architecture.md, "Selection".
@@ -22,14 +14,8 @@ import { exactText, renderValue } from "./renderers.js";
 import { catMark, statusMark } from "./icons.js";
 import { escapeHtml as esc } from "./format.js";
 
-// What every section is computed from: the world (app.js, once per render:
-// {rec, pos, t0, t1, boards, status}; pos null without a recording shown),
-// the subject (plain data: {kind: "node", data, path: [{uid, name}],
-// steps} or {kind: "key", board, key, label, writers, readers, steps};
-// steps, whether it has a previous and a next change), its activity over
-// the window (KleinFacts' nodeActivity or keyActivity with the window's
-// {t0, t1} and the cursor's t; null without a recording shown) and the
-// strip's width in px (0 before it is measured).
+// world: {rec, pos, t0, t1, boards, status}, pos null without a recording
+// shown; width in px, 0 before it is measured.
 function context(world, subject, width) {
     const { rec, pos, t0, t1 } = world;
     let act = null;
@@ -41,8 +27,6 @@ function context(world, subject, width) {
     return { ...world, subject, act, width };
 }
 
-// The strip as drawn at ctx.width: {kind, t0, t1, html, cursor}, cursor
-// its x (null outside the window); null before the width is known.
 function strip({ act, subject, width }) {
     if (!width) return null;
     const { t0, t1, t } = act;
@@ -54,11 +38,7 @@ function strip({ act, subject, width }) {
     return { ...drawn, t0, t1, cursor: x >= 0 && x <= width ? Math.round(x * 100) / 100 : null };
 }
 
-// The strip and the facts line under it, a node's with its ✓ / ✕ counts
-// in the window, a key's with its count of changes; its data says whether
-// there is a previous and a next change, for the panel's ‹ › at the
-// strip's ends. The strip carries its window and failures for a press on
-// it.
+// The strip carries its window and failures for a press on it.
 const activity = {
     id: "activity",
     compute(ctx) {
@@ -81,26 +61,18 @@ const activity = {
     },
 };
 
-// A node's or a key's buttons that select a node: its status mark at the
-// moment shown, its category glyph and name; or "None".
 function nodeButtons(nodes) {
     if (!nodes.length) return `<span class="insp-none">None</span>`;
     return nodes.map((n) => `<button type="button" data-uid="${n.uid}" title="${esc(n.name)} #${n.uid}">`
         + `${statusMark(n.status, n.from)}${catMark(n.category, n.type)}${esc(n.name)}</button>`).join("");
 }
 
-// A pointer's value line: the value its entry holds at the moment shown, or
-// the renderer's "(not shown)" when it holds none or isn't there; the
-// tooltip says why, and the type the port declares.
 function pointerValue(p) {
     const shown = renderValue(p.has ? p.value : null);
     const title = [shown.missing ? exactText(null) : "", p.type ? `type: ${p.type}` : ""];
     return { value: shown.summary, missing: Boolean(shown.missing), title: title.filter(Boolean).join("\n") };
 }
 
-// A group of ports under its label, each on two lines: the port's name
-// (left out when it is its key's) and its {key}, a button that selects the
-// key; then its value, a literal muted, a missing one faint.
 function portGroup(label, ports) {
     if (!ports) return "";
     return `<span class="insp-label">${label}</span><div class="insp-ports">${ports.map((p) => {
@@ -119,8 +91,6 @@ function portGroup(label, ports) {
 }
 
 const NODE = [
-    // The path, each ancestor a button that selects it, " / " between them
-    // (where a line breaks); the type when it differs from the name.
     {
         id: "where",
         compute: ({ subject: { data, path } }) => ({
@@ -132,9 +102,7 @@ const NODE = [
             + `</nav><span id="insp-type"${type ? "" : " hidden"}>${esc(type)}</span>`,
     },
     activity,
-    // The ports in two groups, Inputs (inout among them) and Outputs, a
-    // group with none left out: a pointer's {port, board, key, value,
-    // missing, title} (pointerValue), a literal's or a script's {port, literal}.
+    // inout ports count as Inputs.
     {
         id: "ports",
         compute({ subject, boards }) {
@@ -151,8 +119,7 @@ const NODE = [
 ];
 
 const KEY = [
-    // The value at the moment shown, then the renderer's detail: labelled
-    // fields, or with a null label a full-width block (pretty JSON).
+    // A detail with a null label is a full-width block (pretty JSON).
     {
         id: "key",
         compute({ subject, boards }) {
@@ -165,7 +132,6 @@ const KEY = [
                 : `<dt>${esc(label)}</dt><dd>${esc(text)}</dd>`)).join("") + `</dl>`,
     },
     activity,
-    // The nodes that write the key and those that read it.
     {
         id: "links",
         compute({ subject, status }) {
@@ -181,16 +147,12 @@ const KEY = [
 
 const SECTIONS = { node: NODE, key: KEY };
 
-// What the inspector says of subject in world, its strip `width` px wide:
-// [{id, data}] in the panel's order, data null for a section hidden; with
-// `only` (a list of ids), just those.
 function describe(world, subject, width, only = null) {
     const ctx = context(world, subject, width);
     return SECTIONS[subject.kind].filter((s) => !only || only.includes(s.id))
         .map((s) => ({ id: s.id, data: s.compute(ctx) }));
 }
 
-// The markup of a subject kind's section `id` showing `data`.
 function render(kind, id, data) {
     return SECTIONS[kind].find((s) => s.id === id).render(data);
 }

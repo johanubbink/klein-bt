@@ -1,7 +1,7 @@
 """Saved views (``focus.js``), the name paths they name nodes by
 (``namepath.js``) and what of the views strip gives way when it is narrow
-(``view.js``'s ``stripFit``): hand tables from docs/architecture.md, "Saved
-views", and docs/ui-rules.md §3, "Views strip".
+(``view.js``'s ``stripFit``): hand tables from docs/ui-rules.md §3,
+"Views strip".
 """
 from tests.make_vectors.scenarios import STATIC, _node
 

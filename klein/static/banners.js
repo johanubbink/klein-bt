@@ -1,23 +1,13 @@
 // banners.js — one stack of banners along the top of the canvas
-// (docs/ui-rules.md §8.3): only for a one-off event that needs a reaction;
-// a persistent state, such as a link down, is the bar's mode. One line
-// each, with a dismiss ✕. A banner is addressed by a stable `key`, so
-// repeated news about the same thing replaces it instead of piling up, and
-// any caller can take its own message down without knowing what else is on
-// screen. `kind` picks the dot colour and the sort order (see .banner.* in
-// canvas.css); `timeout` makes a purely informational one clear itself
-// (§8.3: a tree loaded, older history dropped, a file saved), while one
-// that needs a reaction (Save failed) stays until dismissed or replaced.
-// `action` ({label, run}) adds one text button before the ✕ (the Delete
-// banner's Undo): its click runs it and takes the banner down. A new kind
-// of message costs one show() call.
-// See docs/architecture.md, "Banners".
+// (docs/ui-rules.md §8.3). A banner is addressed by a stable `key`, so news
+// about the same thing replaces it instead of piling up; `timeout` makes an
+// informational one clear itself.
 
 import * as KleinIcons from "./icons.js";
 
 const stack = document.getElementById("banner-stack");
 const FADE_MS = 450;            // must match the .banner.leaving transition
-const banners = new Map();      // key -> { el, text, timers }
+const banners = new Map();
 
 function show(key, text, { kind = "info", timeout = 0, action = null } = {}) {
     let entry = banners.get(key);
@@ -47,8 +37,7 @@ function show(key, text, { kind = "info", timeout = 0, action = null } = {}) {
     if (entry.text.textContent !== text) entry.text.textContent = text;
     entry.text.title = text;                // the whole of a line cut short
     if (timeout > 0) {
-        // Removed in two steps: the element has to leave the flex stack to
-        // avoid holding a gap open, and that cannot be transitioned — so it
+        // Two steps: leaving the flex stack can't be transitioned, so it
         // fades under .leaving first, then goes.
         entry.timers.push(setTimeout(() => {
             entry.el.classList.add("leaving");

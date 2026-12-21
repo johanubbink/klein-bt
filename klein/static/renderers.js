@@ -1,36 +1,23 @@
 // klein.renderers — how a blackboard value is turned into something readable.
-//
-// BehaviorTree.CPP serializes a registered struct to JSON and tags it with
-// "__type". That is faithful but unreadable: a nav_msgs::msg::Path arrives as
-// tens of kilobytes of nested objects, and a plain double arrives with its full
-// binary noise (1.2999999999999985). A renderer collapses one type into a single
-// line (the summary the Blackboard panel's rows, the Timeline's key rows and
-// lanes and the inspector's ports show), plus the fields worth naming (the
-// detail only the inspector shows, for a selected key).
-//
-// Adding a type is one entry in REGISTRY: key on the "__type" string, return
-// { summary, detail }. `detail` is a list of [label, text] pairs — a null label
-// means the text is a full-width block. Renderers compose freely (Path reuses
-// Pose), and every one of them is a pure function of its value.
+// BehaviorTree.CPP serializes a registered struct to JSON tagged "__type".
+// A renderer collapses one type into a one-line summary plus the fields worth
+// naming (detail: [label, text] pairs, a null label a full-width block).
+// Adding a type is one entry in REGISTRY.
 
 import { formatCount } from "./format.js";
 
 const DEG = 180 / Math.PI;
 
-// Null covers two cases the protocol cannot tell apart: an entry declared
-// but never written, and one holding a type with no JSON converter (a ROS
-// node handle, a TF buffer, a chrono duration). On a real robot the second
-// is the common one, so the label says the value isn't shown rather than
-// claiming it isn't set.
+// Null covers two cases the protocol cannot tell apart: an entry never
+// written, and a type with no JSON converter (on a real robot the common
+// one), so the label doesn't claim it isn't set.
 const NO_VALUE = "(not shown)";
 const NO_VALUE_HINT =
     "Either no value has been written, or its type has no JSON converter " +
     "(register one with BT::RegisterJsonDefinition<T>() to see it here).";
 
-// Real blackboards carry values no side panel can show: a 150-pose path
-// serializes to ~68 kB, which expands to a row tens of thousands of pixels
-// tall and puts as much text in the DOM on every frame. Cap what we render
-// and say how much was left out.
+// A 150-pose path serializes to ~68 kB: rendered whole, that much text
+// would go into the DOM on every frame.
 const MAX_CHARS = 2000;
 
 function truncate(text) {
@@ -38,20 +25,14 @@ function truncate(text) {
     return `${text.slice(0, MAX_CHARS)}… (${formatCount(text.length)} chars total)`;
 }
 
-// ---------------------------------------------------------------- //
-// Numbers
-// ---------------------------------------------------------------- //
-// Six significant digits is enough for anything a robot reports and short
-// enough to fit a panel; it also erases the float noise that makes two
-// equal-looking values differ (0.24999999999999925 -> 0.25). The exact
-// value is never lost — the row's tooltip carries it verbatim.
+// Six significant digits erase float noise (0.24999999999999925 -> 0.25);
+// the row's tooltip keeps the exact value.
 function formatNumber(value) {
     // A field the robot's converter left out reads as absent, not "undefined".
     if (value === null || value === undefined) return "—";
     if (typeof value !== "number" || !Number.isFinite(value)) return String(value);
-    // BT.CPP ports commonly initialise a "no limit" double to DBL_MAX;
-    // printed in full it is pure noise, and it must be caught before the
-    // exponential branch below.
+    // BT.CPP ports commonly initialise a "no limit" double to DBL_MAX; caught
+    // before the exponential branch below.
     if (Math.abs(value) === Number.MAX_VALUE) return value > 0 ? "∞ (DBL_MAX)" : "-∞ (-DBL_MAX)";
     if (Number.isInteger(value)) return String(value);
     const magnitude = Math.abs(value);
@@ -70,9 +51,6 @@ function degrees(value) {
     return value === null ? "—" : `${value.toFixed(1)}°`;
 }
 
-// ---------------------------------------------------------------- //
-// ROS building blocks
-// ---------------------------------------------------------------- //
 function yawDeg(q) {
     if (!q) return null;
     const { x = 0, y = 0, z = 0, w = 1 } = q;
@@ -143,9 +121,6 @@ function poseDetail(pose) {
     ];
 }
 
-// ---------------------------------------------------------------- //
-// The registry
-// ---------------------------------------------------------------- //
 const REGISTRY = {
     "builtin_interfaces::msg::Time": (v) => ({
         summary: timeText(v),
@@ -237,9 +212,6 @@ function pathLength(poses) {
     return total;
 }
 
-// ---------------------------------------------------------------- //
-// Fallbacks — still better than a wrapped JSON blob
-// ---------------------------------------------------------------- //
 function shortType(type) {
     const i = type.lastIndexOf("::");
     return i === -1 ? type : type.slice(i + 2);
@@ -280,9 +252,6 @@ function renderArray(value) {
     };
 }
 
-// ---------------------------------------------------------------- //
-// Entry points
-// ---------------------------------------------------------------- //
 // Returns { summary, detail, missing } for any value the gateway can send.
 function renderValue(value) {
     if (value === null || value === undefined) {

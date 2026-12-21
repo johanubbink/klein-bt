@@ -1,11 +1,4 @@
-/* blackboard.css — the Blackboard panel in the sidebar. After rail.css in
-   the cascade (index.html). */
-/* ------------------------------------------------------------------ */
-/* The Blackboard panel (blackboard.js; rules §3, rows 11 and 13)       */
-/* ------------------------------------------------------------------ */
-/* One header (title, the keys' count, the collapse button) above the
-   boards, which scroll under it: a group per board, its header a list row
-   that folds it, then a 22 px list row per key, indented 14 px a level. */
+/* blackboard.css — the Blackboard panel in the sidebar (blackboard.js). */
 #sidebar .panel-header { color: var(--text-main); }
 #sidebar .panel-title { flex: none; }
 
@@ -28,8 +21,6 @@
 
 .bb-group { --indent: calc(var(--sp-2) + var(--depth, 0) * 14px); }
 
-/* A board's header: chevron, the SubTree glyph (its category ink is the
-   glyph's alone, rules §2), the name, the key count at the end. */
 .bb-group-toggle {
     display: flex;
     align-items: center;
@@ -64,19 +55,15 @@
     color: var(--text-faint);
 }
 
-/* The fold chevron: points right when closed, down when open. */
 .bb-chevron { display: flex; flex: none; color: var(--text-muted); }
 .bb-chevron .icon { width: 12px; height: 12px; transition: transform var(--t-move) ease-out; }
 .bb-group-toggle[aria-expanded="true"] .bb-chevron .icon { transform: rotate(90deg); }
 
-/* A subtree whose ports are all remapped to its parent owns nothing. It keeps
-   its header so the list still mirrors the tree, but there is nothing to
-   open. */
+/* A subtree whose ports are all remapped owns nothing, but keeps its header
+   so the list still mirrors the tree. */
 .bb-group.is-empty .bb-group-toggle { cursor: default; opacity: 0.4; }
 .bb-group.is-empty .bb-chevron { visibility: hidden; }
 
-/* A key's row: the key, then its value right-aligned, both mono. Its click
-   selects the key (aria-current: the --selected fill). */
 .bb-row {
     position: relative;     /* for the change edge */
     display: flex;
@@ -92,10 +79,10 @@
 .bb-row:hover { background: var(--hover); }
 .bb-row[aria-current] { background: var(--selected); }
 .bb-row[data-match="no"] { opacity: 0.35; }        /* a search's non-match (find.js) */
-/* A hovered card's keys: an accent ring, no fill (a fill is the selection's). */
+/* A hovered card's keys: a ring, since a fill is the selection's. */
 .bb-row.linked { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent); }
 
-/* The key keeps at most 60 % so a value always shows; hover shows the rest. */
+/* The key is capped so a value always shows. */
 .bb-key {
     flex: 0 1 auto;
     max-width: 60%;
@@ -115,12 +102,9 @@
 }
 .bb-value.bb-unset { color: var(--text-faint); }
 
-/* A value that just changed: a 2 px edge left of the key and the value
-   in --changed, the accent. Live or playing, both fade out once over
-   --fade (data-fresh); paused on a moment, they hold while the change is
-   under one sample old (data-mark="changed"). A key that changes at nearly
-   every sample (data-mark="streaming") is not news each time: a steady dim
-   edge instead. */
+/* A value that just changed: fades once while playing (data-fresh), holds
+   while paused (data-mark="changed"); a key that changes nearly every
+   sample ("streaming") isn't news each time, so it gets a steady dim edge. */
 .bb-row::before {
     content: "";
     position: absolute;

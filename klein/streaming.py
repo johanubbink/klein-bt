@@ -1,20 +1,7 @@
 """klein.streaming — the recording, streamed to dashboards over the WebSocket.
 
-The browser keeps a mirror of the ``Recording`` (``static/recording.js``) and
-does all viewing from it; this module is what fills the mirror. A dashboard
-that connects is sent a **backfill** (the whole retained recording, as the same
-messages the live stream uses), then ``backfill_done``, and only then joins the
-**incremental** stream. Both happen in one synchronous step, so no incremental
-frame can overtake the backfill. See docs/protocol.md, "Streaming the
-recording".
-
-The frame encoders are pure. ``Streamer`` is the one stateful piece: the
-recording's listener, which turns each change into frames and hands them to a
-``send(clients, frame)`` function (``websockets.broadcast`` in the gateway).
-
-``encode_stream`` writes the frames one dashboard was sent, with their
-times, as one file: the dashboard plays such a file back in place of the
-WebSocket (``static/replay.js``; scripts/make_demo.py makes the demo's).
+Fills the browser's mirror (``static/recording.js``): a backfill, then the
+incremental stream. See docs/protocol.md, "Streaming the recording".
 """
 
 import json
@@ -23,21 +10,15 @@ import struct
 
 from .groot2_protocol import encode_transition
 
-# Binary records frame (little-endian): kind, segment id, the chunk's first
-# seq, this frame's first seq, base µs, keyframe length; then the keyframe, a
-# u32 record count and that many 9-byte transition records whose timestamps
-# are u48 offsets from base µs.
-RECORDS_CHUNK_START = 1     # starts a chunk: carries its keyframe
-RECORDS_APPEND = 2          # appends to the segment's current chunk
+# The binary records frame: docs/protocol.md.
+RECORDS_CHUNK_START = 1
+RECORDS_APPEND = 2
 RECORDS_HEADER_FORMAT = "<BIIIqH"
-RECORDS_HEADER_SIZE = struct.calcsize(RECORDS_HEADER_FORMAT)     # 23
+RECORDS_HEADER_SIZE = struct.calcsize(RECORDS_HEADER_FORMAT)
 
 
-# --------------------------------------------------------------------------- #
-# Frame encoders (pure)
-# --------------------------------------------------------------------------- #
 def encode_records(kind, seg, seq0, first_seq, keyframe, ts, uids, statuses):
-    """One binary records frame. ``keyframe`` is empty for ``RECORDS_APPEND``."""
+    """One binary records frame."""
     base = min(ts)
     out = bytearray(struct.pack(RECORDS_HEADER_FORMAT, kind, seg, seq0, first_seq,
                                 base, len(keyframe)))
@@ -71,9 +52,7 @@ def _text(frame_type, **fields):
 
 
 def rec_frame(source, name, recording, session=None):
-    """``t_origin`` is the session's start (null before the first segment:
-    the dashboard then takes the first segment's ``t_begin``). ``session``
-    names the streamer: another one (a restarted gateway) numbers its
+    """``session`` names the streamer: a restarted gateway numbers its
     segments and seqs afresh."""
     return _text("rec", source=source, name=name, keep_us=recording.keep_us,
                  t_origin=recording.t_origin, session=session)
@@ -103,7 +82,6 @@ def gap_frame(gap):
 
 def bb_frame(segment, t, changes, boards):
     """``changes`` are ``(board, key, json_or_None)``; None is a removal.
-    ``boards`` are the boards first seen at ``t`` (they show even when empty).
     The values' JSON text goes in as it is stored."""
     head = _text("bb", seg=segment.id, t=t,
                  removed=[[b, k] for b, k, v in changes if v is None], boards=list(boards))
@@ -113,8 +91,6 @@ def bb_frame(segment, t, changes, boards):
 
 
 def head_frame(recording):
-    """Also what the rail's recorder shows: the bytes kept, and which histories
-    a size cap has cut short."""
     capped = [name for name, cut in (("transitions", recording.transitions_capped),
                                      ("blackboard", recording.blackboard_capped)) if cut]
     return _text("head", seg=recording.segments[-1].id, t=recording.head,
@@ -127,8 +103,7 @@ def evict_frame(recording):
 
 
 def blackboard_frames(segment):
-    """A segment's retained blackboard history as ``bb`` frames, one per sample
-    time that changed something (or first saw a board), oldest first."""
+    """A segment's retained blackboard history as ``bb`` frames, oldest first."""
     track = segment.blackboard
     if track.t_start is None:
         return []
@@ -160,21 +135,15 @@ def backfill_frames(source, name, recording, session=None):
     return frames
 
 
-# --------------------------------------------------------------------------- #
-# A stream file: what one dashboard was sent, and when
-# --------------------------------------------------------------------------- #
-# The magic, then each frame in the order sent (little-endian): u32 ms since
-# the dashboard connected, u8 kind, u32 payload length, the payload. Kind 0 is
-# a text frame (its JSON as UTF-8), kind 1 a binary one (a records frame).
-# static/replay.js reads it (``parse``).
+# A stream file: what one dashboard was sent, and when, for static/replay.js.
+# Per frame: u32 ms since connect, u8 kind (0 text, 1 binary), u32 length.
 STREAM_MAGIC = b"klein-stream 1\n"
 STREAM_FRAME_FORMAT = "<IBI"
 
 
 def encode_stream(frames):
     """A stream file's bytes for ``frames``: ``[(seconds, frame)]`` in the
-    order sent, each a ``str`` (text) or ``bytes`` (binary) as the gateway
-    sends it, at ``seconds`` since the dashboard connected (kept to the ms)."""
+    order sent, at ``seconds`` since the dashboard connected."""
     out = bytearray(STREAM_MAGIC)
     for seconds, frame in frames:
         payload = frame.encode("utf-8") if isinstance(frame, str) else frame
@@ -184,18 +153,15 @@ def encode_stream(frames):
     return bytes(out)
 
 
-# --------------------------------------------------------------------------- #
-# Streamer: backfill on subscribe, then every change as it happens
-# --------------------------------------------------------------------------- #
 class Streamer:
     """Streams one recording to subscribed clients through ``send(clients, frame)``.
-    ``source`` is ``"robot"`` or ``"file"`` (an opened ``.btlog``), ``name`` what it shows."""
+    ``source`` is ``"robot"`` or ``"file"`` (an opened ``.btlog``)."""
 
     def __init__(self, recording, send, source="robot", name=""):
         self.recording = recording
         self.send = send
         self.source, self.name = source, name
-        self.session = secrets.token_hex(8)     # this streamer's, in every `rec` frame
+        self.session = secrets.token_hex(8)
         self.clients = set()
         recording.listener = self._on_change
 

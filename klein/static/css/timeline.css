@@ -1,12 +1,6 @@
 /* timeline.css — the Timeline view: its panes, the tree map, the Log and the
-   Timeline. After bar.css in the cascade (index.html). */
-/* ------------------------------------------------------------------ */
-/* The Timeline view — the Log and the tree map over the Timeline       */
-/* ------------------------------------------------------------------ */
-/* Over the canvas, right of the rail and above the bar; laid out but hidden
-   in the Tree view, so each part keeps its scroll position. On top
-   (--split-top high, splits.js) the Log (--split-side wide) and the map
-   pane; the Timeline takes the rest, the whole width. */
+   Timeline. Hidden rather than display: none in the Tree view, so each part
+   keeps its scroll position. */
 #timeline-view {
     position: absolute;
     top: 0;
@@ -29,8 +23,7 @@ body[data-view="timeline"] #timeline-view { visibility: visible; }
     overflow: hidden;
     border-bottom: 1px solid var(--rule);
 }
-/* Folded to its 32 px strip: the Log's header alone; the map and the
-   inspector hidden, the selection kept. */
+/* Folded: the map and the inspector hidden, the selection kept. */
 #tl-top.collapsed #tl-map-pane, #tl-top.collapsed #split-side { visibility: hidden; }
 body[data-view="timeline"]:has(#tl-top.collapsed) #inspector { display: none; }
 #tl-map-pane {
@@ -39,21 +32,16 @@ body[data-view="timeline"]:has(#tl-top.collapsed) #inspector { display: none; }
     min-width: 0;
     overflow: hidden;
 }
-/* The splitters: the Log's right edge and the top's bottom edge, each a
-   10 px grip straddling its border. */
 .split { position: absolute; z-index: 5; touch-action: none; }
 #split-side { top: 0; bottom: 0; left: calc(var(--split-side) - 5px); width: 10px; cursor: col-resize; }
 #split-side::after { top: 50%; left: 3px; width: 4px; height: 36px; margin-top: -18px; }
 #split-top { left: 0; right: 0; top: calc(var(--split-top) - 5px); height: 10px; cursor: row-resize; }
 #split-top::after { top: 3px; left: 50%; width: 36px; height: 4px; margin-left: -18px; }
-/* The inspector docks at the map pane's right edge, under the search field
-   and down to the Timeline. */
 body[data-view="timeline"] #inspector {
     bottom: auto;
     height: calc(var(--split-top) - var(--insp-top) - 1px);
     box-shadow: none;
 }
-/* One past-mode frame round all the panes, the docked inspector's too. */
 body[data-view="timeline"] #past-edge { z-index: 16; }
 #tl-panel, #log-body {
     position: relative;         /* the offsetParent log.js measures rows from */
@@ -73,7 +61,6 @@ body[data-view="timeline"] #past-edge { z-index: 16; }
     border-right: 1px solid var(--rule);
 }
 .panel-space { flex: 1; }
-/* A count (rules §3, row 7). */
 .badge {
     height: 16px;
     padding: 0 6px;
@@ -84,15 +71,10 @@ body[data-view="timeline"] #past-edge { z-index: 16; }
     color: var(--text-muted);
 }
 .badge:empty { display: none; }
-/* The Log's rows of hidden nodes in the window, faint after its count. */
 #log-hidden { font: 400 var(--fs-1)/16px var(--font-ui); font-variant-numeric: tabular-nums; color: var(--text-faint); }
 #log-hidden:empty { display: none; }
 
-/* ---- The tree map (treemap.js) ------------------------------------------
-   A dot and a name per node, fitted to its pane left of the docked
-   inspector: the dot is the status mark at the cursor, ringed while
-   selected, outlined as a selected key's writer (solid) or reader
-   (dashed); the edges into Running nodes lit. */
+/* The tree map (treemap.js). */
 #tl-map {
     --tm-font: 400 var(--fs-1) var(--font-ui);
     position: absolute;
@@ -105,8 +87,6 @@ body:has(#inspector:not([hidden])) #tl-map { right: var(--inspector-width); }
 .tm-node { cursor: pointer; }
 .tm-hit { fill: transparent; stroke: none; }
 .tm-node:hover .tm-hit { fill: var(--hover); }
-/* A row hovered (the Timeline's, the Log's) outlines its dot, as a
-   hovered key row outlines its writers (rules §4, "Hover"). */
 .tm-node.hov .tm-hit { stroke: var(--accent); stroke-width: 1.5px; }
 .tm-node[data-link] .tm-hit { stroke: var(--accent); stroke-width: 1.5px; }
 .tm-node[data-link="reader"] .tm-hit { stroke-dasharray: 3 2; }
@@ -123,8 +103,6 @@ body:has(#inspector:not([hidden])) #tl-map { right: var(--inspector-width); }
     stroke-linejoin: round;
 }
 .tm-label.sel { fill: var(--text-main); font-weight: 600; }
-/* A folded node's +N pill (the canvas's folds, one set), ringed in the
-   most urgent status it hides; its click unfolds. */
 .tm-fold rect { fill: var(--panel-bg); stroke: var(--border-color); stroke-width: 1.5px; }
 .tm-fold:hover rect { fill: var(--hover); }
 .tm-fold[data-worst="RUNNING"] rect { stroke: var(--color-RUNNING); }
@@ -137,8 +115,6 @@ body:has(#inspector:not([hidden])) #tl-map { right: var(--inspector-width); }
     dominant-baseline: central;
     text-anchor: middle;
 }
-/* A ⋯ N pill (rules §3 row 21): a run of hidden siblings where their dots
-   would be, a dashed edge into it, ringed as a +N; its click shows them. */
 .tm-link.to-pill { stroke-dasharray: 3 3; }
 .tm-pill-body { fill: var(--panel-bg); stroke: var(--border-color); stroke-width: 1.5px; }
 .tm-pill:hover .tm-hit { fill: transparent; }
@@ -154,11 +130,8 @@ body:has(#inspector:not([hidden])) #tl-map { right: var(--inspector-width); }
     dominant-baseline: central;
 }
 
-/* ---- The Log ------------------------------------------------------------
-   One table row per transition (rules §3 row 12), in fixed --row rows so
-   log.js can place the few in view by index; the head stays put while the
-   body scrolls under it. The cursor's row has a 2 px accent bar, the
-   selected node's rows the selected fill. */
+/* The Log (log.js): fixed --row rows, so log.js can place the few in view
+   by index. */
 #log-panel { --log-columns: 84px 14px minmax(96px, 180px) minmax(0, 1fr); }
 .log-head {
     position: sticky;
@@ -177,8 +150,7 @@ body:has(#inspector:not([hidden])) #tl-map { right: var(--inspector-width); }
     border-bottom: 1px solid var(--rule);
 }
 .log-head span:first-child { text-align: right; }
-/* clip: rows placed past the capped spacer (the overscan below the view,
-   once the list is scaled) must not make it scroll further. */
+/* clip: rows placed past the capped spacer must not make it scroll further. */
 #log-rows { position: relative; overflow: clip; }
 .log-row {
     position: absolute;
@@ -203,8 +175,6 @@ body:has(#inspector:not([hidden])) #tl-map { right: var(--inspector-width); }
 /* In the past the view's own 2 px edge (#past-edge) covers the row's left
    2 px: the cursor's bar sits just inside it. */
 body[data-mode="past"] .log-row[data-cursor] { box-shadow: inset 4px 0 0 var(--accent); }
-/* The first row of a segment after another: a new tree, or the same tree
-   picked up again after an outage or an overflow. Its note says which. */
 .log-row.seg-start { border-top: 1px dashed var(--border-color); }
 .log-time {
     text-align: right;
@@ -215,8 +185,7 @@ body[data-mode="past"] .log-row[data-cursor] { box-shadow: inset 4px 0 0 var(--a
 .log-mark { display: flex; }
 .log-change { color: var(--text-muted); }
 .log-note { margin-left: var(--sp-2); color: var(--text-faint); }
-/* The first line once eviction dropped history: hatched as the Timeline's
-   not-recorded bands, so "nothing before this" reads the same in both. */
+/* Hatched as the Timeline's gaps, so "nothing before this" reads the same. */
 #log-dropped {
     position: absolute;
     left: 0;
@@ -238,16 +207,10 @@ body[data-mode="past"] .log-row[data-cursor] { box-shadow: inset 4px 0 0 var(--a
     color: var(--text-muted);
 }
 
-/* ---- The Timeline -------------------------------------------------------
-   A label column (--tl-label, the panel's fill) and the lanes (the
-   canvas's), under an axis that stays at the top of the scrolling body
-   beside the corner (the zoom); under it each section's header row sticks
-   while its section scrolls by (a nested one covers its parent's). Bars
-   are RUNNING spans, softly filled in the outcome that ended them and
-   capped in it; a single mark is an outcome reached in the tick it
-   started. Status colour is in the bars, caps and marks only. */
+/* The Timeline (timeline.js): each section's header row sticks while its
+   section scrolls by, a nested one covering its parent's. */
 #tl-panel {
-    --tl-label: 240px;              /* the label column; the axis starts here */
+    --tl-label: 240px;
     --tl-pad: 16px;                 /* right of the axis */
     --tl-head: 33px;                /* the axis (--bar) and its border */
     /* The rows scroll a whole row at a time, so no part of one shows under
@@ -271,8 +234,6 @@ body[data-mode="past"] .log-row[data-cursor] { box-shadow: inset 4px 0 0 var(--a
     background: var(--panel-bg);
     border-right: 1px solid var(--rule);
 }
-/* The axis: press or drag anywhere on it to move the playhead. The root's
-   run numbers on its top line, the ticks on its bottom one. */
 #tl-ruler {
     position: relative;
     flex: 1;
@@ -312,7 +273,6 @@ body[data-mode="past"] .log-row[data-cursor] { box-shadow: inset 4px 0 0 var(--a
 }
 .tl-tick.start::after { left: 0; }
 .tl-tick.end::after { left: auto; right: 0; }
-/* The cursor flag over the grip (rules §7.3). */
 #tl-flag { top: 12px; height: 14px; line-height: 14px; }
 #tl-grip {
     position: absolute;
@@ -326,7 +286,6 @@ body[data-mode="past"] .log-row[data-cursor] { box-shadow: inset 4px 0 0 var(--a
 }
 
 #tl-lanes { position: relative; cursor: grab; touch-action: pan-y; background: var(--bg-color); }
-/* The label column's fill, under the rows. */
 #tl-lanes::before, .tl-row.tl-header .tl-label {
     background: var(--panel-bg);
     border-right: 1px solid var(--rule);
@@ -351,7 +310,7 @@ body[data-mode="past"] .log-row[data-cursor] { box-shadow: inset 4px 0 0 var(--a
     background: var(--accent);
     cursor: ew-resize;
 }
-/* The playhead is grabbed anywhere along it: an invisible 8px-wide hit area. */
+/* An invisible hit area, so the playhead is grabbed anywhere along it. */
 #tl-playhead::before {
     content: "";
     position: absolute;
@@ -362,10 +321,7 @@ body[data-mode="past"] .log-row[data-cursor] { box-shadow: inset 4px 0 0 var(--a
 }
 #tl-playhead.live { opacity: 0.6; }
 
-/* Over every row, cut to the axis: the root's runs, every other one faintly
-   filled; not recorded (a gap) or another tree, hatched, headers too, since
-   no row has bars there. Clipped, so the start edge near the axis's right
-   end can't widen the view. */
+/* Clipped, so the start edge near the axis's right end can't widen the view. */
 #tl-bands {
     position: absolute;
     left: var(--tl-label);
@@ -388,7 +344,6 @@ body[data-mode="past"] .log-row[data-cursor] { box-shadow: inset 4px 0 0 var(--a
     overflow: hidden;
     container-type: inline-size;
 }
-/* A label that doesn't fit is cut with an ellipsis; in a sliver, dropped. */
 .tl-band span {
     display: block;
     padding: 2px var(--sp-2);
@@ -401,10 +356,6 @@ body[data-mode="past"] .log-row[data-cursor] { box-shadow: inset 4px 0 0 var(--a
 @container (max-width: 40px) {
     .tl-band span { display: none; }
 }
-/* Where the recording starts, when that is inside the window (nothing is
-   recorded before it): a dashed edge over the rows, and its mark on the
-   ruler, whose tooltip says so ("Recording starts", or what eviction
-   dropped: the Log's dropped line says it too). */
 .tl-edge {
     position: absolute;
     top: 0;
@@ -419,7 +370,6 @@ body[data-mode="past"] .log-row[data-cursor] { box-shadow: inset 4px 0 0 var(--a
     width: 0;
     border-left: 2px dashed var(--text-faint);
 }
-/* A window holding more records than the bars are drawn for. */
 #tl-too-many {
     position: absolute;
     left: calc(var(--tl-label) + var(--sp-3));
@@ -435,17 +385,13 @@ body[data-mode="past"] .log-row[data-cursor] { box-shadow: inset 4px 0 0 var(--a
     pointer-events: none;
 }
 
-/* A row: its label over the panel's fill, its track over the canvas's; a
-   section's rows tinted as its subtree region; the selected row filled
-   (rules §3 row 11), a selected key's writers and readers outlined. */
 .tl-row { position: relative; height: var(--row); scroll-snap-align: start; }
 .tl-row[data-tint="1"] { --tint: color-mix(in srgb, var(--subtree-fill-1) 45%, transparent); }
 .tl-row[data-tint="2"] { --tint: color-mix(in srgb, var(--subtree-fill-2) 45%, transparent); }
 .tl-row[data-tint="3"] { --tint: color-mix(in srgb, var(--subtree-fill-3) 45%, transparent); }
 .tl-row[data-selected] { --tint: var(--selected); }
 .tl-row { background: var(--tint, transparent); }
-/* A section's header: its subtree's own row; it sticks, so it is opaque,
-   its tint laid over the fills. */
+/* A section's header sticks, so it is opaque, its tint laid over the fills. */
 .tl-row.tl-header {
     position: sticky;
     top: var(--tl-head);
@@ -479,7 +425,6 @@ body[data-mode="past"] .log-row[data-cursor] { box-shadow: inset 4px 0 0 var(--a
 .tl-label:hover { background: var(--hover); }
 .tl-row[data-link] .tl-label { outline: 1.5px solid var(--accent); outline-offset: -2px; }
 .tl-row[data-link="reader"] .tl-label { outline-style: dashed; }
-/* A Log row hovered outlines its node's row. */
 .tl-row[data-hover] .tl-label { outline: 1.5px solid var(--accent); outline-offset: -2px; }
 .tl-chevron {
     flex: none;
@@ -510,8 +455,6 @@ button.tl-chevron:focus-visible { outline: 2px solid var(--accent); }
     font-family: var(--font-mono);
     color: var(--text-faint);
 }
-/* A folded row's +N (rules §3 row 17): ringed in the most urgent status it
-   hides; a click unfolds it. */
 .tl-fold {
     flex: none;
     height: 16px;
@@ -530,8 +473,6 @@ button.tl-chevron:focus-visible { outline: 2px solid var(--accent); }
 .tl-fold[data-worst="SUCCESS"] { border-color: var(--color-SUCCESS); }
 .tl-fold[data-worst="FAILURE"] { border-color: var(--color-FAILURE); }
 .tl-fold[data-worst="SKIPPED"] { border-color: var(--color-SKIPPED); }
-/* A pill's row (rules §3 row 21): its ⋯ N, ringed as a +N, then the names
-   of the nodes it hides, faint; a click anywhere on it shows them. */
 .tl-pill { display: inline-flex; align-items: center; gap: 2px; padding-left: 3px; }
 .tl-pill .icon { width: 12px; height: 12px; stroke-width: 2.5; color: var(--text-faint); }
 .tl-pill-names { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-faint); }
@@ -553,7 +494,6 @@ button.tl-chevron:focus-visible { outline: 2px solid var(--accent); }
 .tl-cap, .tl-mark { width: 3px; background: var(--c); }
 .tl-cap { border-radius: 0 2px 2px 0; }
 .tl-track .tl-sub { top: 18px; width: 3px; height: 3px; background: var(--c, var(--text-muted)); }
-/* A key's lane: its value as a step line, a dot at each change. */
 .tl-steps { position: absolute; left: 0; top: 0; overflow: visible; }
 .tl-step { fill: none; stroke: var(--text-faint); stroke-width: 1.5px; }
 .tl-dot { fill: var(--panel-bg); stroke: var(--text-faint); stroke-width: 1.5px; }

@@ -1,12 +1,8 @@
 // facts.js — the inspector's activity strip and facts line, decided without
-// the DOM: a node's activity over the window, every segment of its tree
-// joined as its Timeline row joins them, and the facts line under it
-// (nodeActivity, nodeFacts); a key's (keyActivity, keyFacts) and the kind
-// of strip its values draw (keyKind). inspector.js and lanes.js paint
-// them; app.js asks for them on each render (docs/ui-rules.md §3,
+// the DOM: a node's activity joins every segment of its tree as its Timeline
+// row does. inspector.js and lanes.js paint them (docs/ui-rules.md §3,
 // "Inspector").
 // Pure: no DOM, no d3.
-// See docs/architecture.md, "The bar and strips" (the inspector).
 
 import * as R from "./recording.js";
 import * as C from "./cursor.js";
@@ -16,21 +12,10 @@ import { keyLevels, segmentEnd, MAX_WINDOW_RECORDS } from "./view.js";
 const { RUNNING, SUCCESS, FAILURE, IDLE_TRANSITION, isOutcome } = R;
 const WORDS = ["Idle", "Running", "Success", "Failure", "Skipped"];
 
-// What the inspector's facts line says of a node (docs/ui-rules.md §3,
-// "Inspector"), from `recent`: its last changes up to the cursor, oldest
-// first, each {t0, status} (the status byte it set, 10 + X for Idle after
-// X), at most three, behind {t0: null, status} for the kept start's state
-// when there are fewer; `ivs`, its intervals over the window, a list per
-// segment (KleinRecording.intervalsAll; treeIntervals), or null; t the
-// cursor's time and origin the session's start. {lead, ok, bad}:
-//   lead     Running: "Running 2.3 s"; an outcome: "Failure after 400 ms"
-//            when it ran before it, else the word; Idle: "Last run 1.1 s ·
-//            at 2:20.0" (the last run's length and end), "Last run at
-//            2:20.0" with its length unknown (one tick, or begun before the
-//            kept records), "Was Success" with no run kept, "Not run"
-//   ok, bad  the Successes and Failures it entered in the whole window, as
-//            its strip shows them, past t too (a segment's first interval
-//            is the state it began in; null without ivs)
+// `recent` is recentChanges' list: a status is 10 + X for Idle after X, and
+// t0 null is the kept start's state. ok and bad count the whole window, past
+// t too, as the strip does; a segment's first interval is the state it began
+// in, not one it entered.
 function nodeFacts(recent, ivs, t, origin) {
     const entered = (list, status) => list.filter((iv, i) => i > 0 && iv.status === status);
     const count = (status) => (ivs ? ivs.flatMap((list) => entered(list, status)).length : null);
@@ -55,7 +40,6 @@ function nodeLead(recent, t, origin) {
     return run.length === null ? `Last run ${at}` : `Last run ${dur(run.length)} · ${at}`;
 }
 
-// A node's last changes up to the cursor seq in seg, for nodeFacts.
 function recentChanges(seg, uid, seq) {
     const out = [];
     let c = seq + 1;
@@ -66,9 +50,7 @@ function recentChanges(seg, uid, seq) {
     return out;
 }
 
-// A node's intervals over the window [t0, t1] in each segment of seg's tree
-// the window overlaps, oldest first, a list per segment: its Timeline row
-// joins them (a resume after an outage is the same tree; timelineWindow).
+// A resume after an outage is the same tree, so its segments join.
 function treeIntervals(rec, seg, uid, t0, t1) {
     const out = [];
     rec.segments.forEach((s, i) => {
@@ -79,11 +61,6 @@ function treeIntervals(rec, seg, uid, t0, t1) {
     return out;
 }
 
-// A node's activity for the inspector, the cursor at pos ({seg, seq, t})
-// and the window [t0, t1]: {marks, facts}, its timelineMarks over the
-// window, every segment of the cursor's tree joined as its Timeline row
-// joins them (null with more than maxRecords records in the window), and
-// nodeFacts.
 function nodeActivity(rec, pos, uid, t0, t1, maxRecords = MAX_WINDOW_RECORDS) {
     const seg = rec.segment(pos.seg);
     const ivs = R.countIn(rec, [t0, t1])[0] <= maxRecords ? treeIntervals(rec, seg, uid, t0, t1) : null;
@@ -96,18 +73,11 @@ function nodeActivity(rec, pos, uid, t0, t1, maxRecords = MAX_WINDOW_RECORDS) {
     return { marks, facts: nodeFacts(recentChanges(seg, uid, pos.seq), ivs, pos.t, rec.tOrigin) };
 }
 
-// What the facts line says of a key: {lead, count}, "Changed at 2:20.0"
-// (its last change at or before the cursor, tChange) or "Unchanged", and
-// its changes in the window, "23 changes" ("" for none).
 function keyFacts(tChange, count, origin) {
     return { lead: tChange === null ? "Unchanged" : `Changed at ${elapsed(tChange - origin)}`,
              count: count ? `${formatCount(count)} change${count === 1 ? "" : "s"}` : "" };
 }
 
-// A key's activity for the inspector, the cursor at pos and the window
-// [t0, t1]: {lane, end, facts}, its keyLane in the cursor's segment's
-// blackboard track over the window, the time shown at the head (where the
-// lane ends) and keyFacts.
 function keyActivity(rec, pos, board, key, t0, t1) {
     const track = rec.segment(pos.seg).bb;
     const lane = R.keyLane(track, board, key, t0, t1);
@@ -115,9 +85,7 @@ function keyActivity(rec, pos, board, key, t0, t1) {
              facts: keyFacts(R.bbChange(track, board, key, pos.t).tChange, lane.changes.length, rec.tOrigin) };
 }
 
-// The kind of strip a key's values draw (lanes.js keyStrip): "number" when
-// every value set is a finite number (keyLevels), "object" when one is an
-// object or an array, else "enum" (strings, booleans, nothing set).
+// The kind of strip a key's values draw (lanes.js keyStrip).
 function keyKind(values) {
     if (keyLevels(values)) return "number";
     return values.some((v) => v !== null && typeof v === "object") ? "object" : "enum";

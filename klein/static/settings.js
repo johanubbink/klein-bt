@@ -1,21 +1,15 @@
 // settings.js — the settings, the rail's popover with the reader's two
-// choices (docs/ui-rules.md §3, row 5): the theme (Auto, Light, Dark:
-// <html data-theme>, "klein.theme", which index.html's head script applies
-// before the first paint) and the tree's layout (Vertical, Horizontal:
-// "klein.layout", Horizontal unless one is stored). rail.js opens it
-// (build); app.js reads the layout (treeLayout) and connects a hook that
-// lays the tree out (connect).
-// See docs/architecture.md, "The key sheet and the settings".
+// choices (docs/ui-rules.md §3, row 5): the theme ("klein.theme", which
+// index.html's head script applies before the first paint) and the tree's
+// layout ("klein.layout").
 
 import { el, stored, store } from "./ui.js";
 
-// app.js: lay the tree out.
 let hooks = { layout() {} };
 
 const THEMES = [["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]];
 const LAYOUTS = [["vertical", "Vertical"], ["horizontal", "Horizontal"]];
 
-// A stored choice among `options`, else `fallback`.
 function choice(key, options, fallback) {
     const value = stored(key);
     return options.some(([v]) => v === value) ? value : fallback;
@@ -24,9 +18,8 @@ function choice(key, options, fallback) {
 let theme = choice("klein.theme", THEMES, "auto");
 let layout = choice("klein.layout", LAYOUTS, "horizontal");
 
-// Theme and Layout, each a segmented control (rules §3, row 5: only here):
-// an ARIA radio group whose arrows move the choice, and whose buttons keep
-// the arrows and Space (ui.js focusKind), so no key is trapped elsewhere.
+// Each a segmented control: an ARIA radio group whose buttons keep the
+// arrows and Space (ui.js focusKind), so no key is trapped elsewhere.
 function build() {
     const box = el("div", "settings");
     box.append(el("span", "settings-label", "Theme"), segmented("theme", THEMES, theme, setTheme),
@@ -68,8 +61,7 @@ function segmented(name, options, value, pick) {
     return group;
 }
 
-// The theme on <html> (index.html's head script does the same before the
-// first paint): data-theme "light" or "dark", none for Auto.
+// index.html's head script does the same before the first paint.
 function setTheme(v) {
     theme = v;
     store("klein.theme", v);
@@ -77,7 +69,6 @@ function setTheme(v) {
     else document.documentElement.dataset.theme = theme;
 }
 
-// The tree's layout, "vertical" or "horizontal".
 function treeLayout() {
     return layout;
 }
@@ -89,7 +80,6 @@ function setLayout(v) {
     hooks.layout(v);
 }
 
-// app.js gives its hooks (above).
 function connect(h) {
     hooks = { ...hooks, ...h };
 }

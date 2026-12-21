@@ -15,12 +15,12 @@ Hover a board to highlight its node in the tree.
 A value that just changed gets a soft mark: a thin blue (accent) edge at the
 row's left and the value tinted blue. While live or playing, the mark fades out
 over about two seconds; paused on a moment (a Log row, the Timeline's
-playhead), the keys that changed within the last sample (0.5 s) keep a steady
-mark. A key that changes at nearly every sample (4 or more changes in 3 s,
-such as a position) is streaming: it gets a steady dim edge instead, so the
+playhead), the keys that changed within the last sample keep a steady
+mark. A key that changes at nearly every sample (such as a
+position) is streaming: it gets a steady dim edge instead, so the
 panel stays calm. This holds with recording off
 (`--record-buffer 0`) too, where the dashboard counts the changes it sees.
-Right after a tree swap or a reconnect, such keys briefly (about 1.5 s) look
+Right after a tree swap or a reconnect, such keys briefly look
 freshly changed before they settle, since the count starts over. Going back
 to live does not mark what changed while you looked at the past, and opening
 a closed board does not replay a change that happened while it was closed.

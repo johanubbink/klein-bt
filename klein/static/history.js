@@ -1,9 +1,6 @@
 // history.js — undo and redo: two stacks of the states before and after
-// each change, at most `limit` changes back. record(state) before a change,
-// which drops what could be redone; undo(current) and redo(current) trade
-// the current state for the one before or after it, or answer null when
-// there is none; clear() forgets them all. app.js keeps one, of what the
-// tree shows (focus.js).
+// each change, at most `limit` changes back. record() drops what could be
+// redone; undo and redo answer null when there is none.
 // Pure: no DOM.
 // See docs/architecture.md, "What the tree shows".
 

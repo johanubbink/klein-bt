@@ -44,11 +44,11 @@ saying why in your report.
 
 ## Project rules
 
-`CLAUDE.md` is loaded for you; its rules apply (docs in the same change,
+`CLAUDE.md` is loaded for you; its rules apply (its Size principles above all,
 colours only from the theme tokens in `styles.css`, CHANGELOG, lean tests). Also: the pure dashboard
 modules (`recording.js`, `cursor.js`, `window.js`, `view.js`, `keys.js`) stay
 DOM-free.
-UI work follows `docs/ui-rules.md`. Put code where `CLAUDE.md`'s Layout says
+UI work follows `docs/ui-rules.md`. Put code where the module map (`docs/architecture.md`) says
 it belongs.
 
 Design before you type (`docs/architecture.md`, "Module design"): decide

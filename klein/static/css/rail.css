@@ -1,24 +1,15 @@
 /* rail.css — the sidebar's pane, the rail down the left edge and its popovers
-   (the key sheet, the settings), and the menu (menu.js), drawn as they are.
-   After styles.css in the cascade (index.html). */
-/* ------------------------------------------------------------------ */
-/* Sidebar — full-height pane over the canvas                          */
-/* ------------------------------------------------------------------ */
-/* Full height because a real robot's blackboards are far taller than any
-   floating card: eight boards and seventeen root entries need the screen. It
-   overlays rather than insets so the canvas keeps the whole viewport. Right
-   of the rail; its width is --sidebar-width (app.js), dragged on the right
-   edge, and folded it takes nothing (the rail's Blackboard icon, or B,
-   brings it back).
-   The Tree view's only: hidden in the Timeline view. It ends above the bar
-   (docs/ui-rules.md §7.8). */
+   (the key sheet, the settings), and the menu (menu.js). */
+/* The sidebar is full height because a real robot's blackboards are far
+   taller than a floating card, and overlays the canvas so the canvas keeps
+   the whole viewport. */
 #sidebar {
     position: absolute;
     top: 0;
     left: var(--rail);
     bottom: var(--bottom);
     width: var(--sidebar-width);
-    box-sizing: border-box;     /* the stated width is the width, border included */
+    box-sizing: border-box;
     z-index: 11;
     display: flex;
     flex-direction: column;
@@ -30,8 +21,7 @@
 #sidebar.collapsed { display: none; }
 body[data-view="timeline"] #sidebar { visibility: hidden; }
 
-/* The right edge is the grip (its pill, shared with the Timeline view's
-   splitters, is in bar.css). */
+/* The right edge is the grip (its pill is in bar.css). */
 #sidebar-handle {
     position: absolute;
     top: 0;
@@ -44,13 +34,6 @@ body[data-view="timeline"] #sidebar { visibility: hidden; }
 }
 #sidebar-handle::after { top: 50%; left: 3px; width: 4px; height: 36px; margin-top: -18px; }
 
-/* ------------------------------------------------------------------ */
-/* The rail (rail.js; rules §3, §6) and its popovers                    */
-/* ------------------------------------------------------------------ */
-/* Down the whole left edge: the views at the top, the Blackboard toggle
-   under them; the recorder, ? and the settings at the bottom. The shown
-   view's icon, and the toggle while its panel is open, are selected
-   (rules §3: --selected fill, accent icon). */
 #rail {
     position: absolute;
     top: 0;
@@ -68,11 +51,9 @@ body[data-view="timeline"] #sidebar { visibility: hidden; }
     border-right: 1px solid var(--rule);
 }
 .rail-space { flex: 1; }
-/* The rule between the views and the Blackboard panel's toggle. */
 .rail-rule { width: 16px; height: 1px; margin: var(--sp-1) 0; background: var(--rule); flex: none; }
-/* The recorder (recorder.js; rules §7.9): its mark (16) and Save (24), one
-   height in every mode, Save's row kept blank for an opened file. Its
-   tooltip is #rec-info's. */
+/* The recorder: one height in every mode, Save's row kept blank for an
+   opened file. */
 #recorder {
     width: 100%;
     height: 40px;
@@ -93,8 +74,6 @@ body[data-view="timeline"] #sidebar { visibility: hidden; }
     color: var(--accent);
 }
 
-/* A click popover (rules §3, row 15), beside its rail button; the menu
-   (row 23) is one at the pointer, above it. */
 #popover, #menu {
     position: fixed;
     z-index: 60;
@@ -106,15 +85,13 @@ body[data-view="timeline"] #sidebar { visibility: hidden; }
     box-shadow: 0 4px 16px var(--shadow);
     font: 400 var(--fs-2)/16px var(--font-ui);
     color: var(--text-main);
-    animation: popover-in var(--t-move) ease-out;   /* rules §8.5; replayed on each opening */
+    animation: popover-in var(--t-move) ease-out;   /* replayed on each opening */
 }
 @keyframes popover-in {
     from { opacity: 0; }
     to   { opacity: 1; }
 }
 
-/* The menu's rows: list rows (rules §3, row 11), the label left and its
-   key right; the row the pointer or ↑ / ↓ reached is hovered. */
 #menu { z-index: 70; min-width: 160px; }
 .menu-row {
     display: flex;
@@ -137,7 +114,6 @@ body[data-view="timeline"] #sidebar { visibility: hidden; }
 .menu-row:disabled { opacity: 0.4; cursor: default; }
 .menu-sep { height: 1px; margin: var(--sp-1) 0; background: var(--rule); }
 
-/* A key chip (rules §3, row 8). */
 kbd {
     display: inline-block;
     min-width: 8px;
@@ -151,8 +127,6 @@ kbd {
     border-radius: 3px;
 }
 
-/* The key sheet: a column per group, then a row of status marks and one of
-   category marks. */
 .key-sheet {
     display: grid;
     grid-template-columns: repeat(2, auto);
@@ -178,7 +152,6 @@ kbd {
 .key-marks + .key-marks { padding-top: 0; border-top: 0; }
 .key-marks span { display: inline-flex; align-items: center; gap: 6px; }
 
-/* The settings: a label and a segmented control (rules §3, row 5) a row. */
 .settings {
     display: grid;
     grid-template-columns: auto auto;

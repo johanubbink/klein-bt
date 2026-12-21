@@ -1,17 +1,9 @@
 // lanes.js — the Timeline's lanes as markup (timeline.js puts it into each
-// row's track): a node's soft bars capped in their outcome, its single
-// marks, a folded row's or a pill's changes below it and a section
-// header's or a pill's failures inside it (nodeShapes, nodeTrack); a
-// blackboard key's value as a step line with a dot per change (keyTrack).
-// And the inspector's 24 px strips
-// over the same window (inspector.js): a node's row with a pin at each
-// failure (nodeStrip); a key's value as a step sparkline, labelled
-// segments or change ticks (keyStrip). Each shape carries data-shape
-// ("bar", "cap", "mark", "kid", "fail", "pin"; "area", "spark", "seg",
-// "label", "tick") and, coloured by a status, data-status, for the tests.
+// row's track), and the inspector's 24 px strips over the same window. Each
+// shape carries data-shape and, coloured by a status, data-status, for the
+// tests.
 // Pure: no DOM. Checked by gjs vectors (tests/unit/test_timeline_model.py,
 // lane_shape_vectors).
-// See docs/architecture.md, "The Timeline view".
 
 import * as R from "./recording.js";
 import * as V from "./view.js";
@@ -38,15 +30,12 @@ function shapes() {
     return { put, html: () => out.join("") };
 }
 
-// The class and data hooks of a shape coloured by status s.
 function coloured(shape, s) {
     return [`tl-${shape} s-${s}`, `data-shape="${shape}" data-status="${s}"`];
 }
 
-// What a node row's track shows, from the window's marks per uid
-// (KleinView.timelineWindow's per): {own: its own timelineMarks or null,
-// kids: each change below a folded row or in a pill's, fails: each failure
-// inside a section's header (`header`) or a pill's row}, times in µs.
+// {own, kids: changes below a folded row or in a pill, fails: failures
+// inside a section header or a pill's row}, times in µs.
 function nodeShapes(item, header, per) {
     const own = item.uid !== null && per.get(item.uid) || null;
     const below = (field) => item.inner.flatMap((uid) => per.get(uid)?.[field] || []);
@@ -54,10 +43,8 @@ function nodeShapes(item, header, per) {
              fails: header || item.pill ? below("failures") : [] };
 }
 
-// A node row's track as HTML, `shown` from nodeShapes, the window starting
-// at t0 and k px per µs: its bars, soft in the colour of the outcome that
-// ended them (an open one Running's) with that outcome's cap, its single
-// marks, then the marks below it.
+// Bars soft in the colour of the outcome that ended them (an open one
+// Running's), with that outcome's cap; k px per µs.
 function nodeTrack({ own, kids, fails }, t0, k) {
     const { put, html } = shapes();
     const x = (t) => (t - t0) * k;
@@ -72,8 +59,8 @@ function nodeTrack({ own, kids, fails }, t0, k) {
     return html();
 }
 
-// A change's dot on a key's lane (hollow where the key was unset), and on
-// a flat line its value beside it where there is room before the next.
+// Hollow where the key was unset; on a flat line, the value beside it where
+// there is room before the next.
 function keyDot(p, x0, y, x1, levels) {
     const unset = p.value === null ? " unset" : "";
     let out = `<circle class="tl-dot${unset}" cx="${x0.toFixed(1)}" cy="${y}" r="2.5"/>`;
@@ -84,11 +71,8 @@ function keyDot(p, x0, y, x1, levels) {
     return out;
 }
 
-// One key's lane as SVG, from a segment's BlackboardTrack over the window
-// (t0, t1] drawn `width` px wide, up to headT (the time shown at the head):
-// its value as a step line (numbers at their level, anything else flat),
-// unset left blank, a dot at each change (unless there are more than one
-// per 4 px).
+// Numbers step at their level, anything else flat; unset left blank; no
+// dots past one per 4 px.
 function keyTrack(track, board, key, t0, t1, width, headT) {
     const lane = R.keyLane(track, board, key, t0, t1);
     const points = [{ t: lane.from, value: lane.start }, ...lane.changes];
@@ -111,10 +95,7 @@ function keyTrack(track, board, key, t0, t1, width, headT) {
         + `d="${path.join("")}"/>${dots.join("")}</svg>`;
 }
 
-// The inspector's strip for a node as HTML, from its timelineMarks over
-// the window starting at t0, k px per µs: its Timeline row's shapes
-// (nodeTrack), then a red pin at each failure, as the bar's strips draw
-// them, the one at t (the cursor's) current.
+// Then a red pin at each failure, as the bar's strips draw them.
 function nodeStrip(marks, t0, k, t) {
     const { put, html } = shapes();
     for (const f of marks?.failures || []) {
@@ -125,14 +106,9 @@ function nodeStrip(marks, t0, k, t) {
     return nodeTrack({ own: marks, kids: [], fails: [] }, t0, k) + html();
 }
 
-// The inspector's strip for a key, from its keyLane over the window (t0,
-// t1] drawn `width` px wide, up to `end` (the time shown at the head), the
-// cursor at t: {kind, html}, kind KleinFacts.keyKind's. A number: a step
-// sparkline over a soft area (unset left blank). An enum or a string: a
-// segment per value, one of four neutral shades per value in the order
-// they first appear, labelled where the label fits; the cursor's
-// emphasised. Anything else: a base line and a tick per change, the last
-// one at or before t emphasised.
+// A number: a step sparkline. An enum or a string: a segment per value, in
+// one of four neutral shades by first appearance. Anything else: a tick per
+// change. The cursor's (at or before t) emphasised.
 function keyStrip(lane, t0, t1, width, end, t) {
     const points = [{ t: lane.from, value: lane.start }, ...lane.changes];
     const kind = KleinFacts.keyKind(points.map((p) => p.value));
@@ -147,8 +123,7 @@ function keyStrip(lane, t0, t1, width, end, t) {
                          + `${draw(spans, x(end))}</svg>` };
 }
 
-// A number's spans as a step line over its area, from 20 px (the least) up
-// to 4 px (the most).
+// y from 20 px (the least) up to 4 px (the most).
 function sparkline(spans) {
     const levels = V.keyLevels(spans.map((p) => p.value));
     const y = (i) => (20 - levels[i] * 16).toFixed(1);
@@ -164,8 +139,6 @@ function sparkline(spans) {
         + `<path class="ln-spark" data-shape="spark" d="${line.join("")}"/>`;
 }
 
-// An enum's or a string's spans as shaded segments, labelled where the
-// label fits.
 function segments(spans) {
     const order = [];
     const out = [];
@@ -185,7 +158,6 @@ function segments(spans) {
     return out.join("");
 }
 
-// Any other value's changes as ticks on a base line to the head.
 function ticks(spans, xEnd) {
     const out = [`<line class="ln-base" x1="0" x2="${xEnd.toFixed(1)}" y1="12" y2="12"/>`];
     for (const p of spans.slice(1)) {

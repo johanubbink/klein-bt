@@ -1,13 +1,7 @@
 // focusbar.js — the views strip, top left in both views, in the search
 // field's band (docs/ui-rules.md §3, "Views strip"): All, a tag per saved
-// view, a rule, Save. A painter: app.js paints it from the state (paint)
-// and is told what the reader asks for (connect); its own state is only the
-// name field open (rename) and what fits, measured once a paint and decided
-// by KleinView.stripFit. A tag's right-click, or a row's of the +N list,
-// opens the view's menu (menu.js). Its parts carry `data-part` (all, view,
-// delete, more, save, field) and a tag `data-view`, its name: the tests'
-// hooks.
-// See docs/architecture.md, "Saved views".
+// view, a rule, Save. A painter: app.js paints it from the state; its own
+// state is only the name field open and what fits (KleinView.stripFit).
 
 import { blurOnClick, el } from "./ui.js";
 import { icon } from "./icons.js";
@@ -27,7 +21,7 @@ blurOnClick(strip);
 // (key: the main tree the views are of), or null before a tree.
 let model = null;
 let naming = null;          // the view whose name field is open, or null
-let field = null;           // that field, kept across paints
+let field = null;
 let pressing = false;       // a press on the strip, until it is let go
 strip.addEventListener("pointerdown", () => { pressing = true; }, true);
 addEventListener("pointerup", () => { pressing = false; }, true);
@@ -40,8 +34,6 @@ function textButton(label, part, onClick) {
     return button;
 }
 
-// View i's tag: its name (and `edited`, chosen and changed since); the
-// chosen one pressed, with its ✕ (Delete). Its right-click: its menu.
 function tag(name, i) {
     const button = textButton("", "view", () => hooks.choose(i));
     button.title = name;
@@ -67,8 +59,6 @@ function tag(name, i) {
     return out;
 }
 
-// View i's menu at the pointer: Rename, Update (while it is chosen and
-// edited), Delete.
 function viewMenu(event, i) {
     event.preventDefault();
     KleinMenu.open(event, [
@@ -78,8 +68,7 @@ function viewMenu(event, i) {
     ]);
 }
 
-// The name field in view i's place, open (after Save, or Rename): Enter or
-// leaving it keeps the name typed, Esc the name it had.
+// Enter or leaving the field keeps the name typed, Esc the name it had.
 function rename(i) {
     naming = i;
     field = null;
@@ -118,8 +107,8 @@ function nameField(name, i) {
     return input;
 }
 
-// +N: the parts that don't fit (`over`: "all" or a view's index), a list
-// of them; pressed while it holds the one chosen.
+// `over`: the parts that don't fit ("all" or a view's index); pressed while
+// it holds the one chosen.
 function moreButton(over) {
     const button = textButton(`+${over.length}`, "more", () => {
         const r = button.getBoundingClientRect();
@@ -134,8 +123,7 @@ function moreButton(over) {
     return button;
 }
 
-// Paint `next` (default: what was painted last): every part laid out
-// once and measured, then what doesn't fit given way (stripFit).
+// Every part laid out once and measured, then what doesn't fit given way.
 function paint(next = model) {
     if (next?.key !== model?.key) naming = field = null;     // another tree's views: its name field goes
     model = next;
@@ -170,7 +158,6 @@ function paint(next = model) {
 
 new ResizeObserver(() => paint()).observe(strip);
 
-// app.js gives its hooks (above).
 function connect(h) {
     hooks = { ...hooks, ...h };
 }

@@ -325,8 +325,8 @@ JSON object per line:
 - A key's value at time `t` is its latest line at or before `t`. A board with
   no keys has no lines.
 
-The gateway serves both files, and all runs in one `.zip`, as downloads; see
-[architecture.md](architecture.md#browser-side-one-port).
+The gateway serves both files, and all runs in one `.zip`, as downloads
+([architecture.md](architecture.md#browser-side-one-port)).
 
 ### Opening a file
 
@@ -363,11 +363,9 @@ Not part of the Groot2 protocol either: how klein sends its recording to the
 browser over the dashboard's WebSocket (`/ws`), so the browser can keep a full
 mirror of it (see [architecture.md](architecture.md#browser-model)).
 Encoders are in [`klein/streaming.py`](../klein/streaming.py), the decoder in
-[`klein/static/recording.js`](../klein/static/recording.js). These frames go
-alongside `layout`/`status`/`blackboard`/`blackboard_changes`/`robot`/`notice`
-(the frame table in
-[architecture.md](architecture.md#browser-side-one-port)); with
-`--record-buffer 0` none are sent. Dashboards send nothing.
+[`klein/static/recording.js`](../klein/static/recording.js); with
+`--record-buffer 0` none of the recording's frames are sent. Dashboards send
+nothing.
 
 A gateway streams one recording: the robot's, or an opened file's.
 
@@ -390,10 +388,18 @@ after the new segment begins, or for a robot that can't record, after the
 old segment ends. So a dashboard told `"on"` already has the segment klein
 records into, and one told `"unsupported"` has the end of the last one.
 
-**Text frames** are JSON with a `type`. Times are absolute robot µs.
+**Text frames** are JSON with a `type`. Times are absolute robot µs. Every
+type except `notice` is cached for new clients; a notice is about something
+that just happened.
 
 | type | when | fields |
 | --- | --- | --- |
+| `layout` | on connect, and a re-handshake with a new XML | `data`: the unrolled tree (below) |
+| `status` | each status poll | `{uid: {status, from}}` |
+| `blackboard` | on connect, a tree's first poll, and after each `layout` | `data`: `{board: {key: value}}` in tree order; `t`: klein's monotonic clock (µs, not robot time), to time changes without a recording |
+| `blackboard_changes` | every later poll, even one that changed nothing | `t` as above; `changes`, `removed`, `boards`: the `bb` frame's fields without `seg`. A board missing from a poll keeps its keys |
+| `robot` | on change | `connected`, `detail`, `endpoint` (`tcp://host:port`, empty for a file), `recording` (`"on"`, `"off"`, `"unsupported"` or `"file"`) |
+| `notice` | a tree swap | `text` |
 | `rec` | first frame of a backfill | `source` (`"robot"`, or `"file"` for an opened file), `name` (the robot endpoint, or the file's name), `keep_us`, `t_origin` (the session's start, `Recording.t_origin`: the first segment's `t_begin`, which eviction never moves; `null` before anything was recorded, when the browser takes the first `segment`'s `t_begin`), `session` (a random id per gateway streamer: another one means a restarted gateway, and a paused cursor goes live) |
 | `segment` | a segment begins (arm, swap, resume, re-arm) | `seg`, `layout_id`, `t_begin`, `max_uid`, `uids`, `start_seq`, `state` (the state at `start_seq` as STATUS bytes, `max_uid + 1` of them: the baseline for a new segment), and `layout`, the same tree the `layout` frame carries, **left out when the previous segment has the same layout** (the browser then shares that one's) |
 | `segment_end` | the segment ends | `seg`, `t_end` |

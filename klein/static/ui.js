@@ -1,23 +1,7 @@
-// ui.js — the dashboard's toolkit: the DOM helpers every view uses (a
-// pointer drag, a panel dragged to size and folded to a strip, a stored
-// choice that survives blocked storage, writes that skip what is
-// unchanged, a new element, keyed reconciliation of a list, a restarted
-// animation, the reader's reduced-motion preference, where the focus is for
-// the keys). The words times,
-// counts and sizes are written in are format.js's. Generic: it knows no view
-// and keeps no state of its own. The bar, the recorder, the Log, the
-// Timeline, its splitters, the overview, the tree, the blackboard panel,
-// the rail, its popovers, the inspector, the cursor flag and app.js import
-// it; it imports nothing.
-// See docs/architecture.md, "The sidebar", "Views" and "The bar and strips".
+// ui.js — the dashboard's toolkit: the DOM helpers every view uses.
+// Generic: it knows no view, keeps no state of its own and imports nothing.
 
-// ------------------------------------------------------------------ //
-// Pointer drags and panels
-// ------------------------------------------------------------------ //
-// Follow a press on el (its pointerdown event) to its release: move(e) on
-// each pointermove, then end(e) on pointerup or pointercancel. Pointer
-// capture keeps the drag going when the pointer leaves el. The panels'
-// edges, the Timeline's ruler and lanes, and the overview drag with it.
+// Pointer capture keeps the drag going when the pointer leaves el.
 function drag(el, event, move, end) {
     el.setPointerCapture(event.pointerId);
     const done = (e) => {
@@ -31,10 +15,9 @@ function drag(el, event, move, end) {
     el.addEventListener("pointercancel", done);
 }
 
-// Drag a panel's edge along one axis ("x" or "y"): onMove(from, delta) with
-// the panel's size() at the press and the pointer's offset since, then
-// onEnd() on release. An unmoved press (half of a double-click) changes
-// nothing, so it can't expand a collapsed panel to its minimum.
+// onMove(from, delta): the size at the press and the pointer's offset
+// since. An unmoved press (half of a double-click) changes nothing, so it
+// can't expand a collapsed panel to its minimum.
 function dragEdge(edge, axis, size, onMove, onEnd) {
     const coord = axis === "x" ? "clientX" : "clientY";
     edge.addEventListener("pointerdown", (event) => {
@@ -46,9 +29,8 @@ function dragEdge(edge, axis, size, onMove, onEnd) {
     });
 }
 
-// A mouse click on a button, disclosure or choice inside el lets go of the
-// focus, so the keys (Space and the arrows above all) work right away; a key
-// press keeps it there.
+// A mouse click inside el lets go of the focus, so the keys (Space and the
+// arrows above all) work right away; a key press keeps it there.
 function blurOnClick(el) {
     el.addEventListener("click", (event) => {
         const control = event.target.closest("button, summary, input[type=radio], input[type=checkbox]");
@@ -57,26 +39,11 @@ function blurOnClick(el) {
 }
 
 // A panel dragged to size on one edge and folded by its button, a
-// double-click on that edge or toggle(), remembered in localStorage: the
-// sidebar, the inspector and the Timeline view's two splitters
-// (splits.js). Its shown size goes in a custom property on <html>, so
-// whatever sits beside it follows in CSS alone.
-//   el, handle, button  the panel, its edge, its fold button (or none)
-//   key, sizeName       the storage key, holding {[sizeName]: px, collapsed}
-//   cssVar              the custom property
-//   axis, grow          the drag axis ("x" or "y"), +1 or -1: the way it grows
-//   initial             the size until the reader picks one
-//   clamp(px), strip()  the expanded size's limits, and the collapsed size
-//   labels              the button's title, [expanded, collapsed]; also its
-//                       aria-label with ariaLabel
-//   onResize()          after every change of the shown size
-//   onFold(before)      after a fold or an unfold, with the size shown before
-//   double()            what a double-click on the edge does instead of
-//                       folding (the Log | map splitter halves, the
-//                       inspector resets)
-// Returns {shown(), collapsed(), toggle(), resize(px), fit()}: resize opens
-// it at px, clamped, and remembers that; fit lays it out again when its
-// limits change other than with the window (the Log's, with the inspector).
+// double-click on that edge or toggle(). Its shown size goes in `cssVar` on
+// <html>, so whatever sits beside it follows in CSS alone. `grow` ±1: the
+// way it grows; clamp(px) limits the expanded size, strip() is the collapsed
+// one; `double` replaces folding on a double-click. fit() lays it out again
+// when its limits change other than with the window.
 function pane({ el, handle, button = null, key, sizeName, cssVar, axis, grow, initial, clamp,
                 strip, labels = ["", ""], ariaLabel = false, onResize = () => {},
                 onFold = () => {}, double = null }) {
@@ -139,10 +106,8 @@ function pane({ el, handle, button = null, key, sizeName, cssVar, axis, grow, in
     };
 }
 
-// Where the focus is, as keys.js reads it (KleinKeys.resolve's focus): a
-// text field keeps every key (the search field all but its own and Esc), a
-// choice (a radio, a settings segment, a checkbox) its arrows and Space, a
-// button or disclosure its Space.
+// As keys.js reads it: a text field keeps every key (the search field all
+// but its own and Esc), a choice its arrows and Space, a button its Space.
 function focusKind(target) {
     if (!target.closest) return null;           // the window, for a dispatched event
     if (target.id === "find-input") return "search";
@@ -153,13 +118,8 @@ function focusKind(target) {
     return target.closest("button, summary") ? "button" : null;
 }
 
-// ------------------------------------------------------------------ //
-// Stored choices
-// ------------------------------------------------------------------ //
 // localStorage can be missing or throw (a private window, blocked site
-// data): a read then finds nothing and a write is dropped, so every choice
-// starts at its default and still works, unsaved. The panels' sizes, the
-// view and the settings are kept this way.
+// data): every choice then starts at its default and still works, unsaved.
 function stored(key) {
     try {
         return localStorage.getItem(key);
@@ -174,9 +134,6 @@ function store(key, value) {
     } catch (e) { /* not remembered, still works */ }
 }
 
-// ------------------------------------------------------------------ //
-// Writes
-// ------------------------------------------------------------------ //
 // The views paint on every render, so these write only what changed: a new
 // text node or attribute on every frame would have the browser lay the page
 // out again each time.
@@ -192,7 +149,6 @@ function setStyle(el, name, value) {
     if (el.style[name] !== value) el.style[name] = value;
 }
 
-// A new element: tag, its class (or ""), its text (or none).
 function el(tag, className, text) {
     const e = document.createElement(tag);
     if (className) e.className = className;
@@ -214,13 +170,9 @@ function restartAttr(el, name) {
     el.setAttribute(name, "");
 }
 
-// Reconcile `container`'s children with `keys`, in that order, through
-// `cache`: key -> its entry, whose `nodes` are its elements. A new key's
-// entry is create(key), its nodes appended; every key's entry is then
-// update(entry, key); a key gone has its nodes removed. Children are
+// `cache`: key -> its entry, whose `nodes` are its elements. Children are
 // reordered only when the order is actually wrong: re-appending a node
-// restarts its animation (a row's fade). The blackboard panel's boards and
-// their rows use it.
+// restarts its animation (a row's fade).
 function syncKeyed(container, keys, cache, create, update) {
     const wanted = new Set(keys);
     for (const key of keys) {
@@ -242,8 +194,6 @@ function syncKeyed(container, keys, cache, create, update) {
     if (!correct) container.append(...ordered);
 }
 
-// Whether the reader asked the system for reduced motion: the camera then
-// moves at once, and nothing on the blackboard fades.
 const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
 function reducedMotion() {
     return motion.matches;

@@ -236,7 +236,7 @@ def fmt_span(us):
     return f"{minutes // 60} h" + (f" {minutes % 60} min" if minutes % 60 else "")
 
 
-# The bar's long strip (docs/architecture.md, "The bar and strips"): this
+# The bar's long strip (docs/ui-rules.md §7.8): this
 # many of the window's lengths.
 STRIP_WINDOWS = 8
 

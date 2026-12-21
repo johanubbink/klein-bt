@@ -1,17 +1,8 @@
 // blackboard.js — the Blackboard panel (docs/ui-rules.md §3, "List row"
-// and "Panel header"), the sidebar's one panel: under its header a group
-// per board, in tree order, each folding, and a 22 px row per key with its
-// value and change marks (KleinView.rowMarks). A row's click selects its
-// key (app.js's selection; the inspector shows it), and never expands the
-// row. The keys are linked to the cards on the canvas: a hovered key row,
-// or else the selected key, outlines the cards that write it (solid) and
-// read it (dashed), and a hovered card rings its keys' rows. app.js shows
-// a new tree's boards (show), the boards at each render (render) and the
-// selection (paintSelection), asks what a key links (keyInfo) and
-// connects the row's click (connect); the tree's card hover and relayout
-// reach here through its hooks (linkCardRows, cardsMoved). The cards are
-// tree.js's, handed over by app.js (the cards and shownCard hooks), as is
-// frames.js's track.
+// and "Panel header"), the sidebar's one panel: a folding group per board,
+// in tree order, over a row per key. A hovered key row, or else the
+// selected key, outlines the cards that write it (solid) and read it
+// (dashed); a hovered card rings its keys' rows.
 // See docs/architecture.md, "Rendering" and "Selection".
 
 import * as KleinRenderers from "./renderers.js";
@@ -20,32 +11,17 @@ import * as KleinView from "./view.js";
 import { catMark, icon } from "./icons.js";
 import { restartAttr, syncKeyed, reducedMotion } from "./ui.js";
 
-// app.js: select a key row's key (the selection's gestures, app.js's one
-// set); the canvas's cards and pills, a d3 selection (KleinTree.cards),
-// and the card that stands for a node, itself, the pill it is hidden in or
-// a folded ancestor (KleinTree.shownCard);
-// and the blackboard frames' changes, for when there is no recording to
-// show (KleinFrames.track): the panel marks changes from it as from a
-// segment's track.
+// From app.js: select, tree.js's cards and shownCard, and frames.js's
+// track (frameTrack), marked from as from a segment's track.
 let hooks = { select() {}, cards: () => d3.selectAll([]), shownCard: (node) => node,
               frameTrack: null };
 
-// ------------------------------------------------------------------ //
-// Boards — one group per subtree, in tree order, values live at 2 Hz
-// ------------------------------------------------------------------ //
-// The list mirrors the canvas: every subtree that owns a blackboard gets a
-// group, nested boards are indented under their parent (14 px a level),
-// and each group is bound to the node it belongs to. The root board opens
-// on load because it holds the mission's own state; the rest stay closed
-// to keep the list scannable.
-//
 // Open/closed state lives outside the DOM so it survives every update frame.
-const bbGroupOpen = {};     // board name -> is its body expanded?
-const bbGroupEls = {};      // board name -> { group, header, toggle, body, count, rows, nodes }
+const bbGroupOpen = {};
+const bbGroupEls = {};
 
-let bbLastMode = null;          // the mode the panel was last painted in ("frames": no recording)
+let bbLastMode = null;
 
-// Boards in tree order, from the layout — see collectBoards().
 let bbBoardList = [];
 
 const bbGroups = document.getElementById("bb-groups");
@@ -53,18 +29,14 @@ const bbCount = document.getElementById("bb-count");
 const bbEmpty = document.getElementById("bb-empty");
 const sidebar = document.getElementById("sidebar");
 
-// The panel names a board by its last path segment, minus the ::uid suffix
-// BehaviorTree.CPP appends to unnamed instances — "MuteRearScannerAndMoveLift",
-// not "Pick_SubTree::12/MuteRearScannerAndMoveLift::17". The full path lives
-// in the tooltip.
+// A board's last path segment, minus the ::uid BehaviorTree.CPP appends to
+// unnamed instances; the full path is the tooltip.
 function boardLabel(path) {
     return path.split("/").pop().replace(/::\d+$/, "");
 }
 
-// Walk the layout depth-first for every node carrying a board. One pass yields
-// tree order, nesting depth, and the node itself — which is what lets a board
-// find its card on the canvas. Board names alone could not: an instance
-// named in the XML (`park_sequence`) carries no uid in its path.
+// Depth-first, for tree order and each board's node: a name alone can't
+// find its card, as an instance named in the XML has no uid in its path.
 function collectBoards(root) {
     const boards = [];
     (function walk(node, depth) {
@@ -80,8 +52,6 @@ function collectBoards(root) {
     return boards;
 }
 
-// A board's group: its header, a list row that folds the board (chevron,
-// the SubTree glyph, the name, its key count), over its key rows.
 function createBBGroup(info) {
     const group = document.createElement("div");
     group.className = "bb-group";
@@ -91,7 +61,7 @@ function createBBGroup(info) {
     const toggle = document.createElement("button");
     toggle.type = "button";
     toggle.className = "bb-group-toggle";
-    toggle.title = info.board;      // the full instance path, however long
+    toggle.title = info.board;
     toggle.setAttribute("aria-expanded", String(Boolean(bbGroupOpen[info.board])));
     toggle.innerHTML = `<span class="bb-chevron">${icon("chevronRight")}</span>${catMark("SubTree")}`;
     const label = document.createElement("span");
@@ -101,7 +71,6 @@ function createBBGroup(info) {
     count.className = "bb-group-count";
     count.dataset.part = "count";
     toggle.append(label, count);
-    // Hovering a board's header says which card it belongs to.
     if (info.node) {
         toggle.addEventListener("mouseenter", () => highlightNode(info.node, true));
         toggle.addEventListener("mouseleave", () => highlightNode(info.node, false));
@@ -111,13 +80,12 @@ function createBBGroup(info) {
     body.className = "bb-group-body";
     body.hidden = !bbGroupOpen[info.board];
 
-    const entry = { board: info.board, group, header: toggle, toggle, body, count, rows: {}, nodes: [group] };
+    const entry = { board: info.board, group, toggle, body, count, rows: {}, nodes: [group] };
     toggle.addEventListener("click", () => setOpen(entry, !bbGroupOpen[info.board]));
     group.append(toggle, body);
     return entry;
 }
 
-// Open or close a board's group.
 function setOpen(entry, open) {
     bbGroupOpen[entry.board] = open;
     entry.body.hidden = !open;
@@ -126,9 +94,8 @@ function setOpen(entry, open) {
     entry.toggle.setAttribute("aria-expanded", String(open));
 }
 
-// A key committed from the search (app.js): its board opened if closed,
-// and its row scrolled into view only if it is out of view (rules §5.3, a
-// list's reveal; nothing on the canvas moves).
+// A key committed from the search: its board opened, and its row scrolled
+// into view only if it is out of view (rules §5.3, a list's reveal).
 function revealKey(board, key) {
     const entry = bbGroupEls[board];
     if (!entry) return;
@@ -136,9 +103,7 @@ function revealKey(board, key) {
     entry.rows[key]?.row.scrollIntoView({ block: "nearest" });
 }
 
-// A key's row: a list row, not a button (a click selects the key; the
-// value's detail is the inspector's). Hovering one outlines the nodes that
-// write and read the key on the canvas (linkKey).
+// A key's row: a list row, not a button: a click selects, never expands.
 function createBBRow(group, key) {
     const row = document.createElement("div");
     row.className = "bb-row";
@@ -160,17 +125,14 @@ function createBBRow(group, key) {
     row.addEventListener("click", () => hooks.select({ kind: "key", board: group.board, key }));
     row.addEventListener("mouseenter", () => linkKey(group.board, key, true));
     row.addEventListener("mouseleave", () => linkKey(group.board, key, false));
-    // The fade ran out: the change is no longer news.
     row.addEventListener("animationend", (event) => {
         if (event.animationName === "fade-out") row.removeAttribute("data-fresh");
     });
     return entry;
 }
 
-// The boards to list, board name -> its info (collectBoards'), in layout
-// order first, so the panel reads like the canvas. A board the robot reports
-// that the layout never mentioned is still shown, flat at the bottom — cover
-// for a robot whose XML omits the instance paths.
+// Layout order first, so the panel reads like the canvas; a board the
+// layout never mentioned is still shown, flat at the bottom.
 function listBoards(boards) {
     const listed = new Map();
     for (const info of bbBoardList) {
@@ -199,14 +161,11 @@ function paintValue(row, value) {
     const shown = KleinRenderers.renderValue(value);
     if (row.text === shown.summary) return;
     row.value.textContent = shown.summary;
-    row.value.title = KleinRenderers.exactText(value);   // exact, on hover
+    row.value.title = KleinRenderers.exactText(value);
     row.value.classList.toggle("bb-unset", Boolean(shown.missing));
     row.text = shown.summary;
 }
 
-// A row's change marks at one `paint` (render): KleinView.rowMarks
-// decides, this applies them (data-mark "streaming" or "changed", and the
-// data-fresh fade) and notes whether a row keeps a mark.
 function markRow(row, ref, shown, paint) {
     const change = KleinRecording.bbChange(paint.track, ref.board, ref.key, paint.rule.t);
     const marks = KleinView.rowMarks({ ...paint.rule, change, shown, seen: row.tChange });
@@ -222,8 +181,7 @@ function markRow(row, ref, shown, paint) {
     else if (marks.fade === "clear") row.row.removeAttribute("data-fresh");
 }
 
-// One board's header and rows. A closed board, or the collapsed sidebar,
-// shows no row: nothing fades.
+// A closed board, or the collapsed sidebar, shows no row: nothing fades.
 function paintGroup(group, entries, paint) {
     // The robot's map order is arbitrary (it walks an unordered_map), so
     // sort to keep rows from reshuffling under the reader between frames.
@@ -236,9 +194,7 @@ function paintGroup(group, entries, paint) {
     });
 }
 
-// One Tab stop for the list: the first board header that opens (arrows
-// belong to the dashboard's keys, docs/ui-rules.md §6, so the list has no
-// focus to move within).
+// One Tab stop for the list: arrows are the dashboard's keys (docs/ui-rules.md §6).
 function paintTabStop() {
     let stop = true;
     for (const toggle of bbGroups.querySelectorAll(".bb-group-toggle")) {
@@ -247,19 +203,14 @@ function paintTabStop() {
     }
 }
 
-// `boards` as of time `t` in the blackboard `track` (a segment's, or by
-// default the frames' track, at its newest), shown in `mode`
-// ("live", "playing", "paused"); `empty`: what the panel says listing no
-// board. Each row's marks are KleinView.rowMarks': a mode or source switch
-// only primes the rows. The header counts the keys. Returns whether a row
-// kept a mark that time ends (streaming, or the static mark): see
+// `boards` at time `t` of `track` (by default the frames'), in `mode`.
+// Returns whether a row kept a mark that time ends: see
 // KleinView.marksAgeOut, and docs/architecture.md, "Rendering".
 function render(boards, { track = hooks.frameTrack, t = track.tLast, mode = "live",
                          empty = "No blackboards" } = {}) {
     const painting = track === hooks.frameTrack ? "frames" : mode;
     const rule = { t, mode, primed: painting === bbLastMode, reducedMotion: reducedMotion() };
     bbLastMode = painting;
-    // marked: a row has a mark that time ends
     const paint = { track, rule, marked: false };
     const listed = listBoards(boards);
     syncKeyed(bbGroups, [...listed.keys()], bbGroupEls, (name) => createBBGroup(listed.get(name)),
@@ -274,23 +225,19 @@ function render(boards, { track = hooks.frameTrack, t = track.tLast, mode = "liv
     return paint.marked;
 }
 
-// A new tree means new boards: drop the old ones rather than leave values that
-// will never update again.
 function reset() {
     hooks.frameTrack?.clear();
     bbGroups.textContent = "";
     for (const key of Object.keys(bbGroupEls)) delete bbGroupEls[key];
     for (const key of Object.keys(bbGroupOpen)) delete bbGroupOpen[key];
-    // The root board carries the mission's own state, so it is the one worth
-    // seeing without a click.
+    // The root board holds the mission's own state: open on load.
     for (const info of bbBoardList) bbGroupOpen[info.board] = info.isRoot;
     bbCount.textContent = "";
     bbEmpty.hidden = false;
     bbEmpty.textContent = "No values";
 }
 
-// A new tree, before its cards are drawn (KleinTree.setShown): its boards in
-// tree order and the keys its nodes bind, and the panel emptied for them.
+// A new tree, before its cards are drawn (KleinTree.setShown).
 function show(root) {
     bbBoardList = collectBoards(root);
     bbLinks = indexBindings(root);
@@ -301,22 +248,14 @@ function show(root) {
     reset();
 }
 
-// Hovering a board's header says which card it belongs to, without moving
-// anything. The canvas builds its hierarchy afresh on every fold, so its
-// card is found by the node's id.
+// The canvas builds its hierarchy afresh on every fold, so the card is
+// found by the node's id.
 function highlightNode(node, on) {
     hooks.cards().filter(d => d.data.id === node.data.id)
         .select(".node-rect").classed("highlight", on);
 }
 
-// ------------------------------------------------------------------ //
-// Keys and cards, linked on hover and by the selection — from the
-// layout's port bindings
-// ------------------------------------------------------------------ //
-// Each node lists the blackboard entries its ports reach (`bindings`, see
-// docs/protocol.md): a hovered key row, or else the selected key, outlines
-// its writers (out/inout) solid and its readers dashed; a hovered card
-// marks its keys' rows.
+// Keys link to cards through the layout's port bindings (docs/protocol.md).
 function linkRef(board, key) {
     return board + "\u0000" + key;
 }
@@ -324,8 +263,8 @@ function linkOf(binding) {
     return linkRef(binding.board, binding.key);
 }
 
-// linkRef -> {writers, readers}: Sets of hierarchy nodes in tree order. A node
-// that both reads and writes an entry is a writer. Built per tree (show).
+// linkRef -> {writers, readers}, Sets of nodes in tree order; a node that
+// both reads and writes an entry is a writer.
 let bbLinks = new Map();
 
 function indexBindings(root) {
@@ -341,9 +280,6 @@ function indexBindings(root) {
     return links;
 }
 
-// What the inspector says of a key besides its value: its board as the
-// panel names it, and its writers and readers in tree order, each
-// {uid, name, category, type}.
 function keyInfo(board, key) {
     const link = bbLinks.get(linkRef(board, key));
     const info = bbBoardList.find((b) => b.board === board);
@@ -353,8 +289,8 @@ function keyInfo(board, key) {
              readers: nodes(link?.readers) };
 }
 
-let linkedRef = null;           // the key row hovered, as a linkRef
-let selectedRef = null;         // the key selected, as a linkRef
+let linkedRef = null;           // hovered
+let selectedRef = null;
 
 function linkKey(board, key, on) {
     const ref = linkRef(board, key);
@@ -363,9 +299,6 @@ function linkKey(board, key, on) {
     paintKeyLink();
 }
 
-// The selection (app.js, on every render): a selected key's row is
-// aria-current, and its writers and readers are outlined while no row is
-// hovered.
 function paintSelection(sel) {
     const ref = sel?.kind === "key" ? linkRef(sel.board, sel.key) : null;
     if (ref === selectedRef) return;
@@ -381,10 +314,8 @@ function rowOf(ref) {
     return bbGroupEls[board]?.rows[key]?.row || null;
 }
 
-// The hovered (or else the selected) key's outlines, onto whichever cards
-// stand for its nodes now (also after a fold: cardsMoved). Each card keeps
-// the role last painted on it (`_linkRole`, on the element: a card that
-// (re)appears is a new element, so it is painted afresh).
+// Each card keeps the role last painted on it (`_linkRole`): a card that
+// (re)appears is a new element, so it is painted afresh.
 function paintKeyLink() {
     const ref = linkedRef || selectedRef;
     const link = ref && bbLinks.get(ref);
@@ -403,15 +334,11 @@ function paintKeyLink() {
     });
 }
 
-// The search list's previewed key ({board, key}, or null for none),
-// outlined as a hovered row is (find.js, through app.js).
 function previewKey(key) {
     linkedRef = key ? linkRef(key.board, key.key) : null;
     paintKeyLink();
 }
 
-// The search's keys (linkRefs, or null without a query): a row that
-// doesn't match at 35 % (docs/ui-rules.md §3, "List row").
 let searchRefs = null;
 
 function paintSearch(refs) {
@@ -427,12 +354,10 @@ function markMatch(row, board, key) {
     else delete row.dataset.match;
 }
 
-let linkedRows = [];            // the rows a hovered card marked
-let linkedCard = null;          // the card hovered, if any
+let linkedRows = [];
+let linkedCard = null;
 
-// A hovered card's keys, marked in the panel (KleinTree's cardHovered). A
-// folded card stands for the nodes it hides too, as their outlines go to it;
-// clicking it to fold or unfold marks them again (cardsMoved).
+// A folded card stands for the nodes it hides too, as their outlines go to it.
 function linkCardRows(card, on) {
     for (const row of linkedRows) row.classList.remove("linked");
     linkedRows = [];
@@ -452,11 +377,8 @@ function linkCardRows(card, on) {
     }
 }
 
-// The cards were laid out again (KleinTree: a new tree, a fold, the layout
-// selector): the hovered or selected key's outlines and the hovered card's
-// rows go onto whichever cards stand for their nodes now. A fold builds the
-// canvas's hierarchy afresh: the hovered card is its node's card now, if
-// it still has one.
+// A fold builds the canvas's hierarchy afresh: the hovered card is its
+// node's card now, if it still has one.
 function cardsMoved() {
     paintKeyLink();
     if (!linkedCard) return;
@@ -464,7 +386,6 @@ function cardsMoved() {
     linkCardRows(card, card?.data.id === linkedCard.data.id);
 }
 
-// app.js gives its hooks (above).
 function connect(h) {
     hooks = { ...hooks, ...h };
 }

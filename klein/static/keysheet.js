@@ -1,8 +1,6 @@
 // keysheet.js — the key sheet (?), the rail's popover that lists the keys
-// (docs/ui-rules.md §6): keys.js's table by group (KleinKeys.sheet), each
-// row its key chips and words; then the status marks and the category
-// marks, named. No sentences. rail.js opens it (build).
-// See docs/architecture.md, "The key sheet and the settings".
+// (docs/ui-rules.md §6): keys.js's table by group, then the status and
+// category marks. No sentences.
 
 import * as KleinIcons from "./icons.js";
 import * as KleinKeys from "./keys.js";

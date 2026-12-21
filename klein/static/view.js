@@ -1,48 +1,23 @@
 // view.js — what the dashboard shows, decided without the DOM: at each render
-// the source (the recording at the cursor, or the latest frames), the clock
-// after the render's rewrites, the tree, the status and the blackboard
-// panel's input (frame, panel); each blackboard row's change marks
-// (rowMarks) and when they age out (marksAgeOut); what the Timeline's
-// window shows (timelineWindow), a folded row's ring (foldWorst) and a
-// key lane's levels (keyLevels); which row the Log keeps at its top
-// (anchorAfter) and which rows it lists, the window's (windowRows); the
-// Timeline view's splitter sizes (splitSize); what of the views strip
-// gives way when it is too narrow (stripFit); the canvas's rules: how wide a card is (cardGeometry),
-// what a fold's pill says (foldCount), where the horizontal layout's
-// columns start (columnLefts), which cards a new tree opens folded
-// (defaultFolds) and which edges the
-// running path lights (runningPath), how far the camera pans to bring a
-// card into view (shortfall), what V folds (foldsToRan); the failure the
-// cursor is on and where Shift+arrows step (failureAt, failureStep); and
-// the boards at the moment shown
-// (boardsAt) with what a node's ports point at there (portValues), for the
-// inspector (its activity and facts are facts.js's); where segment i ends
-// (segmentEnd); and where the cursor flag sits (flagPlace). app.js, tree.js, camera.js, blackboard.js,
-// timeline.js and log.js compute them and then apply them: the painters, the
-// body classes, the banners, the rows' classes, the lanes, the scroll
-// position.
+// the source, the clock, the tree, the status and the blackboard panel's
+// input, and the rules of the Timeline, the Log, the canvas and the
+// inspector. app.js and the painters compute with it, then apply.
 // Pure: no DOM, no d3.
-// See docs/architecture.md, "Rendering" and "The bar and strips".
+// See docs/architecture.md, "Rendering".
 
 import * as R from "./recording.js";
 import * as C from "./cursor.js";
 import { formatCount } from "./format.js";
 
-// ------------------------------------------------------------------ //
-// The frame: what one render shows
-// ------------------------------------------------------------------ //
-// Eviction dropped the moment shown: the oldest kept record (just after it,
-// as clicking its Log row does). Eviction goes oldest first, so that is the
-// first segment's.
+// Eviction goes oldest first, so the oldest kept record is the first
+// segment's; just after it, as clicking its Log row does.
 function oldestKept(rec) {
     const first = rec.segments[0];
     return C.pause(first.id, Math.min(first.startSeq + 1, first.headSeq));
 }
 
-// The clock a render keeps and the position it shows, once the recording is
-// backfilled (before, there is no position). A clock on an evicted moment
-// moves to the oldest kept one; playing goes live once it reaches the head,
-// and until then asks for the next frame.
+// Before the backfill there is no position. Playing goes live once it
+// reaches the head.
 function cursor(rec, clock, nowMs) {
     if (!rec || !rec.backfillDone) return { clock, evicted: false, playing: false, pos: null };
     const evicted = C.evicted(clock, nowMs, rec);
@@ -53,50 +28,23 @@ function cursor(rec, clock, nowMs) {
     return { clock, evicted, playing: playing && !pos.live, pos };
 }
 
-// Whether the recording at pos is the source. An ended segment stays the
-// source while the robot is away (its head is the last state klein saw);
-// once klein says the robot is back but can't record, its status frames are
-// shown instead.
+// An ended segment stays the source while the robot is away (its head is the
+// last state klein saw); once the robot is back but can't record, its status
+// frames are shown instead.
 function fromRecording(pos, seg, support) {
     return Boolean(seg) && !(pos.live && seg.tEnd !== null && support === "unsupported");
 }
 
-// The bar's mode (docs/ui-rules.md §7.10): an opened file is "file"
-// wherever its cursor is; else a cursor in the past is "past" (its Go live
-// leaves it), even with the robot gone; else "live", or "offline" while the
-// robot or klein is unreachable.
+// docs/ui-rules.md §7.10: a cursor in the past is "past" even with the robot
+// gone.
 function barMode(rec, pos, online) {
     if (rec?.source === "file") return "file";
     if (pos && !pos.live) return "past";
     return online ? "live" : "offline";
 }
 
-// What one render shows. `rec` is the recording klein streams (or null),
-// `clock` the shared cursor's, `nowMs` the page's clock (performance.now()),
-// `support` the robot frame's `recording` ("on", "off", "unsupported",
-// "file", or null before it), `online` whether the robot and klein are
-// reachable, and `frames` the latest frames, for when there
-// is no recording to show: {tree, status, boards, track}, the `layout`,
-// `status` frames' data, the blackboard (null before this tree's snapshot)
-// and the blackboard frames' track. Returns
-//   clock         the clock from now on (see cursor())
-//   evicted       it was moved off an evicted moment: say so
-//   playing       still playing: render again on the next frame
-//   pos           KleinCursor.cursorPos, or null before the backfill
-//   source        "recording" or "frames"
-//   seg           the cursor's segment, while the recording is the source
-//   tree          the tree to draw: the segment's layout, or the latest layout frame
-//   status        {uid: {status, from}}, the state to paint
-//   t, clockMode  the time and the cursor's mode ("live", "paused",
-//                 "playing") the blackboard is shown at: the frames are
-//                 always live at their newest sample
-//   mode          the bar's: "live", "past", "offline" or "file" (barMode)
-//   viewingPast   the cursor isn't live (body.viewing-past)
-//   noBoards      an opened file without a .bb.jsonl sidecar: there is no
-//                 blackboard at any moment (body.no-blackboard)
-//   fails, failAt the failures shown (KleinRecording.failures; none from
-//                 the frames), for the failure buttons and the strips' pins, and
-//                 the index of the one the cursor is on (failureAt)
+// `support` is the robot frame's `recording`; the frames are always live at
+// their newest sample. noBoards: an opened file without a .bb.jsonl sidecar.
 function frame({ rec, clock, nowMs, frames, support, online }) {
     const shown = cursor(rec, clock, nowMs);
     const { pos } = shown;
@@ -117,8 +65,6 @@ function frame({ rec, clock, nowMs, frames, support, online }) {
     };
 }
 
-// What the blackboard panel says when it lists no board, by why: a sample
-// holding none, or nothing to show at this moment.
 const NO_BOARDS = {
     none: "No blackboards",
     file: "No blackboard in this file",
@@ -127,31 +73,23 @@ const NO_BOARDS = {
     waiting: "No values",
 };
 
-// Why a frame without boards shows none, or null to leave the panel as it
-// is. A past moment shows none, since what is shown belongs to another
-// moment: before the segment's kept blackboard, dropped by eviction (which
-// cuts the blackboard at the exact cutoff, transitions by whole chunks), or
-// a moment before its first sample. Live keeps what is shown, or waits for
-// values when the panel last showed the past.
+// A past moment shows no boards, since what is shown belongs to another
+// moment: eviction cuts the blackboard at the exact cutoff, transitions by
+// whole chunks, so "dropped" and "early" differ. Live keeps what is shown
+// (null), or waits for values when the panel last showed the past.
 function noBoardsReason(view, wasLive) {
     if (view.noBoards) return "file";
     if (view.viewingPast) return view.seg.bbDropped ? "dropped" : "early";
     return wasLive ? null : "waiting";
 }
 
-// The boards at a frame, {board: {key: value}}, or null for none: the
-// recording's at the moment shown (live: the newest sample), else the
-// latest frames'.
 function boardsAt(view, frames) {
     if (view.source !== "recording") return frames.boards;
     return R.bbAt(view.seg, view.pos.live ? Infinity : view.pos.t);
 }
 
-// The blackboard panel's input at a frame: KleinBlackboard.render's arguments
-// {boards, opts: {track, t, mode, empty}}, or null to leave the panel as it
-// is. `wasLive`: the panel last showed live values. Live takes the newest
-// sample, even one stamped a moment after the last drain's head; there is
-// none before a segment's first sample.
+// Null leaves the panel as it is. Live takes the newest sample, even one
+// stamped a moment after the last drain's head.
 function panel(view, frames, wasLive) {
     const boards = boardsAt(view, frames);
     const reason = boards ? "none" : noBoardsReason(view, wasLive);
@@ -161,17 +99,11 @@ function panel(view, frames, wasLive) {
              opts: { track, t: view.t, mode: view.clockMode, empty: NO_BOARDS[reason] } };
 }
 
-// ------------------------------------------------------------------ //
-// Row marks: a blackboard key's change, as its row shows it
-// ------------------------------------------------------------------ //
-// A change's marks, in µs like the recording's times.
 const BB_SAMPLE = 500e3;        // fresh: changed within one 2 Hz sample
 const BB_STREAMING = 4;         // streaming: this many changes in KleinRecording.BB_RECENT
 const BB_FADE = 1.8e6;          // the fade's length (styles.css, --fade)
 
-// What a key's change (KleinRecording.bbChange) is at time t. Streaming
-// (BB_STREAMING changes in BB_RECENT) wins over news (fresh: changed under
-// one sample ago); `over`: a fade it started would have run out.
+// Streaming wins over news; `over`: a fade it started would have run out.
 function changeKind(change, t) {
     const streaming = change.recent >= BB_STREAMING;
     const age = change.tChange === null ? Infinity : t - change.tChange;
@@ -179,28 +111,19 @@ function changeKind(change, t) {
     return { streaming, news, over: age >= BB_FADE };
 }
 
-// What a paint in `mode` may do, whatever the row. Moving (live or playing),
-// news fades once (`animate`), unless the panel was last painted in another
-// mode or from another source (`primed` false: a switch only primes the
-// rows, so a jump never animates) or motion is reduced. Paused, or with
-// reduced motion (`still`), news is marked statically and nothing fades.
+// Moving (live or playing), news fades once, unless the panel was last
+// painted in another mode or from another source (`primed` false: a switch
+// only primes the rows, so a jump never animates). Paused or with reduced
+// motion, news is marked statically and nothing fades.
 function paintRule(mode, primed, reducedMotion) {
     const moving = mode === "live" || mode === "playing";
     return { animate: moving && primed && !reducedMotion, still: !moving || reducedMotion };
 }
 
-// One row's marks at a paint: from its key's `change` (bbChange at the time
-// shown, `t`), the paint's `mode`, `primed` and `reducedMotion` (paintRule),
-// whether the row is `shown` (its board open, the sidebar expanded), and
-// `seen`, the change the row was last painted for (undefined until its first
-// paint, which is not a change: the key is just being seen). Returns
-//   streaming   the steady streaming mark (data-mark="streaming", a dim edge)
-//   marked      the static mark (data-mark="changed")
-//   fade        the row's one-shot fade (data-fresh): "restart" it for a
-//               change seen as it passes in a shown row, "clear" it
-//               (also one a hidden row never played: an animation doesn't
-//               run under display: none, and would play on showing, long
-//               after the change), or "keep" whatever runs
+// `seen` is the change the row was last painted for, undefined until its
+// first paint, which is not a change: the key is just being seen. A hidden
+// row's fade is cleared, as an animation doesn't run under display: none and
+// would play on showing, long after the change.
 function rowMarks({ change, t, mode, primed, reducedMotion, shown, seen }) {
     const rule = paintRule(mode, primed, reducedMotion);
     const { streaming, news, over } = changeKind(change, t);
@@ -211,28 +134,18 @@ function rowMarks({ change, t, mode, primed, reducedMotion, shown, seen }) {
     return { streaming, marked: rule.still && news, fade };
 }
 
-// Whether a render that has no new blackboard input repaints the panel
-// anyway, so its marks age out: `painted` is the last paint, {t, marked}
-// (the time shown, and whether a row kept a mark that time ends: streaming
-// or the static mark), or null before one; `t` is the time shown now. At
-// most once per sample of shown time, so a paused panel (t still) and an
-// idle one (no mark) are never repainted.
+// A repaint with no new input so marks age out: at most once per sample of
+// shown time, so a paused panel (t still) and an idle one (no mark) are never
+// repainted.
 function marksAgeOut(painted, t) {
     return Boolean(painted && painted.marked) && t - painted.t >= BB_SAMPLE;
 }
 
-// ------------------------------------------------------------------ //
-// The Timeline's window: what its lanes show from t0 to t1
-// ------------------------------------------------------------------ //
-// Where segment i of rec ends: its end, else where the next one begins,
-// else the time shown at the head (KleinCursor.headTime).
 function segmentEnd(rec, i) {
     const s = rec.segments[i], next = rec.segments[i + 1];
     return s.tEnd !== null ? s.tEnd : next ? next.tBegin : C.headTime(rec);
 }
 
-// Segment s's stretch, to `end`, as a band over the rows of seg's tree: the
-// robot ran another tree, or another run of the same one (a new layout).
 function treeBand(s, seg, end) {
     const name = R.treeName(s.layout);
     const title = name === R.treeName(seg.layout) ? `Earlier run of ${name}`
@@ -240,8 +153,6 @@ function treeBand(s, seg, end) {
     return { from: s.tBegin, to: end, kind: "tree", label: `tree: ${name}`, title };
 }
 
-// Segment s's marks from t0 to t1 (KleinRecording.timelineMarks), joined
-// uid by uid to those per holds already; its root's bars added to runs.
 function addMarks(per, runs, s, t0, t1) {
     const all = R.intervalsAll(s, s.uids, t0, t1);
     for (const uid of s.uids) {
@@ -253,22 +164,10 @@ function addMarks(per, runs, s, t0, t1) {
     }
 }
 
-// The Timeline's window from t0 to t1, drawn for the tree of segment `seg`
-// (the cursor's): what its lanes show, for timeline.js to paint. Returns
-//   count     the kept transitions in it (t0 < ts <= t1, as countIn)
-//   tooMany   more than maxRecords: no bars ("Zoom in to see bars"), so
-//             rebuilding them stays inside a frame's budget
-//   per       Map uid -> timelineMarks over every segment of that tree in
-//             the window (a resume after an outage is the same tree),
-//             oldest first; empty when tooMany
-//   runs      the root's bars among them, [{t0, t1, seg}] with the id of
-//             the segment each is in (its run number's: KleinRecording.runNumber)
-//   bands     [{from, to, kind, label, title}] over every row, the bands
-//             the window overlaps: kind "tree" where the robot ran another
-//             tree (or another run of it), then kind "gap" for each gap
-//             (label its kind: not recorded)
-//   edge      where the recording starts (rec.tMin) when that is inside
-//             the window, else null
+// The Timeline's window from t0 to t1, drawn for the tree of `seg`. Over
+// maxRecords (tooMany) there are no bars, so rebuilding them stays inside a
+// frame's budget. A resume after an outage is the same tree, so its
+// segments' marks join in `per`.
 function timelineWindow(rec, seg, t0, t1, maxRecords) {
     const count = R.countIn(rec, [t0, t1])[0];
     const tooMany = count > maxRecords;
@@ -289,29 +188,17 @@ function timelineWindow(rec, seg, t0, t1, maxRecords) {
     return { count, tooMany, per, runs, bands, edge };
 }
 
-// ------------------------------------------------------------------ //
-// The Log's anchor: the row at the top, across a new listing
-// ------------------------------------------------------------------ //
-// Where the row at the top of the Log, topRow {seg, seq}, is once the rows
-// (KleinRecording.logRows) are listed again after new records, eviction or
-// a new filter: its index, which the Log keeps at the top, or null when it
-// is no longer listed. The Log then shows its top, the dropped line
-// included: eviction goes oldest first, so a dropped row took every row
-// above it.
+// The index the Log keeps at its top once its rows are listed again, or null
+// when that row is gone: the Log then shows its top, as eviction goes oldest
+// first, so a dropped row took every row above it.
 function anchorAfter(rows, topRow) {
     const index = rows.indexOf(topRow.seg, topRow.seq);
     const row = rows.at(index);
     return row && row.seg === topRow.seg && row.seq === topRow.seq ? index : null;
 }
 
-// The Log's rows in the Timeline's window [t0, t1]: the slice of `rows`
-// (KleinRecording.logRows, oldest first) whose times lie in it, with the
-// same {count, at, indexOf} (indexOf clamped to the slice) and `first`,
-// the whole list's index of its first row. The Log lists these; its
-// steps walk the whole list.
 function windowRows(rows, t0, t1) {
-    // The first index whose row's time passes `test`, by halving (times
-    // never go down along the list).
+    // Times never go down along the list.
     const lowest = (test) => {
         let lo = 0, hi = rows.count;
         while (lo < hi) {
@@ -330,39 +217,21 @@ function windowRows(rows, t0, t1) {
     };
 }
 
-// ------------------------------------------------------------------ //
-// The Timeline view's splitters
-// ------------------------------------------------------------------ //
-// The Log's width beside the tree map (side) and the top's height over the
-// Timeline (top), px: at least `min`, leaving at least `rest` for the
-// other side (the map pane: the docked inspector and 160 px of map; the
-// Timeline: its axis and a few rows), and `initial` of the whole until
-// the reader picks one. Where the two can't both hold, `min` wins.
+// px. Where `min` and `rest` (left for the other pane) can't both hold,
+// `min` wins.
 const SPLITS = {
     side: { min: 320, rest: 460, initial: 0.5 },
     top: { min: 120, rest: 160, initial: 0.4 },
 };
 
-// A splitter's size for px in a view `total` px long (SPLITS[which]'s
-// limits), a whole px.
 function splitSize(which, px, total) {
     const { min, rest } = SPLITS[which];
     return Math.round(Math.max(min, Math.min(px, total - rest)));
 }
 
-// ------------------------------------------------------------------ //
-// The views strip, too narrow for all of it
-// ------------------------------------------------------------------ //
-// What of the views strip (focusbar.js) gives way when it doesn't fit
-// `room` px, from the widths of its parts measured once, all shown: `all`,
-// each view's tag (`views`), `cut` (what cutting the chosen tag's name to
-// 64 px saves), `more` (the +N button), `tail` (the rule and Save) and the
-// `gap` between parts. In order (docs/ui-rules.md §3, "Views strip"): the
-// last views but the chosen one and the one being named (`naming`) behind
-// +N, then the chosen name cut, then All behind +N, then the chosen view
-// too (unless it is being named); the tail never. {all: All shown, views:
-// the indexes of the tags shown, cut, over: what +N lists, "all" first,
-// then the views in order}.
+// What of the views strip gives way when it doesn't fit `room` px, in the
+// order docs/ui-rules.md §3, "Views strip" gives; the widths are measured
+// once, all shown.
 function stripFit({ room, gap, all, views, cut, more, tail }, active, naming = null) {
     const fit = { all: true, views: views.map((_, i) => i), cut: false, over: [] };
     const width = () => {
@@ -389,18 +258,12 @@ function stripFit({ room, gap, all, views, cut, more, tail }, active, naming = n
     return fit;
 }
 
-// ------------------------------------------------------------------ //
-// The canvas: card widths, first folds, the running path
-// ------------------------------------------------------------------ //
-// A card's horizontal parts (docs/ui-rules.md §3, "Node"): the 26 px status
-// cap, the 12 px category glyph and their gaps put the name at 48; 10 px
-// after it; never wider than 220.
+// A card's horizontal parts in px (docs/ui-rules.md §3, "Node").
 const CARD = { nameX: 48, padRight: 10, maxWidth: 220 };
 const ELLIPSIS = "\u2026";
 
-// How wide the card for `name` is, by `measure` (text -> px, the card name's
-// font): {width, label, truncated}. A name too long for the widest card
-// keeps the longest start that fits beside an end ellipsis.
+// A name too long for the widest card keeps the longest start that fits
+// beside an end ellipsis.
 function cardGeometry(name, measure) {
     const fits = (w) => CARD.nameX + w + CARD.padRight <= CARD.maxWidth;
     let label = name, textWidth = measure(name);
@@ -414,15 +277,12 @@ function cardGeometry(name, measure) {
              truncated: label !== name };
 }
 
-// What a folded card's pill says: +N for the N nodes it hides, written as
-// every count is (format.js's formatCount, docs/ui-rules.md §9.5).
 function foldCount(n) {
     return `+${formatCount(n)}`;
 }
 
-// A fold's ring (docs/ui-rules.md §3, "Fold toggle"): the most urgent
-// status among the nodes it hides (uids; `status` {uid: {status, from}}),
-// Failure, then Running, Success, Skipped; else Idle ("was X" counts as Idle).
+// A fold's ring (docs/ui-rules.md §3, "Fold toggle"): "was X" counts as
+// Idle.
 const FOLD_ORDER = ["FAILURE", "RUNNING", "SUCCESS", "SKIPPED"];
 
 function foldWorst(uids, status) {
@@ -430,21 +290,14 @@ function foldWorst(uids, status) {
     return FOLD_ORDER.find((s) => seen.has(s)) || "IDLE";
 }
 
-// What a folded card or a pill hides (docs/ui-rules.md §3, "Fold toggle"),
-// by `status` ({uid: {status, from}}): its ring (worst, foldWorst), whether
-// one runs, and its tooltip, the one every fold and pill has: how many it
-// hides, the count its label shows (a fold's `below`, the items drawn
-// under it, a pill once; a pill's `count` and the names of its nodes),
-// then the running frontier among them (a Running node with none Running
-// below it) and the failed ones, by name in tree order, the first
-// FOLD_NAMES of each. `node` is a shown tree's node (focus.js's shown),
-// whose pills hold their layout nodes as `members`.
+// A fold's or pill's ring and tooltip (docs/ui-rules.md §3, "Fold toggle").
+// The running names are the frontier: a Running node with none Running
+// below it.
 const FOLD_NAMES = 4;
 
 function foldSummary(node, status) {
     const inner = [], running = [], failed = [];
     const under = (n) => (n.pill ? n.members : n.children) || [];
-    // Whether n, or a node under it, is Running.
     function walk(n) {
         if (n.pill) return under(n).map(walk).some(Boolean);
         const s = status[n.uid]?.status || "IDLE";
@@ -465,10 +318,7 @@ function foldSummary(node, status) {
     return { worst: foldWorst(inner, status), running: running.length > 0, title: parts.join(" · ") };
 }
 
-// A key lane's step heights (the Timeline): when every value it holds
-// (null for unset aside) is a finite number, each value's level from 0
-// (the least) to 1 (the most), 0.5 for all equal, null where unset; else
-// null (a flat line).
+// A numeric key lane's step heights, 0 to 1; null draws a flat line.
 function keyLevels(values) {
     const set = values.filter((v) => v !== null);
     if (!set.length || !set.every((v) => typeof v === "number" && Number.isFinite(v))) return null;
@@ -476,15 +326,11 @@ function keyLevels(values) {
     return values.map((v) => (v === null ? null : hi > lo ? (v - lo) / (hi - lo) : 0.5));
 }
 
-// The horizontal layout's columns, one per depth (docs/ui-rules.md §3,
-// "Fold toggle"): a column is as wide as its widest card and COLUMN.gap
-// from the next, room for a toggle beside any card; wider where a folded
-// card's +N pill, its stub COLUMN.stub long from the card's right edge,
-// would otherwise come within COLUMN.clear of the next column.
+// docs/ui-rules.md §3, "Fold toggle": a column leaves room for a toggle
+// beside any card, and widens where a folded card's pill would come within
+// `clear` of the next column.
 const COLUMN = { gap: 48, stub: 8, clear: 4 };
 
-// Each column's left edge, from the cards shown: [{depth, width, pill}],
-// `pill` the width of a folded card's pill (else 0).
 function columnLefts(cards) {
     const width = [], gap = [];
     for (const c of cards) width[c.depth] = Math.max(width[c.depth] || 0, c.width);
@@ -497,26 +343,21 @@ function columnLefts(cards) {
     return left;
 }
 
-// Names stay readable at 11 px of their 14: the smallest fit scale at which
-// a new tree opens with nothing folded.
+// Names stay readable at 11 px of their 14: below this fit scale a new tree
+// opens folded.
 const READABLE_FIT = 11 / 14;
 
-// Each node of a layout tree, in tree order.
 function eachLayoutNode(node, fn) {
     fn(node);
     for (const child of node.children || []) eachLayoutNode(child, fn);
 }
 
-// Whether a SubTree card sits somewhere below node.
 function hasSubtreeBelow(node) {
     return (node.children || []).some((c) => c.is_subtree_root || hasSubtreeBelow(c));
 }
 
-// The ids of the cards a new tree opens folded, from its layout `tree`, the
-// scale at which the whole unfolded tree just fits the canvas (`fit`) and
-// the `orientation`: none when that keeps names readable; otherwise every
-// SubTree card, nested ones included, or in the horizontal layout only the
-// innermost ones, so the canvas isn't left mostly empty.
+// Every SubTree card, or in the horizontal layout only the innermost ones,
+// so the canvas isn't left mostly empty.
 function defaultFolds(tree, fit, orientation) {
     if (fit >= READABLE_FIT) return [];
     const folds = [];
@@ -528,13 +369,8 @@ function defaultFolds(tree, fit, orientation) {
     return folds;
 }
 
-// The running path at a moment (docs/ui-rules.md §3, "Edge"): `edges`, the
-// ids of the cards shown whose incoming edge is lit (the node is Running;
-// the root has no edge), and `stubs`, the folded cards shown whose stub into
-// their +N is lit (a Running node hides inside). A pill (focus.js's shown)
-// runs while a node it hides does. `status` is {uid: {status, from}} (a
-// "was Running" is not Running), `folded` the ids of the folded nodes.
-// Both in tree order.
+// The running path (docs/ui-rules.md §3, "Edge"): a "was Running" is not
+// Running, and a pill runs while a node it hides does.
 function runningPath(tree, status, folded) {
     const isFolded = new Set(folded);
     const running = (node) => (node.pill ? node.uids.some((uid) => status[uid]?.status === "RUNNING")
@@ -552,9 +388,6 @@ function runningPath(tree, status, folded) {
     return { edges, stubs };
 }
 
-// V, "What ran" (docs/ui-rules.md §6): the ids of the containers to fold
-// so that the nodes in `ran` (uids, KleinRecording.ranIn's) and their
-// ancestors are open and every other container is folded, nested ones too.
 function foldsToRan(tree, ran) {
     const ranSet = new Set(ran);
     const folds = new Set();
@@ -567,11 +400,8 @@ function foldsToRan(tree, ran) {
     return folds;
 }
 
-// A search on the canvas (docs/ui-rules.md §3, "Fold toggle"): the ids of
-// the nodes with a match below them, from the matched uids; a pill
-// (focus.js's shown) has its hidden nodes below it. A folded card or a
-// pill among them hides matches: it keeps full strength and underlines
-// its count.
+// A folded card or a pill with matches below it keeps full strength and
+// underlines its count (docs/ui-rules.md §3, "Fold toggle").
 function matchesBelow(tree, uids) {
     const hits = new Set(uids);
     const out = new Set();
@@ -584,23 +414,16 @@ function matchesBelow(tree, uids) {
     return out;
 }
 
-// ------------------------------------------------------------------ //
-// Failures: the one the cursor is on, and where Shift+arrows go
-// ------------------------------------------------------------------ //
-// A failure (KleinRecording.failures) against the cursor's position, in
-// (segment, seq) order: negative before it, 0 on it.
 function againstCursor(f, pos) {
     return f.segId - pos.seg || f.seq - pos.seq;
 }
 
-// The index in fails of the failure the cursor is on, or -1: the strips
-// emphasise its pin only there, so it clears once the cursor moves off it.
+// The strips emphasise a failure's pin only while the cursor is on it.
 function failureAt(fails, pos) {
     if (!pos || pos.live) return -1;
     return fails.findIndex((f) => againstCursor(f, pos) === 0);
 }
 
-// The failure Shift+← (dir -1) or Shift+→ (1) goes to from pos, or null.
 // Live, every failure lies before the cursor.
 function failureStep(fails, pos, dir) {
     if (!pos) return null;
@@ -609,35 +432,24 @@ function failureStep(fails, pos, dir) {
     return fails.find((f) => againstCursor(f, pos) > 0) ?? null;
 }
 
-// How far to move the span [a, b] so it lies in [lo, hi] (0 when it does),
-// or to centre it there when it can't fit: the camera's least pan that
-// brings a card into view, one axis at a time.
+// The camera's least pan that brings a card into view, one axis at a time;
+// centred when it can't fit.
 function shortfall(a, b, lo, hi) {
     if (b - a > hi - lo) return (lo + hi - a - b) / 2;
     if (a < lo) return lo - a;
     return b > hi ? hi - b : 0;
 }
 
-// ------------------------------------------------------------------ //
-// The inspector: a node's ports with what they point at
-// ------------------------------------------------------------------ //
-// Whether a port's value names one blackboard entry: a {key} pointer (outer
-// spaces allowed), or {=} / = for the port's own name (BT.CPP's
-// isBlackboardPointer and getRemappedKey, as klein/layout.py reads them).
+// {key}, or {=} / = for the port's own name (BT.CPP's isBlackboardPointer and
+// getRemappedKey, as klein/layout.py reads them).
 function isPointer(text) {
     const t = text.trim();
     return t === "=" || (t.length >= 3 && t[0] === "{" && t.at(-1) === "}");
 }
 
-// A node's ports for the inspector, in the order written: [{port, text, ref,
-// has, value, dir, type}]. `text` is the port's value as written; `ref`, {board, key},
-// the entry a pointer reaches, by the node's binding for that port (so a key
-// remapped into a subtree reads the board it lives on), or null for a
-// literal or a script; `has` whether `boards` (KleinView.boardsAt, or null)
-// holds that entry, and `value` its value (else null); `dir` the binding's
-// direction ("in", "out" or "inout"), "in" for a literal or a script; `type`
-// the type the robot's model declares for a pointer's port, else null (to
-// show, never to decide by: its spelling varies by compiler).
+// `ref` follows the node's binding, so a key remapped into a subtree reads
+// the board it lives on. `type` is to show, never to decide by: its
+// spelling varies by compiler.
 function portValues(node, boards) {
     return Object.entries(node.ports || {}).map(([port, text]) => {
         const binding = isPointer(text) && (node.bindings || []).find((b) => b.port === port);
@@ -649,15 +461,11 @@ function portValues(node, boards) {
     });
 }
 
-// The most records a window's marks are drawn for (the Timeline's bars, the
-// inspector's strip), so that drawing them stays well inside a frame's
-// budget (docs/testing.md).
+// Keeps drawing a window's marks inside a frame's budget (docs/testing.md).
 const MAX_WINDOW_RECORDS = 20_000;
 
-// The cursor flag (docs/ui-rules.md §7.3), w px wide, for a cursor x px
-// along a row width px wide: {left, side}, its left edge on the cursor and
-// running right ("right"), or where that would pass the row's end, flipped
-// to end on it ("left"); never past either end.
+// The cursor flag (docs/ui-rules.md §7.3) runs right from the cursor, or
+// flips to end on it where it would pass the row's end.
 function flagPlace(x, w, width) {
     const flip = x - 1 + w > width;
     const left = flip ? x + 1 - w : x - 1;

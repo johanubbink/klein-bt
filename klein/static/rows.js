@@ -1,19 +1,7 @@
 // rows.js — the Timeline's rows (timeline.js paints their tracks): one per
-// node of the drawn tree, in tree order, a section per subtree
-// (KleinRecording.timelineSections), and a row per blackboard key under
-// the node that opens its board. A node row's label is its chevron,
-// category glyph and name, and folded the ringed +N it hides; a pill's
-// row (a run of hidden siblings) is its ringed ⋯ N and its nodes' names;
-// a key row's is its name and its value at the cursor. They draw the
-// shown tree (focus.js: one shape for the canvas, the rows and the tree
-// map), counting nothing themselves; a fold or a pill's click asked for
-// here goes to timeline.js's hooks. A selection's row (app.js has opened
-// the folds above it) scrolls into view, once (reveal). What they show at
-// the cursor: the selected row, a selected key's writers and readers
-// outlined (a hidden one on its pill's row), a node hovered elsewhere
-// outlined, each folded row's and pill's ring in its worst status and its
-// tooltip (KleinView.foldSummary).
-// See docs/architecture.md, "The Timeline view".
+// node of the drawn tree, in tree order, a section per subtree, and a row
+// per blackboard key under the node that opens its board. They draw the
+// shown tree (focus.js), counting nothing themselves.
 
 import * as R from "./recording.js";
 import * as C from "./cursor.js";
@@ -23,7 +11,6 @@ import { catMark, icon } from "./icons.js";
 import { renderValue } from "./renderers.js";
 import { formatCount } from "./format.js";
 
-// The panel scrolls the rows under its sticky axis (.tl-head).
 const panel = document.getElementById("tl-panel");
 const head = panel.querySelector(".tl-head");
 const rowsEl = document.getElementById("tl-rows");
@@ -36,7 +23,7 @@ new ResizeObserver(() => {
     rowsEl.style.paddingBottom = `${Math.max(0, panel.clientHeight - head.offsetHeight) % row}px`;
 }).observe(panel);
 
-let root = null;                    // the shown tree, as refresh() was last given
+let root = null;                    // the shown tree
 let byId = new Map();               // its nodes (cards and pills) by id
 let built = null;                   // what the rows were built for: {tree, key}
 let builds = 0;
@@ -45,15 +32,10 @@ let stateKey = null;
 let valuesKey = null;
 let rowEls = [];                    // [{el, track, item, header, badge, value}] in tree order
 
-// ------------------------------------------------------------------ //
-// Building them
-// ------------------------------------------------------------------ //
-// The folded nodes' ids: the shown tree's, the one fold set.
 function folds() {
     return R.foldedIds(root);
 }
 
-// The keys a segment has recorded, by board: {board: [key, …]}.
 function keysOf(seg) {
     const out = {};
     if (!seg) return out;
@@ -69,7 +51,6 @@ function rowLabel(item) {
     return label;
 }
 
-// A container's chevron (the shared fold), or its empty place.
 function chevron(item, label) {
     if (!item.expandable) {
         label.appendChild(document.createElement("span")).className = "tl-chevron";
@@ -85,9 +66,7 @@ function chevron(item, label) {
     button.title = item.folded ? "Unfold" : "Fold";
 }
 
-// A pill's row label (docs/ui-rules.md §3, "Hidden pill"): the ringed
-// dots and count of the nodes it hides, then their names; its click shows
-// them.
+// A pill's row label (docs/ui-rules.md §3, "Hidden pill").
 function pillLabel(item, row) {
     const label = rowLabel(item);
     label.appendChild(document.createElement("span")).className = "tl-chevron";
@@ -100,8 +79,6 @@ function pillLabel(item, row) {
     return label;
 }
 
-// A node's row label: chevron, category glyph, name, and folded the ringed
-// +N it hides.
 function nodeLabel(item, row) {
     if (item.pill) return pillLabel(item, row);
     const label = rowLabel(item);
@@ -120,7 +97,6 @@ function nodeLabel(item, row) {
     return label;
 }
 
-// A key's row label: its name, and its value at the cursor on the right.
 function keyLabel(item, row) {
     const label = rowLabel(item);
     label.title = `${item.key} · ${item.board}`;
@@ -166,11 +142,9 @@ function buildSection(item, parent) {
     }
 }
 
-// The rows for the shown tree (focus.js's; null: none), the segment shown
-// (its keys; null: none) and the search field's filter. Cheap to call on
-// every paint: they are built again only when the shown tree (a new one
-// for every change of the shape), the filter or the keys recorded
-// changed. Returns their key, which changes with them.
+// Cheap on every paint: built again only when the shown tree (a new one for
+// every change of the shape), the filter or the keys recorded changed.
+// Returns their key, which changes with them.
 function refresh(tree, seg, query) {
     root = tree;
     const key = `${query}|${seg ? `${seg.id}:${seg.bb.keys.size}` : ""}`;
@@ -192,12 +166,10 @@ function membersOf(item) {
     return byId.get(item.id)?.members.map((m) => m.id) || [];
 }
 
-// The rows as built: [{el, track, item, header, …}] in tree order.
 function list() {
     return rowEls;
 }
 
-// The row an element is in, or undefined.
 function rowOf(el) {
     const rowEl = el.closest(".tl-row");
     return rowEl ? rowEls.find((r) => r.el === rowEl) : undefined;
@@ -209,11 +181,7 @@ function selectionOf(item) {
         : item.uid !== null ? { kind: "node", uid: item.uid } : null;
 }
 
-// ------------------------------------------------------------------ //
-// What they show at the cursor
-// ------------------------------------------------------------------ //
-// A selected key's writers (solid) and readers (dashed), outlined; a
-// pill's row for the nodes it hides (docs/ui-rules.md §5.3).
+// A pill's row stands for the nodes it hides (docs/ui-rules.md §5.3).
 function linkOf(item, links) {
     if (!links || item.key !== undefined) return null;
     const uids = item.pill ? item.inner : [item.uid];
@@ -221,10 +189,7 @@ function linkOf(item, links) {
         : uids.some((uid) => links.readers.has(uid)) ? "reader" : null;
 }
 
-// The selected row, the outlined ones and each folded row's and pill's
-// ring and tooltip (KleinView.foldSummary, as on the canvas), when the
-// selection, the links or the status changed: {selection, links (a
-// selected key's {writers, readers} uid sets), status, statusKey}.
+// Only when the selection, the links or the status changed.
 function paintState({ selection, links, status, statusKey }) {
     const key = JSON.stringify([selection, links && [...links.writers], links && [...links.readers]])
         + rowsKey + statusKey;
@@ -242,7 +207,6 @@ function paintState({ selection, links, status, statusKey }) {
     }
 }
 
-// Each key row's value at the moment shown (the cursor at pos in rec).
 function paintValues(rec, pos) {
     const keyRows = rowEls.filter((r) => r.value);
     const t = keyRows.length ? C.shownTime(pos, rec) : null;
@@ -257,8 +221,6 @@ function paintValues(rec, pos) {
     }
 }
 
-// A node hovered elsewhere (its uid, or null): its row outlined
-// (data-hover), as a selected key's writers are; a hidden one's pill row.
 function hover(uid) {
     for (const { el, item } of rowEls) {
         const on = uid !== null && (item.pill ? item.inner.includes(uid) : item.uid === uid);
@@ -266,29 +228,20 @@ function hover(uid) {
     }
 }
 
-// ------------------------------------------------------------------ //
-// Reveal
-// ------------------------------------------------------------------ //
-// The rows to scroll into view at the next paint: {ids} (F: rows shown
-// already) or {sel} (a selection, whose row app.js has unfolded). Applied
-// there, once the rows are built for the tree it is in.
+// {ids} or {sel}, applied at the next paint once the rows are built for the
+// tree it is in.
 let pending = null;
 
-// F (the running frontier's rows shown, tree.js): these nodes' rows
-// (layout ids), at the next paint.
 function revealIds(ids) {
     pending = { ids };
 }
 
-// The selection's row, once (rules §5.2), at the next paint: the render
-// the selection asks for, which has drawn its tree.
+// Once (rules §5.2), at the next paint: the render the selection asks for,
+// which has drawn its tree.
 function reveal(sel) {
     if (sel) pending = { sel };
 }
 
-// The pending target in the shown tree `tree`, taken: the ids of the rows
-// to scroll to once built (scrollTo), a node's or a key's (under its
-// board's node); or null.
 function takePending(tree) {
     root = tree;
     const target = pending;
@@ -304,8 +257,7 @@ function takePending(tree) {
     return opener ? [`${opener.id}#${sel.key}`] : null;
 }
 
-// Scroll the first row with one of these ids into view, under the sticky
-// axis and section header, only if it is out of view (rules §5.3).
+// Only if out of view, under the sticky axis and section header (rules §5.3).
 function scrollTo(ids) {
     const wanted = new Set(ids);
     const row = rowEls.find((r) => wanted.has(r.item.id));

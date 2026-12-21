@@ -1,11 +1,7 @@
 // frames.js — the latest frames, for when there is no recording to show
 // (--record-buffer 0, or a robot older than BehaviorTree.CPP 4.3.3): the
-// `layout` and `status` frames' data, the blackboard (a snapshot, then each
-// changes frame applied; null before this tree's snapshot) and its changes
-// over the last KleinRecording.BB_RECENT, timed by the gateway (`t`): the
-// blackboard panel's track. app.js hands it each JSON frame (take) and
-// empties it when klein re-sends everything (clear); KleinView.frame and
-// the blackboard panel read it (frames, track).
+// layout, status and blackboard frames' data, and the blackboard's changes
+// over the last KleinRecording.BB_RECENT (the blackboard panel's track).
 // No DOM. See docs/architecture.md, "Rendering".
 
 import * as R from "./recording.js";
@@ -13,8 +9,7 @@ import * as R from "./recording.js";
 const track = R.createTrack();
 const frames = { tree: null, status: {}, boards: null, track };
 
-// A layout frame: a new tree, whose status and boards are still to come
-// (its uids indexed the previous tree).
+// Its status and boards are still to come (its uids indexed the previous tree).
 function takeLayout({ data }) {
     if (!data) return null;
     Object.assign(frames, { tree: data, status: {}, boards: null });
@@ -26,7 +21,7 @@ function takeStatus({ data }) {
     return { boards: false };
 }
 
-// The live blackboard: a full snapshot (on connect, and first for each tree)...
+// A full snapshot (on connect, and first for each tree)...
 function takeBoards({ t, data }) {
     frames.boards = data || {};
     track.addBoards(t, frames.boards);
@@ -34,10 +29,9 @@ function takeBoards({ t, data }) {
     return { boards: true };
 }
 
-// ...then only what a poll changed. Changes before this tree's snapshot have
-// nothing to apply to (it is on its way, and holds them): ignored. An empty
-// frame still moves the panel's time: a render repaints it only if its
-// marks may have aged out.
+// ...then only what a poll changed. Changes before this tree's snapshot are
+// ignored: the snapshot, on its way, holds them. An empty frame still moves
+// the panel's time, so its aged marks can be repainted.
 function takeBoardChanges({ t, changes, removed, boards }) {
     if (!frames.boards) return null;
     for (const board of boards) frames.boards[board] ??= {};
@@ -53,14 +47,13 @@ const TAKE = {
     blackboard_changes: takeBoardChanges,
 };
 
-// Keep what `message` carries. Returns what a render must repaint,
-// {boards}: whether the boards shown may have changed; or null with
-// nothing to show (a frame of another kind, or nothing to apply).
+// Returns {boards}: whether the boards shown may have changed; or null with
+// nothing to show.
 function take(message) {
     return TAKE[message.type]?.(message) ?? null;
 }
 
-// klein re-sends everything (a WebSocket opened).
+// A WebSocket opened: klein re-sends everything.
 function clear() {
     Object.assign(frames, { tree: null, status: {}, boards: null });
     track.clear();

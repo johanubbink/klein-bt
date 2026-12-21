@@ -22,7 +22,7 @@ from tests.harness.probes.browser import ARTIFACTS_DIR, SHOTS
 from tests.harness.probes.gateway import GatewayProbe
 from tests.harness.probes.wire import WireTap
 from tests.harness.targets import MockTarget, T11Target, robot_request
-from tests.helpers import _collect, equivalent, read_sidecar, sidecar_at
+from tests.helpers import _collect, equivalent, nodes, read_sidecar, sidecar_at
 
 
 # The mock steps once per STATUS poll, so polling every 5 ms runs it ~15x
@@ -340,11 +340,22 @@ class T11RecordingTest(SavedRunChecks, unittest.TestCase):
         self.assertEqual(len(downloads), 1)
         log, changes = self.check_saved_run(downloads[0], state, [segment["id"]], robot.xml)
         # After a whole mission, every key a node writes is on the board its
-        # binding names, as the robot itself reports it.
+        # binding names, as the robot itself reports it: DoorClosed's
+        # _onSuccess on MainTree (its _autoremap, which FULLTREE drops, has
+        # nothing to show here: only the explicit remap moves a key).
         written = [b for bindings in _collect(parsed.tree, "bindings")
                    for b in bindings if b["dir"] != "in"]
         self.assertTrue(written)
         for b in written:
+            self.assertIn(b["key"], boards[b["board"]], b)
+        # Bound with the dump, every {key} port's entry, which BT.CPP made as
+        # it built the tree, is on the board its binding names.
+        inferred = layout.parse_layout(robot.xml, 1, boards=boards)
+        pointers = [b for node in nodes(inferred.tree) if node["type"] != "SubTree"
+                    for b in node["bindings"]
+                    if layout.blackboard_pointer(node["ports"][b["port"]]) is not None]
+        self.assertTrue(pointers)
+        for b in pointers:
             self.assertIn(b["key"], boards[b["board"]], b)
         _keep_for_groot2("t11.btlog", downloads[0][1][2])
         _keep_for_groot2("t11.bb.jsonl", downloads[0][2][2])

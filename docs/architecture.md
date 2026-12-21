@@ -41,8 +41,13 @@ different things:
 The tests pass a fake robot as `link=`.
 
 At startup the gateway sends FULLTREE, retrying with backoff, and parses it
-into one `TreeLayout`, kept until a handshake brings a different XML. Two
-pollers then share the socket:
+into one `TreeLayout`, kept until a handshake brings a different XML. A
+handshake that brings a new XML also asks for one BLACKBOARD dump before the
+layout goes out, and parses the XML again with it, to learn which subtrees
+are autoremapped (see [Subtree unrolling](#subtree-unrolling), the `_autoremap` rule). A refused
+dump, or one from another publisher, leaves the layout as the XML alone
+gives it (with a note on stderr); a timed-out one is an outage, and the
+handshake starts over. Two pollers then share the socket:
 
 - **status** at 10 Hz, sent on as `{uid: {status, from}}`. While recording,
   each STATUS is followed by a `t` drain of the transitions.
@@ -135,7 +140,8 @@ blackboard may use 64 MiB.
 
 klein can show a FileLogger2 file (Groot2's, a robot's own, or one klein
 saved) with **no robot**: no ZeroMQ request is ever sent. The file's XML goes
-through the same `parse_layout` a handshake uses, and `load_btlog` turns it
+through the same `parse_layout` a handshake uses (with the sidecar's first
+sample as the first dump, `first_blackboard`), and `load_btlog` turns it
 and its `FILE.bb.jsonl` sidecar, if there is one, into an ordinary
 `Recording` (the mapping is in [protocol.md](protocol.md#opening-a-file)),
 streamed with `source: "file"`, so the dashboard works as for a robot. The
@@ -183,9 +189,21 @@ keeps a scope per subtree instance the way BT.CPP builds its blackboard
   `outer`, recursively upward. A port set to anything else is a literal BT.CPP
   stores on the subtree's own board, which wins even under `_autoremap`.
 - `_autoremap` sends every other non-`_` key to the parent. A robot's FULLTREE
-  never carries it, though: klein honours it only in hand-written XML, and
-  against a live robot an autoremapped subtree's keys resolve to its own
-  board.
+  never carries it (`WriteTreeToXML` writes only ports), so klein reads it
+  off the robot's first blackboard dump (`infer_autoremap`): BT.CPP creates
+  an entry for every `{key}`, `{=}` or `=` port as it builds the tree,
+  following remaps and autoremap up to the board that keeps it, and the dump
+  lists every entry, written or not. A subtree board that the dump holds, on
+  which such entries would be made (not a literal's key, not a `_` key, not
+  from a script or a key-name port, which make none) but which holds none of
+  them, is autoremapped. `parse_layout(xml, generation, boards=)` repeats the
+  parse until no new board turns up, a level a round (a container subtree
+  with no ports is found once the subtree inside it is). A board missing
+  from the dump says nothing. An opened file's sidecar stands in for the
+  dump with its first sample, where a board with no lines counts as held and
+  empty (a sidecar with no lines at all says nothing). Known limit: a subtree whose every such key was removed
+  (`UnsetBlackboard`) before klein connected reads as autoremapped. An
+  explicit `_autoremap` (hand-written XML) is honoured as written.
 - Scripts (`Script`/`ScriptCondition` `code`, `Precondition` `if` and the
   `_skipIf` … `_post` hooks) are scanned with BT.CPP's tokens: a name before
   `:=` or `=` is written, before `+=` and friends read and written, any other

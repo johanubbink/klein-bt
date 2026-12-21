@@ -68,7 +68,7 @@ From `groot2_protocol.h :: RequestType`:
 | --- | --- | --- | --- |
 | FULLTREE | `T` | tree XML (UTF-8) | ✅ on connect and on tree change |
 | STATUS | `S` | packed status records | ✅ every 100 ms (10 Hz) |
-| BLACKBOARD | `B` | msgpack board dump | ✅ every 500 ms (2 Hz) |
+| BLACKBOARD | `B` | msgpack board dump | ✅ once in a handshake that brings a new tree, then every 500 ms (2 Hz) |
 | HOOK_INSERT / HOOK_REMOVE | `I` / `R` | — | ✖ breakpoint debugging |
 | BREAKPOINT_UNLOCK | `U` | — | ✖ breakpoint debugging |
 | HOOKS_DUMP / REMOVE_ALL_HOOKS / DISABLE_ALL_HOOKS | `D` / `A` / `X` | — | ✖ breakpoint debugging |
@@ -347,7 +347,9 @@ boards, sidecar)` in [`klein/btlog.py`](../klein/btlog.py)) into the same
   (`layout.extract_blackboard_names`), so a board with no lines is shown empty, as
   the robot reports it live. The first sample is at the first line's `t`, or
   at offset 0 for a sidecar with only its header. Without a sidecar the
-  recording has no blackboard.
+  recording has no blackboard. The first sample also stands in for a robot's
+  first dump: the layout is parsed with it, to find the autoremapped
+  subtrees ([architecture.md](architecture.md#subtree-unrolling)).
 - Errors: no `BTCPP4-FileLogger2` magic, a version byte other than `1`, an
   `xml_len` past the end, XML with no usable `<BehaviorTree>`, a record whose
   uid the tree doesn't have, or a sidecar that isn't JSON lines with a header

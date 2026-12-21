@@ -48,7 +48,7 @@ import websockets
 
 from .groot2_protocol import (REQ_BLACKBOARD, REQ_FULLTREE, REQ_STATUS, parse_blackboard,
                               parse_status)
-from .btlog import BtlogError, load_btlog, read_btlog
+from .btlog import BtlogError, first_blackboard, load_btlog, read_btlog
 from .layout import parse_layout
 from .recorder import Recorder
 from .recording import BlackboardDiff
@@ -252,6 +252,9 @@ class KleinGateway:
         sidecar = path.with_suffix(".bb.jsonl")
         try:
             text = sidecar.read_text(encoding="utf-8") if sidecar.is_file() else None
+            if text is not None:            # its first sample stands in for the first dump
+                self.tree = parse_layout(log.xml, 1, boards=first_blackboard(
+                    text, self.tree.blackboard_names))
             self.recording = load_btlog(log, self.tree, text)
         except IndexError:                  # a record's uid past the state's end
             raise BtlogError("a record names a node uid the file's tree doesn't have") from None
@@ -287,7 +290,8 @@ class KleinGateway:
                 changed = self.tree is None or xml_str != self.tree.xml
                 if changed:
                     generation = self.tree.generation + 1 if self.tree else 1
-                    self.tree = parse_layout(xml_str, generation)
+                    self.tree = await self._first_dump_layout(
+                        parse_layout(xml_str, generation), reply.tree_uuid)
                     self._blackboard = LiveBlackboard()  # the previous tree's values are stale
                 # Read from this same reply, so the loaded tree and the UUID the
                 # status poller compares against are always one publisher's. After
@@ -333,10 +337,32 @@ class KleinGateway:
                 )
                 await asyncio.sleep(wait)
 
+    async def _first_dump_layout(self, layout, uuid):
+        """``layout`` parsed again with the robot's first blackboard dump,
+        which shows the subtrees that are autoremapped: the XML can't say
+        (klein/layout.py, ``infer_autoremap``). ``uuid`` is the FULLTREE
+        reply's. A refused dump, or another publisher's, leaves ``layout``
+        as it is; a ``RobotTimeout`` propagates, to the handshake's retry."""
+        if not layout.blackboard_names:
+            return layout
+        try:
+            reply = await self.link.request(REQ_BLACKBOARD, layout.blackboard_request)
+        except RobotRefused as exc:
+            why = f"was refused ({exc})"
+        else:
+            if not tree_changed(uuid, reply.tree_uuid):
+                boards = parse_blackboard(reply.body, layout.blackboard_names)
+                return parse_layout(layout.xml, layout.generation, boards=boards)
+            why = "came from another publisher"
+        print(f"[klein] the first blackboard dump {why}: an autoremapped subtree's "
+              "keys show on its own board.", file=sys.stderr)
+        return layout
+
     def debug_state(self):
         """The read-only dump behind ``GET /debug/state`` (``--debug`` only)."""
         dump = {} if self.recording is None else self.recording.debug_dump()
-        return {"recording": self.recorder.armed, **dump}
+        autoremapped = [] if self.tree is None else sorted(self.tree.autoremapped)
+        return {"recording": self.recorder.armed, "autoremapped": autoremapped, **dump}
 
     def _idle(self):
         """True when the pollers should wait: no dashboard is watching and there

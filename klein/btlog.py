@@ -196,12 +196,35 @@ def load_btlog(log, layout, sidecar=None):
 
 
 def _load_blackboard(recording, text, boards):
+    first, lines = _read_sidecar(text)
+    for t, values in _samples(lines, boards):
+        recording.add_blackboard(first + t, values)
+
+
+def first_blackboard(sidecar, boards):
+    """The ``.bb.jsonl`` text's first sample ``{board: {key: value}}``: every
+    board in ``boards`` (a board with no lines is there, empty) and the keys
+    of the first lines. Every key the recording held then has a line, a null
+    one too, so it stands in for the robot's first dump (``parse_layout``).
+    A sidecar with no lines recorded no blackboard: ``{}``, which says nothing."""
+    _first, lines = _read_sidecar(sidecar)
+    return next(_samples(lines, boards))[1] if lines else {}
+
+
+def _read_sidecar(text):
+    """``(first_timestamp, lines)`` of a ``.bb.jsonl`` text, each line parsed."""
     header, *lines = [json.loads(line) for line in text.splitlines() if line.strip()]
-    first = header["first_timestamp"]
-    values = {board: {} for board in boards}
+    return header["first_timestamp"], lines
+
+
+def _samples(lines, boards):
+    """``(offset, {board: {key: value}})`` per time the sidecar ``lines``
+    name, in order: the values as of then (one dict, updated in place), every
+    board in ``boards`` among them. One empty sample at 0 without lines."""
     by_time = collections.defaultdict(list)
     for line in lines:
         by_time[line["t"]].append(line)
+    values = {board: {} for board in boards}
     for t in sorted(by_time) or [0]:
         for line in by_time[t]:
             entries = values.setdefault(line["board"], {})
@@ -209,4 +232,4 @@ def _load_blackboard(recording, text, boards):
                 entries.pop(line["key"], None)
             else:
                 entries[line["key"]] = line["value"]
-        recording.add_blackboard(first + t, values)
+        yield t, values

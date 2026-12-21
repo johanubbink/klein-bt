@@ -148,7 +148,7 @@ body { --insp-top: 40px; }
 .insp-count-gap { width: var(--sp-1); }
 /* The ports, Inputs then Outputs: each on two mono lines, its name faint
    with its {key} a button that selects the key, then its value in full,
-   wrapping, never cut (a literal muted, "Not set" faint). */
+   wrapping, never cut (a literal muted, "(not shown)" faint). */
 .insp-ports { display: flex; flex-direction: column; gap: 6px; }
 .insp-ports + .insp-label { margin-top: var(--sp-1); }
 .insp-port { display: flex; flex-direction: column; min-width: 0; font-family: var(--font-mono); }

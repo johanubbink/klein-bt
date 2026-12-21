@@ -4,9 +4,12 @@ Pure parsing with no gateway state: ``parse_layout`` turns the XML into a
 ``TreeLayout`` holding the node categories and port directions from
 ``<TreeNodesModel>``, every ``<SubTree>`` reference stitched in place of its
 ``<BehaviorTree>`` definition (``unroll_tree``), each node's uid, ports and
-blackboard bindings, and the blackboard names to ask the robot for. The
-gateway calls it once per handshake that brings a new XML (and once per
-opened file) and keeps the result.
+blackboard bindings, and the blackboard names to ask the robot for. Given
+the robot's first blackboard dump it also binds the subtrees the dump shows
+are autoremapped (``infer_autoremap``), which the XML never says. The
+gateway calls it per handshake that brings a new XML, without and then with
+that dump (and per opened file, with its sidecar's first sample), and keeps
+the result.
 """
 
 import dataclasses
@@ -129,17 +132,20 @@ _SCRIPT_TOKEN = re.compile(r"""
 _ENUM_LIKE = re.compile(r"[A-Z][A-Z0-9_]+")    # registered enums are not keys
 
 
-def parse_port_directions(root):
-    """Return ``{registration name: {port: "in"|"out"|"inout"}}`` from
+def parse_port_models(root):
+    """Return ``{registration name: {port: (direction, type)}}`` from
     ``<TreeNodesModel>`` (the ``input_port``/``output_port``/``inout_port``
-    children that ``addNodeModelToXML`` writes)."""
-    directions = {}
+    children that ``addNodeModelToXML`` writes): the direction ``"in"``,
+    ``"out"`` or ``"inout"``, and the declared ``type`` as BT.CPP demangled
+    it, or None. The type is for display only: its spelling varies by
+    compiler, and an enum shows under its C++ name."""
+    models = {}
     for registration_id, entry in _model_entries(root):
-        ports = directions.setdefault(registration_id, {})
+        ports = models.setdefault(registration_id, {})
         for port in entry:
             if port.tag in PORT_DIRECTIONS and port.get("name"):
-                ports[port.get("name")] = PORT_DIRECTIONS[port.tag]
-    return directions
+                ports[port.get("name")] = (PORT_DIRECTIONS[port.tag], port.get("type") or None)
+    return models
 
 
 def script_references(code):
@@ -208,20 +214,31 @@ class _Scope:
     def resolve(self, key):
         """``(board, key)`` of the entry ``key`` reaches from this board,
         following Blackboard::getEntry."""
+        scope, key = self.landing(key)
+        return scope.board, key
+
+    def landing(self, key):
+        """``(scope, key)`` of the entry ``key`` reaches from this board."""
         scope = self
         while True:
             if key.startswith("@"):                     # always the root board
                 while scope.parent is not None:
                     scope = scope.parent
-                return scope.board, key[1:]
+                return scope, key[1:]
             if scope.parent is None or key in scope.literals:
-                return scope.board, key                 # stored locally
+                return scope, key                       # stored locally
             if key in scope.remap:
                 scope, key = scope.parent, scope.remap[key]
             elif scope.autoremap and not key.startswith("_"):
                 scope = scope.parent                    # IsPrivateKey keys stay
             else:
-                return scope.board, key
+                return scope, key
+
+    def created_here(self, key):
+        """Whether an entry for ``key`` that lands on this board says the
+        board is not autoremapped: on a subtree's board, and neither a
+        literal nor a private key, which stay there either way."""
+        return self.parent is not None and key not in self.literals and not key.startswith("_")
 
 
 class _Bindings:
@@ -232,11 +249,14 @@ class _Bindings:
     def __init__(self):
         self.by_ref = {}
         self.spans = {}
+        self.types = {}                 # a model port's declared type, by ref
 
-    def add(self, port, direction, board_key, span):
+    def add(self, port, direction, board_key, span, port_type=None):
         ref = (port, *board_key)
         _merge_into(self.by_ref, ref, direction)
         self.spans.setdefault(ref, set()).add(span)
+        if port_type:
+            self.types[ref] = port_type
 
     def merge_boards_into(self, directions):
         """Merge these bindings' directions into ``{(board, key): dir}``."""
@@ -244,9 +264,16 @@ class _Bindings:
             _merge_into(directions, (board, key), direction)
 
     def as_list(self):
-        return [{"port": port, "dir": direction, "board": board, "key": key,
-                 "at": [list(span) for span in sorted(self.spans[port, board, key])]}
-                for (port, board, key), direction in self.by_ref.items()]
+        """The bindings as the layout sends them; ``type`` only for a model port's."""
+        out = []
+        for ref, direction in self.by_ref.items():
+            port, board, key = ref
+            binding = {"port": port, "dir": direction, "board": board, "key": key,
+                       "at": [list(span) for span in sorted(self.spans[ref])]}
+            if ref in self.types:
+                binding["type"] = self.types[ref]
+            out.append(binding)
+        return out
 
 
 def _category_for(element, node_categories):
@@ -291,14 +318,21 @@ def extract_blackboard_names(root):
 
 class _Unroller:
     """One unrolling of one tree: the ``<BehaviorTree>`` blocks to stitch in,
-    the node categories and port directions, and the node counter behind the ids."""
+    the node categories and port models, the subtree boards known to be
+    autoremapped, and the node counter behind the ids. What it learns on the
+    way: the boards it treated as autoremapped, and the keys BT.CPP creates
+    an entry for on each subtree's own board as it builds the tree."""
 
-    def __init__(self, blocks, node_categories, port_directions, generation):
+    def __init__(self, blocks, node_categories, port_models, generation,
+                 autoremapped=frozenset()):
         self.blocks = blocks                            # _Blocks: the <BehaviorTree> roots
         self.node_categories = node_categories          # registration name -> category
-        self.port_directions = port_directions          # registration name -> {port: dir}
+        self.port_models = port_models                  # registration name -> {port: (dir, type)}
         self.generation = generation                    # prefixes node ids
+        self.inferred = autoremapped                    # boards autoremapped, from a dump
         self.node_seq = 0                               # per-tree node counter (uid may be null)
+        self.autoremapped = set()                       # boards treated as autoremapped
+        self.created = {}                               # subtree board -> {key}: entries made there
 
     def _next_id(self):
         """A node id unique across handshakes, not just within one tree.
@@ -312,7 +346,7 @@ class _Unroller:
 
     def _bindings(self, registration_id, ports, scope, bindings):
         """Add a (non-SubTree) node's port bindings, resolved from ``scope``."""
-        model = self.port_directions.get(registration_id, {})
+        model = self.port_models.get(registration_id, {})
         for port, value in ports.items():
             pointer = blackboard_pointer(value)
             if pointer is None and (port in SCRIPT_HOOKS
@@ -330,7 +364,18 @@ class _Unroller:
                 continue
             else:
                 continue                                # a literal: no entry
-            bindings.add(port, model.get(port, UNKNOWN_DIRECTION), scope.resolve(key), span)
+            direction, port_type = model.get(port, (UNKNOWN_DIRECTION, None))
+            bindings.add(port, direction, self._create_entry(scope, key, port), span, port_type)
+
+    def _create_entry(self, scope, key, port):
+        """``(board, key)`` of a ``{key}`` port's entry, which BT.CPP creates
+        as it builds the tree (xml_parsing.cpp :: createNodeFromXML ->
+        Blackboard::createEntry), noted in ``created`` when it lands on a
+        subtree's own board. Hooks are not ports and create nothing."""
+        landed, key = scope.landing(key)
+        if port not in SCRIPT_HOOKS and landed.created_here(key):
+            self.created.setdefault(landed.board, set()).add(key)
+        return landed.board, key
 
     def unroll_node(self, element, scope, beneath, expanding=frozenset()):
         """Recursively convert a layout element into a nested dict.
@@ -411,19 +456,19 @@ class _Unroller:
         node["bindings"] = bindings.as_list()
         return node
 
-    @staticmethod
-    def _subtree_scope(board, ports, parent):
+    def _subtree_scope(self, board, ports, parent):
         """The subtree instance's blackboard, as recursivelyCreateSubtree sets
         it up: ``{=}`` is ``{port}``; ``_autoremap`` is a bool; a ``{key}``
         value remaps to the parent's key, anything else is a literal stored on
         the subtree's own board. Hooks and other non-port names (IsAllowedPortName) are skipped.
-        FULLTREE never carries ``_autoremap``, see docs/architecture.md."""
-        remap, literals, autoremap = {}, [], False
+        FULLTREE never carries ``_autoremap``, so a board in ``inferred`` is
+        autoremapped too, see docs/architecture.md."""
+        remap, literals, autoremap = {}, [], board in self.inferred
         for port, value in ports.items():
             if value == "{=}":
                 value = "{" + port + "}"
             if port == "_autoremap":
-                autoremap = value in ("1", "true", "TRUE", "True")
+                autoremap = autoremap or value in ("1", "true", "TRUE", "True")
                 continue
             if not port[:1].isalpha():
                 continue
@@ -432,6 +477,8 @@ class _Unroller:
                 literals.append(port)
             else:
                 remap[port] = key
+        if autoremap:
+            self.autoremapped.add(board)
         return _Scope(board, parent, remap, literals, autoremap)
 
 
@@ -481,11 +528,13 @@ class _Blocks:
         return same_id[min(nth, len(same_id) - 1)] if same_id else (None, None)
 
 
-def unroll_tree(root, node_categories, generation):
+def unroll_tree(root, node_categories, generation, autoremapped=frozenset()):
     """Build the unrolled tree structure from a parsed FULLTREE ``root``.
 
     ``node_categories`` is ``parse_node_categories(root)``; ``generation``
-    prefixes every node id. Returns ``(tree, node_count)``. Raises
+    prefixes every node id; the subtree boards in ``autoremapped`` are
+    autoremapped. Returns ``(tree, unroller)``, the ``_Unroller`` holding
+    what it learned (``node_seq``, ``autoremapped``, ``created``). Raises
     ``ValueError`` when the XML has no usable ``<BehaviorTree>`` block.
     """
     blocks = _Blocks(root)
@@ -506,11 +555,12 @@ def unroll_tree(root, node_categories, generation):
     # Real robots leave the root's _fullpath empty, so this falls through to
     # the tree ID, exactly as extract_blackboard_names does.
     root_board = main_path or main_tree_id
-    unroller = _Unroller(blocks, node_categories, parse_port_directions(root), generation)
+    unroller = _Unroller(blocks, node_categories, parse_port_models(root), generation,
+                         autoremapped)
     tree = unroller.unroll_node(main_root, _Scope(root_board), {})
     tree["root_tree_id"] = main_tree_id
     tree["board"] = root_board
-    return tree, unroller.node_seq
+    return tree, unroller
 
 
 # --------------------------------------------------------------------------- #
@@ -529,6 +579,7 @@ class TreeLayout:
     node_count: int             # nodes unrolled, uid or not
     categories: dict            # registration name -> category, from <TreeNodesModel>
     blackboard_names: list      # subtree instance paths to ask for, in tree order
+    autoremapped: frozenset = frozenset()   # subtree boards whose keys go to the parent
 
     @property
     def size(self):
@@ -541,9 +592,13 @@ class TreeLayout:
         return ";".join(self.blackboard_names).encode("utf-8")
 
 
-def parse_layout(xml, generation):
+def parse_layout(xml, generation, boards=None):
     """The ``TreeLayout`` of a FULLTREE reply's ``xml``; ``generation``
     prefixes every node id, so two handshakes' trees never share one.
+
+    ``boards``, the robot's first blackboard dump ``{board: keys}``, tells
+    which subtrees are autoremapped, which the XML can't (see
+    ``infer_autoremap``). The ids don't depend on it.
 
     Raises ``ET.ParseError`` (not XML) or ``ValueError`` (no usable
     ``<BehaviorTree>`` block).
@@ -552,6 +607,32 @@ def parse_layout(xml, generation):
     # Built before unrolling, because unroll_tree stamps each node's category
     # from it.
     categories = parse_node_categories(root)
-    tree, node_count = unroll_tree(root, categories, generation)
-    return TreeLayout(generation, xml, tree, sorted(collect_uids(tree)), node_count,
-                      categories, extract_blackboard_names(root))
+    autoremapped = frozenset()
+    while True:
+        tree, unroller = unroll_tree(root, categories, generation, autoremapped)
+        more = autoremapped | infer_autoremap(unroller.created, boards or {})
+        if more == autoremapped:
+            break
+        autoremapped = more
+    return TreeLayout(generation, xml, tree, sorted(collect_uids(tree)), unroller.node_seq,
+                      categories, extract_blackboard_names(root),
+                      frozenset(unroller.autoremapped))
+
+
+def infer_autoremap(created, boards):
+    """The subtree boards the dump ``boards`` shows to be autoremapped.
+
+    BT.CPP creates an entry for every ``{key}`` port while it builds the
+    tree, and the publisher's dump lists every entry, written or not. So a
+    board the dump holds, on which ``created`` (``{board: keys}``, from one
+    unrolling) says entries were made, but which holds none of them, sent
+    them on: its subtree is autoremapped (``Blackboard::createEntryImpl``).
+    A board the dump lacks says nothing. Each unrolling with the boards found
+    so far reveals the next level up, so ``parse_layout`` repeats it until
+    no new board turns up.
+
+    The limit: a subtree whose every such key was removed (UnsetBlackboard)
+    before the dump reads as autoremapped.
+    """
+    return frozenset(board for board, keys in created.items()
+                     if board in boards and not keys & set(boards[board]))

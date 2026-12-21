@@ -19,9 +19,10 @@
             if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
         } catch (e) { /* Auto */ }
     </script>
-    <!-- D3 v7 is vendored locally so the dashboard works on air-gapped robot networks.
+    <!-- D3 (the modules klein uses, scripts/vendor_d3.py) is vendored so the dashboard
+         works on air-gapped robot networks.
          Every path is relative: the page also works under a sub-path (the demo's). -->
-    <script src="d3.v7.min.js"></script>
+    <script src="d3.klein.min.js"></script>
     <!-- In cascade order; motion.css (reduced motion) last. -->
     <link rel="stylesheet" href="css/styles.css">
     <link rel="stylesheet" href="css/rail.css">

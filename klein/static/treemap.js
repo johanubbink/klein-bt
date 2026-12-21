@@ -51,7 +51,9 @@ function placer(orientation, leaves, depth, width, maxHeight) {
 function layout(tree, folded, orientation, width, maxHeight) {
     const root = d3.hierarchy(tree, (d) => (folded.has(d.id) ? null : d.children));
     let leaf = 0;
-    root.eachAfter((d) => { d.b = d.children ? d3.mean(d.children, (c) => c.b) : leaf++; });
+    root.eachAfter((d) => {
+        d.b = d.children ? d.children.reduce((sum, c) => sum + c.b, 0) / d.children.length : leaf++;
+    });
     const at = placer(orientation, leaf, root.height, width, maxHeight);
     const nodes = root.descendants().map((d) => {
         const [x, y] = at(d.b, d.depth);

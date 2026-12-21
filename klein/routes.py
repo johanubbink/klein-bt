@@ -5,10 +5,12 @@ lets ``/ws`` upgrade. See docs/architecture.md, "Browser side: one port".
 """
 
 import asyncio
+import gzip
 import hashlib
 import io
 import ipaddress
 import json
+import re
 import sys
 import time
 import zipfile
@@ -31,9 +33,11 @@ CONTENT_TYPES = {
     ".css": "text/css; charset=utf-8",
     ".js": "text/javascript; charset=utf-8",
 }
-RENDER_CRITICAL = ("index.html", "d3.v7.min.js", "app.js")
+RENDER_CRITICAL = ("index.html", "d3.klein.min.js", "app.js")
 INDEX_FALLBACK = b"<!doctype html><h1>klein: index.html missing from package</h1>"
 BUILD_META = b'<meta name="klein-build" content="">'
+# A /b/<build>/ URL names one build's bytes, so a browser keeps them for good.
+IMMUTABLE = "public, max-age=31536000, immutable"
 _TEXT = "text/plain; charset=utf-8"
 
 # A run's download suffixes; None is all of them in one zip.
@@ -91,12 +95,13 @@ def same_origin(headers):
             and url.netloc.lower() == host.lower())
 
 
-def http_response(status, body, content_type, attachment=None):
-    """A whole HTTP response, never cached. ``attachment`` is a filename to save under."""
+def http_response(status, body, content_type, attachment=None, cache="no-store"):
+    """A whole HTTP response, by default never cached. ``attachment`` is a
+    filename to save under."""
     headers = Headers()
     headers["Content-Type"] = content_type
     headers["Content-Length"] = str(len(body))
-    headers["Cache-Control"] = "no-store"
+    headers["Cache-Control"] = cache
     if attachment is not None:
         headers["Content-Disposition"] = f'attachment; filename="{attachment}"'
     return Response(status, HTTPStatus(status).phrase, headers, body)
@@ -176,6 +181,25 @@ def _log_response(recording, path, query):
     return _download([(snapshot_run(run), entry)], suffix)
 
 
+def _takes_gzip(headers):
+    """Whether the request's ``Accept-Encoding`` names gzip."""
+    accepted = "" if headers is None else headers.get("Accept-Encoding", "")
+    return "gzip" in (part.split(";")[0].strip() for part in accepted.split(","))
+
+
+def _served_page(page, build, static):
+    """index.html as served: ``build`` filled in, its relative URLs under
+    ``/b/<build>/``, and every ES module (each ``.js`` in ``static`` but
+    the page's classic scripts) preloaded, so the browser fetches the whole
+    module graph at once rather than import by import."""
+    classic = {f"/{src.decode()}" for src in re.findall(rb'<script src="([^"]+)"', page)}
+    links = b"".join(b'<link rel="modulepreload" href="%s">' % path[1:].encode()
+                     for path in static if path.endswith(".js") and path not in classic)
+    return (page.replace(BUILD_META, b'<meta name="klein-build" content="%s">' % build.encode())
+            .replace(b"<head>", b'<head><base href="/b/%s/">' % build.encode(), 1)
+            .replace(b"</head>", links + b"</head>", 1))
+
+
 def build_id(static):
     """A hash of the static files' names and bytes: the same files give the
     same id wherever they are."""
@@ -198,11 +222,12 @@ class Routes:
         self._names = {name.lower() for name in names}
         self._recording = recording
         self._debug_state = debug_state
-        self._static = {}                   # request path -> (body, content type)
+        self._static = {}                   # request path -> (body, gzipped, content type)
         self.build = ""
 
     def load(self):
-        """Read the static files into memory once, keyed by URL path.
+        """Read the static files into memory once, keyed by URL path, and
+        gzip each once.
 
         ``build`` goes into index.html and ``/ping`` so an open page knows when
         klein serves another dashboard (the version can't tell: an editable
@@ -212,23 +237,44 @@ class Routes:
             files = sorted(f for f in self.static_dir.rglob("*") if f.suffix in CONTENT_TYPES)
         except OSError:
             files = []
+        static = {}
         for f in files:
             try:
-                self._static[f"/{f.relative_to(self.static_dir).as_posix()}"] = (
+                static[f"/{f.relative_to(self.static_dir).as_posix()}"] = (
                     f.read_bytes(), CONTENT_TYPES[f.suffix])
             except OSError:
                 pass
-        self.build = build_id(self._static)
-        if "/index.html" in self._static:
-            body, kind = self._static["/index.html"]
-            self._static["/index.html"] = (body.replace(
-                BUILD_META, b'<meta name="klein-build" content="%s">' % self.build.encode()),
-                kind)
+        self.build = build_id(static)
+        if "/index.html" in static:
+            body, kind = static["/index.html"]
+            static["/index.html"] = (_served_page(body, self.build, static), kind)
         for name in RENDER_CRITICAL:
-            if f"/{name}" not in self._static:
+            if f"/{name}" not in static:
                 print(f"[klein] warning: {name} not bundled; dashboard will not render.",
                       file=sys.stderr)
-        self._static.setdefault("/index.html", (INDEX_FALLBACK, CONTENT_TYPES[".html"]))
+        static.setdefault("/index.html", (INDEX_FALLBACK, CONTENT_TYPES[".html"]))
+        self._static = {path: (body, gzip.compress(body, mtime=0), kind)
+                        for path, (body, kind) in static.items()}
+
+    def _static_response(self, path, headers):
+        """A static file: at its path, never cached, or under ``/b/<build>/``,
+        cached for good; gzipped to a browser that takes it."""
+        cache = "no-store"
+        if path == "/":
+            path = "/index.html"
+        elif path.startswith("/b/"):
+            build, _, path = path.removeprefix("/b/").partition("/")
+            path, cache = (f"/{path}" if build == self.build else None), IMMUTABLE
+        asset = self._static.get(path)
+        if asset is None:
+            return http_response(404, b"not found", _TEXT)
+        body, packed, kind = asset
+        packing = _takes_gzip(headers)
+        response = http_response(200, packed if packing else body, kind, cache=cache)
+        response.headers["Vary"] = "Accept-Encoding"
+        if packing:
+            response.headers["Content-Encoding"] = "gzip"
+        return response
 
     def handle(self, target, headers=None):
         """The answer to ``GET target``: a ``Response``, an awaitable of one
@@ -250,7 +296,4 @@ class Routes:
         recording = self._recording()
         if path in _LOG_ROUTES and recording is not None:
             return _log_response(recording, path, url.query)
-        asset = self._static.get("/index.html" if path == "/" else path)
-        if asset is None:
-            return http_response(404, b"not found", _TEXT)
-        return http_response(200, *asset)
+        return self._static_response(path, headers)

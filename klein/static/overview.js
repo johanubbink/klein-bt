@@ -14,6 +14,7 @@ import * as KleinViews from "./views.js";
 import * as KleinScrollbar from "./scrollbar.js";
 import { drag, setStyle } from "./ui.js";
 import { paintFlag } from "./flag.js";
+import { basisArea } from "./lanes.js";
 
 const COLUMN = 8;                   // px: a density column, about
 const PIN_REACH = 4;                // px: a press this close to a pin (or a tab) is on it
@@ -125,8 +126,7 @@ function create(el, { zoomed = false } = {}) {
         const points = counts.map((count, i) => [x((c0 + i + 0.5) * d), y(count)]);
         points.unshift([x(a), base]);
         points.push([x(b), base]);
-        area.setAttribute("d", d3.area().x((p) => p[0]).y0(base).y1((p) => p[1])
-            .curve(d3.curveBasis)(points));
+        area.setAttribute("d", basisArea(points, base));
     }
 
     function paintMarks(s) {

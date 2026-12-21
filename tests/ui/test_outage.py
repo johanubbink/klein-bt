@@ -241,7 +241,8 @@ class OutageTest(RenderCase):
     def test_a_tab_reloads_when_klein_comes_back_with_a_changed_dashboard(self):
         # Old JS must not talk to a new gateway: klein restarted with changed
         # static files (an editable install) names another build at /ping,
-        # and the page reloads instead of reconnecting.
+        # and the page reloads instead of reconnecting, then loads the new
+        # build's files (each build's URLs are cached for good).
         with MockTarget() as robot, GatewayProbe(robot.port) as gw, \
                 tempfile.TemporaryDirectory() as tmp:
             changed = Path(tmp) / "static"
@@ -257,7 +258,8 @@ class OutageTest(RenderCase):
                 b.wait_connected(timeout=5)
                 self.assertEqual(len(sockets), 1, "the old page opened a WebSocket")
                 self.assertIn("/* changed */", b.page.evaluate(
-                    "fetch('/css/styles.css').then(r => r.text())"))
+                    "fetch(document.querySelector('link[rel=stylesheet]').href)"
+                    ".then(r => r.text())"))
 
 
 if __name__ == "__main__":

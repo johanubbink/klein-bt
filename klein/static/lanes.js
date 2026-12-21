@@ -1,7 +1,7 @@
 // lanes.js — the Timeline's lanes as markup (timeline.js puts it into each
-// row's track), and the inspector's 24 px strips over the same window. Each
-// shape carries data-shape and, coloured by a status, data-status, for the
-// tests.
+// row's track), the inspector's 24 px strips over the same window, and the
+// overview strip's activity curve. Each shape carries data-shape and,
+// coloured by a status, data-status, for the tests.
 // Pure: no DOM. Checked by gjs vectors (tests/unit/test_timeline_model.py,
 // lane_shape_vectors).
 
@@ -167,4 +167,27 @@ function ticks(spans, xEnd) {
     return out.join("");
 }
 
-export { nodeShapes, nodeTrack, keyTrack, nodeStrip, keyStrip };
+// A B-spline through points (3 or more), as d3.line().curve(d3.curveBasis)
+// writes it, to the 1/1000 px.
+function basisLine(points) {
+    const r = (v) => Math.round(v * 1000) / 1000;
+    const [[x0, y0], [x1, y1]] = points;
+    let path = `M${r(x0)},${r(y0)}L${r((5 * x0 + x1) / 6)},${r((5 * y0 + y1) / 6)}`;
+    for (let i = 2; i <= points.length; i++) {
+        const [a, b, c] = [points[i - 2], points[i - 1], points[Math.min(i, points.length - 1)]];
+        path += `C${r((2 * a[0] + b[0]) / 3)},${r((2 * a[1] + b[1]) / 3)},`
+            + `${r((a[0] + 2 * b[0]) / 3)},${r((a[1] + 2 * b[1]) / 3)},`
+            + `${r((a[0] + 4 * b[0] + c[0]) / 6)},${r((a[1] + 4 * b[1] + c[1]) / 6)}`;
+    }
+    const [xn, yn] = points[points.length - 1];
+    return `${path}L${r(xn)},${r(yn)}`;
+}
+
+// The overview strip's activity curve: the area between basisLine(points)
+// and y = base, as d3.area().y0(base).curve(d3.curveBasis) writes it.
+function basisArea(points, base) {
+    const floor = points.map(([x]) => [x, base]).reverse();
+    return `${basisLine(points)}L${basisLine(floor).slice(1)}Z`;
+}
+
+export { nodeShapes, nodeTrack, keyTrack, nodeStrip, keyStrip, basisArea };

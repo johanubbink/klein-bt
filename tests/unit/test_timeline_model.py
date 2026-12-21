@@ -443,7 +443,7 @@ def lane_shape_vectors():
     and a key's lane on a BlackboardTrack: numbers as levels with a removal
     (a hollow dot, no line), a string flat with its value written beside
     its dot (escaped) where there is room, and no dots once there are more
-    than one per 4 px."""
+    than one per 4 px; and the overview's curve as d3 drew it."""
     own = {"bars": [{"t0": 1000, "t1": 1500, "end": 2}, {"t0": 1200, "t1": 1210, "end": None}],
            "marks": [{"t": 1300, "status": 3}], "failures": [], "changes": []}
     node = [
@@ -477,6 +477,20 @@ def lane_shape_vectors():
     cases.append({"name": "keyTrack from the first sample", "call": "KleinLanes.keyTrack",
                   "args": [{"$ref": "track"}, "B", "s", 0, 2500, 25, 2500],
                   "expect": svg.format(25, "M10.0 11H25.0", "")})
+    # The overview's curve, as d3.area().y0(base).curve(d3.curveBasis) drew it
+    # (d3 7.9.0): three points, rounded to 1/1000 px, and five.
+    areas = [
+        ([[0, 9], [5.0004, 1.33333], [10.12345, 9]], 9,
+         "M0,9L0.833,7.722C1.667,6.444,3.334,3.889,5.021,3.889C6.708,3.889,8.416,6.444,9.27,7.722"
+         "L10.123,9L10.123,9L9.27,9C8.416,9,6.708,9,5.021,9C3.334,9,1.667,9,0.833,9L0,9Z"),
+        ([[2.5, 47.5], [10.25, 30.1], [30.75, 4], [51.25, 20.333], [60, 47.5]], 47.5,
+         "M2.5,47.5L3.792,44.6C5.083,41.7,7.667,35.9,12.375,28.65C17.083,21.4,23.917,12.7,30.75,"
+         "11.072C37.583,9.444,44.417,14.889,49.292,22.139C54.167,29.389,57.083,38.444,58.542,42.972"
+         "L60,47.5L60,47.5L58.542,47.5C57.083,47.5,54.167,47.5,49.292,47.5C44.417,47.5,37.583,47.5,"
+         "30.75,47.5C23.917,47.5,17.083,47.5,12.375,47.5C7.667,47.5,5.083,47.5,3.792,47.5L2.5,47.5Z"),
+    ]
+    cases += [{"name": f"basisArea {len(points)} points", "call": "KleinLanes.basisArea",
+               "args": [points, base], "expect": want} for points, base, want in areas]
     return {"modules": {"KleinRecording": str(STATIC / "recording.js"),
                         "KleinLanes": str(STATIC / "lanes.js")}, "cases": cases + strip_shape_cases()}
 

@@ -2,7 +2,7 @@
 (complexipy) on klein's own Python, cyclomatic complexity (lizard) on the
 dashboard's JS, and colour literals outside the theme blocks of styles.css
 (docs/ui-rules.md), and the docs' generated sections and references
-(scripts/docs.py --check). Tools come from ``pip install -e '.[dev]'``; see
+(scripts/docs.py --check), and a size report. Tools come from ``pip install -e '.[dev]'``; see
 docs/testing.md, "Lint and complexity".
 
     .venv/bin/python scripts/check.py                 # ruff + hotspots + colour literals
@@ -14,9 +14,12 @@ REF`` the complexity limits are a ratchet on the changed files: a function
 over its limit fails if it is new or got more complex than at the merge base
 with REF. Functions that got simpler are listed too. A colour literal outside
 the theme blocks, a stale generated doc section or a broken doc reference
-fails in both modes.
+fails in both modes. The size report (lines per category, comment share,
+bytes served) shows the net change against REF with ``--diff``, and fails
+there over a ``SIZE_BUDGETS`` entry.
 """
 import argparse
+import ast
 import csv
 import io
 import json
@@ -25,6 +28,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tokenize
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -45,6 +49,11 @@ COLOUR = re.compile(r"#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\w-
 # A theme block's selector: :root, optionally qualified by data-theme.
 THEME_SELECTOR = re.compile(r":root(?:\[data-theme[^\]]*\]|:not\(\[data-theme[^\]]*\]\))*")
 CSS_COMMENT = re.compile(r"/\*.*?\*/", re.S)
+# Raise one of these on purpose, in its own commit, saying why.
+SIZE_BUDGETS = {"comment share py": 0.18, "comment share js": 0.13,
+                "comment share css": 0.07, "docs lines": 2090}
+DOCS = ("docs/", "README.md", "CLAUDE.md")         # CHANGELOG.md grows by design
+JS_COMMENT = re.compile(r"""("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|/\*.*?\*/|//[^\n]*""", re.S)
 CSS_PART = re.compile(r"[^{};]*[{};]?")
 
 
@@ -221,6 +230,109 @@ def docs():
     return result.returncode == 0
 
 
+def _docstrings(tree):
+    for node in ast.walk(tree):
+        body = getattr(node, "body", None)
+        if isinstance(body, list) and body and isinstance(body[0], ast.Expr):
+            value = body[0].value
+            if isinstance(value, ast.Constant) and isinstance(value.value, str):
+                yield value
+
+
+def _py_lines(text):
+    comment, code = set(), set()
+    for doc in _docstrings(ast.parse(text)):
+        comment.update(range(doc.lineno, doc.end_lineno + 1))
+    skip = (tokenize.NL, tokenize.NEWLINE, tokenize.INDENT, tokenize.DEDENT, tokenize.ENDMARKER)
+    for tok in tokenize.generate_tokens(io.StringIO(text).readline):
+        if tok.type == tokenize.COMMENT:
+            comment.add(tok.start[0])
+        elif tok.type not in skip and not (tok.type == tokenize.STRING and tok.start[0] in comment):
+            code.update(range(tok.start[0], tok.end[0] + 1))
+    return comment, code
+
+
+def _c_lines(text, pattern):
+    comment, code, last = set(), set(), 0
+    gaps = []
+    for m in pattern.finditer(text):
+        if m.lastindex:                          # a JS string: code
+            continue
+        gaps.append((last, m.start()))
+        last = m.end()
+        start = text.count("\n", 0, m.start()) + 1
+        comment.update(range(start, start + m.group().count("\n") + 1))
+    gaps.append((last, len(text)))
+    for a, b in gaps:
+        first = text.count("\n", 0, a) + 1
+        code.update(first + i for i, line in enumerate(text[a:b].split("\n")) if line.strip())
+    return comment, code
+
+
+def comment_lines(path, text):
+    """(comment lines, code lines) of a source file: a line is a comment line
+    when comments (Python: docstrings too) are all it holds."""
+    if path.endswith(".py"):
+        comment, code = _py_lines(text)
+    else:
+        comment, code = _c_lines(text, CSS_COMMENT if path.endswith(".css") else JS_COMMENT)
+    return len(comment - code), len(code)
+
+
+def size_report(files, read):
+    """{category: number} for the repo's files, read through read(path)."""
+    out = {}
+    def add(key, n):
+        out[key] = out.get(key, 0) + n
+    for path in files:
+        lang = path.rsplit(".", 1)[-1]
+        if "/d3." in path or lang not in ("py", "js", "css", "md", "html"):
+            continue
+        text = read(path)
+        lines = text.count("\n")
+        if path.startswith("klein/") and lang in ("py", "js", "css"):
+            add(f"source {lang}", lines)
+            comment, code = comment_lines(path, text)
+            add(f"comment {lang}", comment)
+            add(f"code {lang}", code)
+        elif path.startswith("tests/") and lang in ("py", "js"):
+            add("tests", lines)
+        elif path.endswith(".md") and path.startswith(DOCS):
+            add("docs lines", lines)
+        if path.startswith("klein/static/"):
+            add("static bytes, no D3", len(text.encode()))
+    for lang in ("py", "js", "css"):
+        total = out.get(f"comment {lang}", 0) + out.get(f"code {lang}", 0)
+        out[f"comment share {lang}"] = round(out.get(f"comment {lang}", 0) / max(total, 1), 3)
+    return out
+
+
+def size(ref=None):
+    """Print the size report; with ref, the net change since its merge base,
+    and fail over a SIZE_BUDGETS entry."""
+    now = size_report(git("ls-files").split(), lambda p: (ROOT / p).read_text())
+    print("\nsize (scripts/check.py SIZE_BUDGETS):")
+    if not ref:
+        for key in sorted(now):
+            if not key.startswith("code "):
+                print(f"  {key:20} {now[key]}")
+        return True
+    base = git("merge-base", ref, "HEAD").strip()
+    was = size_report(git("ls-tree", "-r", "--name-only", base).split(),
+                      lambda p: git("show", f"{base}:{p}"))
+    ok = True
+    for key in sorted(now):
+        if key.startswith("code "):
+            continue
+        budget = SIZE_BUDGETS.get(key)
+        over = budget is not None and now[key] > budget
+        ok = ok and not over
+        delta = round(now[key] - was.get(key, 0), 3)
+        print(f"  {'FAIL ' if over else ''}{key:20} {now[key]}  ({delta:+})"
+              + (f"  budget {budget}" if budget is not None else ""))
+    return ok
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--diff", metavar="REF",
@@ -233,6 +345,7 @@ def main():
         hotspots()
     ok = colours() and ok
     ok = docs() and ok
+    ok = size(args.diff) and ok
     sys.exit(0 if ok else 1)
 
 

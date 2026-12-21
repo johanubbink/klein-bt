@@ -1,5 +1,5 @@
-"""scripts/check.py's colour check (literals only inside the theme blocks)
-and scripts/docs.py's rules (a module's summary, a reference to a heading)."""
+"""scripts/check.py's colour check (literals only inside the theme blocks),
+its comment count, and scripts/docs.py's rules (a module's summary, a reference to a heading)."""
 import re
 import unittest
 
@@ -42,6 +42,17 @@ class ColourLiteralsTest(unittest.TestCase):
         with self.subTest("js"):
             self.assertEqual(check.colour_literals("tree.js", JS), [(4, "#fff")])
 
+
+class CommentLinesTest(unittest.TestCase):
+    def test_a_comment_line_holds_nothing_but_comments(self):
+        cases = [  # (path, text, (comment lines, code lines))
+            ("a.js", 'const s = "// no"; // yes\n// only\n/* a\n b */ x = 1;\n\nlet t = `/*`;\n', (2, 3)),
+            ("a.py", '"""doc\nmore"""\nx = 1  # c\n# only\ndef f():\n    """d"""\n    return "#"\n', (4, 3)),
+            ("a.css", "/* c */\na { b: c; } /* d */\n", (1, 1)),
+        ]
+        for path, text, expected in cases:
+            with self.subTest(path):
+                self.assertEqual(check.comment_lines(path, text), expected)
 
 
 class DocsTest(unittest.TestCase):

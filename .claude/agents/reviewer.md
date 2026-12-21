@@ -77,6 +77,9 @@ Read every changed hunk, with enough context to judge it. In order:
 5. **Simplification**: duplication with existing helpers, dead code, names
    that don't say what things are, functions doing two jobs, and anything
    that breaks a `CLAUDE.md` rule.
+   **Size** (`CLAUDE.md`, "Size"): what did this change delete? Is any fact
+   now stated in two homes (a number in prose beside its constant or test)?
+   Does a new comment restate the code? Report `check.py --diff`'s net lines.
 6. **UI rules**, for any change under `klein/static/`: check it against
    `docs/ui-rules.md`: tokens and sizes (§2), component states (§3),
    gestures (§4), selection and Esc (§5), keys (§6), time and mode (§7),

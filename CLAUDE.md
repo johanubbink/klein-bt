@@ -32,8 +32,9 @@ module's header: write its first clause to stand alone as the module's summary.
   `smoke/` (one end-to-end run), `integration/` (real robots and gateways),
   `ui/` (Playwright + Chrome); `harness/` (robot targets, probes, oracles),
   `run.py` (parallel runner).
-- `.claude/` — the `implementer` and `reviewer` agents,
-  and hooks running ruff and `scripts/docs.py` on every file Claude edits.
+- `.claude/` — the `implementer` and `reviewer` agents, the `/feature`,
+  `/mutation-test` and `/slim` skills, and hooks running ruff and
+  `scripts/docs.py` on every file Claude edits.
 
 ## Working on it
 

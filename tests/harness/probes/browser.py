@@ -9,6 +9,7 @@ import json
 import os
 import time
 import unittest
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from tests.harness.probes.page import (BOARDS, CARDS_SETTLED, FLAG, MODE, NEXT_FRAME, OVERVIEW, SCROLLBAR, SETTLED,
@@ -101,6 +102,27 @@ def _shared_browser():
             errors.append(f"{kwargs or 'bundled chromium'}: {str(exc).splitlines()[0]}")
     _stop_shared()
     raise unittest.SkipTest("no browser Playwright can launch: " + "; ".join(errors))
+
+
+class CpuProfile:
+    """``BrowserProbe.cpu_profile``'s result: ``profile`` (CDP's format) and
+    ``summary()``, self time per function, the heaviest first."""
+
+    profile = None
+
+    def summary(self, top=20):
+        nodes = {n["id"]: n["callFrame"] for n in self.profile["nodes"]}
+        self_us = {}
+        for sample, dt in zip(self.profile.get("samples", []), self.profile.get("timeDeltas", [])):
+            frame = nodes[sample]
+            where = frame["url"].rsplit("/", 1)[-1]
+            key = (frame["functionName"] or "(anonymous)") + (
+                f"  {where}:{frame['lineNumber'] + 1}" if where else "")
+            self_us[key] = self_us.get(key, 0) + dt
+        total = sum(self_us.values()) or 1
+        rows = sorted(self_us.items(), key=lambda kv: -kv[1])[:top]
+        return "\n".join([f"total sampled {total / 1000:.1f} ms"] + [
+            f"{us / 1000:9.1f} ms {100 * us / total:5.1f}%  {key}" for key, us in rows])
 
 
 class BrowserProbe:
@@ -1020,6 +1042,41 @@ class BrowserProbe:
                 return
             last = now
         raise TimeoutError("the canvas never stopped moving")
+
+    @contextlib.contextmanager
+    def cpu_profile(self, path=None, interval_us=100):
+        """Chrome's sampling JS profiler around the ``with`` block: yields a
+        ``CpuProfile`` whose ``profile`` (CDP's) is set on leaving it, and
+        written to ``path`` if given (opens in DevTools or speedscope.app).
+        Which function made a frame slow, where a trace only says that one
+        was. Measurement only, never for an assertion."""
+        cdp = self.page.context.new_cdp_session(self.page)
+        cdp.send("Profiler.enable")
+        cdp.send("Profiler.setSamplingInterval", {"interval": interval_us})
+        cdp.send("Profiler.start")
+        result = CpuProfile()
+        try:
+            yield result
+        finally:
+            result.profile = cdp.send("Profiler.stop")["profile"]
+            cdp.detach()
+            if path:
+                Path(path).write_text(json.dumps(result.profile))
+
+    def heap_used(self, snapshot=None):
+        """The page's JS heap in use after a garbage collection, in bytes;
+        with ``snapshot`` a path, a heap snapshot written there too."""
+        cdp = self.page.context.new_cdp_session(self.page)
+        cdp.send("HeapProfiler.enable")
+        cdp.send("HeapProfiler.collectGarbage")
+        if snapshot:
+            chunks = []
+            cdp.on("HeapProfiler.addHeapSnapshotChunk", lambda e: chunks.append(e["chunk"]))
+            cdp.send("HeapProfiler.takeHeapSnapshot", {"reportProgress": False})
+            Path(snapshot).write_text("".join(chunks))
+        used = cdp.send("Runtime.getHeapUsage")["usedSize"]
+        cdp.detach()
+        return used
 
     def screenshot(self, group, name):
         """With ``KLEIN_SHOTS=1``, save a full-page PNG to

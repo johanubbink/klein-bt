@@ -2,13 +2,18 @@
 ``DashboardSocket`` is a WebSocket to it.
 """
 import json
+import shutil
+import signal
+import subprocess
 import threading
 import time
 import unittest
 import urllib.error
 import urllib.request
 
-from tests.harness.targets import PYTHON, Process, free_port, launch
+from pathlib import Path
+
+from tests.harness.targets import PYTHON, Process, free_port, launch, repo_env, terminate
 
 
 class GatewayProbe(Process):
@@ -23,6 +28,13 @@ class GatewayProbe(Process):
     speeds up the status poll, and so the mock, which steps once per poll.
     ``static_dir`` serves the dashboard from another directory (a test's
     changed copy of ``klein/static``); ``restart(static_dir=)`` changes it.
+
+    ``profiler="py-spy"`` (CPU, speedscope JSON) or ``"memray"`` (allocations;
+    ``memray flamegraph FILE``) runs the gateway under it, written to
+    ``profile_path`` (default: the work directory) when it stops; it must
+    launch the process, since attaching to one is often refused (ptrace).
+    ``asyncio_debug=True`` logs every callback that blocks the event loop
+    over 100 ms to ``log()``. Measurement only: none of this is for a test.
     """
 
     # ``poll_interval`` runs the same CLI with the gateway's status poll
@@ -33,8 +45,14 @@ class GatewayProbe(Process):
     name = "gateway"
 
     def __init__(self, robot_port, debug=False, extra_args=(), poll_interval=None,
-                 static_dir=None):
+                 static_dir=None, profiler=None, profile_path=None, asyncio_debug=False):
         super().__init__()
+        if profiler not in (None, "py-spy", "memray"):
+            raise ValueError(f"unknown profiler {profiler!r}")
+        self.profiler = profiler
+        suffix = {"py-spy": "speedscope.json", "memray": "memray.bin"}.get(profiler, "")
+        self.profile_path = Path(profile_path or self.workdir / f"gateway.{suffix}")
+        self.asyncio_debug = asyncio_debug
         self.static_dir = static_dir
         self.robot_port = robot_port
         self.args = (["--debug"] if debug else []) + list(extra_args)
@@ -67,11 +85,36 @@ class GatewayProbe(Process):
         return ["-c", f"from klein import gateway; gateway.STATIC_DIR = {str(self.static_dir)!r}; "
                 + code, *self.launcher[2:]]
 
+    def _profiled(self, argv):
+        if self.profiler == "py-spy":
+            spy = shutil.which("py-spy", path=str(Path(PYTHON).parent)) or shutil.which("py-spy")
+            if spy is None:
+                raise unittest.SkipTest("py-spy not installed (pip install -e '.[dev]')")
+            return [spy, "record", "--format", "speedscope", "-o", str(self.profile_path),
+                    "--", *argv]
+        if self.profiler == "memray":
+            return [PYTHON, "-m", "memray", "run", "--force", "-o", str(self.profile_path),
+                    *argv[1:]]
+        return argv
+
+    def stop(self):
+        """Stop the gateway; under a profiler, with SIGINT, so it writes its file."""
+        if self.proc is not None and self.profiler and self.proc.poll() is None:
+            self.proc.send_signal(signal.SIGINT)
+            try:
+                self.proc.wait(15)
+            except subprocess.TimeoutExpired:
+                pass
+            terminate(self.proc)
+            self.proc = None
+        super().stop()
+
     def _start(self, pick_port, timeout):
         launcher = self._launch_args()
-        argv = lambda port: [PYTHON, *launcher, "--robot-host", "127.0.0.1",
-                             "--robot-port", str(self.robot_port), "--port", str(port),
-                             "--no-browser", *self.args]
+        argv = lambda port: self._profiled(
+            [PYTHON, *launcher, "--robot-host", "127.0.0.1", "--robot-port", str(self.robot_port),
+             "--port", str(port), "--no-browser", *self.args])
+        env = dict(repo_env(), PYTHONASYNCIODEBUG="1") if self.asyncio_debug else None
 
         def ready(port, proc):
             # Served by this gateway, which says so once it listens: one that
@@ -88,7 +131,7 @@ class GatewayProbe(Process):
                 time.sleep(0.05)
             raise RuntimeError(f"gateway never served / on port {port}\n{self.log()[-2000:]}")
 
-        launch(self, argv, pick_port, ready=ready)
+        launch(self, argv, pick_port, env=env, ready=ready)
 
     def fetch(self, path, timeout=5.0):
         """``(status, headers, body_bytes)`` for a GET; HTTP errors are returned, not raised."""

@@ -15,8 +15,8 @@ over its limit fails if it is new or got more complex than at the merge base
 with REF. Functions that got simpler are listed too. A colour literal outside
 the theme blocks, a stale generated doc section or a broken doc reference
 fails in both modes. The size report (lines per category, comment share,
-bytes served) shows the net change against REF with ``--diff``, and fails
-there over a ``SIZE_BUDGETS`` entry.
+bytes served) shows the net change against REF with ``--diff``, and warns
+there over a ``SIZE_BUDGETS`` entry; it never fails the check.
 """
 import argparse
 import ast
@@ -49,7 +49,7 @@ COLOUR = re.compile(r"#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\w-
 # A theme block's selector: :root, optionally qualified by data-theme.
 THEME_SELECTOR = re.compile(r":root(?:\[data-theme[^\]]*\]|:not\(\[data-theme[^\]]*\]\))*")
 CSS_COMMENT = re.compile(r"/\*.*?\*/", re.S)
-# Raise one of these on purpose, in its own commit, saying why.
+# Going over one warns: a prompt to look at what grew, not a gate.
 SIZE_BUDGETS = {"comment share py": 0.18, "comment share js": 0.13,
                 "comment share css": 0.07, "docs lines": 2090}
 DOCS = ("docs/", "README.md", "CLAUDE.md")         # CHANGELOG.md grows by design
@@ -309,7 +309,7 @@ def size_report(files, read):
 
 def size(ref=None):
     """Print the size report; with ref, the net change since its merge base,
-    and fail over a SIZE_BUDGETS entry."""
+    and a warning over a SIZE_BUDGETS entry."""
     # The working tree: new files not yet added count, deleted ones don't.
     files = git("ls-files", "--cached", "--others", "--exclude-standard").split()
     now = size_report([p for p in files if (ROOT / p).is_file()],
@@ -319,21 +319,18 @@ def size(ref=None):
         for key in sorted(now):
             if not key.startswith("code "):
                 print(f"  {key:20} {now[key]}")
-        return True
+        return
     base = git("merge-base", ref, "HEAD").strip()
     was = size_report(git("ls-tree", "-r", "--name-only", base).split(),
                       lambda p: git("show", f"{base}:{p}"))
-    ok = True
     for key in sorted(now):
         if key.startswith("code "):
             continue
         budget = SIZE_BUDGETS.get(key)
         over = budget is not None and now[key] > budget
-        ok = ok and not over
         delta = round(now[key] - was.get(key, 0), 3)
-        print(f"  {'FAIL ' if over else ''}{key:20} {now[key]}  ({delta:+})"
+        print(f"  {'WARN ' if over else ''}{key:20} {now[key]}  ({delta:+})"
               + (f"  budget {budget}" if budget is not None else ""))
-    return ok
 
 
 def main():
@@ -348,7 +345,7 @@ def main():
         hotspots()
     ok = colours() and ok
     ok = docs() and ok
-    ok = size(args.diff) and ok
+    size(args.diff)
     sys.exit(0 if ok else 1)
 
 

@@ -1,12 +1,7 @@
 // tracks.js — what the Timeline draws along its time axis for the window
-// shown (KleinWindow, window.js): each row's track (lanes.js's markup),
-// the hatched bands over every row (gaps, other trees), the root's runs as
-// faint alternating bands numbered on the axis, the dashed edge where the
-// recording starts, and the axis's ticks, elapsed from the session's
-// start. What the window holds is KleinView.timelineWindow's (view.js);
-// timeline.js asks for a paint on every paint of its own (paint), and asks
-// where a time is on screen (timeAt, trackWidth) and whether a row has a
-// bar under the pointer (onBar).
+// shown (KleinWindow, window.js): each row's track (lanes.js's markup), the
+// bands over every row, the root's runs numbered on the axis, the dashed
+// start edge, and the axis's ticks.
 
 import * as R from "./recording.js";
 import * as C from "./cursor.js";
@@ -20,12 +15,10 @@ const TICK_GAP = 100;               // px between axis labels, at least
 const HIT = 3;                      // px either side of a bar its click still selects
 const RUN_LABEL = 36;               // px from one run number to the next, at least
 // Following live, the pause between two rebuilds of the bars, in multiples
-// of the last rebuild's script and layout time (painting it costs about half
-// as much again): see rebuildNow.
+// of the last rebuild's cost: see rebuildNow.
 const BUSY_FACTOR = 8;
-// The most records a window's bars are drawn for (KleinView's, the
-// inspector's strip's too). A wider window shows "Zoom in to see bars"
-// instead; its axis, bands and playhead still work.
+// A wider window shows "Zoom in to see bars"; its axis, bands and playhead
+// still work.
 const { MAX_WINDOW_RECORDS } = V;
 
 const rulerTrack = document.getElementById("tl-ruler-track");
@@ -43,26 +36,22 @@ let barsT1 = null;                  // the window's right edge the bars were las
 // the pointer is over, while a rebuild waits and the window moves on.
 let painted = null;
 let shownPer = new Map();           // the bars last drawn, per uid (onBar)
-let edgeMark = null;                // the start edge's mark on the ruler (paintEdge)
+let edgeMark = null;
 
-// The axis: px from the track's left edge to µs and back, for the window shown.
 function trackWidth() {
     return Math.max(1, rulerTrack.clientWidth);
 }
 
-// The axis's left edge on screen.
 function trackLeft() {
     return rulerTrack.getBoundingClientRect().left;
 }
 
-// The time under clientX on the axis as last drawn (else the window's).
+// As last drawn, else the window's.
 function timeAt(clientX) {
     const w = painted || W.get();
     return w.t0 + (clientX - trackLeft()) * w.span / trackWidth();
 }
 
-// The 1-2-5 step giving labels at least TICK_GAP px apart, for a window
-// span µs long.
 function tickStep(span) {
     const raw = span * TICK_GAP / trackWidth();
     const power = 10 ** Math.floor(Math.log10(raw));
@@ -70,9 +59,8 @@ function tickStep(span) {
     return raw;
 }
 
-// What the bars show: the window, the rows, and the recorded part inside
-// the window (records, and blackboard samples). Paused on a still window,
-// new records past its right edge change nothing on screen.
+// Paused on a still window, new records past its right edge change nothing
+// on screen.
 function barsKeyOf(rec, pos, rowsKey, w, width, dropped) {
     const kept = rec.segments.map((s) => `${s.id}:${R.seqAtTime(s, w.t0)}:${R.seqAtTime(s, w.t1)}`
         + `:${s.tEnd}:${s.bb.tLast !== null && s.bb.tLast <= w.t1 ? s.bb.tLast : ""}`);
@@ -80,14 +68,10 @@ function barsKeyOf(rec, pos, rowsKey, w, width, dropped) {
             dropped, Math.min(w.t1, C.headTime(rec))].join(" ");
 }
 
-// Following live, the window moves on every drain, and a window holding
-// a busy tree's records (100k+ at a few thousand per second) costs more
-// than a frame to rebuild and paint. So leave BUSY_FACTOR times the last
-// rebuild's cost between two rebuilds: at the MAX_WINDOW_RECORDS limit
-// (~40 ms of script and layout) the bars and the axis then step about
-// every 0.3 s instead of taking the whole main thread. A quiet tree's
-// rebuild takes well under a millisecond, so it still moves with every
-// drain (10 a second). True when the bars may be rebuilt now; else the
+// Following live, a busy tree's window costs more than a frame to rebuild,
+// so leave BUSY_FACTOR times the last rebuild's cost between two: at
+// MAX_WINDOW_RECORDS the bars step about every 0.3 s instead of taking the
+// main thread, while a quiet tree still moves with every drain. Else the
 // timer calls `again` once the wait is over, in case nothing else asks.
 function rebuildNow(following, again) {
     const wait = nextBarsAt - performance.now();
@@ -96,8 +80,6 @@ function rebuildNow(following, again) {
     return false;
 }
 
-// Each row's track, or none and a note when the window holds too many
-// records to draw (a key's lane is drawn either way).
 function paintTracks(rec, pos, rows, view, w, width) {
     tooManyEl.hidden = !view.tooMany;
     if (view.tooMany) {
@@ -115,9 +97,6 @@ function paintTracks(rec, pos, rows, view, w, width) {
     }
 }
 
-// The hatched bands over every row (gaps, other trees) and the root's runs
-// (numbered by KleinRecording.runNumber in their segment), every other one
-// faintly filled; cut to the track.
 function paintBands(rec, view, k, t0, width) {
     const place = (from, to) => {
         const left = Math.max(0, (from - t0) * k), right = Math.min(width, (to - t0) * k);
@@ -136,8 +115,7 @@ function paintBands(rec, view, k, t0, width) {
     paintRunNumbers(runs, k, t0, width);
 }
 
-// Each run's number on the axis's top line, where there is room since the
-// last number (rules §9.4: no "#"); none before the first run seen.
+// Where there is room since the last number (rules §9.4: no "#").
 function paintRunNumbers(runs, k, t0, width) {
     const out = [];
     let last = -Infinity;
@@ -151,12 +129,7 @@ function paintRunNumbers(runs, k, t0, width) {
     runsEl.innerHTML = out.join("");
 }
 
-// Where the recording starts, when that is inside the window (a window
-// longer than the recording, or panned back to its oldest record): a
-// dashed edge over the rows and its mark on the ruler, each titled
-// "Recording starts", or once eviction dropped history what was dropped
-// (as the Log's dropped line says). After paintBands, whose container it
-// shares.
+// After paintBands, whose container it shares.
 function paintEdge(edge, dropped, k, t0) {
     edgeMark?.remove();
     edgeMark = null;
@@ -174,8 +147,8 @@ function paintEdge(edge, dropped, k, t0) {
     edgeMark.title = note;
 }
 
-// The axis: a tick and its label every tickStep, counted from the
-// session's start (none before it), so the start is a tick (rules §7.6).
+// Counted from the session's start (none before it), so the start is a tick
+// (rules §7.6).
 function paintAxis(rec, { t0, t1, span }, k) {
     const step = tickStep(span);
     const base = rec.tOrigin;
@@ -191,10 +164,6 @@ function paintAxis(rec, { t0, t1, span }, k) {
     rulerTrack.innerHTML = ticks.join("");
 }
 
-// The tracks, the bands, the start edge and the axis for the window shown,
-// the recording rec at the cursor pos, for these rows (rows.js: the list
-// and its key), when any of them changed. Following live, a rebuild may
-// wait (rebuildNow), and `again` is called once it may go.
 function paint(rec, pos, rows, rowsKey, again) {
     const w = W.get();
     const width = trackWidth();
@@ -216,18 +185,14 @@ function paint(rec, pos, rows, rowsKey, again) {
     nextBarsAt = now + BUSY_FACTOR * (now - started);
 }
 
-// The reader's own move of the window: the next paint rebuilds at once.
 function noWait() {
     nextBarsAt = 0;
 }
 
-// The axis changed width: the next paint rebuilds, whatever else changed.
 function redraw() {
     barsKey = null;
 }
 
-// Whether the time at clientX lies on one of a node row's bars or marks
-// (HIT px either side), as last drawn.
 function onBar(item, clientX) {
     const own = item.uid !== null && shownPer.get(item.uid);
     if (!own) return false;
@@ -236,8 +201,6 @@ function onBar(item, clientX) {
         || own.marks.some((m) => Math.abs(m.t - t) <= slack);
 }
 
-// For the tests: the axis's place on screen, and the right edge the bars
-// were last drawn for.
 function debug() {
     return { left: trackLeft(), width: trackWidth(), barsT1 };
 }

@@ -1,20 +1,8 @@
 """klein.btlog — FileLogger2 ``.btlog`` files, read and written in memory.
 
-The format BehaviorTree.CPP's ``FileLogger2`` writes and Groot2 opens
-(``bt_file_logger_v2.cpp``; the header comment in ``bt_file_logger_v2.h``
-leaves out the magic and the version byte — the .cpp is authoritative).
-All little-endian::
-
-    b"BTCPP4-FileLogger2" | u8 version (1) | i32 xml_len | xml (UTF-8)
-    | i64 first_timestamp (µs since the epoch)
-    | N x 9-byte records: u48 offset_us (from first_timestamp) | u16 uid | u8 status
-
-A record is exactly a GET_TRANSITIONS record, so the packing is shared with
-``groot2_protocol``. Statuses are live NodeStatus ints (IDLE is a plain 0).
-
-``export_run`` and ``export_blackboard`` save one tree run of a ``Recording``
-(docs/protocol.md, "Saving a recording"); ``load_btlog`` turns a file and its
-sidecar back into one (docs/protocol.md, "Opening a file").
+The layout, and how a run is saved and opened: docs/protocol.md, "Recorded
+files (`.btlog`)". A record is a GET_TRANSITIONS record, so the packing is
+``groot2_protocol``'s.
 """
 
 import collections
@@ -40,11 +28,8 @@ class BtlogError(ValueError):
 
 
 def read_btlog(data):
-    """Parse ``.btlog`` bytes into a ``BtlogFile``.
-
-    A trailing partial record — a robot stopped mid-write — is left out of
-    ``records`` and counted in ``trailing``, not raised.
-    """
+    """Parse ``.btlog`` bytes; a partial last record (a robot stopped
+    mid-write) is counted in ``trailing``, not raised."""
     if not data.startswith(MAGIC):
         raise BtlogError("not a FileLogger2 .btlog (no BTCPP4-FileLogger2 magic)")
     version = data[len(MAGIC):len(MAGIC) + 1]
@@ -77,15 +62,9 @@ def write_btlog(xml, first_timestamp, records):
 def export_run(run, xml):
     """One tree run (``Recording.runs()``) as ``.btlog`` bytes.
 
-    ``first_timestamp`` is the run's retained start. Replayed from all-IDLE, as
-    Groot2 and klein start a file, the file gives the recorded state at every
-    retained time: each segment opens with the transitions from the state
-    before it (all-IDLE for the first) to its retained start — the prefix at
-    offset 0, and at each restart or re-arm inside the run.
-
-    A record ``apply_transition`` ignores (an IDLE on a node already idle: an
-    arm-overlap record the baseline already held) is left out, so a reader
-    with the plain publisher rule never sees "was IDLE".
+    Readers start from all-IDLE, so each segment opens with the transitions
+    from the state before it. A record ``apply_transition`` ignores is left
+    out, so a reader with the plain publisher rule never sees "was IDLE".
     """
     first = run[0].t_start
     state = bytearray(len(run[0].baseline))     # the file's state, as written so far
@@ -109,7 +88,7 @@ class _Sidecar:
         self.first = first
         self.lines = [json.dumps({"klein_blackboard": 1, "first_timestamp": first,
                                   "tree_id": tree_id})]
-        self.values = {}                    # (board, key) -> JSON text, as of the last line
+        self.values = {}                    # (board, key) -> JSON text
 
     def line(self, t, board, key, text):
         """One change line; ``text`` None is a removal."""
@@ -118,12 +97,11 @@ class _Sidecar:
             del self.values[board, key]
             self.lines.append(f'{entry}, "removed": true}}')
         else:
-            self.values[board, key] = text  # the stored JSON text goes in as it is
+            self.values[board, key] = text
             self.lines.append(f'{entry}, "value": {text}}}')
 
     def rebase(self, base, at_base):
-        """A segment's opening lines at ``base``: turn the values so far into
-        ``at_base`` (removals first, then the values that differ)."""
+        """A segment's opening lines at ``base``: the values so far become ``at_base``."""
         for name in [name for name in self.values if at_base.get(name) is None]:
             self.line(base, *name, None)
         for name, text in at_base.items():
@@ -136,8 +114,7 @@ class _Sidecar:
 
 
 def _split_at(track, base):
-    """A blackboard track's changes as ``(at_base, later)``: the values as of
-    ``base`` by ``(board, key)``, and the changes after it in order."""
+    """A track's changes as ``(at_base, later)``: the values as of ``base``, and the changes after it."""
     at_base, later = {}, []
     for t, board, key, text in track.changes():
         if t <= base:
@@ -148,13 +125,8 @@ def _split_at(track, base):
 
 
 def export_blackboard(run, tree_id):
-    """One tree run's blackboard history as ``.bb.jsonl`` bytes: a header line,
-    then one line per change at its offset from the run's retained start.
-
-    Each segment opens with the lines that turn the previous values (none, for
-    the first) into its values at its retained start, so the file stands alone
-    after eviction and across restarts.
-    """
+    """One tree run's blackboard history as ``.bb.jsonl`` bytes; each segment
+    opens with its values at its retained start, so the file stands alone."""
     first = run[0].t_start
     sidecar = _Sidecar(first, tree_id)
     for segment in run:
@@ -170,19 +142,8 @@ def export_blackboard(run, tree_id):
 
 
 def load_btlog(log, layout, sidecar=None):
-    """A ``Recording`` of one parsed file (``read_btlog``), as the gateway
-    would have recorded it: one ended segment from ``first_timestamp``,
-    replayed from all-IDLE as Groot2 starts a file, ending (with its head) at
-    the last record or the last sidecar sample, whichever is later.
-
-    ``layout`` is the file's ``TreeLayout`` (``parse_layout`` of its XML),
-    the segment's layout. ``sidecar`` is the ``.bb.jsonl`` text
-    (``export_blackboard``), or None. Its lines become blackboard samples
-    holding every board in the layout's ``blackboard_names``, so a board with
-    no lines (no keys of its own) still shows, empty, as it does live. The
-    first sample is at the first line, or at the sidecar's start when it has
-    none.
-    """
+    """A ``Recording`` of one parsed file (``read_btlog``) and its optional
+    ``.bb.jsonl`` text, as the gateway would have recorded it."""
     recording = Recording()
     segment = recording.begin_segment(layout, log.first_timestamp, bytes(layout.size))
     recording.append([(log.first_timestamp + offset, uid, status)
@@ -202,25 +163,22 @@ def _load_blackboard(recording, text, boards):
 
 
 def first_blackboard(sidecar, boards):
-    """The ``.bb.jsonl`` text's first sample ``{board: {key: value}}``: every
-    board in ``boards`` (a board with no lines is there, empty) and the keys
-    of the first lines. Every key the recording held then has a line, a null
-    one too, so it stands in for the robot's first dump (``parse_layout``).
-    A sidecar with no lines recorded no blackboard: ``{}``, which says nothing."""
+    """The ``.bb.jsonl`` text's first sample ``{board: {key: value}}``, which
+    stands in for the robot's first dump (``parse_layout``); ``{}`` when the
+    sidecar has no lines."""
     _first, lines = _read_sidecar(sidecar)
     return next(_samples(lines, boards))[1] if lines else {}
 
 
 def _read_sidecar(text):
-    """``(first_timestamp, lines)`` of a ``.bb.jsonl`` text, each line parsed."""
+    """``(first_timestamp, lines)`` of a ``.bb.jsonl`` text."""
     header, *lines = [json.loads(line) for line in text.splitlines() if line.strip()]
     return header["first_timestamp"], lines
 
 
 def _samples(lines, boards):
-    """``(offset, {board: {key: value}})`` per time the sidecar ``lines``
-    name, in order: the values as of then (one dict, updated in place), every
-    board in ``boards`` among them. One empty sample at 0 without lines."""
+    """``(offset, values)`` per time the sidecar ``lines`` name; ``values``
+    is one dict, updated in place. One empty sample at 0 without lines."""
     by_time = collections.defaultdict(list)
     for line in lines:
         by_time[line["t"]].append(line)

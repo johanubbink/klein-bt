@@ -1,13 +1,6 @@
-/* inspector.css — the inspector, then the icon button every view uses. After
-   find.css in the cascade (index.html). */
-/* ------------------------------------------------------------------ */
-/* Inspector — the selected node (inspector.js; rules §3, rows 1, 13)   */
-/* ------------------------------------------------------------------ */
-/* --inspector-width wide (which the camera keeps clear), a full-height
-   column from the top strip (--insp-top) down to the bar, whatever it shows;
-   the header stays put and the body under it scrolls; sections divided by
-   --rule, no boxes. Its left edge is the grip (splits.js; its pill in
-   bar.css), so nothing clips the panel's box: the body keeps its own. */
+/* inspector.css — the inspector, then the icon button every view uses. Its
+   left edge is the grip (splits.js), so nothing clips the panel's box: the
+   body keeps its own. */
 body { --insp-top: 40px; }
 #inspector {
     position: absolute;
@@ -49,11 +42,7 @@ body { --insp-top: 40px; }
     font-size: var(--fs-2);
     font-weight: 600;
 }
-/* The inspector's header grows to fit its name, the buttons at the top
-   right, centred on the name's first line; the name wraps (after a "_",
-   "/" or "::", inside a word only when the word alone is too wide). After
-   it, faint: a node's #uid; under it a key's board (its full path in the
-   tooltip). */
+/* The header grows to fit its name, which wraps. */
 #inspector > .panel-header {
     height: auto;
     min-height: var(--bar);
@@ -61,15 +50,13 @@ body { --insp-top: 40px; }
     padding-top: var(--sp-1);
     padding-bottom: var(--sp-1);
 }
-/* The 14 px mark centred on the buttons' row (--ctl high), as the name's
-   first line is. */
+/* The 14 px mark centred on the buttons' row, as the name's first line is. */
 #insp-cap { display: flex; flex: none; padding-top: calc((var(--ctl) - 14px) / 2); }
 #insp-cap:empty { display: none; }
 #insp-title { flex: 1; min-width: 0; padding: var(--sp-1) 0; line-height: 16px; overflow-wrap: break-word; }
 #insp-sub { font-size: var(--fs-1); font-weight: 400; color: var(--text-faint); }
 #insp-sub.insp-mono { margin-left: var(--sp-1); font-family: var(--font-mono); white-space: nowrap; }
 #inspector[data-kind="key"] #insp-sub { display: block; }
-/* A node's Solo and Hide; a key has neither. */
 #inspector[data-kind="key"] :is(#insp-solo, #insp-hide) { display: none; }
 #insp-body { flex: 1; min-height: 0; overflow-y: auto; }
 #inspector section {
@@ -80,11 +67,9 @@ body { --insp-top: 40px; }
     border-bottom: 1px solid var(--rule);
 }
 #inspector section:last-child { border-bottom: 0; }
-/* The path wraps between names (at the spaces round each "/"), inside one
-   only when it alone is too wide: "anywhere", as each name is a button, an
-   inline-block, as wide as its longest word under "break-word". */
+/* "anywhere", not "break-word": each name is an inline-block button, which
+   "break-word" would size to its longest word. */
 #insp-path { font-size: var(--fs-1); color: var(--text-muted); overflow-wrap: anywhere; }
-/* A link button: a path's ancestor or a port's {key}. */
 #insp-path button, .insp-key {
     padding: 0;
     border: 0;
@@ -103,9 +88,7 @@ body { --insp-top: 40px; }
 }
 .insp-slash { color: var(--text-faint); }
 #insp-type { color: var(--text-faint); font-family: var(--font-mono); font-size: var(--fs-1); }
-/* The activity strip (lanes.js's markup) over the shared window, ‹ › at
-   its ends (the panel's own, round the section's markup, which is laid out
-   as if they held it), the cursor in the accent; the facts under it. */
+/* ‹ › are the panel's own, round the section's markup (display: contents). */
 #inspector [data-section="activity"] {
     display: grid;
     grid-template: "prev strip next" auto "facts facts facts" auto / auto 1fr auto;
@@ -132,7 +115,6 @@ body { --insp-top: 40px; }
 .ln-strip { position: absolute; left: 0; top: 0; }
 .ln-area { fill: var(--density); }
 .ln-spark { fill: none; stroke: var(--density-line); stroke-width: 1.5px; }
-/* An enum or a string: one neutral shade per value. */
 .ln-seg.v0 { fill: color-mix(in srgb, var(--text-faint) 14%, transparent); }
 .ln-seg.v1 { fill: color-mix(in srgb, var(--text-faint) 26%, transparent); }
 .ln-seg.v2 { fill: color-mix(in srgb, var(--text-faint) 38%, transparent); }
@@ -146,9 +128,6 @@ body { --insp-top: 40px; }
 #insp-lead { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #insp-counts { display: inline-flex; align-items: center; gap: 3px; flex: none; font-variant-numeric: tabular-nums; }
 .insp-count-gap { width: var(--sp-1); }
-/* The ports, Inputs then Outputs: each on two mono lines, its name faint
-   with its {key} a button that selects the key, then its value in full,
-   wrapping, never cut (a literal muted, "(not shown)" faint). */
 .insp-ports { display: flex; flex-direction: column; gap: 6px; }
 .insp-ports + .insp-label { margin-top: var(--sp-1); }
 .insp-port { display: flex; flex-direction: column; min-width: 0; font-family: var(--font-mono); }
@@ -157,10 +136,6 @@ body { --insp-top: 40px; }
 .insp-port-value { overflow-wrap: anywhere; }
 .insp-port-value.insp-literal { color: var(--text-muted); }
 .insp-port-value.insp-unset { color: var(--text-faint); }
-/* A key: its name and value mono, the value's fields a grid of label
-   and text, the board muted (the full path in its tooltip); its writers and readers
-   each a button with the node's status mark, glyph and name, the name
-   wrapping in full, the marks on its first line. */
 #insp-name.insp-mono { font-family: var(--font-mono); }
 #insp-value { font-family: var(--font-mono); overflow-wrap: anywhere; }
 #insp-value.insp-unset { color: var(--text-faint); }
@@ -201,8 +176,7 @@ body { --insp-top: 40px; }
 [data-section="links"] button:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
 .insp-none { color: var(--text-faint); }
 
-/* An icon button (rules §3, row 1): 24 × 24, a 16 px icon, no border. Every
-   view's; it keeps its place in the cascade here, after the rules for the
+/* An icon button (rules §3): its place in the cascade matters, after the
    buttons above the bar and before the bar's own. */
 .icon-button {
     width: var(--ctl);

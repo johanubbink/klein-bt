@@ -1,10 +1,6 @@
-// cardtext.js — the text on the canvas's cards (tree.js): how wide a
-// string is in the card's own font (measureText), and a search's matches
-// painted on the cards (paintMatches, docs/ui-rules.md §3): a card that
-// doesn't match, and the edge into it, at 35 %; a matching card's matched
-// characters underlined (those its truncated label still shows); a folded
-// card hiding matches keeps full strength and underlines its +N
-// (data-hits on its fold toggle).
+// cardtext.js — the text on the canvas's cards (tree.js): string widths in
+// the card's own font, and a search's matches painted on the cards
+// (docs/ui-rules.md §3).
 
 import * as KleinView from "./view.js";
 
@@ -28,9 +24,7 @@ function prefixWidths(name) {
     return widths;
 }
 
-// A 2 px accent bar under each run of matched characters (positions in
-// the name, ascending, all shown by its label), as one path. The name's
-// prefix widths are measured once per card (d._widths).
+// One path; the prefix widths are measured once per card (d._widths).
 function underlines(d, pos) {
     if (!pos.length) return "";
     const widths = d._widths || (d._widths = prefixWidths(d.data.name));
@@ -45,10 +39,7 @@ function underlines(d, pos) {
     return path;
 }
 
-// The search's hits (uid -> the matched positions in its name, or null
-// without a query) on these cards (d3's g.node, pills included) and edges
-// (path.link) of the tree `tree` (its layout). A card repaints only when
-// what it shows changed (`_hitKey`, on the element).
+// A card repaints only when what it shows changed (`_hitKey`, on the element).
 function paintMatches(cards, links, tree, hits) {
     const below = hits ? KleinView.matchesBelow(tree, hits.keys()) : null;
     links.classed("dim", d => Boolean(hits) && !hits.has(d.target.data.uid));
@@ -65,15 +56,10 @@ function paintMatches(cards, links, tree, hits) {
     });
 }
 
-// Whether a card is a folded card or a pill that hides matches (`below`,
-// KleinView.matchesBelow's ids, or null without a query): its count is
-// underlined.
 function hidesMatches(d, below) {
     return Boolean(below && (d._children || d.data.pill) && below.has(d.data.id));
 }
 
-// A card's matched characters (positions in its name), those its label
-// shows, underlined.
 function underlineName(card, d, own) {
     const shown = own.filter((p) => p < (d.truncated ? d.label.length - 1 : d.data.name.length));
     card.select(".hit-u").attr("d", underlines(d, shown) || null)

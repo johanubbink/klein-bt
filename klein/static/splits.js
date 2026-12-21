@@ -1,49 +1,19 @@
 // splits.js — the dashboard's splitters, each a pane (ui.js): its size in a
 // custom property on <html> that the stylesheets lay the page out by, and
-// remembered per browser.
-//
-// The sidebar, the Tree view's side panel right of the rail and above the
-// bar (--sidebar-width, "klein.sidebar"): dragged to size on its right
-// edge, folded to nothing and back by the rail's Blackboard icon and B
-// (rules §6.5), the Blackboard panel's header button and a double-click on
-// its edge (sidebarOpen says which way). The banner stack's centre and the
-// past's edge follow it in CSS alone (--side); the camera reads
-// sidebarWidth().
-//
-// The inspector, on the right in both views, one width for both
-// (--inspector-width, "klein.inspector"): dragged to size on its left
-// edge, a double-click on it sets it back to its default. The zoom buttons
-// and the tree map follow it in CSS alone; the camera reads the token
-// (inspector.js width()), the strip repaints when its box resizes.
-//
-// The Timeline view's two (docs/ui-rules.md §3, "Splitter"): the Log | map
-// edge (drag; a double-click splits the top in half) and the top | Timeline
-// edge (drag; a double-click folds the top to its 32 px strip, the Log's
-// header, which hides the map and the docked inspector and keeps the
-// selection; again, or a drag, opens it), in --split-side and --split-top,
-// clamped by KleinView.splitSize (pure) ("klein.split.side",
-// "klein.split.top"). What sits in them follows by itself: the Log and the
-// tree map repaint when their boxes resize.
+// remembered per browser: the sidebar, the inspector, and the Timeline
+// view's two (docs/ui-rules.md §3, "Splitter").
 
 import { blurOnClick, pane } from "./ui.js";
 import { icon } from "./icons.js";
 import { splitSize, SPLITS } from "./view.js";
 
-// app.js: the sidebar or the inspector resized (the canvas changed width
-// with it, so a render follows), and folded or unfolded by `delta` px.
 let hooks = { resized() {}, folded() {} };
 
-// The rail's width (--rail), left of everything.
 const RAIL = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--rail"));
 
-// ------------------------------------------------------------------ //
-// The sidebar
-// ------------------------------------------------------------------ //
 const SIDEBAR_DEFAULT = 320;                // px
-const SIDEBAR_MIN = 200;                    // px; at most half the window
+const SIDEBAR_MIN = 200;                    // px
 
-// The Blackboard panel's header button folds it too (folded, the button
-// is gone with the panel, so only its "Collapse" label is ever seen).
 const sidebarEl = document.getElementById("sidebar");
 const collapseButton = document.getElementById("bb-collapse");
 collapseButton.innerHTML = icon("panelLeft");
@@ -58,22 +28,17 @@ const sidebar = pane({
     onResize: () => hooks.resized(),
     onFold: (before) => hooks.folded(sidebar.shown() - before),
 });
-// A mouse click on any of its buttons, disclosures or choices lets go of
-// the focus, so the keys work at once.
+// A click lets go of the focus, so the keys work at once.
 blurOnClick(sidebarEl);
 
-// How much of the viewport's left edge the rail and the sidebar cover. The
-// canvas spans the whole window, so this is what keeps the tree out from
-// under them.
+// The canvas spans the whole window, so this keeps the tree out from under
+// the rail and the sidebar.
 function sidebarWidth() {
     return RAIL + sidebar.shown();
 }
 
-// ------------------------------------------------------------------ //
-// The inspector
-// ------------------------------------------------------------------ //
 const INSPECTOR_DEFAULT = 300;              // px
-const INSPECTOR_MIN = 260;                  // px; at most 560 px and 40 % of the window
+const INSPECTOR_MIN = 260;                  // px
 const INSPECTOR_MAX = 560;
 
 // Left is wider. The Log | map splitter's limit depends on it (below).
@@ -89,9 +54,6 @@ const inspector = pane({
     double: () => inspector.resize(INSPECTOR_DEFAULT),
 });
 
-// ------------------------------------------------------------------ //
-// The Timeline view's splitters
-// ------------------------------------------------------------------ //
 const FOLDED = 33;                  // px: the folded top, its 32 px strip and its border
 
 const view = document.getElementById("timeline-view");
@@ -128,7 +90,6 @@ function debug() {
     return { side: side.shown(), top: top.shown(), folded: top.collapsed() };
 }
 
-// app.js gives its hooks (above).
 function connect(h) {
     hooks = { ...hooks, ...h };
 }

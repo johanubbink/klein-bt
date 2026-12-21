@@ -1,31 +1,21 @@
-// search.js — what a query finds: klein's own fuzzy matcher (fuzzy), the
-// query's words and its one prefix (parse), the Tree view's ranked results,
-// nodes then keys (searchAll), and the Timeline view's filter on node and
-// subtree names (nameFilter). The search field (find.js) shows them; the
-// Timeline's rows and the Log's (recording.js) filter with nameFilter, so
-// one query means one thing in both views.
+// search.js — what a query finds: klein's own fuzzy matcher. The Timeline's
+// rows and the Log filter with nameFilter, so one query means one thing in
+// both views.
 // Pure: no DOM.
 // See docs/ui-rules.md §6.
 
-// A match is a subsequence of the text (fzy's model, no library): each
-// matched character earns a bonus at the text's start, after a separator
-// or on a camelCase hump, a run of consecutive ones earns more, and a gap
-// costs a little, as does a late start. Smart case: a query with an upper
-// case letter matches case for case, else case is ignored. A match scoring
-// below CUTOFF per typed character is no match (junk such as "suc" in
-// "Sequence"); a text equal to the query scores 2 per character.
+// fzy's scoring model, no library. Smart case: a query with an upper case
+// letter matches case for case. Below CUTOFF per typed character is junk
+// such as "suc" in "Sequence".
 const SEPARATOR = /[\s_\-:/{}=.>]/;
 const NONE = -1e9;
 const GAP = -0.02;
 const LEAD = -0.005;
 const RUN = 1.0;
 const CUTOFF = 0.3;
-// A node found by its type (registration ID) rather than its name ranks
-// below the same match on a name, and underlines nothing.
+// A match on a node's type (registration ID) ranks below one on its name.
 const TYPE_WEIGHT = 0.85;
 
-// The bonus for matching text[j]: at the start, after a separator, on a
-// lower-to-upper hump.
 function bonusAt(text, j) {
     if (j === 0) return 0.9;
     const p = text[j - 1], c = text[j];
@@ -34,7 +24,6 @@ function bonusAt(text, j) {
     return 0;
 }
 
-// Whether every character of q occurs in s, in order.
 function isSubsequence(q, s) {
     let k = 0;
     for (let j = 0; j < s.length && k < q.length; j++) if (s[j] === q[k]) k++;
@@ -60,8 +49,7 @@ function tables(q, s, text) {
     return { d, m };
 }
 
-// The matched positions of the best score, walked back from the end; a
-// character matched as part of a run pulls in the one before it.
+// A character matched as part of a run pulls in the one before it.
 function backtrack({ d, m }, n, len) {
     const pos = new Array(n);
     let must = false;
@@ -74,8 +62,6 @@ function backtrack({ d, m }, n, len) {
     return pos;
 }
 
-// One term against a text: {score, pos} (pos: the matched indices into
-// text, ascending), or null for no match.
 function fuzzy(query, text) {
     const n = query.length;
     if (!n || n > text.length) return null;
@@ -87,8 +73,8 @@ function fuzzy(query, text) {
     return score < CUTOFF * n ? null : { score, pos: backtrack(t, n, s.length) };
 }
 
-// text in lower case, one UTF-16 unit for one, so positions stay the
-// text's (a unit whose lower case is longer stays as it is).
+// One UTF-16 unit for one, so positions stay the text's (a unit whose lower
+// case is longer stays as it is).
 function lower(text) {
     const s = text.toLowerCase();
     if (s.length === text.length) return s;
@@ -98,9 +84,7 @@ function lower(text) {
     }).join("");
 }
 
-// A query's words: its terms, each matched on its own, and the status of
-// its one prefix, is:<status> (any case, a status's first letters:
-// "is:fail"), or null.
+// The prefix is:<status> takes a status's first letters, any case: "is:fail".
 function parse(query) {
     const terms = [];
     let status = null;
@@ -112,8 +96,6 @@ function parse(query) {
     return { terms, status };
 }
 
-// Every term against a text: the scores summed and the positions merged,
-// or null when a term misses.
 function matchTerms(terms, text) {
     let score = 0;
     const pos = new Set();
@@ -126,8 +108,6 @@ function matchTerms(terms, text) {
     return { score, pos: [...pos].sort((a, b) => a - b) };
 }
 
-// A node against the terms: by its name, else (scaled down, nothing
-// underlined) by its type.
 function matchNode(terms, node) {
     if (!terms.length) return { score: 0, pos: [] };
     const found = matchTerms(terms, node.name);
@@ -136,19 +116,13 @@ function matchNode(terms, node) {
     return byType && { score: byType.score * TYPE_WEIGHT, pos: [] };
 }
 
-// Whether a node's status at the cursor ({status, from}: "was X" counts as
-// X) starts with the prefix's.
+// "was X" counts as X.
 function hasStatus(entry, status) {
     const now = entry?.status || "IDLE";
     return now.startsWith(status) || Boolean(entry?.from?.startsWith(status));
 }
 
-// The Tree view's results for a query: {nodes, keys, total}. nodes, of
-// [{uid, name, type}] in tree order, ranked by score (ties in tree order),
-// each {uid, score, pos}; keys, of [{board, key}], ranked the same way,
-// each {board, key, score, pos} (none with a status prefix: a key has no
-// status). state, {uid: {status, from}}, is what the cursor shows. An
-// empty query finds nothing.
+// The Tree view's results; a status prefix finds no keys: a key has no status.
 function searchAll(nodes, keys, query, state = {}) {
     const { terms, status } = parse(query);
     const out = { nodes: [], keys: [], total: 0 };
@@ -173,11 +147,8 @@ function searchAll(nodes, keys, query, state = {}) {
     return out;
 }
 
-// The Timeline view's filter for a query: (name, subtree) => whether a
-// node whose name, or whose subtree's name, matches every term is kept;
-// null when the query has no term (nothing is filtered). A status prefix
-// filters nothing here: a row list that changed with the cursor would move
-// under the reader.
+// The Timeline view's filter. A status prefix filters nothing here: a row
+// list that changed with the cursor would move under the reader.
 function nameFilter(query) {
     const { terms } = parse(query);
     if (!terms.length) return null;

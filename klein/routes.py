@@ -1,23 +1,7 @@
 """klein.routes — the plain-HTTP side of the gateway's one port.
 
-The gateway serves the dashboard and its WebSocket from one ``websockets``
-server (docs/architecture.md, "Browser side: one port"). Before any
-WebSocket handshake, websockets hands each request to ``Routes.handle``,
-which answers it over HTTP, or lets ``/ws`` upgrade:
-
-* the dashboard: every .html, .css and .js file under ``static/`` at its
-  path there (``/app.js``, ``/css/styles.css``; ``/`` is ``/index.html``),
-  read into memory once at startup;
-* while recording, the recorded tree runs as downloads: ``/log/runs``,
-  ``/log.btlog?run=N``, ``/log.bb.jsonl?run=N``, and all of them in one
-  ``/log.zip`` (the Save button);
-* ``/ping``, which answers ``klein <build>``: the dashboard asks it before it
-  reconnects its WebSocket, and reloads instead when the build isn't the one
-  its page was served with (see ``static/connection.js``, ``reconnectWhenUp``);
-* with ``--debug``, ``/debug/state``: a read-only dump for the test harness.
-
-Everything else is a 404. The recording and the dump are read through the
-providers the gateway passes in, so the tests serve a bare ``Recording``.
+``Routes.handle`` answers each request before any WebSocket handshake, or
+lets ``/ws`` upgrade. See docs/architecture.md, "Browser side: one port".
 """
 
 import asyncio
@@ -38,12 +22,10 @@ from websockets.http11 import Response
 from .btlog import export_blackboard, export_run
 from .recording import snapshot_run
 
-STATIC_DIR = Path(__file__).resolve().parent / "static"    # the dashboard's files
+STATIC_DIR = Path(__file__).resolve().parent / "static"
 
-# Static files served over HTTP at their path under static/ ("/" is
-# "/index.html"): every file there with one of these types, so a new script
-# needs no list. Only those files are answered, so no path leaves static/. The
-# dashboard can't render without the page, D3 and app.js.
+# Every file under static/ with one of these types is served, so a new script
+# needs no list; only those are answered, so no path leaves static/.
 CONTENT_TYPES = {
     ".html": "text/html; charset=utf-8",
     ".css": "text/css; charset=utf-8",
@@ -51,12 +33,10 @@ CONTENT_TYPES = {
 }
 RENDER_CRITICAL = ("index.html", "d3.v7.min.js", "app.js")
 INDEX_FALLBACK = b"<!doctype html><h1>klein: index.html missing from package</h1>"
-# index.html's placeholder for the build id, which load() fills in.
 BUILD_META = b'<meta name="klein-build" content="">'
 _TEXT = "text/plain; charset=utf-8"
 
-# The recording's downloads (docs/architecture.md, "Browser side: one port"):
-# a run's files by suffix (None: all of them in one zip) and their types.
+# A run's download suffixes; None is all of them in one zip.
 _LOG_SUFFIXES = (".btlog", ".bb.jsonl")
 _LOG_TYPES = {".btlog": "application/octet-stream", ".bb.jsonl": "application/x-ndjson",
               None: "application/zip"}
@@ -82,12 +62,9 @@ def _host_name(host_header):
 
 
 def known_host(headers, names):
-    """Whether the request's ``Host`` is a name klein answers to: localhost,
-    an IP address, or one of ``names`` (the ``--host`` value and this
-    machine's own names). This stops DNS rebinding, where a site points its
-    own domain at 127.0.0.1 so the browser treats klein as that site and
-    lets it read every answer (the Origin check below can't tell, since
-    Origin and Host then carry the same name). No ``Host`` isn't a browser."""
+    """Whether the request's ``Host`` is localhost, an IP address or one of
+    ``names``. Stops DNS rebinding (a site's domain pointed at 127.0.0.1),
+    which the Origin check can't see: Origin and Host then match."""
     host = headers.get("Host")
     if host is None:
         return True
@@ -102,12 +79,9 @@ def known_host(headers, names):
 
 
 def same_origin(headers):
-    """Whether a ``/ws`` upgrade comes from the dashboard's own page. A
-    browser sends ``Origin`` with every WebSocket, and any page may open one
-    to any host, so without this check a site in another tab could read the
-    robot's telemetry from ``localhost``. The origin must name the host and
-    port the request was sent to. No ``Origin`` is a client that isn't a
-    browser (a script, the tests), which no web page can impersonate."""
+    """Whether a ``/ws`` upgrade comes from the dashboard's own page: any
+    page may open a WebSocket to localhost. No ``Origin`` is not a browser,
+    which no web page can impersonate."""
     origin = headers.get("Origin")
     if origin is None:
         return True
@@ -118,8 +92,7 @@ def same_origin(headers):
 
 
 def http_response(status, body, content_type, attachment=None):
-    """A whole HTTP response, never cached. ``attachment`` is a filename: the
-    browser saves the body under it."""
+    """A whole HTTP response, never cached. ``attachment`` is a filename to save under."""
     headers = Headers()
     headers["Content-Type"] = content_type
     headers["Content-Length"] = str(len(body))
@@ -132,13 +105,9 @@ def http_response(status, body, content_type, attachment=None):
 def run_entries(runs):
     """The ``GET /log/runs`` entry of each tree run (``Recording.runs()``).
 
-    Run indices count from the oldest retained run, so they shift when
-    eviction drops one. ``blackboard`` is False when the run has no
-    blackboard sample (a file opened without its sidecar): its
-    ``/log.bb.jsonl`` is then a 404, not a header-only sidecar that would
-    reopen as empty boards. Two runs of one tree that start in the same
-    second get ``_2``, ``_3``… after the time, so every name (and the zip's
-    entries) stays unique.
+    Run indices shift when eviction drops a run. Without a blackboard sample
+    the run's ``.bb.jsonl`` 404s rather than reopen as empty boards. Runs
+    starting in the same second get ``_2``, ``_3``… so zip entries stay unique.
     """
     entries = []
     used = set()
@@ -159,9 +128,7 @@ def run_entries(runs):
 
 
 def _log_files(run, entry, suffixes=_LOG_SUFFIXES):
-    """Run ``run``'s downloads among ``suffixes``, ``{suffix: (filename,
-    bytes)}``: its ``.btlog`` and, when it has a blackboard, its
-    ``.bb.jsonl`` under the same stem."""
+    """Run ``run``'s downloads among ``suffixes``, ``{suffix: (filename, bytes)}``."""
     stem = entry["filename"].removesuffix(".btlog")
     files = {}
     if ".btlog" in suffixes:
@@ -173,8 +140,7 @@ def _log_files(run, entry, suffixes=_LOG_SUFFIXES):
 
 async def _download(runs, suffix, name=None):
     """Export ``runs`` (``[(run, entry)]``, snapshots) in a worker thread:
-    the one run's ``suffix`` file, or with ``suffix`` None every run's files
-    as one deflated ``.zip`` named ``name``."""
+    the one run's ``suffix`` file, or with ``suffix`` None a ``.zip`` of all."""
     def build():
         if suffix is not None:
             (run, entry), = runs
@@ -190,11 +156,8 @@ async def _download(runs, suffix, name=None):
 
 
 def _log_response(recording, path, query):
-    """``GET /log/runs``, ``/log.zip``, ``/log.btlog?run=N`` and
-    ``/log.bb.jsonl?run=N``. Each request reads the runs once and snapshots
-    them in one go (no await), so eviction can't change them halfway
-    through; a download returns a coroutine (``_download``) that exports the
-    snapshots off the event loop."""
+    """The ``/log`` routes. The runs are snapshotted with no await, so
+    eviction can't change them halfway through an export."""
     runs = recording.runs()
     entries = run_entries(runs)
     if path == "/log/runs":
@@ -208,15 +171,14 @@ def _log_response(recording, path, query):
         return http_response(404, b"no such run", _TEXT)
     run, entry = runs[int(index)], entries[int(index)]
     suffix = path.removeprefix("/log")
-    if suffix == ".bb.jsonl" and not entry["blackboard"]:  # e.g. a file opened without one
+    if suffix == ".bb.jsonl" and not entry["blackboard"]:
         return http_response(404, b"no blackboard in this run", _TEXT)
     return _download([(snapshot_run(run), entry)], suffix)
 
 
 def build_id(static):
-    """12 hex digits of a sha256 over the static files (``{path: (body,
-    type)}``), names and bytes in sorted order: the same files give the same
-    id wherever they are."""
+    """A hash of the static files' names and bytes: the same files give the
+    same id wherever they are."""
     digest = hashlib.sha256()
     for path, (body, _) in sorted(static.items()):
         digest.update(f"{path}\0{len(body)}\0".encode())
@@ -227,29 +189,24 @@ def build_id(static):
 class Routes:
     """Answers the one port's HTTP requests.
 
-    ``recording()`` returns the ``Recording`` to serve downloads of, or None
-    (``--record-buffer 0``: the ``/log`` routes 404); it is asked on every
-    request, since opening a file replaces the gateway's. ``debug_state()``
-    returns the ``/debug/state`` dump; None (no ``--debug``) makes it a 404.
+    ``recording()`` is asked on every request, since opening a file replaces
+    the gateway's; None makes the ``/log`` routes 404.
     """
 
     def __init__(self, static_dir, recording=lambda: None, debug_state=None, names=()):
         self.static_dir = Path(static_dir)
-        self._names = {name.lower() for name in names}   # Host names besides localhost/IPs
+        self._names = {name.lower() for name in names}
         self._recording = recording
         self._debug_state = debug_state
-        self._static = {}                   # request path -> (body, content type), by load()
-        self.build = ""                     # the dashboard's files' hash, by load()
+        self._static = {}                   # request path -> (body, content type)
+        self.build = ""
 
     def load(self):
         """Read the static files into memory once, keyed by URL path.
 
-        A missing ``index.html`` falls back to a stub page; any other missing
-        file just means its route 404s (and, for D3 or app.js, that the
-        dashboard can't render). ``build`` names the files: a hash of their
-        names and bytes, filled into index.html's ``klein-build`` meta and
-        answered by ``/ping``, so an open page knows when klein serves another
-        dashboard (the version can't tell: an editable install keeps it).
+        ``build`` goes into index.html and ``/ping`` so an open page knows when
+        klein serves another dashboard (the version can't tell: an editable
+        install keeps it).
         """
         try:
             files = sorted(f for f in self.static_dir.rglob("*") if f.suffix in CONTENT_TYPES)
@@ -260,7 +217,7 @@ class Routes:
                 self._static[f"/{f.relative_to(self.static_dir).as_posix()}"] = (
                     f.read_bytes(), CONTENT_TYPES[f.suffix])
             except OSError:
-                pass                        # unreadable: its route 404s
+                pass
         self.build = build_id(self._static)
         if "/index.html" in self._static:
             body, kind = self._static["/index.html"]
@@ -274,12 +231,9 @@ class Routes:
         self._static.setdefault("/index.html", (INDEX_FALLBACK, CONTENT_TYPES[".html"]))
 
     def handle(self, target, headers=None):
-        """The answer to ``GET target`` (a path, with any query): a
-        ``Response``, an awaitable of one (a download, which exports off the
-        event loop), or None for ``/ws``, which websockets then upgrades to a
-        WebSocket. A 403 when the request's ``headers`` name a host klein
-        isn't, or (``/ws``) come from another site's page. The server always
-        passes ``headers``; the tests leave them out to ask for a path alone."""
+        """The answer to ``GET target``: a ``Response``, an awaitable of one
+        (a download), or None for ``/ws`` to upgrade. The tests leave out
+        ``headers`` to ask for a path alone."""
         url = urlsplit(target)
         path = url.path
         if headers is not None and not known_host(headers, self._names):

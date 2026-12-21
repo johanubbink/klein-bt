@@ -45,9 +45,8 @@ def _port_available(host, port):
 
 def _bindable(family, kind, address):
     probe = socket.socket(family, kind)
-    # Match the asyncio server's bind semantics (SO_REUSEADDR): reject a port
-    # only when a live listener holds it, not when harmless TIME_WAIT sockets
-    # linger from a just-closed session (which would block an immediate restart).
+    # SO_REUSEADDR, like the asyncio server: TIME_WAIT sockets from a
+    # just-closed session must not block a restart.
     probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     try:
         probe.bind(address)
@@ -96,7 +95,7 @@ def main_cli():
 
     recording = None
     if args.open_log is None and args.record_buffer:
-        # Size caps are Recording's defaults: 200 MiB in all, 64 MiB of it blackboard.
+        # Size caps are Recording's defaults.
         recording = Recording(keep_us=args.record_buffer)
     gateway = KleinGateway(args.robot_host, args.robot_port, args.port,
                            recording=recording, debug=args.debug, host=args.host)
@@ -127,8 +126,7 @@ def main_cli():
     print()
 
     try:
-        # The browser is opened from inside run(), once the server is listening,
-        # so it never races ahead of the socket being ready.
+        # run() opens the browser once the server is listening.
         asyncio.run(gateway.run(open_browser=not args.no_browser))
     except KeyboardInterrupt:
         print("\n[klein] shutting down.")

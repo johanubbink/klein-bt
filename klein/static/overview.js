@@ -1,26 +1,8 @@
 // overview.js — the overview strips (docs/ui-rules.md §7.8): create(el,
 // {zoomed}) makes one in el. The bar's, the long strip, shows the whole
-// recording while it is at most 8 windows long (always an opened file's),
-// else 8 windows of it that the box sweeps as a minimap's does
-// (KleinWindow.longStrip); its box is the Timeline's window (in the
-// Timeline view, the brush), and under it, on hover, a thin scrollbar for
-// the whole recording (scrollbar.js). The zoomed-in one, across
-// the Tree view above the bar, shows that window itself, with elapsed-time
-// ticks under it and, in the past and a file, the cursor flag among them
-// (the cursor's time; KleinView.flagPlace). Both draw the same things (rules
-// §2: red pins are their only colour): the transitions' density as a grey
-// line over a quiet fill, red failure pins (KleinRecording.failures; the
-// one the cursor is on emphasised), a neutral numbered tab where each tree
-// run after the first starts, hatched gaps (offline, the time since last
-// seen too: both strips then run on to now, the window shifted with them),
-// the dashed start mark where the recording starts (when that is inside),
-// and the cursor in the accent. A press puts the cursor there and a drag
-// scrubs, the strips held still; a press on a pin selects its failing node
-// and goes there; on the bar's box a drag pans the window; the wheel pans
-// the window and Ctrl+wheel zooms it. The hover tooltip states the stretch
-// under the pointer: its time, transitions and failures; the long strip's
-// adds the recording's length. The window is KleinWindow's
-// (window.js).
+// recording or a minimap's sweep of it (KleinWindow.longStrip), its box the
+// Timeline's window; the zoomed-in one, above the bar in the Tree view,
+// shows that window itself. Red failure pins are their only colour (rules §2).
 
 import * as R from "./recording.js";
 import * as C from "./cursor.js";
@@ -76,7 +58,7 @@ function create(el, { zoomed = false } = {}) {
     const tip = el.querySelector(".ov-tip");
     const scrollbar = zoomed ? null : KleinScrollbar.create(el, tip);
 
-    let rec = null;                 // what update() was last given
+    let rec = null;
     let pos = null;
     let ctx = { mode: "offline", offline: 0, fails: [], at: -1 };
     let hooks = { seek() {}, failure() {} };
@@ -93,7 +75,6 @@ function create(el, { zoomed = false } = {}) {
         paint();
     }).observe(strip);
 
-    // False when part was last drawn for this key (nothing to redraw).
     function changed(part, key) {
         key = key.join(" ");
         if (painted.get(part) === key) return false;
@@ -101,19 +82,15 @@ function create(el, { zoomed = false } = {}) {
         return true;
     }
 
-    // The window as the strips show it: KleinWindow's, shifted on to now
-    // offline (by ctx.offline). [t0, t1], or null without a recording.
+    // KleinWindow's window, shifted on to now offline (by ctx.offline).
     function range() {
         const win = rec && W.get();
         return win ? [win.t0 + ctx.offline, win.t1 + ctx.offline] : null;
     }
 
-    // Where this strip lies, or null with nothing to show: the window (the
-    // zoomed-in strip's whole range, the bar's box), and the strip's range
-    // [r0, r1] at k px per µs (the bar's: KleinWindow.longStrip, fits while
-    // it shows the whole recording); the recording's ends (tMin, head) and
-    // now (end: the head, or offline past it), the cursor's time (at) and,
-    // the bar's, its scrollbar: the whole recording from a at kb px per µs.
+    // Where this strip lies, or null: the window, the strip's range [r0, r1]
+    // at k px per µs, the recording's ends (tMin, head), now (end, offline
+    // past the head), the cursor's time (at) and the scrollbar's scale (bar).
     function layout() {
         const win = range();
         if (!win) return null;
@@ -125,13 +102,9 @@ function create(el, { zoomed = false } = {}) {
                  at: C.shownTime(pos, rec), bar: { a: rec.tMin, kb: width / Math.max(1, end - rec.tMin) } };
     }
 
-    // The density: kept transitions per column over [a, b] (the kept part
-    // of the strip), as an area with its line. The columns lie on a grid of
-    // whole µs, a nice width about COLUMN px wide, so a column keeps its
-    // count as the strip scrolls. Heights are log-scaled: the zoomed-in
-    // strip against the busiest column of everything kept
-    // (KleinRecording.busiestColumn), so they hold still as it scrolls; the
-    // bar's, which shows it all, against its own busiest.
+    // Columns lie on a grid of whole µs, so a column keeps its count as the
+    // strip scrolls. Heights are log-scaled: the zoomed-in strip's against the
+    // busiest column of everything kept, so they hold still as it scrolls.
     function paintDensity(s) {
         const a = Math.max(s.r0, s.tMin), b = Math.min(s.r1, s.head);
         const d = niceStep(COLUMN / s.k);
@@ -156,16 +129,12 @@ function create(el, { zoomed = false } = {}) {
             .curve(d3.curveBasis)(points));
     }
 
-    // The marks over [r0, r1]: gaps (and offline, the time since last seen),
-    // the tree-run tabs and the failure pins; redrawn only when one of them,
-    // the scale or the failure the cursor is on changes.
     function paintMarks(s) {
         const runs = R.treeRuns(rec);
         if (!changed("marks", [s.r0, s.r1, width, rec.gaps.length, s.end, s.tMin, runs.map((r) => r[0]).join(","),
                                ctx.fails.length, ctx.fails[0]?.seq, ctx.at])) return;
         const x = (t) => (t - s.r0) * s.k;
         const out = [];
-        // Where the recording starts, inside the strip: a dashed mark.
         if (x(s.tMin) >= 1 && x(s.tMin) <= width) {
             out.push(`<i class="ov-start" data-mark="start" style="left:${px(x(s.tMin))}"></i>`);
         }
@@ -198,8 +167,6 @@ function create(el, { zoomed = false } = {}) {
         marks.innerHTML = out.join("");
     }
 
-    // The zoomed-in strip's ticks: elapsed from the session's start (none
-    // before it), a nice step at least TICK_GAP px apart.
     function paintTicks(s) {
         const step = niceStep(TICK_GAP / s.k);
         const base = rec.tOrigin;
@@ -215,9 +182,6 @@ function create(el, { zoomed = false } = {}) {
         ticks.innerHTML = out.join("");
     }
 
-    // The cursor flag among the ticks, in the past and a file, while the
-    // cursor is on the strip: its time from the session's start, the wall
-    // clock its tooltip (rules §7.3).
     function paintCursorFlag(s) {
         const X = (s.at - s.r0) * s.k;
         const on = (ctx.mode === "past" || ctx.mode === "file") && X >= 0 && X <= width;
@@ -225,8 +189,6 @@ function create(el, { zoomed = false } = {}) {
                   (w) => V.flagPlace(X, w, width));
     }
 
-    // The bar's box: the window, cut to the strip (a window longer than
-    // the recording covers all of it).
     function boxPlace(s) {
         const l = clamp((s.win[0] - s.r0) * s.k, 0, width), r = clamp((s.win[1] - s.r0) * s.k, 0, width);
         return { x: l, w: Math.max(2, r - l) };
@@ -246,7 +208,7 @@ function create(el, { zoomed = false } = {}) {
     }
 
     function paint() {
-        if (zoomed && KleinViews.view() !== "tree") return;     // shown in the Tree view only
+        if (zoomed && KleinViews.view() !== "tree") return;
         const s = shown = layout();
         el.toggleAttribute("data-empty", !s);
         if (!s) {
@@ -271,13 +233,8 @@ function create(el, { zoomed = false } = {}) {
         setStyle(line, "left", px(clamp(x(s.at), 0, width)));
     }
 
-    // What the dashboard shows, from app.js's render(), after
-    // KleinWindow.sync: the recording (null without one), the cursor's
-    // position and {mode, offline, fails, at}: the bar's mode
-    // (KleinView.frame's), offline the time since the robot
-    // was last seen (µs; else 0), the failures (KleinRecording.failures) and
-    // the index of the one the cursor is on (KleinView.failureAt, -1 for
-    // none).
+    // From app.js's render(), after KleinWindow.sync. `context`: {mode,
+    // offline (µs since the robot was last seen), fails, at (-1 for none)}.
     function update(recording, position, context) {
         rec = recording || null;
         pos = rec ? position : null;
@@ -285,9 +242,6 @@ function create(el, { zoomed = false } = {}) {
         paint();
     }
 
-    // ---------------------------------------------------------------- //
-    // The tooltip
-    // ---------------------------------------------------------------- //
     let tipTimer = null;
     let tipReady = false;               // the delay has passed while over the strip
 
@@ -298,8 +252,6 @@ function create(el, { zoomed = false } = {}) {
             tip.hidden = true;
             return;
         }
-        // The stretch stated: a 50th of the bar's strip, a 25th of the
-        // zoomed-in one.
         const words = KleinWords.stripTip(rec, s, s.r0 + (event.clientX - r.left) / s.k, {
             fails: ctx.fails, stretch: (s.r1 - s.r0) / (zoomed ? 25 : 50), reach: PIN_REACH / s.k,
         });
@@ -327,11 +279,7 @@ function create(el, { zoomed = false } = {}) {
         tip.hidden = true;
     }
 
-    // ---------------------------------------------------------------- //
-    // Presses, drags and the wheel
-    // ---------------------------------------------------------------- //
-    // The failure whose pin is within reach of x (px from the strip's
-    // left), the nearest, or null.
+    // `x`: px from the strip's left.
     function pinAt(s, x) {
         let best = null, dist = PIN_REACH + 1;
         for (const f of ctx.fails) {
@@ -345,16 +293,13 @@ function create(el, { zoomed = false } = {}) {
         hooks.seek(C.pauseAt(rec, t));
     }
 
-    // A click without a drag: a pin goes to its failure, else the cursor
-    // goes there.
     function click(s, x) {
         const pin = pinAt(s, x);
         if (pin) hooks.failure(pin);
         else seekTime(s.r0 + x / s.k);
     }
 
-    // A drag on the bar's box: the window moves with the box under the
-    // pointer: at the strip's scale while it fits, else at the minimap's.
+    // At the strip's scale while it fits, else at the minimap's.
     function panBox(s, event) {
         let panned = false;
         const x0 = event.clientX, t1 = W.get().t1, span = s.win[1] - s.win[0];
@@ -370,10 +315,8 @@ function create(el, { zoomed = false } = {}) {
         };
     }
 
-    // A press anywhere else: the cursor goes there and a drag scrubs, the
-    // window and the long strip held still until the release (the bar's
-    // then brings the window to the cursor). A press on a pin waits:
-    // released there, it goes to the failure.
+    // The window and the long strip hold still until the release; a press
+    // on a pin waits, and released there goes to the failure.
     function scrub(s, event, x) {
         const pin = pinAt(s, x);
         let moved = false;
@@ -418,8 +361,6 @@ function create(el, { zoomed = false } = {}) {
     el.addEventListener("pointermove", hover);
     el.addEventListener("pointerleave", leave);
 
-    // The wheel pans the window, as the Timeline's sideways wheel does;
-    // Ctrl+wheel zooms it around the time under the pointer.
     el.addEventListener("wheel", (event) => {
         const s = layout();
         if (!s) return;
@@ -433,15 +374,8 @@ function create(el, { zoomed = false } = {}) {
         }
     }, { passive: false });
 
-    // A moved window moves the box, or the whole zoomed-in strip, at once.
     W.onMove(paint);
 
-    // For the tests: where the strip lies on screen and in time (t0, t1;
-    // tMin, tMax the recording's ends, end now; fits: it shows the whole
-    // recording), the window it shows (win) and, the bar's, its box (px from
-    // the strip's left) and its scrollbar (sb: the span it covers, its
-    // thumb's place or null, its tick's), and the failure the cursor is on
-    // (at).
     function debug() {
         const s = shown;
         if (!s) return null;
@@ -453,8 +387,6 @@ function create(el, { zoomed = false } = {}) {
         };
     }
 
-    // app.js's hooks: seek(clock) moves the shared cursor, failure(f) goes
-    // to a failure and selects its node.
     function connect(h) {
         hooks = { ...hooks, ...h };
     }

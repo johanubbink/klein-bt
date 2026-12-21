@@ -1,21 +1,14 @@
 // replay.js — a recorded stream of klein's frames, played back as a source of
-// frames in place of the WebSocket (connection.js picks one; the demo's page
-// names the stream, scripts/make_demo.py). play() fetches the file, then
-// hands the sink each frame at its recorded time, as a connection does:
-// opened() first, then message(json) and records(buffer). At the stream's
-// end it starts over as a restarted klein would: opened() again, and the
-// `rec` frame naming a new session, so the dashboard drops the old copy and
-// its cursor goes live. parse (the file, as klein/streaming.py's
-// encode_stream writes it) and due (the frames whose time has come) are
-// pure: no DOM, no timer.
-// See docs/architecture.md, "Browser side: one port".
+// frames in place of the WebSocket (the demo, scripts/make_demo.py). At the
+// stream's end it starts over as a restarted klein would: opened() again and
+// a `rec` frame naming a new session, so the dashboard drops the old copy.
 
 const MAGIC = "klein-stream 1\n";
-const TICK_MS = 50;             // how often the frames due are handed over
+const TICK_MS = 50;
 
-// A stream file's frames in order, [{t, data}]: t in ms since the dashboard
-// connected, data a text frame's JSON parsed or a binary frame's
-// ArrayBuffer. Throws on a file that isn't a stream, or is cut short.
+// The file as klein/streaming.py's encode_stream writes it, as [{t, data}]:
+// t in ms since the dashboard connected. Throws on a file that isn't a
+// stream, or is cut short.
 function parse(buffer) {
     const bytes = new Uint8Array(buffer);
     const view = new DataView(buffer);
@@ -34,17 +27,15 @@ function parse(buffer) {
     return frames;
 }
 
-// The index past the last of `frames` due by `t` ms, from index `from` on.
+// The index past the last frame due by `t` ms.
 function due(frames, from, t) {
     let i = from;
     while (i < frames.length && frames[i].t <= t) i++;
     return i;
 }
 
-// Play the stream at `url` into `sink` ({opened(), records(buffer),
-// message(json)}), looping; a stream that ends when it starts (a backfill
-// alone) plays once. A file that can't be fetched or read plays nothing:
-// the page keeps waiting.
+// Loops; a stream that ends when it starts (a backfill alone) plays once.
+// A file that can't be fetched or read plays nothing: the page keeps waiting.
 async function play(url, sink) {
     const file = await (await fetch(url)).arrayBuffer();
     let frames = parse(file);

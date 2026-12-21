@@ -3,20 +3,16 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <!-- The build klein serves, filled in by klein/routes.py: app.js reloads
-         the page when a restarted klein names another one. -->
+    <!-- Filled in by klein/routes.py; connection.js reloads the page when a
+         restarted klein names another build. -->
     <meta name="klein-build" content="">
-    <!-- Empty under klein-bt. The demo's page names a recorded stream here
-         (scripts/make_demo.py), which is played in place of the WebSocket. -->
+    <!-- The demo's page names a recorded stream here (scripts/make_demo.py). -->
     <meta name="klein-stream" content="">
     <title>klein — BT viewer</title>
     <!-- No icon: an empty one, so the browser asks for no /favicon.ico. -->
     <link rel="icon" href="data:,">
-    <!-- The reader's theme, before the first paint (so no flash of the other
-         one): localStorage "klein.theme" "light" (Crisp) or "dark" (Dim) as
-         <html data-theme>. Auto, anything else, or storage that throws leaves
-         it off, and styles.css follows the system's prefers-color-scheme.
-         The settings popover (rail.js) changes it later. -->
+    <!-- The theme before the first paint, so no flash of the other one;
+         settings.js does the same later. -->
     <script>
         try {
             const theme = localStorage.getItem("klein.theme");
@@ -26,8 +22,7 @@
     <!-- D3 v7 is vendored locally so the dashboard works on air-gapped robot networks.
          Every path is relative: the page also works under a sub-path (the demo's). -->
     <script src="d3.v7.min.js"></script>
-    <!-- The stylesheets, in cascade order: the tokens and the page's base,
-         then the components by area; motion.css (reduced motion) is last. -->
+    <!-- In cascade order; motion.css (reduced motion) last. -->
     <link rel="stylesheet" href="css/styles.css">
     <link rel="stylesheet" href="css/rail.css">
     <link rel="stylesheet" href="css/blackboard.css">
@@ -40,12 +35,7 @@
 </head>
 <body>
 
-    <!-- The rail (rail.js): the two views at the top, then after a rule
-         the Blackboard panel's toggle (pressed while it is open; disabled
-         in the Timeline view); at the bottom the
-         recorder (recorder.js: its mark and Save, one fixed-height stack in
-         every mode), then the key sheet and the settings, each a click
-         popover. -->
+    <!-- The rail (rail.js). -->
     <nav id="rail" aria-label="Views">
         <button id="rail-tree" class="icon-button" type="button" data-view="tree"
                 aria-label="Tree" title="Tree 1" aria-pressed="true"></button>
@@ -67,10 +57,7 @@
                 aria-expanded="false"></button>
     </nav>
 
-    <!-- The Tree view's side panel, right of the rail: the Blackboard
-         panel (blackboard.js). Width and collapse in splits.js (the sidebar):
-         the rail's Blackboard icon, B, or the header's button, folds it
-         to 0 px. -->
+    <!-- The Tree view's side panel (blackboard.js; splits.js sizes it). -->
     <aside id="sidebar" aria-label="Blackboard">
         <div id="sidebar-handle" role="separator" aria-orientation="vertical"
              aria-label="Resize the panel" title="Drag to resize · double-click to collapse"></div>
@@ -87,12 +74,8 @@
         </div>
     </aside>
 
-    <!-- The Timeline view (body[data-view=timeline]), over the canvas right
-         of the rail and above the bar (splits.js): on top the Log (log.js)
-         left and the tree map (treemap.js) right, the inspector docked at
-         the map pane's right edge under the search field; under them the
-         Timeline (timeline.js) across the whole width. Two splitters:
-         Log | map, and top | Timeline. -->
+    <!-- The Timeline view: the Log and the tree map on top, the Timeline
+         under them (splits.js). -->
     <main id="timeline-view" aria-label="Timeline">
         <div id="tl-top">
             <!-- Only the rows in the window exist (log.js); #log-rows is as
@@ -119,9 +102,7 @@
         </div>
         <div id="split-top" class="split" role="separator" aria-orientation="horizontal"
              aria-label="Resize the Timeline" title="Drag to resize · double-click to fold"></div>
-        <!-- Filled by timeline.js: the axis stays at the top beside the
-             empty corner, then a section per subtree, each header sticking
-             while its section scrolls under it. -->
+        <!-- Filled by timeline.js. -->
         <div id="tl-panel">
             <div class="tl-head">
                 <div id="tl-corner"></div>
@@ -142,18 +123,10 @@
         </div>
     </main>
 
-    <!-- The zoomed-in strip (overview.js), the Tree view's only: the
-         Timeline's window, across the whole width right of the rail, above
-         the bar; the Blackboard panel and the inspector end above it. -->
+    <!-- The zoomed-in strip (overview.js), the Tree view's only. -->
     <div id="zoomed" aria-label="Window"></div>
 
-    <!-- The bar (bar.js; docs/ui-rules.md §7.8), one row right of the
-         rail in both views: the transport (oldest, previous failure,
-         previous transition, play, next transition, next failure; the
-         failure buttons off with no failure that way), the live box (the
-         mode, and the way back to live or a file's end), − 30 s + (the
-         window's length, typed or stepped) and the long strip
-         (overview.js) to the right edge, its scrollbar under it. -->
+    <!-- The bar (bar.js; docs/ui-rules.md §7.8). -->
     <footer id="bar" aria-label="Transport">
         <div id="transport" class="boxed" role="group" aria-label="Playback">
             <button id="tr-oldest" class="icon-button" type="button" aria-label="Oldest"></button>
@@ -181,20 +154,11 @@
         <div id="overview" aria-label="Recording"></div>
     </footer>
 
-    <!-- Filled by showBanner() in app.js; aria-live sits on the stack so every
-         banner inserted into it is announced. Centred right of the side
-         panel (--side). -->
+    <!-- aria-live on the stack, so every banner inserted into it is
+         announced (banners.js). -->
     <div id="banner-stack" role="status" aria-live="polite"></div>
 
-    <!-- The inspector (inspector.js): the selected node or key, on the
-         right below the top strip, down to the bar (in the Timeline view
-         down to the Timeline, and hidden while its top is folded); open only
-         while something is selected (data-kind); its left edge resizes it
-         (splits.js). Its header: the status
-         mark, the name (wrapping), the uid after it (a key: its board under
-         it), Solo and Hide, the other view's button and ✕. Under it the
-         body, which scrolls: one section per entry of sections.js's table
-         for the subject's kind. -->
+    <!-- The inspector (inspector.js), open only while something is selected. -->
     <aside id="inspector" aria-label="Inspector" hidden>
         <div id="insp-handle" role="separator" aria-orientation="vertical"
              aria-label="Resize the inspector" title="Drag to resize · double-click to reset"></div>
@@ -213,12 +177,7 @@
         <div id="insp-body"></div>
     </aside>
 
-    <!-- The search field (find.js), top right in both views and never
-         moved: Search in the Tree view, with its ranked list under it while
-         focused; Filter in the Timeline view (the Timeline's and the Log's
-         rows), over the map pane's top right corner. -->
-    <!-- The views strip (focusbar.js), in the search field's band, top
-         left in both views: All, the saved views, a rule, Save. -->
+    <!-- The views strip (focusbar.js), then the search field (find.js). -->
     <div id="focusbar" role="toolbar" aria-label="Views" hidden></div>
 
     <div id="find" role="search">
@@ -236,15 +195,11 @@
     </div>
 
     <svg id="canvas"></svg>
-    <!-- Until a tree is drawn: one muted line over the canvas (app.js). -->
+    <!-- Until a tree is drawn (connection.js). -->
     <p id="canvas-waiting" hidden></p>
-    <!-- While the cursor is in the past (body[data-mode=past]): an accent
-         edge round the view shown, right of the side panel (--side); in the
-         Timeline view round all its panes. -->
+    <!-- An accent edge round the view shown while the cursor is in the past. -->
     <div id="past-edge" aria-hidden="true"></div>
-    <!-- The canvas's zoom (camera.js; docs/ui-rules.md §3 row 4), the Tree
-         view's only: one boxed group in its bottom-right corner, above the
-         zoomed-in strip and left of the inspector while it is open. -->
+    <!-- The canvas's zoom (camera.js; docs/ui-rules.md §3 row 4). -->
     <div id="zoom-buttons" class="boxed" role="group" aria-label="Zoom" data-part="zoom">
         <button class="icon-button" type="button" data-part="zoom-out"
                 aria-label="Zoom out" title="Zoom out Ctrl+wheel"></button>
@@ -254,8 +209,7 @@
                 aria-label="Zoom in" title="Zoom in Ctrl+wheel"></button>
     </div>
 
-    <!-- The dashboard is ES modules, with no build step: app.js imports the
-         rest. They use the global d3 the classic script above defines. -->
+    <!-- ES modules, no build step; they use the global d3 above. -->
     <script type="module" src="app.js"></script>
 </body>
 </html>

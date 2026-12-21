@@ -1,15 +1,9 @@
 // cursor.js — the shared cursor: which moment of a recording the dashboard shows.
 //
-// A clock is plain data, one of
-//   {mode: "live"}                                  pinned to the head
-//   {mode: "paused", seg, seq[, t]}                 at one seq of one segment
-//   {mode: "playing", seg, seq, startMs[, t]}       at 1x from (seg, seq) since startMs
-// and cursorPos turns it into the position to paint, {seg, seq, t, live, mode}
-// (mode: "live" once a playing clock reaches the head). Live,
-// scrubbing and playing differ only in the clock. The optional t is a time
-// between seq's record and the next one (the Timeline's playhead dropped
-// between transitions); without it the time is that of seq's record. Pure: no
-// DOM, no d3.
+// Live, scrubbing and playing differ only in the clock, plain data that
+// cursorPos turns into the position to paint. A clock's optional t is a time
+// between seq's record and the next (the playhead dropped between
+// transitions). Pure: no DOM, no d3.
 
 import * as R from "./recording.js";
 
@@ -46,8 +40,8 @@ function headTime(recording) {
     return shownTime(headPos(recording), recording);
 }
 
-// (segment, seq) clamped to what is retained: an evicted segment's position
-// moves to the oldest retained one, an evicted seq to its segment's start.
+// An evicted segment moves to the oldest retained one, an evicted seq to its
+// segment's start.
 function retained(recording, segId, seq) {
     const seg = recording.segment(segId);
     if (!seg) {
@@ -57,7 +51,6 @@ function retained(recording, segId, seq) {
     return [seg, Math.min(Math.max(seq, seg.startSeq), seg.headSeq)];
 }
 
-// The position a clock shows at wall time nowMs, or null with nothing recorded.
 function cursorPos(clock, nowMs, recording) {
     if (!recording || recording.segments.length === 0) return null;
     if (clock.mode === "live") return headPos(recording);
@@ -71,7 +64,6 @@ function cursorPos(clock, nowMs, recording) {
     if (clock.mode === "paused") {
         return { seg: from.id, seq: fromSeq, t: start, live: false, mode: "paused" };
     }
-    // Playing at 1x: robot time moves with wall time; at the head it is live.
     const t = start + Math.floor((nowMs - clock.startMs) * 1000);    // whole µs, as recorded
     if (recording.head !== null && t >= recording.head) return headPos(recording);
     let i = recording.segments.indexOf(from);
@@ -82,9 +74,8 @@ function cursorPos(clock, nowMs, recording) {
     return { seg: seg.id, seq, t, live: false, mode: "playing" };
 }
 
-// True when eviction has dropped the moment a clock shows: a paused clock's
-// record, or the time a playing one has reached. cursorPos then shows the
-// oldest kept moment instead; app.js pauses there and says so.
+// Whether eviction dropped the moment a clock shows; cursorPos then shows the
+// oldest kept moment, and app.js pauses there and says so.
 function evicted(clock, nowMs, recording) {
     if (clock.mode === "live" || !recording || recording.segments.length === 0) return false;
     if (clock.mode === "paused") {
@@ -95,8 +86,8 @@ function evicted(clock, nowMs, recording) {
     return !pos.live && pos.t < recording.segment(pos.seg).tStart;
 }
 
-// A paused clock at robot time t (whole µs, clamped to what is kept): in the
-// segment holding t, just after the last transition at or before it.
+// A paused clock at robot time t (µs), just after the last transition at or
+// before it.
 function pauseAt(recording, t) {
     t = Math.min(Math.max(Math.round(t), recording.tMin), headTime(recording));
     let seg = recording.segments[0];
@@ -105,11 +96,8 @@ function pauseAt(recording, t) {
     return pause(seg.id, R.seqAtTime(seg, t), t);
 }
 
-// [ and ]: the paused clocks at a selection's previous and next change
-// from pos in its segment, each null with no change that way; both null
-// without a selection or a position. A node's change is a record
-// (KleinRecording.nodeChanges), a key's a blackboard sample
-// (KleinRecording.keyChange, from the time shown).
+// [ and ]: the paused clocks at a selection's previous and next change in
+// pos's segment. A node changes at a record, a key at a blackboard sample.
 function changeSteps(recording, sel, pos) {
     if (!sel || !pos) return [null, null];
     const seg = recording.segment(pos.seg);

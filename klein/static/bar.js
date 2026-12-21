@@ -1,22 +1,8 @@
 // bar.js — the bottom bar (docs/ui-rules.md §7.8), one row: the transport
-// (oldest, previous failure, previous, play/pause, next, next failure; a
-// failure button off with no failure that way, its tooltip naming the one
-// it goes to: "Previous failure, 2 of 3 Shift+←"), the live box and
-// − 30 s +; the overview strip after them is overview.js's. No clock:
-// the cursor flag says the time (overview.js, timeline.js).
-// The live box (§7.10) is one control in one place, the mode and the way
-// out of it: `● Live`, Go live in the past, `● End` at a file's end and Go
-// to end elsewhere in it, Offline (the time since last seen its
-// tooltip). − 30 s + is the window's length (KleinWindow): − and + step
-// its ladder, and the length can be typed (KleinWindow.parseSpan; Enter applies, Esc cancels). It
-// also has the cursor keys' actions, each doing what its
-// button does (app.js's key listener runs them), and makes the shared
-// cursor's moves from the bar: a step to the Log's previous or next row as
-// filtered, from either view (the stepRow hook: KleinLog.step), the
-// previous or next failure (Shift+arrows, a pin's click: goToFailure), play
-// and pause, Home, back to live, and a Log row's click (goTo).
-// app.js calls KleinBar.update on every render and connects its hooks
-// (KleinBar.connect).
+// (oldest, previous failure, previous, play/pause, next, next failure), the
+// live box (§7.10: the mode and the way out of it) and − 30 s +, the
+// window's length. It makes the shared cursor's moves from the bar and runs
+// the cursor keys' actions. No clock: the cursor flag says the time.
 
 import * as C from "./cursor.js";
 import * as F from "./format.js";
@@ -25,22 +11,15 @@ import * as KleinView from "./view.js";
 import * as KleinIcons from "./icons.js";
 import { blurOnClick, setText, setAttr } from "./ui.js";
 
-// app.js: move the shared cursor, select a failure's node, the Log's row
-// one up or down from a position (KleinLog.step: the row, null at either
-// end, false with no Log), and whether the Log follows live
-// (KleinLog.setFollow).
+// app.js: stepRow is KleinLog.step (the row, null at either end, false with
+// no Log); follow is KleinLog.setFollow.
 let hooks = { seek() {}, selectFailing() {}, stepRow: () => false, follow() {} };
-let rec = null;                     // the recording last shown
+let rec = null;
 let pos = null;                     // the position last shown, or moved to here since
-let shown = { mode: "offline", detail: "", offline: 0, fails: [] };   // update()'s context
+let shown = { mode: "offline", detail: "", offline: 0, fails: [] };
 
-// What the dashboard shows, from app.js's render(): the recording (null
-// without one), the cursor's position (KleinCursor.cursorPos), the bar's
-// mode (KleinView.frame's) and {detail, offline, fails, at}: the
-// connection in words (the live box's tooltip), how long klein or the
-// robot has been away (µs; the offline tooltip, which app.js repaints once
-// a second), the failures (KleinRecording.failures) and the index of the one
-// the cursor is on (KleinView.failureAt, -1 for none).
+// From app.js's render(). `context`: {detail (the connection in words),
+// offline (µs away), fails, at (-1 for none)}.
 function update(recording, position, mode, context) {
     rec = recording || null;
     pos = rec ? position : null;
@@ -48,11 +27,8 @@ function update(recording, position, mode, context) {
     paintBar();
 }
 
-// ------------------------------------------------------------------ //
-// The shared cursor's moves
-// ------------------------------------------------------------------ //
-// Move the shared cursor. The position is set here too, so a second key
-// press before the next frame acts from there.
+// The position is set here too, so a second key press before the next frame
+// acts from there.
 function setClock(clock) {
     pos = C.cursorPos(clock, performance.now(), rec);
     hooks.seek(clock);
@@ -69,31 +45,23 @@ function goLive() {
     setClock(C.live());
 }
 
-// A failure (KleinRecording.failures): paused just after its root's
-// record, its node selected. Shift+arrows and a pin's click.
 function goToFailure(f) {
     hooks.follow(false);
     setClock(C.pause(f.segId, f.seq));
     hooks.selectFailing(f);
 }
 
-// Shift+← (dir -1) or Shift+→ (1): the previous or next failure from the
-// cursor (KleinView.failureStep). False when there is none that way.
 function stepFailure(dir) {
     const f = KleinView.failureStep(shown.fails, pos, dir);
     if (f) goToFailure(f);
     return Boolean(f);
 }
 
-// Home: paused at the oldest kept moment.
 function goOldest() {
     hooks.follow(false);
     setClock(C.pauseAt(rec, rec.tMin));
 }
 
-// One row up (-1) or down (+1) the Log as filtered (the stepRow hook), whichever
-// view is shown: the step buttons and ←/→. At either end the cursor stays
-// put. False when the key does nothing here.
 function stepRow(dir) {
     if (!pos) return false;
     const row = hooks.stepRow(pos, dir);
@@ -101,9 +69,6 @@ function stepRow(dir) {
     return row !== false;
 }
 
-// ------------------------------------------------------------------ //
-// The bar
-// ------------------------------------------------------------------ //
 const bar = document.getElementById("bar");
 const oldestButton = document.getElementById("tr-oldest");
 const prevButton = document.getElementById("tr-prev");
@@ -128,8 +93,7 @@ longerButton.innerHTML = KleinIcons.icon("plus");
 failPrev.innerHTML = KleinIcons.icon("pinPrev");
 failNext.innerHTML = KleinIcons.icon("pinNext");
 
-// The live box's states: its mark (a mode mark before the word) or icon
-// (after it, on the two that act) and its word.
+// A mark goes before the word; an icon, on the two that act, after it.
 const LIVE = {
     live: { mark: "dot", word: "Live" },
     end: { mark: "dot", word: "End" },
@@ -161,8 +125,6 @@ function paintBar() {
     painted = { pos, t: pos ? C.shownTime(pos, rec) : null };
 }
 
-// A failure button: off with no failure that way (dir -1 previous, 1
-// next), else its tooltip counts the one it goes to.
 const FAILURE_TITLE = { [-1]: ["Previous failure", "Shift+←"], 1: ["Next failure", "Shift+→"] };
 function paintFailure(button, dir) {
     const { fails } = shown;
@@ -181,7 +143,7 @@ function paintPlay(playing) {
     setAttr(playButton, "title", playing ? "Pause Space" : "Play Space");
 }
 
-// The live box's state for the mode: a file is at its end while live.
+// A file is at its end while live.
 function liveState() {
     const { mode } = shown;
     if (mode === "past") return "go-live";
@@ -189,13 +151,10 @@ function liveState() {
     return mode === "offline" ? "offline" : "live";
 }
 
-// Whether the live box acts: Go live, Go to end.
 function liveActs(state) {
     return state === "go-live" || state === "go-end";
 }
 
-// Its tooltip: the connection in words; offline the time since last seen
-// first; on the two that act, where the cursor is and the key.
 function liveTitle(state) {
     const { detail, offline } = shown;
     if (liveActs(state)) return `${pos.mode === "playing" ? "Playing" : "Paused"} · End`;
@@ -217,8 +176,7 @@ function paintLive() {
     setAttr(liveBox, "title", liveTitle(state));
 }
 
-// − 30 s +: the window's length, hidden (its slot kept) without one; left
-// alone while it is being typed.
+// Hidden without a window (its slot kept); left alone while being typed.
 function paintSpan() {
     const w = W.get();
     spanGroup.toggleAttribute("data-empty", !w);
@@ -226,9 +184,7 @@ function paintSpan() {
     if (document.activeElement !== spanInput && spanInput.value !== text) spanInput.value = text;
 }
 
-// Pause at the moment shown (live: the head's seq at the time last painted,
-// so nothing jumps), or play from it. False when there is nothing to play:
-// no recording, or an opened file's end.
+// Live, it pauses at the head's seq at the time last painted, so nothing jumps.
 function togglePlay() {
     if (!pos || atFileEnd()) return false;
     if (pos.mode === "live") {
@@ -251,10 +207,8 @@ liveBox.addEventListener("click", () => {
 shorterButton.addEventListener("click", () => W.step(-1));
 longerButton.addEventListener("click", () => W.step(1));
 W.onMove(paintSpan);
-// The typed length: the field selects all on focus (and on the click that
-// focused it); Enter applies what it names, anything else puts the old
-// length back; Esc cancels. Both leave the field, so the keys work at once,
-// and Esc stops here, before the dashboard's Esc chain.
+// Enter applies the typed length (leaving otherwise puts the old one back);
+// Esc cancels and stops here, before the dashboard's Esc chain.
 let selectOnUp = false;
 spanInput.addEventListener("focus", () => {
     spanInput.select();
@@ -278,18 +232,12 @@ spanInput.addEventListener("keydown", (event) => {
 spanInput.addEventListener("blur", paintSpan);
 failPrev.addEventListener("click", () => stepFailure(-1));
 failNext.addEventListener("click", () => stepFailure(1));
-// A mouse click on any of the bar's buttons lets go of the focus, so the
-// keys work at once.
+// A mouse click lets go of the focus, so the keys work at once.
 blurOnClick(bar);
 paintBar();                         // greyed until there is a recording
 
-// ------------------------------------------------------------------ //
-// The keys' actions
-// ------------------------------------------------------------------ //
-// Named in keys.js, run by app.js's one key listener. Each does what its
-// button does and says whether it acted: one with nothing to do here (no
-// recording, → or ↓ from live, End while live) is left to the browser.
-// Esc's last step is `live`.
+// Each action says whether it acted: one with nothing to do here is left to
+// the browser. Esc's last step is `live`.
 const actions = {
     stepBack: () => stepRow(-1),
     stepForward: () => stepRow(1),
@@ -300,13 +248,11 @@ const actions = {
     live: () => Boolean(pos) && !pos.live && acted(goLive),
 };
 
-// fn(), a move that always acts.
 function acted(fn) {
     fn();
     return true;
 }
 
-// app.js gives its hooks (above).
 function connect(h) {
     hooks = { ...hooks, ...h };
 }

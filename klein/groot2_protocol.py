@@ -1,9 +1,7 @@
 """klein.groot2_protocol — the Groot2 publisher wire protocol.
 
-Single source of truth for the constants BehaviorTree.CPP defines in
-``groot2_protocol.h`` / ``basic_types.h``. Both the gateway (which *decodes*
-robot replies) and the test ``mock_robot`` (which *encodes* them) import from
-here, so the encode and decode halves can never drift out of sync.
+BehaviorTree.CPP's ``groot2_protocol.h`` / ``basic_types.h`` constants, shared
+by the gateway (decode) and the mock (encode) so the two can't drift apart.
 """
 
 import math
@@ -12,49 +10,40 @@ from enum import IntEnum
 
 import msgpack
 
-# --------------------------------------------------------------------------- #
-# Request framing
-# --------------------------------------------------------------------------- #
-PROTOCOL_ID = 2                 # groot2_protocol.h :: kProtocolID
-REQ_FULLTREE = ord("T")         # RequestType::FULLTREE — returns the tree XML
-REQ_STATUS = ord("S")           # RequestType::STATUS   — returns the status buffer
-REQ_BLACKBOARD = ord("B")       # RequestType::BLACKBOARD — returns msgpack {bb: {key: value}}
-REQ_TOGGLE_RECORDING = ord("r") # RequestType::TOGGLE_RECORDING — frame 1 is "start" or "stop"
-REQ_GET_TRANSITIONS = ord("t")  # RequestType::GET_TRANSITIONS — drains the transition buffer
+# groot2_protocol.h :: kProtocolID and RequestType.
+PROTOCOL_ID = 2
+REQ_FULLTREE = ord("T")
+REQ_STATUS = ord("S")
+REQ_BLACKBOARD = ord("B")
+REQ_TOGGLE_RECORDING = ord("r") # frame 1 is "start" or "stop"
+REQ_GET_TRANSITIONS = ord("t")  # drains the transition buffer
 
 RECORDING_START = "start"
 RECORDING_STOP = "stop"
 
-# Request header, little-endian: protocol_id (u8) | request_type (u8) | unique_id (u32)
 HEADER_FORMAT = "<BBI"
-REQUEST_HEADER_SIZE = struct.calcsize(HEADER_FORMAT)         # 6
+REQUEST_HEADER_SIZE = struct.calcsize(HEADER_FORMAT)
 
-# Reply header (groot2_protocol.h :: ReplyHeader): the request's 6-byte header
-# echoed back, then the tree UUID as 16 raw bytes — SerializeHeader() memcpys
-# the array in, so it is not a hex string and must not be decoded as one.
-TREE_UUID_OFFSET = REQUEST_HEADER_SIZE                       # 6
+# ReplyHeader: the request header echoed, then the tree UUID as 16 raw bytes
+# (SerializeHeader() memcpys the array: not a hex string).
+TREE_UUID_OFFSET = REQUEST_HEADER_SIZE
 TREE_UUID_SIZE = 16
-REPLY_HEADER_SIZE = REQUEST_HEADER_SIZE + TREE_UUID_SIZE     # 22
+REPLY_HEADER_SIZE = REQUEST_HEADER_SIZE + TREE_UUID_SIZE
 
-# Status buffer: consecutive fixed records, node_uid (u16) | status_int (u8)
 STATUS_RECORD_FORMAT = "<HB"
-STATUS_RECORD_SIZE = struct.calcsize(STATUS_RECORD_FORMAT)   # 3
+STATUS_RECORD_SIZE = struct.calcsize(STATUS_RECORD_FORMAT)
 
-# Transition record (groot2_publisher.cpp :: GET_TRANSITIONS), little-endian:
-# timestamp_usec (u48, since recording started) | node_uid (u16) | status (u8).
-# struct has no 48-bit type, so the timestamp is packed by hand.
+# groot2_publisher.cpp :: GET_TRANSITIONS: a u48 timestamp (µs since recording
+# started), packed by hand as struct has no 48-bit type, then uid and status.
 TRANSITION_TIMESTAMP_SIZE = 6
 TRANSITION_TAIL_FORMAT = "<HB"
-TRANSITION_RECORD_SIZE = TRANSITION_TIMESTAMP_SIZE + struct.calcsize(TRANSITION_TAIL_FORMAT)  # 9
+TRANSITION_RECORD_SIZE = TRANSITION_TIMESTAMP_SIZE + struct.calcsize(TRANSITION_TAIL_FORMAT)
 
-# The publisher keeps at most this many unread transitions and silently drops
-# the oldest beyond it (groot2_publisher.cpp :: callback).
+# Beyond this many unread transitions the publisher silently drops the oldest
+# (groot2_publisher.cpp :: callback).
 TRANSITION_BUFFER_MAX = 1000
 
 
-# --------------------------------------------------------------------------- #
-# Node status
-# --------------------------------------------------------------------------- #
 class NodeStatus(IntEnum):
     """NodeStatus values from basic_types.h."""
     IDLE = 0
@@ -64,22 +53,15 @@ class NodeStatus(IntEnum):
     SKIPPED = 4
 
 
-# The publisher encodes "just became IDLE, previously X" as (IDLE_TRANSITION + X),
-# so any status int >= IDLE_TRANSITION means the node is now IDLE, having just
-# transitioned from status (int - IDLE_TRANSITION).
+# A STATUS record of IDLE_TRANSITION + X means "just became IDLE, was X".
 IDLE_TRANSITION = 10
 
 _STATUS_NAMES = {int(s): s.name for s in NodeStatus}
 
 
 def decode_status(value):
-    """Decode a raw NodeStatus int into ``(status_name, transitioned_from)``.
-
-    * A live status decodes to ``(name, None)`` — e.g. ``1 -> ("RUNNING", None)``.
-    * An idle-transition marker (``value >= IDLE_TRANSITION``) decodes to
-      ``("IDLE", previous_name)`` — e.g. ``12 -> ("IDLE", "SUCCESS")``.
-    * Anything unrecognized decodes to ``("UNKNOWN", None)``.
-    """
+    """Decode a raw NodeStatus int into ``(status_name, transitioned_from)``:
+    ``12 -> ("IDLE", "SUCCESS")``, unrecognized -> ``("UNKNOWN", None)``."""
     if value >= IDLE_TRANSITION:
         previous = value - IDLE_TRANSITION
         if previous in _STATUS_NAMES:
@@ -91,22 +73,16 @@ def decode_status(value):
 def decode_tree_uuid(header_frame):
     """Return the 16-byte tree UUID from a reply's frame 0, or ``None``.
 
-    A different UUID means a different published tree — see docs/protocol.md.
-
-    ``None`` means the frame carries no UUID to read: an error reply (whose
-    frame 0 is ``b"error"``) or a header too short to hold one. Absence of
-    information must never be reported as a change.
+    ``None`` (an error reply, or too short) means unknown, never a change.
     """
     if header_frame is None or len(header_frame) < REPLY_HEADER_SIZE:
         return None
-    # bytes(), not a bare slice: frames can arrive as memoryview/bytearray, and
-    # the result is compared against a stored bytes object.
+    # bytes(): frames may be memoryview/bytearray; callers compare with bytes.
     return bytes(header_frame[TREE_UUID_OFFSET:REPLY_HEADER_SIZE])
 
 
 def iter_status(buffer):
-    """Iterate a STATUS payload's ``(node_uid, status_int)`` records. A trailing
-    partial record is ignored."""
+    """Iterate a STATUS payload's ``(node_uid, status_int)`` records."""
     usable = len(buffer) - len(buffer) % STATUS_RECORD_SIZE
     return struct.iter_unpack(STATUS_RECORD_FORMAT, memoryview(buffer)[:usable])
 
@@ -120,9 +96,7 @@ def encode_transition(timestamp_usec, node_uid, status):
 def decode_transitions(payload):
     """Unpack a GET_TRANSITIONS payload into ``[(timestamp_usec, node_uid, status)]``.
 
-    ``status`` is the raw NodeStatus int. Unlike STATUS records, a transition to
-    IDLE is a plain ``0``, never the ``IDLE_TRANSITION + previous`` form. A
-    trailing partial record is ignored.
+    Unlike STATUS, IDLE here is a plain ``0``, never ``IDLE_TRANSITION + X``.
     """
     records = []
     for offset in range(0, len(payload) - TRANSITION_RECORD_SIZE + 1, TRANSITION_RECORD_SIZE):
@@ -133,15 +107,8 @@ def decode_transitions(payload):
     return records
 
 
-# --------------------------------------------------------------------------- #
-# Reply payloads, decoded for the dashboard
-# --------------------------------------------------------------------------- #
 def parse_status(buffer):
-    """Unpack a status buffer into ``{node_uid: {"status", "from"}}``.
-
-    ``from`` is the previous status name for an idle-transition record, else
-    ``None`` (see ``decode_status``). A trailing partial record is ignored.
-    """
+    """Unpack a status buffer into ``{node_uid: {"status", "from"}}``."""
     updates = {}
     for node_uid, status_int in iter_status(buffer):
         status, transitioned_from = decode_status(status_int)
@@ -150,13 +117,8 @@ def parse_status(buffer):
 
 
 def _json_safe(value):
-    """Coerce a decoded msgpack value into something ``json.dumps`` accepts.
-
-    Robots can hand us values Python will serialize into JSON the browser
-    then refuses: a non-finite float becomes bare ``NaN``/``Infinity``, which
-    ``JSON.parse`` rejects — killing not just this frame but the dashboard's
-    whole message stream. Raw bytes are equally unserializable.
-    """
+    """Coerce a decoded msgpack value into JSON the browser accepts: a bare
+    ``NaN``/``Infinity`` makes ``JSON.parse`` kill the whole stream."""
     if isinstance(value, bytes):
         return value.decode("utf-8", errors="replace")
     if isinstance(value, float) and not math.isfinite(value):
@@ -171,27 +133,12 @@ def _json_safe(value):
 def parse_blackboard(buffer, order=None):
     """Decode a msgpack blackboard dump into ``{board_name: {key: value}}``.
 
-    The publisher replies with msgpack nil when no requested name matched a
-    live subtree, which decodes to ``None`` — reported here as no boards at
-    all. Keys starting with ``_`` are private by BehaviorTree.CPP's own
-    convention — autoremapping skips them, so a subtree keeps them to itself
-    — and they are dropped here rather than in the browser so the 2 Hz frame
-    stays small and the dashboard needs no knowledge of that convention.
-
-    The robot walks an unordered map, so its reply order is arbitrary.
-    ``order`` (the names we asked for, in tree order) restores a stable,
-    meaningful order — root tree first — that the dashboard renders as-is,
-    and it is also the guest list: a board the robot volunteers that klein
-    never asked for belongs to no node in the layout, so the panel could
-    only show it adrift. Seen in the wild — some publishers append the root
-    board to every subtree dump under the name ``ROOT``, which then listed
-    the mission's own board a second time. Without an ``order`` there is
-    nothing to check against, and everything is kept.
-
-    A subtree whose every port is remapped to its parent holds nothing of
-    its own, and the publisher sends nil for it rather than an empty map.
-    Such a board is reported as empty, not dropped: the dashboard should say
-    the subtree has no entries rather than omit the subtree.
+    A nil reply (no requested name matched) is no boards. ``_`` keys are
+    private by BT.CPP convention (autoremapping skips them) and are dropped.
+    ``order``, the names asked for in tree order, fixes the robot's arbitrary
+    map order and is the guest list: some publishers add the root board to
+    every dump as ``ROOT``, which would list it twice. A nil board (every port
+    remapped to the parent) is reported empty, not dropped.
     """
     boards = msgpack.unpackb(buffer, raw=False, strict_map_key=False)
     if not isinstance(boards, dict):
@@ -210,20 +157,14 @@ def parse_blackboard(buffer, order=None):
     return parsed
 
 
-# --------------------------------------------------------------------------- #
-# Node categories
-# --------------------------------------------------------------------------- #
-# basic_types.h :: NodeType, spelled exactly as toStr<NodeType>() writes it
-# (basic_types.cpp). These are the element *tags* of the <TreeNodesModel>
-# entries in a FULLTREE reply; each entry's `ID` is the registration name.
-# Unlike NodeStatus these never cross the wire as integers, so no IntEnum:
-# the XML carries the words, and the words are the constant.
+# basic_types.h :: NodeType as toStr<NodeType>() spells it: the element tags
+# of a FULLTREE reply's <TreeNodesModel>. Words on the wire, so no IntEnum.
 CATEGORY_ACTION = "Action"
 CATEGORY_CONDITION = "Condition"
 CATEGORY_CONTROL = "Control"
 CATEGORY_DECORATOR = "Decorator"
 CATEGORY_SUBTREE = "SubTree"
-CATEGORY_UNDEFINED = "Undefined"        # toStr(NodeType::UNDEFINED)
+CATEGORY_UNDEFINED = "Undefined"
 
 NODE_CATEGORIES = frozenset({
     CATEGORY_ACTION,
@@ -233,13 +174,10 @@ NODE_CATEGORIES = frozenset({
     CATEGORY_SUBTREE,
 })
 
-# Every node BehaviorTree.CPP registers on itself, transcribed from the
-# BehaviorTreeFactory constructor (src/bt_factory.cpp). The fallback when a
-# reply carries no <TreeNodesModel>: BT.CPP refuses a duplicate registration ID,
-# so no user node can shadow one of these. Custom names are not guessed at —
-# see CATEGORY_UNDEFINED.
+# BT.CPP's own nodes, from BehaviorTreeFactory's constructor (bt_factory.cpp):
+# the fallback without <TreeNodesModel>. Duplicate IDs are refused, so no user
+# node shadows one; custom names are not guessed at.
 BUILTIN_CATEGORIES = {
-    # ControlNode
     "Fallback": CATEGORY_CONTROL,
     "AsyncFallback": CATEGORY_CONTROL,
     "Sequence": CATEGORY_CONTROL,
@@ -258,7 +196,6 @@ BUILTIN_CATEGORIES = {
     "Switch4": CATEGORY_CONTROL,
     "Switch5": CATEGORY_CONTROL,
     "Switch6": CATEGORY_CONTROL,
-    # DecoratorNode
     "Inverter": CATEGORY_DECORATOR,
     "RetryUntilSuccessful": CATEGORY_DECORATOR,
     "RetryUntilSuccesful": CATEGORY_DECORATOR,  # the v3 typo, deprecated
@@ -276,7 +213,6 @@ BUILTIN_CATEGORIES = {
     "LoopString": CATEGORY_DECORATOR,
     "SkipUnlessUpdated": CATEGORY_DECORATOR,
     "WaitValueUpdate": CATEGORY_DECORATOR,
-    # ActionNode
     "AlwaysSuccess": CATEGORY_ACTION,
     "AlwaysFailure": CATEGORY_ACTION,
     "Script": CATEGORY_ACTION,
@@ -284,8 +220,6 @@ BUILTIN_CATEGORIES = {
     "Sleep": CATEGORY_ACTION,
     "UnsetBlackboard": CATEGORY_ACTION,
     "WasEntryUpdated": CATEGORY_ACTION,
-    # ConditionNode
     "ScriptCondition": CATEGORY_CONDITION,
-    # SubTreeNode — a DecoratorNode subclass that reports NodeType::SUBTREE
     "SubTree": CATEGORY_SUBTREE,
 }

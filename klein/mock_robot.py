@@ -1,37 +1,8 @@
 """mock_robot.py — a fake BehaviorTree.CPP Groot2 publisher for testing klein.
 
-Implements just enough of that wire protocol (FULLTREE + STATUS + BLACKBOARD,
-plus TOGGLE_RECORDING + GET_TRANSITIONS, over a ZeroMQ REP socket) to drive the klein dashboard with no real robot. By
-default it runs a robot *barista*: 76 nodes, 7 subtrees (one used twice), a
-script of orders that fail now and then, at the root too. Watch RUNNING,
-SUCCESS, FAILURE and IDLE-transition ("was …") states live, plus blackboard
-values that evolve with each order.
-
-``--tree crossdoor`` replays the *CrossDoor* mission from BehaviorTree.CPP's
-``examples/t11_groot_howto.cpp`` — the canonical tutorial, and the tree the
-tests use. It can also publish a *second*, quite different tree, and swap
-between the two mid-run the way a robot loading a new mission does — a fresh
-publisher UUID and all — so klein's re-handshake can be watched with no C++ in
-the loop. A fourth tree, ``nested``, holds a subtree inside a subtree, for the
-dashboard's folds. ``--variants`` swaps between edits of the barista instead
-(a node renamed, removed, added, moved, ...), a robot whose tree changes.
-
-Usage:
-    klein-bt-mock                       # bind tcp://*:1667 (BT.CPP's default)
-    klein-bt-mock --port 1777           # use another port (e.g. real robot on 1667)
-    klein-bt-mock --tree crossdoor      # t11's CrossDoor mission instead
-    klein-bt-mock --tree patrol         # publish the other tree instead
-    klein-bt-mock --tree nested         # a subtree inside a subtree (for folding)
-    klein-bt-mock --switch-every 200    # swap trees every 200 status polls (~20s)
-    klein-bt-mock --variants --switch-every 200   # swap between edits of the barista
-    kill -USR1 <pid>                    # swap to the next tree at the next status poll
-    klein-bt-mock --log-requests        # print which requests a client sends, per second
-    klein-bt-mock --truth-log t.log     # write every transition it makes (test ground truth)
-    klein-bt-mock --replay run.btlog    # publish a recorded .btlog, in real time, looping
-    python -m klein.mock_robot          # equivalent, without the console script
-
-Then, in another shell:
-    klein-bt --robot-port <same-port>
+Serves FULLTREE, STATUS, BLACKBOARD, TOGGLE_RECORDING and GET_TRANSITIONS
+over a ZeroMQ REP socket for one of a few built-in trees (or a replayed
+.btlog), and can swap trees mid-run the way a robot loading a new mission does.
 """
 import argparse
 import collections
@@ -68,35 +39,13 @@ from .groot2_protocol import (
 from .mock_barista import (BARISTA_BLACKBOARD_NAMES, BARISTA_TIMELINE, BARISTA_UIDS, BARISTA_XML,
                            barista_variants, build_barista_timeline, renumbered_board)
 
-# The CrossDoor tree from examples/t11_groot_howto.cpp, with the integer _uid
-# attributes BehaviorTree.CPP stamps on every node in a FULLTREE reply. UIDs are
-# assigned in creation order (depth-first), exactly as BT.CPP does, so they line
-# up with the status records below. The DoorClosed subtree is stitched in place
-# by klein, unrolling to 13 nodes total — matching the real example.
-#
-# ``_fullpath`` is the subtree *instance path*, which doubles as the blackboard
-# name in a BLACKBOARD request. Real robots stamp it on every <BehaviorTree>
-# block and on the <SubTree> element that references it (hence the duplicate
-# "DoorClosed::7" below, which klein dedupes).
-#
-# The nodes also carry ports, the way a real robot serializes them next to the
-# _uid, so the dashboard's node cards have the same variety to draw: an output
-# port bound to a blackboard key (UpdatePosition's ``pos``), the scripting hooks
-# BT.CPP writes out of a node's pre/post-conditions (IsDoorClosed's ``_skipIf``,
-# PickLock's ``_onSuccess``), a <SubTree> remapping a child key onto its
-# parent's board (``door_open`` — remapped keys live in the parent, which is why
-# the DoorClosed board further down does not list it), and a node with more
-# ports than fit on a card (PassThroughDoor), for the truncation and the hover
-# tooltip. Deliberately left bare: the control nodes, OpenDoor and SmashDoor.
-# (The fixture groot2_mock.btlog pins this XML, so tryOpen has no _onSuccess here.)
-#
-# The <TreeNodesModel> at the end declares each node's category. A real reply
-# lists every registered node, ~45 builtins included; the mock lists only the
-# types this tree uses. These are the real CrossDoor registrations
-# (sample_nodes/crossdoor_nodes.cpp :: CrossDoor::registerNodes): SmashDoor is
-# a Condition while the equally childless OpenDoor is an Action, which is why a
-# category cannot be inferred from the tree's shape. All five categories appear,
-# so a robot-free run exercises every style the dashboard draws.
+# examples/t11_groot_howto.cpp's CrossDoor as a FULLTREE reply: _uids in BT.CPP's
+# depth-first creation order, ``_fullpath`` (the blackboard name) on both the
+# <BehaviorTree> and its <SubTree>, as real robots send it. ``door_open`` is
+# remapped, so it lives on the parent's board, not DoorClosed's. The fixture
+# groot2_mock.btlog pins this XML. <TreeNodesModel> is the real registrations
+# (crossdoor_nodes.cpp): SmashDoor is a Condition, OpenDoor an Action, so a
+# category can't be inferred from shape.
 CROSSDOOR_XML = """<root BTCPP_format="4" main_tree_to_execute="MainTree">
   <BehaviorTree ID="MainTree" _fullpath="MainTree">
     <Sequence name="Sequence" _uid="1">
@@ -148,15 +97,11 @@ CROSSDOOR_XML = """<root BTCPP_format="4" main_tree_to_execute="MainTree">
   </TreeNodesModel>
 </root>"""
 
-# Blackboard names the mock serves, in FULLTREE order (what klein derives from
-# the _fullpath attributes above).
 CROSSDOOR_BLACKBOARD_NAMES = ["MainTree", "DoorClosed::7"]
 
-# Every UID in the tree, in order (the publisher reports status for all of them).
-# SmashDoor (12) is the never-taken branch: PickLock always cracks it first.
+# SmashDoor (12) never runs: PickLock always cracks the lock first.
 CROSSDOOR_UIDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
 
-# Status values used by the animation, derived from the shared protocol enum.
 IDLE = NodeStatus.IDLE
 RUNNING = NodeStatus.RUNNING
 SUCCESS = NodeStatus.SUCCESS
@@ -166,21 +111,12 @@ FAILURE = NodeStatus.FAILURE
 def _build_crossdoor_timeline():
     """Build the mission as ``(duration_ticks, {uid: status}, {bb_key: value})``.
 
-    Frames hold live statuses only; nodes absent from a frame are IDLE. The
-    "was …" bytes STATUS reports are derived from the frame-to-frame transitions
-    (see ``build_status_buffer``), never written here. This mirrors the deterministic CrossDoor
-    run: the door starts closed and locked, so OpenDoor fails, PickLock retries
-    (failing four times, cracking it on the fifth), and the robot then passes
-    through. Completed nodes keep their SUCCESS/FAILURE color — a non-reactive
-    Sequence/Fallback holds a finished child's result — so a colored trail grows
-    as the mission advances; a final reset drops everything back to IDLE.
-
-    Each frame also carries the mission's blackboard values at that moment, so
-    the values the dashboard shows stay in lockstep with the node colors rather
-    than being reconstructed from hard-coded tick ranges.
+    Frames hold live statuses only (absent = IDLE); ``build_status_buffer``
+    derives the "was …" bytes. Finished nodes keep their result, as a
+    non-reactive Sequence/Fallback holds it, until the final reset.
     """
     frames = []
-    done = {}   # uid -> solid terminal status, accumulated as nodes complete
+    done = {}
     bb = {"mission_phase": "init", "door_open": 0,
           "pick_attempts": 0, "lock_status": "locked"}
 
@@ -192,43 +128,40 @@ def _build_crossdoor_timeline():
             status[uid] = FAILURE
         frames.append((dur, status, dict(bb)))
 
-    frame(3, [1, 2])                    # Script sets a blackboard flag
+    frame(3, [1, 2])
     done[2] = SUCCESS
-    frame(3, [1, 3])                    # UpdatePosition
+    frame(3, [1, 3])
     done[3] = SUCCESS
     bb["mission_phase"] = "check_door"
-    frame(3, [1, 4, 5, 6])             # IsDoorClosed under Inverter/Fallback: door IS closed
-    done[6] = SUCCESS                   # IsDoorClosed -> SUCCESS (closed)
-    done[5] = FAILURE                   # ...which the Inverter negates: the door is not open
+    frame(3, [1, 4, 5, 6])
+    done[6] = SUCCESS
+    done[5] = FAILURE
 
     bb["mission_phase"] = "unlocking"
-    frame(5, [1, 4, 7, 8, 9])          # into the DoorClosed subtree: OpenDoor tries first
-    done[9] = FAILURE                   # OpenDoor -> FAILURE (the door is locked)
+    frame(5, [1, 4, 7, 8, 9])
+    done[9] = FAILURE
 
-    for attempt in range(1, 6):        # RetryUntilSuccessful drives PickLock, 5 attempts
+    for attempt in range(1, 6):
         bb["pick_attempts"] = attempt
-        frame(4, [1, 4, 7, 8, 10, 11]) # PickLock working (Running)
+        frame(4, [1, 4, 7, 8, 10, 11])
         if attempt < 5:
-            frame(1, [1, 4, 7, 8, 10], failed=[11])   # this attempt failed
-    done[11] = SUCCESS                  # PickLock cracked it on the fifth try
-    done[10] = SUCCESS                  # RetryUntilSuccessful -> SUCCESS
-    done[8] = SUCCESS                   # Fallback "tryOpen" -> SUCCESS (door_open:=true)
-    done[7] = SUCCESS                   # DoorClosed subtree -> SUCCESS
-    done[4] = SUCCESS                   # the outer Fallback -> SUCCESS
+            frame(1, [1, 4, 7, 8, 10], failed=[11])
+    done[11] = SUCCESS
+    done[10] = SUCCESS
+    done[8] = SUCCESS
+    done[7] = SUCCESS
+    done[4] = SUCCESS
 
-    bb["lock_status"] = "picked"         # the lock gave way...
-    bb["door_open"] = 1                  # ...so the Script's flag is now true
+    bb["lock_status"] = "picked"
+    bb["door_open"] = 1
     bb["mission_phase"] = "passing_through"
-    frame(5, [1, 13])                   # PassThroughDoor: the door is open now
+    frame(5, [1, 13])
     done[13] = SUCCESS
-    done[1] = SUCCESS                   # the mission Sequence -> SUCCESS
+    done[1] = SUCCESS
 
     bb["mission_phase"] = "done"
-    frames.append((15, dict(done), dict(bb)))   # hold the completed mission to be read
-    # Reset: the whole tree drops back to IDLE (STATUS shows each node's last result).
+    frames.append((15, dict(done), dict(bb)))
     frames.append((6, {}, dict(bb)))
-    # Idle pause before the next lap: the blackboard reverts to its initial state
-    # (the next lap's Script re-runs door_open:=false).
     frames.append((12, {}, {"mission_phase": "idle", "door_open": 0,
                             "pick_attempts": 0, "lock_status": "locked"}))
     return frames
@@ -242,29 +175,20 @@ CROSSDOOR_TIMELINE = _build_crossdoor_timeline()
 
 
 def _frame_at(tick, tree):
-    """Return the ``({uid: status}, {bb_key: value})`` frame for a given tick.
-
-    Walks the tree's looping mission timeline. Shared by the status and
-    blackboard builders so the two can never disagree about where the mission is.
-    """
+    """Return the ``({uid: status}, {bb_key: value})`` frame for a given tick."""
     t = tick % tree.cycle_ticks
     for dur, status, bb in tree.timeline:
         if t < dur:
             return status, bb
         t -= dur
-    return tree.timeline[-1][1], tree.timeline[-1][2]   # unreachable: durations sum to cycle_ticks
+    return tree.timeline[-1][1], tree.timeline[-1][2]   # unreachable
 
 
-# --------------------------------------------------------------------------- #
-# ROS-shaped values
-# --------------------------------------------------------------------------- #
-# A real ROS 2 robot puts whole messages on its blackboard, and BehaviorTree.CPP
-# serializes each one to JSON tagged with its C++ type name — nested all the way
-# down, so a Path carries a Header which carries a Time. The dashboard's
-# renderers key on those tags, so the mock has to produce the same shapes.
-DOOR_X = 4.0                # where the door is; the mission drives toward it
-PATH_POSES = 8              # waypoints between the robot and the door
-MOCK_EPOCH_SEC = 1761922    # an arbitrary fixed wall-clock second
+# ROS 2 messages as BT.CPP serializes them: JSON tagged with the C++ type name
+# at every level, which the dashboard's renderers key on.
+DOOR_X = 4.0
+PATH_POSES = 8
+MOCK_EPOCH_SEC = 1761922    # arbitrary
 
 
 def _ros_time(seconds):
@@ -309,12 +233,8 @@ def _pose_stamped(x, y, yaw, seconds):
 
 
 def _accumulated(step, times):
-    """Sum ``step`` ``times`` over, keeping the float noise a real robot has.
-
-    Repeated addition is how a pose integrator actually advances, and it is what
-    turns a tidy 1.3 into 1.2999999999999985 — the noise the dashboard's number
-    formatting exists to hide.
-    """
+    """Sum ``step`` ``times`` over, keeping a pose integrator's float noise
+    (1.2999999999999985), which the dashboard's formatting must hide."""
     total = 0.0
     for _ in range(times):
         total += step
@@ -324,22 +244,13 @@ def _accumulated(step, times):
 def _crossdoor_blackboard(tick):
     """Return ``{blackboard_name: {key: value}}`` for the current tick.
 
-    Covers the value shapes a real robot can send, so the dashboard's rendering
-    is exercised end to end: ints (BT.CPP stores bools as 0/1), strings, floats,
-    a vector, a JSON-registered struct (tagged with ``__type``), and an entry
-    that is declared but never written (``None``). ``_debug_internal`` is a
-    private key: the gateway must filter it out before it reaches the browser.
-
-    It also carries the ROS 2 messages the renderers know how to summarize — a
-    live ``nav_msgs::msg::Path``, a ``PoseStamped``, a ``Quaternion`` — plus the
-    two float cases that are unreadable raw: accumulated noise, and the DBL_MAX
-    sentinel BT.CPP ports use for "no limit".
+    Every value shape a real robot sends: bools as 0/1, a vector, ``__type``
+    structs, an unset entry (``None``), ROS messages, float noise, DBL_MAX for
+    "no limit", and a private ``_`` key the gateway must drop.
     """
     _status, bb = _frame_at(tick, CROSSDOOR)
     t = tick % CROSSDOOR.cycle_ticks
     seconds = MOCK_EPOCH_SEC + t * 0.1
-    # The robot creeps toward the door, so the path ahead of it shortens and the
-    # distance-to-goal ticks down — both visibly live in the panel.
     robot_x = _accumulated(0.05, t)
     remaining = DOOR_X - robot_x
     step = remaining / PATH_POSES
@@ -348,11 +259,9 @@ def _crossdoor_blackboard(tick):
             "door_open": bb["door_open"],
             "mission_phase": bb["mission_phase"],
             "tick": t,
-            # Advances every tick: a streaming row, marked steadily.
             "robot_position": [round(robot_x, 2), 0.5, 1.57],
-            # Static: proves unchanged rows stay quiet while their neighbours change.
             "target_pose": {"__type": "Pose2D", "x": 3.0, "y": 0.5, "theta": 1.57},
-            "last_error": None,             # unset -> renders "(not shown)"
+            "last_error": None,
             "path": {
                 "__type": "nav_msgs::msg::Path",
                 "header": _header(seconds),
@@ -361,11 +270,9 @@ def _crossdoor_blackboard(tick):
                     for i in range(PATH_POSES)
                 ],
             },
-            # Stamped once at mission start, so this row stays quiet too.
             "goal": _pose_stamped(DOOR_X, 0.5, math.pi / 2, MOCK_EPOCH_SEC),
             "heading": _quaternion(robot_x * 0.1),
             "distance_to_goal": remaining,
-            # DBL_MAX: what a "no limit" double port reports until something sets it.
             "distance_to_end_of_route": sys.float_info.max,
             "_debug_internal": "must never reach the dashboard",
         },
@@ -376,18 +283,10 @@ def _crossdoor_blackboard(tick):
     }
 
 
-# --------------------------------------------------------------------------- #
-# A second tree, so a tree *swap* can be watched without a real robot
-# --------------------------------------------------------------------------- #
-# Deliberately small — its job is to prove the reload works, not to be a second
-# showpiece mission. What matters is that it is unmistakably *not* CrossDoor:
-# different node names, types and count, different board names, and a different
-# root. It reuses UIDs 1-6, which is the point: before klein learned to watch
-# the tree UUID, these UIDs' statuses landed on CrossDoor's cards, so Script and
-# UpdatePosition lit up with a patrol robot's telemetry. It keeps one <SubTree>
-# so nested boards and the subtree region rendering stay exercised, with the
-# other two remap kinds: ``waypoint`` points at the parent's ``next_waypoint``,
-# ``dwell_msec`` is a literal stored on the subtree's own board.
+# The tree a swap goes to: unmistakably not CrossDoor, but reusing UIDs 1-6, so
+# a client that misses the swap paints its statuses on the wrong cards. Its
+# <SubTree> has the other two remap kinds: a key remapped to a differently named
+# parent key, and a literal.
 PATROL_XML = """<root BTCPP_format="4" main_tree_to_execute="PatrolTree">
   <BehaviorTree ID="PatrolTree" _fullpath="PatrolTree">
     <ReactiveSequence name="ReactiveSequence" _uid="1">
@@ -426,11 +325,7 @@ PATROL_WAYPOINTS = ["dock", "corridor", "lab", "atrium"]
 
 
 def _build_patrol_timeline():
-    """One lap of the patrol: check the battery, then drive-and-dwell per waypoint.
-
-    Generated rather than hand-choreographed like CrossDoor's — this tree exists
-    to be visibly different, not to be a second tutorial.
-    """
+    """One lap of the patrol: check the battery, then drive-and-dwell per waypoint."""
     frames = []
     for leg, waypoint in enumerate(PATROL_WAYPOINTS):
         bb = {"patrol_leg": leg, "next_waypoint": waypoint,
@@ -442,8 +337,6 @@ def _build_patrol_timeline():
         frames.append((2, checking, dict(bb)))
         frames.append((6, driving, dict(bb)))
         frames.append((3, dwelling, dict(bb)))
-    # The lap completes, then the whole tree drops back to IDLE — the same
-    # reset CrossDoor ends on.
     done = {uid: SUCCESS for uid in PATROL_UIDS}
     finished = {"patrol_leg": len(PATROL_WAYPOINTS), "next_waypoint": "dock",
                 "battery_pct": 95 - len(PATROL_WAYPOINTS) * 7}
@@ -456,39 +349,28 @@ PATROL_TIMELINE = _build_patrol_timeline()
 
 
 def _patrol_blackboard(tick):
-    """The patrol's two boards. Small on purpose — the ROS-shaped value zoo
-    above belongs to CrossDoor, which is still the tree that exercises it."""
+    """The patrol's two boards."""
     _status, bb = _frame_at(tick, PATROL)
     return {
         "PatrolTree": {
             "battery_pct": bb["battery_pct"],
             "patrol_leg": bb["patrol_leg"],
-            # The subtree reads it as {waypoint}: a remapped key lives on the
-            # parent's board (blackboard.cpp :: getEntry, createEntryImpl).
+            # Remapped keys live on the parent's board (blackboard.cpp :: getEntry).
             "next_waypoint": bb["next_waypoint"],
             "waypoints": list(PATROL_WAYPOINTS),
             "_debug_internal": "must never reach the dashboard",
         },
-        # Only the <SubTree> port set to a literal: BT.CPP stores it on the
-        # subtree's own board (xml_parsing.cpp :: recursivelyCreateSubtree).
+        # A literal <SubTree> port is stored on the subtree's own board
+        # (xml_parsing.cpp :: recursivelyCreateSubtree).
         "VisitWaypoints::3": {
             "dwell_msec": 1500,
         },
     }
 
 
-# --------------------------------------------------------------------------- #
-# A third tree, with a subtree inside a subtree
-# --------------------------------------------------------------------------- #
-# For folding: a fetch mission whose FetchItem subtree holds a GraspItem
-# subtree, so the dashboard has a fold inside a fold, and at each of the three
-# levels a branch the mission never takes (askForHelp, retrySuction,
-# regripTimeout: the fallbacks' second options, never needed) for the
-# dashboard's V to leave folded. UIDs follow BT.CPP's creation order, the
-# subtree's nodes right after its <SubTree>; a nested instance path is its
-# parent's, "/", then its own (xml_parsing.cpp :: recursivelyCreateSubtree).
-# GraspItem's {object} is FetchItem's {item}, which is the root's
-# {target_item}: a key remapped through two levels.
+# A subtree inside a subtree, with a never-taken branch at each level, for
+# folding. A nested instance path is the parent's, "/", then its own
+# (xml_parsing.cpp :: recursivelyCreateSubtree).
 NESTED_XML = """<root BTCPP_format="4" main_tree_to_execute="FetchMission">
   <BehaviorTree ID="FetchMission" _fullpath="FetchMission">
     <Sequence name="fetch" _uid="1">
@@ -569,9 +451,8 @@ NESTED_BLACKBOARD_NAMES = ["FetchMission", "FetchItem::4", "FetchItem::4/GraspIt
 
 
 def _build_nested_timeline():
-    """One fetch: the battery, the drive to the shelf, the grasp in the
-    nested subtree, the delivery; then the finished tree, and a reset. Every
-    fallback's first option succeeds, so the second ones never run."""
+    """One fetch, then the finished tree, and a reset. Every fallback's first
+    option succeeds."""
     frames = []
     done = {}
     bb = {"target_item": "mug", "battery_pct": 88, "held": 0}
@@ -579,19 +460,19 @@ def _build_nested_timeline():
     def frame(dur, running):
         frames.append((dur, {**done, **dict.fromkeys(running, RUNNING)}, dict(bb)))
 
-    frame(2, [1, 2])                            # BatteryOk
+    frame(2, [1, 2])
     done[2] = SUCCESS
-    frame(5, [1, 3, 4, 5, 6])                   # MoveTo the shelf, in FetchItem
+    frame(5, [1, 3, 4, 5, 6])
     done[6] = SUCCESS
-    frame(3, [1, 3, 4, 5, 7, 8, 9, 10])         # OpenGripper, in GraspItem
+    frame(3, [1, 3, 4, 5, 7, 8, 9, 10])
     done[10] = SUCCESS
-    frame(4, [1, 3, 4, 5, 7, 8, 9, 11, 12])     # CloseGripper
+    frame(4, [1, 3, 4, 5, 7, 8, 9, 11, 12])
     bb["held"] = 1                              # its _onSuccess
     done.update(dict.fromkeys([12, 11, 9, 8, 7, 5, 4, 3], SUCCESS))
-    frame(5, [1, 20])                           # DeliverItem
+    frame(5, [1, 20])
     done.update({20: SUCCESS, 1: SUCCESS})
-    frames.append((8, dict(done), dict(bb)))    # the finished fetch, to be read
-    frames.append((4, {}, {**bb, "held": 0}))   # reset
+    frames.append((8, dict(done), dict(bb)))
+    frames.append((4, {}, {**bb, "held": 0}))
     return frames
 
 
@@ -599,7 +480,7 @@ NESTED_TIMELINE = _build_nested_timeline()
 
 
 def _nested_blackboard(tick):
-    """The fetch's three boards: one per subtree instance."""
+    """The fetch's three boards."""
     _status, bb = _frame_at(tick, NESTED)
     return {
         "FetchMission": {"target_item": bb["target_item"], "battery_pct": bb["battery_pct"]},
@@ -614,16 +495,12 @@ def _barista_blackboard(tick):
     return {name: dict(bb[name]) for name in BARISTA_BLACKBOARD_NAMES}
 
 
-# --------------------------------------------------------------------------- #
-# The trees the mock can publish
-# --------------------------------------------------------------------------- #
 MockTree = collections.namedtuple(
     "MockTree", "name xml uids blackboard_names timeline cycle_ticks blackboard")
 
 
 def _tree(name, xml, uids, blackboard_names, timeline, blackboard):
-    """Bundle one tree's mission state. ``cycle_ticks`` is derived rather than
-    passed, so it can never drift from the timeline it counts."""
+    """Bundle one tree's mission state, ``cycle_ticks`` derived."""
     return MockTree(name, xml, uids, blackboard_names, timeline,
                     _cycle_ticks(timeline), blackboard)
 
@@ -641,21 +518,18 @@ BARISTA = _tree("barista", BARISTA_XML, BARISTA_UIDS,
 TREES = {tree.name: tree for tree in (CROSSDOOR, PATROL, NESTED, BARISTA)}
 
 
-# What ``--switch-every`` cycles through. The nested and barista trees are
-# not in it; swapping from one of them goes into the cycle.
+# What ``--switch-every`` cycles through; swapping from another tree enters it.
 SWAP_CYCLE = (CROSSDOOR, PATROL)
 
 
 def _next_tree(tree, cycle=SWAP_CYCLE):
-    """The tree a swap moves to next in ``cycle``, cycling."""
+    """The tree a swap moves to next."""
     i = cycle.index(tree) if tree in cycle else -1
     return cycle[(i + 1) % len(cycle)]
 
 
 def variant_trees():
-    """What ``--variants`` cycles through: the barista, its edits
-    (``mock_barista.barista_variants``), each run by the barista's script,
-    then CrossDoor, a different tree altogether."""
+    """What ``--variants`` cycles through: the barista's edits, then CrossDoor."""
     trees = []
     for name, xml in barista_variants().items():
         rename = renumbered_board if name == "renumbered" else (lambda board: board)
@@ -665,10 +539,8 @@ def variant_trees():
 
 
 def _variant(name, xml, barista):
-    """A barista variant's tree: its uids, its own run of the script, and
-    a board per subtree instance its XML has (``barista``: the barista's
-    board each one is; one the barista lacks, a third Rinse's, holds what
-    the first Rinse's does)."""
+    """A barista variant's tree. ``barista`` maps each board to the barista's;
+    one the barista lacks (a third Rinse) copies the first Rinse's."""
     root = ET.fromstring(xml)
     names = [block.get("_fullpath") for block in root.findall("BehaviorTree")]
     uids = sorted({int(e.get("_uid")) for e in root.iter() if e.get("_uid")})
@@ -682,17 +554,15 @@ def _variant(name, xml, barista):
     return holder["tree"]
 
 
-_STATUS_TABLES = {}     # tree name -> STATUS buffer per tick, over two laps
+_STATUS_TABLES = {}     # tree name -> STATUS buffer per tick, two laps
 
 
 def build_status_buffer(tick, tree):
-    """Return the 3-byte-per-node status buffer for the current tick.
+    """Return the STATUS buffer for the current tick.
 
-    Derived the way the robot derives it: start from an all-IDLE tree and apply
-    every frame-to-frame transition with the publisher's rule (IDLE after X is
-    stored as ``10 + X``), so "was …" is right for any timeline by construction.
-    From the second lap on the bytes repeat — every node that ever runs has run
-    once since — so two laps are computed once and reused.
+    Built as the robot builds it, applying each transition from all-IDLE, so
+    "was …" is right by construction. From the second lap on the bytes repeat,
+    so two laps are computed once.
     """
     table = _STATUS_TABLES.get(tree.name)
     if table is None:
@@ -713,9 +583,7 @@ def build_status_buffer(tick, tree):
 def build_blackboard_reply(request_frames, tick, tree):
     """Encode the msgpack payload for a BLACKBOARD request.
 
-    The request's second frame is a ``;``-separated list of blackboard names.
-    Like the real publisher, unknown names are silently dropped, and a request
-    that matches nothing yields msgpack nil rather than an empty map.
+    Like the publisher: unknown names are dropped, and no match is nil.
     """
     raw_names = request_frames[1].decode("utf-8", errors="replace") if len(request_frames) >= 2 else ""
     names = [name for name in raw_names.split(";") if name]
@@ -733,22 +601,13 @@ def _live_status(value):
 class TransitionRecorder:
     """The publisher's transition recording (TOGGLE_RECORDING / GET_TRANSITIONS).
 
-    A real robot records a transition from its status-change callback; the mock
-    has no callback, so it diffs consecutive mission frames instead. Within one
-    step, finishing nodes are recorded deepest-first and starting nodes
-    root-first — the order a tick visits them — a few microseconds apart.
-
-    The mock's frames skip the IDLE a real node passes through between runs
-    (PickLock goes FAILURE -> RUNNING here, FAILURE -> IDLE -> RUNNING on a
-    robot), so it records fewer transitions than a robot would, never wrong ones.
-
-    Time is one wall-clock anchor read at construction and advanced by the
-    monotonic clock, so the ``start`` reply and every transition share a single
-    time base: ``start reply + offset`` is exactly the absolute time handed to
-    ``truth``. ``truth`` (``--truth-log``) is called with every transition,
-    recording or not — the mock's ground truth.
+    Diffs consecutive frames: finishing nodes deepest-first, then starting
+    nodes root-first, the order a tick visits them. Frames skip the IDLE between
+    runs, so it records fewer transitions than a robot, never wrong ones. One
+    wall-clock anchor advanced by the monotonic clock keeps the ``start`` reply
+    and ``truth`` (every transition, recording or not) on one time base.
     """
-    STEP_USEC = 5       # spacing between transitions recorded in one step
+    STEP_USEC = 5
 
     def __init__(self, clock=time.monotonic, wall_clock=time.time, truth=None):
         self._clock = clock
@@ -760,11 +619,11 @@ class TransitionRecorder:
         self._buffer = collections.deque(maxlen=TRANSITION_BUFFER_MAX)
 
     def now_us(self):
-        """Absolute wall-clock microseconds on the recorder's own time base."""
+        """Wall-clock microseconds on the recorder's time base."""
         return self._anchor_us + int((self._clock() - self._anchor_mono) * 1_000_000)
 
     def start(self):
-        """Begin recording; returns the wall-clock microseconds the reply carries."""
+        """Begin recording; returns the start time the reply carries."""
         self.recording = True
         self._start_us = self.now_us()
         self._buffer.clear()
@@ -779,13 +638,12 @@ class TransitionRecorder:
             self._truth(records)
         if self.recording:
             for t_us, uid, status in records:
-                # A replayed transition can fall due between an advance() and
-                # the start it precedes; it belongs to no recording.
+                # A replayed transition due before the start belongs to none.
                 if t_us >= self._start_us:
                     self._buffer.append((t_us - self._start_us, uid, status))
 
     def record(self, before, after, uids):
-        """Record every node whose status differs between two ``{uid: status}`` frames."""
+        """Record every node whose status differs between two frames."""
         changed = [(uid, _live_status(after.get(uid, IDLE))) for uid in uids
                    if _live_status(before.get(uid, IDLE)) != _live_status(after.get(uid, IDLE))]
         ending = sorted((c for c in changed if c[1] != RUNNING), reverse=True)
@@ -802,12 +660,8 @@ class TransitionRecorder:
 
 
 def toggle_recording(request_frames, recorder):
-    """Apply a TOGGLE_RECORDING request; returns the reply payload frames.
-
-    Mirrors the publisher: a request without its argument frame is an error
-    (``None``), ``start`` replies with the wall-clock time as a decimal string,
-    and ``stop`` — or any other word — replies with the header alone.
-    """
+    """Apply a TOGGLE_RECORDING request; returns the reply payload frames,
+    ``None`` for the publisher's error. Any word but ``start`` gets no payload."""
     if len(request_frames) != 2:
         return None
     cmd = request_frames[1].decode("utf-8", errors="replace")
@@ -819,32 +673,23 @@ def toggle_recording(request_frames, recorder):
 
 
 def _apply_transition(state, uid, status):
-    """Update a STATUS-encoded ``{uid: byte}`` state the way the publisher's
-    callback does (groot2_publisher.cpp :: callback): a node going IDLE is
-    stored as ``IDLE_TRANSITION + previous live status``. Unlike
-    ``klein.recording.apply_transition``, an IDLE on an idle node still writes
-    ``10 + IDLE``, as the publisher does: the mock plays the robot."""
+    """Update a STATUS-encoded state as groot2_publisher.cpp :: callback does.
+    Unlike ``klein.recording.apply_transition``, IDLE on an idle node still
+    writes ``10 + IDLE``, as the publisher does."""
     if status == IDLE:
         state[uid] = IDLE_TRANSITION + _live_status(state.get(uid, IDLE))
     else:
         state[uid] = status
 
 
-# --------------------------------------------------------------------------- #
-# Publishers: what answers the requests
-# --------------------------------------------------------------------------- #
-# Both kinds give ``handle`` the same face: ``xml``, ``tree_uuid``,
-# ``recorder``, ``say``, ``catch_up()`` (run before any request is answered),
-# ``status()`` and ``blackboard(frames)`` (reply payloads), plus ``start()``,
-# which ``main`` calls once the port is bound.
+# Both publishers give ``handle`` the same face: ``xml``, ``tree_uuid``,
+# ``recorder``, ``say``, ``catch_up()``, ``status()``, ``blackboard(frames)``
+# and ``start()``.
 class ScriptedPublisher:
     """A built-in tree's mission, one tick per STATUS poll.
 
-    ``switch_every`` > 0 swaps to the next tree of ``cycle`` every that many
-    polls, as a robot loading a new mission does: a new publisher, with a
-    fresh UUID and a recorder that isn't recording; ``swap_soon()`` swaps at
-    the next poll. ``say`` prints what a person watching the console wants
-    to know (a swap, recording on or off).
+    A swap is a new publisher, as on a robot: a fresh UUID and a recorder
+    that isn't recording.
     """
 
     def __init__(self, tree, switch_every=0, truth=None, say=print,
@@ -860,18 +705,14 @@ class ScriptedPublisher:
 
     def _become(self, tree):
         self.tree, self.tick = tree, 0
-        # Drawn per publisher, like the CreateRandomUUID() at the top of
-        # Groot2Publisher::serverLoop. A constant here would make two runs of
-        # the mock indistinguishable on the wire, so restarting it onto a
-        # different tree would look to a client exactly like the tree never
-        # changing — which is the one thing this mock exists to let you test.
+        # Per publisher, like Groot2Publisher::serverLoop's CreateRandomUUID():
+        # a constant would make a restart onto another tree invisible.
         self.tree_uuid = os.urandom(TREE_UUID_SIZE)
         self.recorder = self._new_recorder()
 
     def start(self):
-        """Come up: the truth log's publisher line, then the tree, all IDLE,
-        enters its first frame at once; those transitions are as real as any
-        later one (the truth log wants them)."""
+        """Come up: the truth log's publisher line, then the transitions from
+        all-IDLE into the first frame, as real as any later one."""
         if self._truth:
             self._truth.publisher(self.tree.name, self.tree_uuid, self.recorder.now_us())
         self.recorder.record({}, _frame_at(0, self.tree)[0], self.tree.uids)
@@ -884,16 +725,14 @@ class ScriptedPublisher:
         """Nothing to do: the mission only moves on STATUS polls."""
 
     def status(self):
-        """This tick's STATUS buffer; then the mission steps a tick, and every
-        ``switch_every`` ticks the tree swaps."""
+        """This tick's STATUS buffer; then the mission steps, maybe swapping."""
         buffer = build_status_buffer(self.tick, self.tree)
         before = _frame_at(self.tick, self.tree)[0]
         self.tick += 1
         self.recorder.record(before, _frame_at(self.tick, self.tree)[0], self.tree.uids)
         if self._swap_asked or (self._switch_every and self.tick % self._switch_every == 0):
-            # Swapped *after* this reply's header is built, so the next reply
-            # of any type is the first to carry the new UUID — exactly what a
-            # restarted publisher looks like from the client's side.
+            # After this reply's header is built: the next reply is the first
+            # with the new UUID, as with a restarted publisher.
             self._swap_asked = False
             self._become(_next_tree(self.tree, self._cycle))
             self.start()
@@ -912,11 +751,9 @@ class ScriptedPublisher:
 class ReplayPublisher:
     """``--replay``: publish a recorded ``.btlog`` as if its tree were running now.
 
-    The file's transitions are re-emitted in order at their recorded times,
-    looping, each stamped on the recorder's clock. STATUS answers with the
-    state they leave behind, so ``S`` and ``t`` always agree. Time only
-    advances when a request arrives — ``catch_up()`` — which is invisible
-    from the client's side. Raises ValueError for a file it can't replay.
+    Transitions are re-emitted at their recorded times, looping, and STATUS is
+    the state they leave, so ``S`` and ``t`` agree. Time advances only when a
+    request arrives, invisibly to the client. Raises ValueError for a bad file.
     """
     LOOP_GAP_USEC = 2_000_000   # t11_groot_howto sleeps 2 s between missions
 
@@ -932,7 +769,7 @@ class ReplayPublisher:
         self.uids = sorted({int(el.get("_uid")) for el in ET.fromstring(self.xml).iter()
                             if el.get("_uid")})
         self.tree_uuid = os.urandom(TREE_UUID_SIZE)     # see ScriptedPublisher
-        self.t0 = self.recorder.now_us()    # where the file's offset 0 lands on the first lap
+        self.t0 = self.recorder.now_us()    # the file's offset 0, first lap
         self.period = self._records[-1][0] + self.LOOP_GAP_USEC
         self._next = 0          # index into the endless looped record stream
         self.state = {uid: IDLE for uid in self.uids}
@@ -943,7 +780,7 @@ class ReplayPublisher:
             self._truth.publisher("replay", self.tree_uuid, self.t0)
 
     def catch_up(self):
-        """Apply (and hand to the recorder) every transition that is now due."""
+        """Apply, and record, every transition now due."""
         now = self.recorder.now_us()
         emitted = []
         while True:
@@ -962,8 +799,7 @@ class ReplayPublisher:
                         for uid in self.uids)
 
     def blackboard(self, request_frames):
-        """A file carries no blackboard: the answer of a publisher asked for
-        boards it does not have (msgpack nil)."""
+        """A file carries no blackboard: nil, the publisher's no-match answer."""
         return msgpack.packb(None)
 
 
@@ -1003,21 +839,12 @@ class RequestLog:
             self._since, self._counts = now, collections.Counter()
 
 
-# A fixed UUID for the unit tests, which want reply framing to be reproducible.
-# A *running* mock never uses it — see ScriptedPublisher, which draws a random
-# one per publisher exactly as Groot2Publisher::serverLoop does.
+# For reproducible unit tests; a running mock draws one per publisher.
 DEFAULT_TREE_UUID = bytes(range(TREE_UUID_SIZE))
 
 
 def reply_header(request_first_frame, tree_uuid=DEFAULT_TREE_UUID):
-    """Build the reply header: the request's header echoed back, then the tree UUID.
-
-    ``ScriptedPublisher`` draws a *fresh random* UUID on every switch rather
-    than keeping one per tree — swapping back to the first tree is a new
-    publisher too, and klein must still detect it. See docs/protocol.md for why
-    that is the signal.
-    """
-    # request frame is protocol(u8) type(u8) unique_id(u32); echo it back.
+    """Build the reply header: the request's header echoed back, then the tree UUID."""
     if len(request_first_frame) >= REQUEST_HEADER_SIZE:
         _proto, req_type, unique_id = struct.unpack(
             HEADER_FORMAT, request_first_frame[:REQUEST_HEADER_SIZE])
@@ -1027,20 +854,15 @@ def reply_header(request_first_frame, tree_uuid=DEFAULT_TREE_UUID):
 
 
 def _request_type(frames):
-    """The request type byte of a request's header frame, 0 if it has none."""
+    """The request type byte, 0 if there is none."""
     header = frames[0] if frames else b""
     return header[1] if len(header) >= 2 else 0
 
 
 def handle(publisher, frames):
-    """Answer one request: its frames in, the reply frames out, no socket.
-
-    ``publisher`` is a ``ScriptedPublisher`` or a ``ReplayPublisher``. Like
-    the real publisher, a request it doesn't serve, or TOGGLE_RECORDING
-    without its argument, gets an error reply (``b"error"`` and a reason).
-    """
+    """Answer one request: its frames in, the reply frames out, no socket."""
     req_type = _request_type(frames)
-    publisher.catch_up()        # before answering, whatever the request
+    publisher.catch_up()
     # Built first: a STATUS poll can swap the tree, and its own reply still
     # carries the old UUID.
     header = reply_header(frames[0] if frames else b"", publisher.tree_uuid)
@@ -1110,8 +932,7 @@ def _parse_args():
 
 
 def _publisher(ap, args, truth):
-    """The publisher the flags ask for. A ``--replay`` file that can't be
-    replayed is a usage error."""
+    """The publisher the flags ask for; a bad ``--replay`` file is a usage error."""
     if args.variants:
         cycle = variant_trees()
         return ScriptedPublisher(cycle[0], args.switch_every, truth=truth, cycle=cycle)
@@ -1142,13 +963,12 @@ def _announce(args, endpoint, publisher):
 def main():
     ap, args = _parse_args()
     truth = TruthLog(args.truth_log) if args.truth_log else None
-    publisher = _publisher(ap, args, truth)     # a bad --replay file stops us before the bind
+    publisher = _publisher(ap, args, truth)     # before the bind
     ctx = zmq.Context()
     sock = ctx.socket(zmq.REP)
     endpoint = f"tcp://{args.host}:{args.port}"
     sock.bind(endpoint)
-    # Only now is the port ours: a launch that lost it to another process
-    # leaves nothing in the truth log.
+    # Only once the port is ours, so a failed launch leaves no truth log.
     publisher.start()
     _announce(args, endpoint, publisher)
     if hasattr(signal, "SIGUSR1") and hasattr(publisher, "swap_soon"):

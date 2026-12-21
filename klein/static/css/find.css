@@ -1,13 +1,5 @@
-/* find.css — the search field and its list. After canvas.css in the cascade
-   (index.html). */
-/* ------------------------------------------------------------------ */
-/* The search field — top right in both views (find.js; rules §3, rows */
-/* 6, 8, 11 and 15)                                                    */
-/* ------------------------------------------------------------------ */
-/* --find-width wide, 12 px from the right and centred in the top 32 px, in
-   the same place in both views and whatever is selected: the inspector
-   opens below it. A text field: the search icon, the input, the count, ✕
-   while filled, the / chip while empty and unfocused. */
+/* find.css — the search field and its list (find.js). The field stays put
+   in both views whatever is selected: the inspector opens below it. */
 #find {
     position: absolute;
     top: var(--sp-1);
@@ -55,9 +47,6 @@
 #find-clear { width: 18px; height: 18px; }
 #find-clear .icon { width: 14px; height: 14px; }
 #find-chip { flex: none; margin-right: var(--sp-1); }
-/* The Tree view's results, a click popover under the field: "Nodes" then
-   "Keys", a list row per result (the active one selected, with the
-   keyboard's accent inset), matched characters underlined in the accent. */
 #find-list {
     margin-top: var(--sp-1);
     max-height: min(60vh, 440px);

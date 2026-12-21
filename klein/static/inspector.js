@@ -1,22 +1,8 @@
 // inspector.js — the inspector (docs/ui-rules.md §3, "Inspector"): a panel
-// on the right, from below the top strip down to the bar (in the Timeline
-// view docked at the map pane's right edge, down to the Timeline: timeline.css),
-// open only while a node or a key is selected (data-kind). Its header, as tall
-// as it needs, holds the subject's status mark and name (wrapping after a "_",
-// "/" or "::"), faint after it a node's #uid, under it a key's board (as
-// the Blackboard panel names it, the full path in the tooltip),
-// a node's Solo and Hide (S and H; greyed on the root, "The whole tree"),
-// the other view's icon ("Open in Timeline 2" from the Tree view, "Open in
-// Tree 1" from the Timeline view) and ✕. Under it a body that scrolls, one
-// <section data-section> per section of the subject's kind (sections.js
-// decides and writes them): each hidden while its data is null, rewritten
-// only when its data changed. ‹ › are the panel's own, made once and set
-// round the activity section's strip, so they stay the same buttons while
-// the strip moves on. One listener serves every section's buttons
-// (data-uid selects a node, data-board / data-key a key, data-step steps,
-// the strip's press moves the cursor, onto a pin within reach).
-// app.js paints it on every render (show) and connects its hooks
-// (connect). See docs/architecture.md, "Selection".
+// on the right, from below the top strip down to the bar. Open only while a
+// node or a key is selected (data-kind); its body is one <section
+// data-section> per section of the subject's kind (sections.js), each
+// rewritten only when its data changed. See docs/architecture.md, "Selection".
 
 import * as KleinIcons from "./icons.js";
 import * as KleinSections from "./sections.js";
@@ -32,10 +18,6 @@ function width() {
     return parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--inspector-width"));
 }
 
-// app.js: select a node (a path, writer or reader button) or a key (a
-// port's {key}), clear the selection (✕), step to the selection's previous
-// (-1) or next (+1) change, pause the cursor at a time (the strip), open a
-// view and say which view is shown, and solo or hide a node (its uid).
 let hooks = { select() {}, clearSelection() {}, step() {}, seekTo() {}, openView() {}, view: () => "tree",
               solo() {}, hide() {} };
 
@@ -61,7 +43,8 @@ body.addEventListener("click", (event) => {
 });
 blurOnClick(panel);
 
-// ‹ and ›, enabled while the subject has a previous or a next change.
+// ‹ › are made once and set round the activity section's strip, so they
+// stay the same buttons while the strip moves on.
 const stepButtons = [[-1, "insp-prev", "Previous change", "[", "chevronLeft"],
                      [1, "insp-next", "Next change", "]", "chevronRight"]].map(([dir, id, name, key, mark]) => {
     const b = el("button", "icon-button");
@@ -71,9 +54,7 @@ const stepButtons = [[-1, "insp-prev", "Previous change", "[", "chevronLeft"],
     return b;
 });
 
-// The strip's width, kept current by an observer on the strip shown
-// rather than read (a layout) on every render; a new width repaints what
-// was last shown.
+// Kept current by an observer rather than read (a layout) on every render.
 let stripWidth = 0;
 let last = null;
 const resized = new ResizeObserver(() => {
@@ -83,8 +64,7 @@ const resized = new ResizeObserver(() => {
     if (last) show(last);
 });
 
-// A press on the strip pauses the cursor there, or on the failure within
-// reach of it (the window and failures it was drawn for are on it).
+// The window and failures the strip was drawn for are on it.
 body.addEventListener("pointerdown", (event) => {
     const strip = event.target.closest("#insp-strip");
     if (event.button || !strip || !strip.dataset.t0 || !stripWidth) return;
@@ -102,8 +82,7 @@ let shownKind = null;
 let headKey = null;
 const sectionKeys = new Map();      // id → the JSON of the data its section shows
 
-// Show the selection, {world, subject} (sections.js describe), or null to
-// close the panel.
+// {world, subject} (sections.js describe), or null to close the panel.
 function show(shown) {
     last = shown;
     const kind = shown?.subject.kind || null;
@@ -114,8 +93,6 @@ function show(shown) {
     for (const { id, data } of sections) paintSection(kind, id, data);
 }
 
-// The panel opened on a kind of subject (or closed, null): an empty section
-// per id, hidden until painted.
 function open(kind, sections) {
     shownKind = kind;
     headKey = null;
@@ -132,8 +109,6 @@ function open(kind, sections) {
     activity?.append(stepButtons[0], el("div", "insp-activity"), stepButtons[1]);
 }
 
-// A section's markup goes in it, the activity's between ‹ and ›, which
-// are enabled by its data.
 function paintSection(kind, id, data) {
     const section = body.querySelector(`[data-section="${id}"]`);
     section.hidden = data === null;
@@ -149,8 +124,7 @@ function paintSection(kind, id, data) {
     }
 }
 
-// What the header says: a node's status, name and #uid, and whether it is
-// the root (Solo and Hide would leave nothing); a key's name and board.
+// `root`: Solo and Hide would leave nothing.
 function header({ world, subject }) {
     const other = hooks.view() === "timeline" ? "tree" : "timeline";
     if (subject.kind === "key") return { kind: "key", name: subject.key, sub: subject.label, board: subject.board, other };
@@ -184,7 +158,6 @@ function paintHead(h) {
     }
 }
 
-// The other view's button: its rail icon, and its name and key.
 const OPEN = { tree: ["Open in Tree", "1"], timeline: ["Open in Timeline", "2"] };
 function paintOpen(view) {
     const [label, key] = OPEN[view];
@@ -194,7 +167,6 @@ function paintOpen(view) {
     openButton.title = `${label} ${key}`;
 }
 
-// app.js gives its hooks (above).
 function connect(h) {
     hooks = { ...hooks, ...h };
 }

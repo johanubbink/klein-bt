@@ -1,10 +1,8 @@
-// icons.js — klein's marks as SVG markup: the category glyph a node wears
-// (catBody, catMark) and the status mark (statusBody, statusMark), on a
-// 14-unit grid, coloured by CSS (canvas.css, "Marks"): a mark's parts carry
-// classes, and its status is the data-status (and data-from) of the element
-// it sits in, so what is painted is what a test reads; and the buttons'
-// 16 px icons (icon) and the bar's mode marks (modeMark). No Unicode
-// glyphs. Pure strings: no DOM.
+// icons.js — klein's marks as SVG markup: the category glyph a node wears;
+// the status mark, coloured by CSS (canvas.css, "Marks") from the
+// data-status of the element it sits in, so what is painted is what a test
+// reads; the buttons' 16 px icons; the bar's mode marks. No Unicode glyphs.
+// Pure strings: no DOM.
 //
 // The icons, and the check, cross and dash geometry, follow Lucide
 // (https://lucide.dev), ISC License: Copyright (c) for portions of Lucide are held by Cole Bemis
@@ -41,13 +39,11 @@ function markFor(category, type) {
     return CAT[category] ? category : null;
 }
 
-// A category mark's inner markup (14 grid), or "" for none.
 function catBody(mark) {
     return CAT[mark] || "";
 }
 
-// A 12 px category mark as an inline <svg> (HTML), inked by its .cat-*
-// class's --cat-ink.
+// A 12 px category mark, inked by its .cat-* class's --cat-ink.
 function catMark(category, type) {
     const mark = markFor(category, type);
     if (!mark) return "";
@@ -62,11 +58,8 @@ const GLYPH = {
     SKIPPED: '<path class="mk-glyph" d="M4.5 7h5"/>',
 };
 
-// A status mark's inner markup (14 grid; docs/ui-rules.md §3, "Status
-// mark"): a finished status is its glyph on a filled disc (`cap`: the glyph
-// only, the node card fills its cap), Running a ¾ arc on a faint ring (the
-// arc is what spins), Idle a ring, and "was X" (`from` X on an Idle node) a
-// plain dashed ring in X's colour.
+// A status mark's inner markup (docs/ui-rules.md §3, "Status mark"); `cap`:
+// the glyph only, as the node card fills its cap.
 function statusBody(status, from, cap = false) {
     if (from) return '<circle class="mk-was" cx="7" cy="7" r="5"/>';
     if (GLYPH[status]) return (cap ? "" : '<circle class="mk-disc" cx="7" cy="7" r="6"/>') + GLYPH[status];
@@ -77,7 +70,6 @@ function statusBody(status, from, cap = false) {
     return '<circle class="mk-ring" cx="7" cy="7" r="5"/>';
 }
 
-// Whether a status fills its mark (a finished one).
 function isFinished(status) {
     return Boolean(GLYPH[status]);
 }
@@ -89,7 +81,6 @@ function statusWord(status, from) {
     return from ? `was ${word(from)}` : word(status);
 }
 
-// A 14 px status mark as an inline <svg> (HTML).
 function statusMark(status, from = null) {
     const fromAttr = from ? ` data-from="${from}"` : "";
     return `<svg class="mk" viewBox="0 0 14 14" data-status="${status}"${fromAttr}`
@@ -139,15 +130,11 @@ const ICON = {
         + ' 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
 };
 
-// A 16 px icon as an inline <svg> (HTML).
 function icon(name) {
     return `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${ICON[name]}</svg>`;
 }
 
-// The mode marks (docs/ui-rules.md §3, "Mode mark"), on a 10-unit grid:
-// a filled dot (Live and End, and the rail's recorder) and a slashed ring
-// (Offline, and a recorder that isn't recording). Coloured by CSS
-// (.mode-mark[data-mark]).
+// The mode marks (docs/ui-rules.md §3, "Mode mark"), on a 10-unit grid.
 const MODE_MARK = {
     dot: '<circle cx="5" cy="5" r="4"/>',
     slashed: '<circle cx="5" cy="5" r="3.75"/><path d="M2.3 7.7 7.7 2.3"/>',

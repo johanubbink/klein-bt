@@ -1,19 +1,7 @@
-/* styles.css — the tokens (the two themes) and the page's base. The components
-   are in their own files by area, loaded after this one in index.html's
-   order, which is the cascade: rail, blackboard, canvas, find, inspector, bar,
-   timeline, motion. */
-/* ------------------------------------------------------------------ */
-/* Tokens — docs/ui-rules.md §2                                         */
-/* ------------------------------------------------------------------ */
-/* Two themes from one set of names: Dim, the default (:root), and Crisp
-   (light). The theme setting (localStorage "klein.theme", read by
-   index.html's head script before the first paint) puts data-theme="light"
-   or "dark" on <html>; Auto leaves it off and
-   follows the system's prefers-color-scheme, so Crisp is written twice:
-   once for the attribute, once for Auto in a light system (tests/unit/
-   test_tokens.py keeps the two equal and checks every pair's contrast).
-   Only the theme blocks hold colour literals (scripts/check.py); every
-   other rule names a token. */
+/* styles.css — the tokens (the two themes) and the page's base; see
+   docs/ui-rules.md §2. Crisp is written twice, for data-theme="light" and for
+   Auto in a light system (test_tokens.py keeps the two equal). Only the theme
+   blocks hold colour literals. */
 
 /* Sizes, type and motion: the same in both themes. */
 :root {
@@ -76,7 +64,6 @@
     --text-faint: #909ca8;          /* meta text, the overview's waveform */
     --accent: #5aa5f5;              /* focus, selection, the cursor, the past, matches, changes */
 
-    /* Behavior Tree status colours */
     --color-IDLE: #949fac;          /* status: Idle */
     --color-RUNNING: #e0913a;       /* status: Running */
     --color-SUCCESS: #4cb865;       /* status: Success */
@@ -86,15 +73,13 @@
     --color-TRANSITION: #56606b;    /* a "was X" outline */
     --on-status: #16191d;           /* a glyph or word on a filled status mark */
 
-    /* Node type ink, the *category* channel: on the glyph only. */
     --type-Control: #c4b5fd;        /* category glyph only */
     --type-Decorator: #f6d06a;      /* category glyph only */
     --type-Condition: #6ce0cc;      /* category glyph only */
     --type-Action: #cbd5e1;         /* category glyph only */
     --type-SubTree: #f4a6d0;        /* category glyph only, and the SubTree ring */
 
-    /* Subtree nesting, the *region* channel: each step tinted further toward
-       the SubTree pink, three steps at most; 0 is every other node's body. */
+    /* Subtree nesting: each step tinted further toward the SubTree pink. */
     --subtree-fill-0: #323943;      /* every node's body */
     --subtree-fill-1: #41394a;      /* Timeline section, depth 1 */
     --subtree-fill-2: #4f3f57;      /* Timeline section, depth 2 */
@@ -193,7 +178,6 @@
         color-mix(in srgb, var(--color-IDLE) 22%, transparent) 0 4px, transparent 4px 9px);
 }
 
-/* Reduced motion: every duration 0 and the change fade off. */
 @media (prefers-reduced-motion: reduce) {
     :root {
         --t-fast: 0ms;
@@ -214,13 +198,10 @@ body, html {
     overflow: hidden;
 }
 
-/* What the rail and the side panel cover on the left: the Tree view's
-   sidebar, none in the Timeline view (rail.js sets body[data-view]). */
+/* What the rail and the side panel cover on the left (rail.js sets data-view). */
 body { --side: calc(var(--rail) + var(--sidebar-width)); }
 body[data-view="timeline"] { --side: var(--rail); }
-/* What covers the bottom of the view shown: the bar, and in the Tree view
-   the zoomed-in strip over it. The side panel, the inspector and the
-   past's edge end above it. */
+/* What covers the bottom: the bar, plus the zoomed-in strip in the Tree view. */
 body { --bar-edge: calc(var(--bar-row) - var(--sp-1)); --bottom: calc(var(--bar-edge) + var(--zoom-strip)); }
 body[data-view="timeline"] { --bar-edge: calc(var(--bar-row) + 1px); --bottom: var(--bar-edge); }
 

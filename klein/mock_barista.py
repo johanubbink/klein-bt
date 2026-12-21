@@ -15,13 +15,9 @@ RUNNING = NodeStatus.RUNNING
 SUCCESS = NodeStatus.SUCCESS
 FAILURE = NodeStatus.FAILURE
 
-# A robot barista: 76 nodes, 7 subtrees, one of them (Rinse) used twice, by
-# Brew and by Clean, so klein unrolls two copies with their own instance paths
-# and uids; BT.CPP writes each instance as its own <BehaviorTree> block. A
-# regrasp fallback under a retry, milk only for the drinks that take it, and a
-# restock when the beans run low. Its orders fail now and then, at the root too.
-# WaitForOrder and ParseOrder write the order keys; every subtree reaches them
-# through a remap, so they live on the root's board.
+# Rinse is used twice (Brew, Clean): BT.CPP writes each instance as its own
+# <BehaviorTree> block. The order keys are written at the root and remapped
+# into every subtree, so they live on the root's board.
 BARISTA_XML = """<root BTCPP_format="4" main_tree_to_execute="BaristaMission">
   <BehaviorTree ID="BaristaMission" _fullpath="BaristaMission">
     <Sequence name="barista" _uid="1">
@@ -226,9 +222,8 @@ BARISTA_BLACKBOARD_NAMES = [
     "Brew::31/Rinse::33", "Brew::31", "Milk::44", "Serve::54",
     "Clean::64/Rinse::67", "Clean::64"]
 
-# Ticks (one per STATUS poll, ~100 ms) each Action runs before it answers; a
-# seeded jitter adds up to a third more, so no two orders take the same time.
-# Conditions answer at once.
+# Ticks (STATUS polls, ~100 ms) each Action runs, plus a seeded jitter of up
+# to a third. Conditions answer at once.
 BARISTA_TICKS = {
     "NotifyStaff": 4, "WaitForRestock": 30, "RecountStock": 6,
     "WaitForOrder": 20, "ParseOrder": 3, "PrintTicket": 4,
@@ -247,9 +242,8 @@ BARISTA_TICKS = {
 BARISTA_SEED = 7
 BLACK_DRINKS = frozenset({"espresso", "americano"})
 
-# One lap of the script: an order each, ``(order, drink, cup_size, the leaf
-# uids that fail on it)``. SuppliesOk and IsBlackCoffee answer from the
-# blackboard instead: the beans run low on the third order.
+# One lap: ``(order, drink, cup_size, leaf uids that fail on it)``.
+# SuppliesOk and IsBlackCoffee answer from the blackboard instead.
 BARISTA_ORDERS = (
     ("A-101", "espresso", "S", frozenset()),
     ("A-102", "latte", "L", frozenset({24})),           # the grasp slips; the regrasp holds
@@ -312,16 +306,9 @@ def _barista_effect(bb, uid, tag, order):
 
 class _BaristaRun:
     """A small tick interpreter over the barista's XML, the way BT.CPP ticks a
-    tree: a Sequence stops at a failing child, a Fallback at a succeeding
-    one, RetryUntilSuccessful re-ticks a failed child (reset to IDLE first)
-    until its attempts run out, a SubTree passes its child's status on. An
-    Action runs for its ticks, then answers; a Condition (the
-    ``<TreeNodesModel>`` says which) answers in the tick it is ticked, never
-    RUNNING. A node that finishes resets its children to IDLE, as BT.CPP's
-    ``resetChildren()`` / ``resetChild()`` do, so they show "was …" while the
-    finished node keeps its colour until its own parent finishes. The reset
-    shows a tick later: a frame is one tick, and the publisher's STATUS only
-    sees the end of a tick, where a result and its reset would both be gone."""
+    tree. A finishing node resets its children to IDLE (``resetChildren()``),
+    shown a tick later: STATUS only sees a tick's end, where a result and its
+    reset would both be gone."""
 
     def __init__(self, xml, seed):
         root = ET.fromstring(xml)
@@ -344,9 +331,7 @@ class _BaristaRun:
             yield from self.below(child)
 
     def order(self, order, bb):
-        """Run one order from the root, yielding ``{uid: status}`` per tick;
-        once it is done, ``status`` holds the root's result, its children
-        reset."""
+        """Run one order from the root, yielding ``{uid: status}`` per tick."""
         self.current, self.bb, self.status, self.mem, self.finished = order, bb, {}, {}, []
         while True:
             self.reset_finished()
@@ -428,10 +413,8 @@ class _BaristaRun:
 
 
 def build_barista_timeline(xml=BARISTA_XML):
-    """One lap: every order in ``BARISTA_ORDERS``, ticked through the tree
-    ``xml`` (the barista's, or a variant's); each finished order held a
-    while, then the tree reset to IDLE. Ticks that look the same are merged
-    into one frame."""
+    """One lap of ``BARISTA_ORDERS`` through ``xml``, each finished order held a
+    while, then reset; identical ticks merged into one frame."""
     frames, run, bb = [], _BaristaRun(xml, BARISTA_SEED), _barista_board()
 
     def frame(dur, status):
@@ -454,9 +437,6 @@ def build_barista_timeline(xml=BARISTA_XML):
 BARISTA_TIMELINE = build_barista_timeline()
 
 
-# --------------------------------------------------------------------------- #
-# Variants: the barista as a robot whose tree changes between runs
-# --------------------------------------------------------------------------- #
 _REPORT = """      <Sequence name="report" _uid="74">
         <LogOrder name="LogOrder" order="{order}" _uid="75"/>
         <UpdateStock name="UpdateStock" _uid="76"/>
@@ -488,8 +468,7 @@ def _edit(xml, *edits):
 
 def _renumbered(xml, start):
     """``xml`` with every uid from ``start`` on one higher, in ``_uid`` and in
-    the ``::uid`` of an instance path, as BehaviorTree.CPP's creation order
-    numbers them when a node is added before them."""
+    instance paths, as a node added before them would number them."""
     up = lambda m: f"{m.group(1)}{int(m.group(2)) + (int(m.group(2)) >= start)}"    # noqa: E731
     return re.sub(r'(_uid="|::)(\d+)', up, xml)
 
@@ -501,11 +480,7 @@ def renumbered_board(name):
 
 
 def barista_variants():
-    """The barista and its edits, ``{name: xml}`` in the order
-    ``klein-bt-mock --variants`` publishes them: a node renamed, nodes
-    removed, nodes added, a sequence moved, two subtrees reordered, a third
-    copy of the Rinse subtree, and a node added before almost every other,
-    so their uids all move up one (``renumbered``)."""
+    """The barista and its edits, ``{name: xml}``, in ``--variants`` order."""
     base = BARISTA_XML
     return {
         "base": base,

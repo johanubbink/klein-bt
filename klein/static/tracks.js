@@ -7,7 +7,6 @@
 // timeline.js asks for a paint on every paint of its own (paint), and asks
 // where a time is on screen (timeAt, trackWidth) and whether a row has a
 // bar under the pointer (onBar).
-// See docs/architecture.md, "The Timeline view".
 
 import * as R from "./recording.js";
 import * as C from "./cursor.js";

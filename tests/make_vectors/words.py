@@ -81,7 +81,7 @@ def format_vectors():
 
 
 def _strip_tip(rec, model, s, t, stretch, reach):
-    """``stripTip`` by hand from docs/architecture.md, "The bar and strips":
+    """``stripTip`` by hand:
     on a tree run's tab (after the first) the reload; else the stretch round
     t, on a grid from r0, and what happened in it; times elapsed from the
     session's start, then the wall clock."""

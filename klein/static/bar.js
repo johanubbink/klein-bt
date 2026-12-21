@@ -17,7 +17,6 @@
 // and pause, Home, back to live, and a Log row's click (goTo).
 // app.js calls KleinBar.update on every render and connects its hooks
 // (KleinBar.connect).
-// See docs/architecture.md, "The bar and strips".
 
 import * as C from "./cursor.js";
 import * as F from "./format.js";

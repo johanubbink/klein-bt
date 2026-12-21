@@ -1,5 +1,5 @@
 """Regenerate the README's GIF. Opt-in and dev-only, not part of the test
-suite; see docs/testing.md, "README GIF".
+suite; see docs/testing.md, "Opt-in scripts".
 
     .venv/bin/python scripts/make_gifs.py            # assets/klein-demo.gif
     .venv/bin/python scripts/make_gifs.py --keep     # and keep the screenshots

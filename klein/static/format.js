@@ -15,7 +15,6 @@
 // rest, below), and escapeHtml for the markup they go into (wrappableHtml
 // for a name that may wrap).
 // Pure: no DOM. Checked by gjs vectors (tests/make_vectors/, format_vectors).
-// See docs/architecture.md, "The bar and strips".
 
 const S = 1e6;                      // µs per second
 

@@ -13,7 +13,7 @@
 // Every transition returns a new shape or state, or the same object when
 // nothing changes, so that records no undo step; the last action wins.
 // Pure: no DOM.
-// See docs/architecture.md, "What the tree shows" and "Saved views".
+// See docs/architecture.md, "What the tree shows".
 
 import { foldsToRan } from "./view.js";
 import { eachNode } from "./recording.js";

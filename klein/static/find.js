@@ -19,7 +19,6 @@
 // Esc closes the list, then clears the query and leaves the field (app.js's
 // Esc steps: closeList, clear). app.js's keys reach it through actions,
 // and it passes a new query on to the Timeline and the Log (changed).
-// See docs/architecture.md, "Search".
 
 import * as KleinSearch from "./search.js";
 import * as KleinIcons from "./icons.js";

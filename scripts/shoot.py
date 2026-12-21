@@ -1,5 +1,5 @@
 """Screenshot named states of the dashboard, in both themes. Opt-in and
-dev-only, not part of the test suite; see docs/testing.md, "Screenshots".
+dev-only, not part of the test suite; see docs/testing.md, "Opt-in scripts".
 
     .venv/bin/python scripts/shoot.py --out shots              # every state
     .venv/bin/python scripts/shoot.py --out shots pill solo    # just these

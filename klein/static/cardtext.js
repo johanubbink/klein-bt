@@ -5,7 +5,6 @@
 // characters underlined (those its truncated label still shows); a folded
 // card hiding matches keeps full strength and underlines its +N
 // (data-hits on its fold toggle).
-// See docs/architecture.md, "Search".
 
 import * as KleinView from "./view.js";
 

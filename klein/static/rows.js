@@ -13,7 +13,6 @@
 // outlined (a hidden one on its pill's row), a node hovered elsewhere
 // outlined, each folded row's and pill's ring in its worst status and its
 // tooltip (KleinView.foldSummary).
-// See docs/architecture.md, "The Timeline view".
 
 import * as R from "./recording.js";
 import * as C from "./cursor.js";

@@ -7,7 +7,6 @@
 // screen-oriented box of the cards to show, {minX, maxX, minY, maxY} in
 // layout units (x across, y down), and draws into `stage`, the group the
 // camera moves. app.js connects the panels' edges (connect).
-// See docs/architecture.md, "The camera".
 
 import * as KleinView from "./view.js";
 import { icon } from "./icons.js";

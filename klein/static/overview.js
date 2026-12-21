@@ -20,7 +20,7 @@
 // the window and Ctrl+wheel zooms it. The hover tooltip states the stretch
 // under the pointer: its time, transitions and failures; the long strip's
 // adds the recording's length. The window is KleinWindow's
-// (window.js). See docs/architecture.md, "The bar and strips".
+// (window.js).
 
 import * as R from "./recording.js";
 import * as C from "./cursor.js";

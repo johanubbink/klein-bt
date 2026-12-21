@@ -1,6 +1,6 @@
 """Measure the dashboard's real-time budgets in a real browser: timings the
 test suite leaves out, since a loaded machine fails them (docs/testing.md,
-"Measurements").
+"Opt-in scripts").
 
     .venv/bin/python scripts/measure.py              # both
     .venv/bin/python scripts/measure.py trace        # or one: trace, busy

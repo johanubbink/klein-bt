@@ -18,7 +18,6 @@
 // connect). app.js calls KleinLog.update on every render. It paints only
 // while it is on screen: the Timeline view shown (KleinViews.view) and the
 // top not folded.
-// See docs/architecture.md, "The Timeline view".
 
 import * as R from "./recording.js";
 import * as V from "./view.js";

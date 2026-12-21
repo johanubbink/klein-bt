@@ -7,7 +7,7 @@
 // sheet (rail.js) is the one place that lists the keys (docs/ui-rules.md
 // §6), so it is built from this table and cannot drift from it.
 // Pure: no DOM.
-// See docs/ui-rules.md, "Keyboard", and docs/architecture.md, "Keys".
+// See docs/ui-rules.md §6.
 
 // Each row: the press (chord's name for it), the action app.js runs, and
 // where the ? sheet lists it: its group and its words, which the presses

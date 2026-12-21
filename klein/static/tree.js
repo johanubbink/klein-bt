@@ -17,7 +17,7 @@
 // (KleinTree.connect). The blackboard panel (blackboard.js) paints its key
 // outlines onto the cards (cards) and is told when they move or are
 // hovered.
-// See docs/architecture.md, "Rendering", "Selection" and "The camera".
+// See docs/architecture.md, "Rendering" and "Selection".
 
 import * as KleinRecording from "./recording.js";
 import * as KleinView from "./view.js";

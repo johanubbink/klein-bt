@@ -8,7 +8,6 @@
 // app.js calls KleinRecorder.show on every render (`saves`: whether there is
 // a klein to ask for the file), and connects a hook to show a banner
 // (KleinRecorder.connect).
-// See docs/architecture.md, "The recorder".
 
 import * as R from "./recording.js";
 import * as F from "./format.js";

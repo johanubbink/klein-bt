@@ -975,7 +975,7 @@ function ranInTree(rec, treeId, t0, t1) {
 // the first node none of whose children failed in its run (a leaf, or a
 // decorator that failed over a success). Only what is kept counts: a run
 // whose start was evicted is read from the kept start. See
-// docs/architecture.md, "Failures".
+// docs/architecture.md, "Selection".
 //
 // Read as records arrive, per segment, so a call reads only what came since
 // the last one (the overview and the failure buttons ask on every render).

@@ -5,7 +5,6 @@
 // "klein.layout", Horizontal unless one is stored). rail.js opens it
 // (build); app.js reads the layout (treeLayout) and connects a hook that
 // lays the tree out (connect).
-// See docs/architecture.md, "The key sheet and the settings".
 
 import { el, stored, store } from "./ui.js";
 

@@ -9,7 +9,6 @@
 // (stepShown).
 // Pure: no DOM. Checked by gjs vectors (tests/make_vectors/,
 // search_vectors).
-// See docs/architecture.md, "Search".
 
 import { catMark, statusMark } from "./icons.js";
 import { escapeHtml } from "./format.js";

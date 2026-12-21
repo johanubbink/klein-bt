@@ -18,7 +18,6 @@
 // dot hovered outlines its Timeline row (app.js's hooks). app.js calls
 // KleinTreemap.update on every render; it paints only while the Timeline
 // view is shown.
-// See docs/architecture.md, "The Timeline view".
 
 import * as V from "./view.js";
 import * as KleinViews from "./views.js";

@@ -24,7 +24,6 @@
 // clamped by KleinView.splitSize (pure) ("klein.split.side",
 // "klein.split.top"). What sits in them follows by itself: the Log and the
 // tree map repaint when their boxes resize.
-// See docs/architecture.md, "The sidebar" and "The Timeline view".
 
 import { blurOnClick, pane } from "./ui.js";
 import { icon } from "./icons.js";

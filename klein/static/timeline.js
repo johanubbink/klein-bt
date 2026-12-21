@@ -22,7 +22,6 @@
 // stepping and playing only move the cursor (app.js seek hook) and never
 // ask the gateway. The window shown is KleinWindow's (window.js). app.js
 // calls KleinTimeline.update on every render and connects its hooks.
-// See docs/architecture.md, "The Timeline view".
 
 import * as C from "./cursor.js";
 import * as W from "./window.js";

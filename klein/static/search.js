@@ -5,7 +5,7 @@
 // Timeline's rows and the Log's (recording.js) filter with nameFilter, so
 // one query means one thing in both views.
 // Pure: no DOM.
-// See docs/architecture.md, "Search", and docs/ui-rules.md §6.
+// See docs/ui-rules.md §6.
 
 // A match is a subsequence of the text (fzy's model, no library): each
 // matched character earns a bonus at the text's start, after a separator

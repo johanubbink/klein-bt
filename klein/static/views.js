@@ -3,7 +3,6 @@
 // and who hears of a change. The rail (rail.js) shows the view and
 // switches it; the modules that paint in one view only read it (view) and
 // hear of a change (onView), so none of them needs the rail.
-// See docs/architecture.md, "Views".
 
 import { stored, store } from "./ui.js";
 

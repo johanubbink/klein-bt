@@ -6,7 +6,6 @@
 // has it, else the one node with its last name, if only one has that name;
 // otherwise nothing: never a guess.
 // Pure: no DOM.
-// See docs/architecture.md, "Saved views".
 
 const SEP = "/";
 

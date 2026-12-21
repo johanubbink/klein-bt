@@ -4,7 +4,6 @@
 // (none while the strip shows it all), the cursor its tick. A press beside
 // the thumb brings the strip there; a drag, there or on the thumb, moves
 // it, the window along with it (KleinWindow.stripWindow).
-// See docs/architecture.md, "The bar and strips".
 
 import * as W from "./window.js";
 import { setStyle } from "./ui.js";

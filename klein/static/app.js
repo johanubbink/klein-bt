@@ -194,7 +194,7 @@ KleinInspector.connect({
 // camera are not in them. A different tree arriving live starts afresh
 // (arrived); the cursor drawing an older segment's tree keeps the steps,
 // and each tree's nodes their state.
-// See docs/architecture.md, "What the tree shows" and "Saved views".
+// See docs/architecture.md, "What the tree shows".
 let state = { shape: Focus.empty(), views: [], active: null };
 const shapeHistory = History.create();     // {key, state}: the main tree's key the views were of
 let shownTree = null;           // Focus.shown(drawnTree, state.shape): what every view draws
@@ -496,7 +496,7 @@ function stepChange(dir) {
 // ------------------------------------------------------------------ //
 // keys.js names a press's action; its handler here says whether it acted,
 // and only a press that acted is preventDefaulted: a key with nothing to do
-// is left to the browser. See docs/architecture.md, "Keys".
+// is left to the browser. See docs/ui-rules.md §6.
 //
 // Esc steps back one thing a press, the first step that acts: close the
 // node menu (menu.js), the open popover or sheet (rail.js) or the search

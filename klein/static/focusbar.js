@@ -7,7 +7,6 @@
 // opens the view's menu (menu.js). Its parts carry `data-part` (all, view,
 // delete, more, save, field) and a tag `data-view`, its name: the tests'
 // hooks.
-// See docs/architecture.md, "Saved views".
 
 import { blurOnClick, el } from "./ui.js";
 import { icon } from "./icons.js";

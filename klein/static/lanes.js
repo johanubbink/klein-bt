@@ -11,7 +11,6 @@
 // "label", "tick") and, coloured by a status, data-status, for the tests.
 // Pure: no DOM. Checked by gjs vectors (tests/unit/test_timeline_model.py,
 // lane_shape_vectors).
-// See docs/architecture.md, "The Timeline view".
 
 import * as R from "./recording.js";
 import * as V from "./view.js";

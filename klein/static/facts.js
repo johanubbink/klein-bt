@@ -6,7 +6,6 @@
 // them; app.js asks for them on each render (docs/ui-rules.md §3,
 // "Inspector").
 // Pure: no DOM, no d3.
-// See docs/architecture.md, "The bar and strips" (the inspector).
 
 import * as R from "./recording.js";
 import * as C from "./cursor.js";

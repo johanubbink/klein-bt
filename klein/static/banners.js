@@ -11,7 +11,6 @@
 // `action` ({label, run}) adds one text button before the ✕ (the Delete
 // banner's Undo): its click runs it and takes the banner down. A new kind
 // of message costs one show() call.
-// See docs/architecture.md, "Banners".
 
 import * as KleinIcons from "./icons.js";
 

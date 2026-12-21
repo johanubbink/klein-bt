@@ -9,7 +9,6 @@
 // Timeline, its splitters, the overview, the tree, the blackboard panel,
 // the rail, its popovers, the inspector, the cursor flag and app.js import
 // it; it imports nothing.
-// See docs/architecture.md, "The sidebar", "Views" and "The bar and strips".
 
 // ------------------------------------------------------------------ //
 // Pointer drags and panels

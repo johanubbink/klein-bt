@@ -9,7 +9,6 @@
 // app.js connects its hooks (connect): fold the side panel (togglePanel:
 // the Blackboard icon and B), and whether it is open (the icon pressed;
 // paintPanel repaints it). The view icons only switch views.
-// See docs/architecture.md, "The rail".
 
 import * as KleinIcons from "./icons.js";
 import * as KleinKeySheet from "./keysheet.js";

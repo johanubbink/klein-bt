@@ -1,7 +1,6 @@
 // flag.js — the cursor flag (docs/ui-rules.md §7.3) in a row of tick
 // labels: the zoomed-in strip's (overview.js) and the Timeline's ruler
 // (timeline.js). Where it goes is KleinView.flagPlace's; this only paints.
-// See docs/architecture.md, "The bar and strips".
 
 import { setText, setAttr, setStyle } from "./ui.js";
 

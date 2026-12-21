@@ -7,7 +7,6 @@
 // moving the window through stripWindow.
 // app.js calls KleinWindow.sync on every render, whichever tab is shown,
 // before either paints. Pure: no DOM, no d3.
-// See docs/architecture.md, "The Timeline view".
 
 import * as C from "./cursor.js";
 
@@ -42,7 +41,7 @@ function parseSpan(text) {
     return us > 0 ? Math.round(onLadder(us)) : null;
 }
 
-// The bar's long strip (docs/architecture.md, "The bar and strips"): this
+// The bar's long strip (docs/ui-rules.md §7.8): this
 // many of the window's lengths.
 const ZOOM = 8;
 

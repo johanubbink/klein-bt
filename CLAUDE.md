@@ -62,17 +62,15 @@ module's header: write its first clause to stand alone as the module's summary.
 
 ## Size
 
-Each fact has one home; elsewhere at most a pointer of a few words. Never
-restate in prose a number a constant or test holds.
-- Exact behaviour (thresholds, timings, wording): the test that pins it.
-- Wire format: `groot2_protocol.py`, with `docs/protocol.md`'s tables.
-- Design, module boundaries and the reasons: `docs/architecture.md`.
-- UI rules: `docs/ui-rules.md`. Use: `docs/usage.md`, README. Changes:
-  one CHANGELOG line. A module's job: its header's first clause.
-- A comment says what the code can't: why, an invariant or hazard, a
-  BT.CPP fact with its source. No restating, history or doc copies.
-- A bug fix first asks whether removing an assumption fixes it.
-- A fix adds or extends one regression test; it touches docs only if a
-  design reason changed.
-- Every PR description states net lines for source, tests and docs
-  (`scripts/check.py --diff main` prints them; budgets: `SIZE_BUDGETS`).
+klein stays small so it stays easy to read and to change. Principles, to
+apply with judgment:
+- **Say each thing once, where a reader would look for it.** Tests and
+  constants pin behaviour; `docs/` explains the design and why; the protocol
+  doc mirrors the wire format; the UI rules hold what contributors follow.
+  Elsewhere, point rather than repeat: copies drift.
+- **Comments say what the code can't:** the reason, an invariant or hazard,
+  a fact from BT.CPP and where it comes from.
+- **Prefer removing to adding.** A fix that drops an assumption beats one
+  that adds a case; a regression test beats a new paragraph.
+- **Notice growth.** `scripts/check.py --diff main` shows the net lines per
+  area against `SIZE_BUDGETS`; a PR says what it added and why.

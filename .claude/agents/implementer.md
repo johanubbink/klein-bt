@@ -44,7 +44,7 @@ saying why in your report.
 
 ## Project rules
 
-`CLAUDE.md` is loaded for you; its rules apply (its Size rules above all,
+`CLAUDE.md` is loaded for you; its rules apply (its Size principles above all,
 colours only from the theme tokens in `styles.css`, CHANGELOG, lean tests). Also: the pure dashboard
 modules (`recording.js`, `cursor.js`, `window.js`, `view.js`, `keys.js`) stay
 DOM-free.

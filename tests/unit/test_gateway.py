@@ -33,8 +33,9 @@ from klein.layout import parse_layout
 from klein.recording import Recording
 from klein.robot_link import RobotTimeout
 from klein.routes import Routes, http_response
-from tests.helpers import (MODEL_LESS_XML, UUID_A, UUID_B, FakeRobot, FakeSocket, answer,
-                           collect_ids, collect_uids, new_gateway, status_record)
+from tests.helpers import (INFERRED_DUMP, INFERRED_XML, MODEL_LESS_XML, UUID_A, UUID_B, FakeRobot,
+                           FakeSocket, answer, collect_ids, collect_uids, new_gateway, nodes,
+                           status_record)
 
 
 class GatewayTestCase(unittest.TestCase):
@@ -373,7 +374,7 @@ class TreeSwapTest(unittest.IsolatedAsyncioTestCase):
         await self.fresh_gateway()
 
     async def fresh_gateway(self):
-        self.robot = FakeRobot(limit=1)
+        self.robot = FakeRobot(limit=2)
         self.gw = new_gateway(self, link=self.robot)
         # Handshaken before any client exists, so the poller's own
         # _mark_connected stays a no-op and the broadcast log holds only the
@@ -425,6 +426,40 @@ class TreeSwapTest(unittest.IsolatedAsyncioTestCase):
             await self.gw.ws_handler(socket)
         return [json.loads(frame)["type"] for frame in socket.sent]
 
+    async def test_the_handshake_asks_the_first_dump_which_subtrees_autoremap(self):
+        # The FULLTREE drops _autoremap, so a new tree's handshake asks for
+        # one dump before the layout goes out, and binds by what it shows.
+        # Without a usable dump the layout binds as the XML says; a timeout
+        # is an outage like any other: the handshake starts over.
+        def other_publisher(robot):
+            robot.uuid = UUID_B
+        leave, mission = "Core::2/Leave::4", "Mission"
+        cases = [("the first dump", {}, "TB", mission, False),
+                 ("refused", {"refusals": {2}}, "TB", leave, True),
+                 ("another publisher's", {"on_request": {2: other_publisher}}, "TB", leave, True),
+                 ("timed out, then answered", {"timeouts": {2}}, "TBTB", mission, False)]
+        for label, script, sent, board, logged in cases:
+            with self.subTest(label):
+                robot = FakeRobot(limit=10)
+                robot.xml, robot.blackboard = INFERRED_XML, INFERRED_DUMP
+                for name, value in script.items():
+                    setattr(robot, name, value)
+                gw = new_gateway(self, link=robot)
+                gw.clients = {object()}
+                frames, err = [], io.StringIO()
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err), \
+                     mock.patch.object(gateway, "LAYOUT_RETRY_MAX", 0), \
+                     mock.patch.object(gateway.websockets, "broadcast",
+                                       side_effect=lambda _c, m, out=frames: out.append(json.loads(m))):
+                    await gw.fetch_layout()
+                self.assertEqual("".join(robot.sent), sent)
+                layouts = [f["data"] for f in frames if f["type"] == "layout"]
+                self.assertEqual(len(layouts), 1)
+                (move,) = [n for n in nodes(layouts[0]) if n["uid"] == 6]
+                self.assertEqual({b["board"] for b in move["bindings"]}, {board})
+                self.assertEqual(err.getvalue().count("first blackboard dump"), int(logged),
+                                 err.getvalue())
+
     async def test_matching_uuid_just_streams_status(self):
         await self.run_poller(limit=1)
         self.assertEqual(self.seq(), "S")               # and then the next S
@@ -435,8 +470,8 @@ class TreeSwapTest(unittest.IsolatedAsyncioTestCase):
         await self.run_poller(limit=1, poller=self.gw.blackboard_poller)
         self.assertEqual(await self.connect(), ["layout", "blackboard", "robot"])
         self.robot.uuid, self.robot.xml = UUID_B, MODEL_LESS_XML
-        await self.run_poller(limit=3)
-        self.assertEqual(self.seq(), "STS")
+        await self.run_poller(limit=4)
+        self.assertEqual(self.seq(), "STBS")
         layout = self.frames[0]["data"]
         self.assertEqual(layout["root_tree_id"], "MainTree")
         self.assertEqual(sorted(collect_uids(layout)), [1, 2, 3, 4, 5])
@@ -484,8 +519,8 @@ class TreeSwapTest(unittest.IsolatedAsyncioTestCase):
         # swap still has to be caught.
         await self.lose_robot()
         self.robot.xml = MODEL_LESS_XML
-        await self.run_poller(limit=2)
-        self.assertEqual(self.seq(), "ST")
+        await self.run_poller(limit=3)
+        self.assertEqual(self.seq(), "STB")
         self.assertEqual(self.types(), ["robot", "layout", "notice"])
         layout = self.frames[1]["data"]
         self.assertEqual(layout["root_tree_id"], "MainTree")
@@ -620,12 +655,12 @@ class RecordingGatewayTest(unittest.IsolatedAsyncioTestCase):
     async def test_a_tree_swap_starts_a_segment_with_a_new_layout(self):
         # Between two polls, or between a poll's S and its t: the drain that
         # reaches the new publisher is dropped, not recorded into the old tree.
-        for label, at, drained in (("between polls", 6, 1), ("between S and t", 5, 0)):
+        for label, at, drained in (("between polls", 7, 1), ("between S and t", 6, 0)):
             with self.subTest(label):
                 await self.check_tree_swap(at, drained)
 
     async def check_tree_swap(self, at, drained):
-        robot = FakeRobot(limit=11)
+        robot = FakeRobot(limit=13)
         gw = self.make_gateway(robot)
 
         def swap(r):
@@ -639,7 +674,7 @@ class RecordingGatewayTest(unittest.IsolatedAsyncioTestCase):
         robot.drains = [[(5, 1, 1)], [(7, 3, 1)]]
         gw.clients = {object()}
         frames = await self.run_gateway(gw)
-        self.assertEqual(self.seq(robot), "TrSSt" "S" "TrSSt")
+        self.assertEqual(self.seq(robot), "TBrSSt" "S" "TBrSSt")
         rec = gw.recording
         first, second = rec.segments
         self.assertIs(second.layout, gw.tree)
@@ -656,13 +691,14 @@ class RecordingGatewayTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(types[swapped - 1:swapped + 2], ["blackboard", "layout", "blackboard"])
 
     async def test_an_outage_ends_the_segment_and_the_resume_reuses_the_layout(self):
-        robot = FakeRobot(limit=12)
+        robot = FakeRobot(limit=13)
         gw = self.make_gateway(robot)
-        robot.timeouts = {6}                            # the 2nd poll's S
+        robot.timeouts = {7}                            # the 2nd poll's S
         heads = []                                      # the head when the robot went
-        robot.on_request[6] = lambda r: heads.append(gw.recording.head)
+        robot.on_request[7] = lambda r: heads.append(gw.recording.head)
         await self.run_gateway(gw)
-        self.assertEqual(self.seq(robot), "TrSSt" "S" "S" "TrSSt")
+        # The same XML again: no first dump to ask for.
+        self.assertEqual(self.seq(robot), "TBrSSt" "S" "S" "TrSSt")
         rec = gw.recording
         first, second = rec.segments
         self.assertIs(first.layout, second.layout)      # same XML: one tree run
@@ -685,7 +721,8 @@ class RecordingGatewayTest(unittest.IsolatedAsyncioTestCase):
             r.uuid = UUID_B                 # restarted by the time S gets through
             r.on_letter["T"] = lambda _r: heads.append(gw.recording.head)
             raise RobotTimeout("stub timeout")
-        robot.on_letter["B"] = die
+        # The poller's B, not the handshake's: armed by then.
+        robot.on_letter["r"] = lambda r: r.on_letter.update(B=die)
         await self.run_gateway(gw, blackboard=True)
         first, second = gw.recording.segments[:2]
         self.assertEqual(first.t_end, heads[0])
@@ -694,20 +731,20 @@ class RecordingGatewayTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(gw.recording.gaps[0], (first.t_end, second.t_begin, "outage"))
 
     async def test_a_robot_without_recording_gets_no_t_and_the_same_status(self):
-        robot = FakeRobot(limit=7)
+        robot = FakeRobot(limit=8)
         robot.supports_recording = False
         gw = self.make_gateway(robot)
         gw.clients = {object()}
         frames = await self.run_gateway(gw)
-        self.assertEqual(self.seq(robot), "Tr" "SSSSS")
+        self.assertEqual(self.seq(robot), "TBr" "SSSSS")
         self.assertEqual(gw.recording.segments, [])
         self.assertFalse(gw.recorder.armed)
         # Status broadcasts are exactly those of a non-recording gateway.
-        plain = FakeRobot(limit=6)
+        plain = FakeRobot(limit=7)
         other = self.make_gateway(plain, record=False)
         other.clients = {object()}
         plain_frames = await self.run_gateway(other)
-        self.assertEqual(self.seq(plain), "TSSSSS")
+        self.assertEqual(self.seq(plain), "TBSSSSS")
         self.assertEqual([f for f in frames if f["type"] == "status"],
                          [f for f in plain_frames if f["type"] == "status"])
         # The recorder is told why there is no recording.
@@ -735,8 +772,8 @@ class RecordingGatewayTest(unittest.IsolatedAsyncioTestCase):
             await asyncio.gather(*tasks, return_exceptions=True)
 
     async def test_idle_without_clients(self):
-        cases = [("recording off", False, True, "T"),
-                 ("robot cannot record", True, False, "Tr")]
+        cases = [("recording off", False, True, "TB"),
+                 ("robot cannot record", True, False, "TBr")]
         for label, record, supports, expected in cases:
             with self.subTest(label):
                 robot = FakeRobot(limit=20)
@@ -754,7 +791,7 @@ class RecordingGatewayTest(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(self.seq(robot).startswith("TrSSt"), self.seq(robot))
 
     async def test_debug_state_reports_the_recording(self):
-        robot = FakeRobot(limit=7)
+        robot = FakeRobot(limit=8)
         robot.drains = [[(10, 1, 1)], [(20, 1, 2)]]
         gw = self.make_gateway(robot, debug=True)
         await self.run_gateway(gw)

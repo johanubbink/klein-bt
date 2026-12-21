@@ -32,8 +32,9 @@ blue outline, the ones that read it a dashed one. A node folded away is
 outlined on the folded card that hides it. Hover a card to ring the rows of
 the keys it reads and writes. Which node
 writes what comes from the robot's port directions and BT.CPP's remapping
-rules (scripts best-effort); a key in an autoremapped subtree is linked to
-that subtree's own board (a robot's tree XML doesn't carry `_autoremap`).
+rules (scripts best-effort). A robot's tree XML doesn't say which subtrees
+are autoremapped, so klein reads that off the first values the robot sends
+(a subtree that keeps none of its keys passes them all to its parent).
 
 Click a row to select the key: the inspector on the right shows its value in
 full (a field-by-field breakdown for message types klein knows), its board,

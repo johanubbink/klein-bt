@@ -630,19 +630,22 @@ function isPointer(text) {
 }
 
 // A node's ports for the inspector, in the order written: [{port, text, ref,
-// has, value, dir}]. `text` is the port's value as written; `ref`, {board, key},
+// has, value, dir, type}]. `text` is the port's value as written; `ref`, {board, key},
 // the entry a pointer reaches, by the node's binding for that port (so a key
 // remapped into a subtree reads the board it lives on), or null for a
 // literal or a script; `has` whether `boards` (KleinView.boardsAt, or null)
 // holds that entry, and `value` its value (else null); `dir` the binding's
-// direction ("in", "out" or "inout"), "in" for a literal or a script.
+// direction ("in", "out" or "inout"), "in" for a literal or a script; `type`
+// the type the robot's model declares for a pointer's port, else null (to
+// show, never to decide by: its spelling varies by compiler).
 function portValues(node, boards) {
     return Object.entries(node.ports || {}).map(([port, text]) => {
         const binding = isPointer(text) && (node.bindings || []).find((b) => b.port === port);
         const ref = binding ? { board: binding.board, key: binding.key } : null;
         const entries = ref && boards?.[ref.board];
         const has = Boolean(entries) && Object.hasOwn(entries, ref.key);
-        return { port, text, ref, has, value: has ? entries[ref.key] : null, dir: binding ? binding.dir : "in" };
+        return { port, text, ref, has, value: has ? entries[ref.key] : null, dir: binding ? binding.dir : "in",
+                 type: (binding && binding.type) || null };
     });
 }
 

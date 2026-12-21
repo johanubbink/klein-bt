@@ -20,7 +20,8 @@ from klein.btlog import export_blackboard, export_run
 from klein.gateway import KleinGateway
 from klein.recording import decode_state
 from tests.harness import btlog_ref, oracles
-from tests.helpers import T11_BOARDS, T11_SIDECAR, opened, sidecar_at, t11_sidecar
+from tests.helpers import (INFERRED_DUMP, INFERRED_XML, T11_BOARDS, T11_SIDECAR, nodes,
+                           opened, sidecar_at, t11_sidecar)
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
 T11 = FIXTURES / "t11_filelogger2.btlog"
@@ -140,6 +141,25 @@ class SidecarTest(ScratchDirTest):
             self.assertEqual((segment.t_end, rec.head), (first + late, first + late))
             self.assertEqual(segment.blackboard.at(segment.t_end)["MainTree"],
                              {"door_open": True})
+
+    def test_the_first_sample_settles_which_subtrees_autoremap(self):
+        # As live, from the first dump: the sidecar's first lines hold every
+        # key then, a null one too. A key written later on a subtree's own
+        # board doesn't count. A sidecar with only its header recorded no
+        # blackboard, and says nothing.
+        first = 1_700_000_000_000_000
+        path = self.dir / "inferred.btlog"
+        path.write_bytes(btlog_ref.build(INFERRED_XML, first, [(0, 1, 1)]))
+        header = {"klein_blackboard": 1, "first_timestamp": first, "tree_id": "Mission"}
+        dump = [{"t": 10, "board": board, "key": key, "value": value}
+                for board, keys in INFERRED_DUMP.items() for key, value in keys.items()]
+        later = {"t": 500, "board": "Core::2/Leave::4", "key": "err", "value": 3}
+        for lines, board in [(dump + [later], "Mission"), ([], "Core::2/Leave::4")]:
+            with self.subTest(lines=len(lines)):
+                path.with_suffix(".bb.jsonl").write_text(
+                    "".join(json.dumps(x) + "\n" for x in [header, *lines]))
+                (move,) = [n for n in nodes(opened(path).tree.tree) if n["uid"] == 6]
+                self.assertEqual({b["board"] for b in move["bindings"]}, {board})
 
     def test_saving_an_opened_file_and_opening_that_gives_the_same_recording(self):
         gw = self.open_t11()

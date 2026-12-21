@@ -8,7 +8,8 @@ from pathlib import Path
 
 from klein import btlog, layout, mock_robot
 from klein.layout import parse_layout
-from tests.helpers import MODEL_LESS_XML, collect_ids, collect_uids
+from tests.helpers import (INFERRED_DUMP, INFERRED_XML, MODEL_LESS_XML, collect_ids,
+                           collect_uids, nodes)
 
 
 def _find(node, uid):
@@ -178,9 +179,10 @@ class PortsTest(unittest.TestCase):
                     + node + '</BehaviorTree></root>', 1).tree
                 self.assertEqual(list(tree["ports"].items()), expected)
 
-    def bindings(self, xml):
-        """``{uid: [(port, dir, board, key)]}`` for every node with a binding."""
-        tree = parse_layout(xml, 1).tree
+    def bindings(self, xml, boards=None):
+        """``{uid: [(port, dir, board, key)]}`` for every node with a binding,
+        the layout inferred from the first dump ``boards`` if given."""
+        tree = parse_layout(xml, 1, boards=boards).tree
         found = {}
 
         def walk(node):
@@ -295,10 +297,57 @@ class PortsTest(unittest.TestCase):
                 11: [("entry", "in", "Main", "e")],
                 15: [("entry", "in", "Main", "k")],
             }),
+            # The FULLTREE drops _autoremap; the robot's first dump shows it.
+            # BT.CPP creates an entry for every {key} port as it builds the
+            # tree (xml_parsing.cpp :: createNodeFromXML -> createEntry), so a
+            # subtree whose {key} entries are all missing from its own board
+            # sent them on to its parent (Blackboard::createEntryImpl).
+            "inferred autoremap": (INFERRED_XML, {
+                # Leave's entries went to Core, whose own went to Mission: a
+                # container with no ports of its own, autoremapped too. A
+                # script follows the inferred remap like any key, and {=}
+                # names the port.
+                6: [("goal", "in", "Mission", "goal"), ("error", "out", "Mission", "err"),
+                    ("result", "out", "Mission", "result")],
+                7: [("code", "out", "Mission", "tmp")],
+                # An explicit remap and a literal beside the inferred
+                # autoremap: the literal stays on the subtree's board either
+                # way, so it is no evidence.
+                9: [("pad", "in", "Mission", "pad_id")],
+                10: [("pad", "in", "Mission", "pad_id"), ("in", "in", "Dock::9", "speed"),
+                     ("out", "out", "Mission", "slot")],
+                # The key is on its own board: not autoremapped.
+                13: [("out", "out", "Own::12", "k")],
+                # A literal and a private key stay on the subtree's board
+                # either way: no evidence (the dump leaves out _ keys).
+                15: [("in", "in", "Lit::14", "speed"), ("out", "out", "Lit::14", "_p")],
+                # Script keys are not created at build time: no evidence.
+                17: [("code", "out", "Scr::16", "s")],
+                # A board the dump doesn't hold says nothing.
+                19: [("out", "out", "Gone::18", "g")],
+            }, INFERRED_DUMP),
         }
-        for label, (xml, expected) in cases.items():
+        for label, (xml, expected, *boards) in cases.items():
             with self.subTest(label):
-                self.assertEqual(self.bindings(xml), expected)
+                self.assertEqual(self.bindings(xml, *boards), expected)
+
+    def test_a_model_ports_binding_carries_the_type_it_declares(self):
+        # Shown in the inspector, never decided by. A script, a remap and a
+        # key-name port name a key, not a typed port.
+        types = {(node["uid"], b["port"], b["key"]): b.get("type")
+                 for node in nodes(parse_layout(REMAP_KINDS_XML, 1).tree) for b in node["bindings"]}
+        self.assertEqual({ref: t for ref, t in types.items() if t}, {
+            (10, "target", "target"): "std::string", (10, "speed", "speed"): "std::string",
+            (10, "note", "g"): "int", (11, "value", "a"): "BT::AnyTypeAllowed"})
+
+    def test_inferring_autoremap_keeps_the_node_ids(self):
+        # The dashboard keys its cards by id: a layout re-parsed with the
+        # dump is the same tree, only its bindings moved.
+        plain = parse_layout(INFERRED_XML, 1)
+        inferred = parse_layout(INFERRED_XML, 1, boards=INFERRED_DUMP)
+        self.assertEqual(collect_ids(inferred.tree), collect_ids(plain.tree))
+        self.assertEqual(plain.autoremapped, frozenset())
+        self.assertEqual(inferred.autoremapped, {"Core::2", "Core::2/Leave::4", "Dock::9"})
 
     def test_script_references(self):
         cases = [

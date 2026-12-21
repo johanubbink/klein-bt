@@ -8,6 +8,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 - The tree grows left to right by default; Vertical stays in the settings.
+- The inspector says "(not shown)" for a port whose key has no value, as the Blackboard panel does, and shows the port's type on hover.
+
+### Fixed
+- Keys of an autoremapped subtree are found on the parent board they live on, read off the robot's first blackboard dump (or a file's first sample), instead of "Not set".
 
 ## [0.11.0] - 2026-12-20
 

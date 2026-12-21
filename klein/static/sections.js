@@ -18,7 +18,7 @@
 import * as F from "./facts.js";
 import * as KleinLanes from "./lanes.js";
 import { portValues } from "./view.js";
-import { renderValue } from "./renderers.js";
+import { exactText, renderValue } from "./renderers.js";
 import { catMark, statusMark } from "./icons.js";
 import { escapeHtml as esc } from "./format.js";
 
@@ -89,9 +89,18 @@ function nodeButtons(nodes) {
         + `${statusMark(n.status, n.from)}${catMark(n.category, n.type)}${esc(n.name)}</button>`).join("");
 }
 
+// A pointer's value line: the value its entry holds at the moment shown, or
+// the renderer's "(not shown)" when it holds none or isn't there; the
+// tooltip says why, and the type the port declares.
+function pointerValue(p) {
+    const shown = renderValue(p.has ? p.value : null);
+    const title = [shown.missing ? exactText(null) : "", p.type ? `type: ${p.type}` : ""];
+    return { value: shown.summary, missing: Boolean(shown.missing), title: title.filter(Boolean).join("\n") };
+}
+
 // A group of ports under its label, each on two lines: the port's name
 // (left out when it is its key's) and its {key}, a button that selects the
-// key; then its value, a literal muted, an unset pointer "Not set".
+// key; then its value, a literal muted, a missing one faint.
 function portGroup(label, ports) {
     if (!ports) return "";
     return `<span class="insp-label">${label}</span><div class="insp-ports">${ports.map((p) => {
@@ -100,10 +109,11 @@ function portGroup(label, ports) {
               + `{${esc(p.key)}}</button>`;
         const name = p.port === p.key ? key : esc(p.port) + (key && ` ${key}`);
         const at = `data-port="${esc(p.port)}"`;
+        const title = p.title ? ` title="${esc(p.title)}"` : "";
         let value;
         if (p.key === undefined) value = `<div class="insp-port-value insp-literal" ${at}>${esc(p.literal)}</div>`;
-        else if (p.value === null) value = `<div class="insp-port-value insp-unset" ${at}>Not set</div>`;
-        else value = `<div class="insp-port-value" ${at} data-value="${esc(p.value)}">${esc(p.value)}</div>`;
+        else if (p.missing) value = `<div class="insp-port-value insp-unset" ${at}${title}>${esc(p.value)}</div>`;
+        else value = `<div class="insp-port-value" ${at} data-value="${esc(p.value)}"${title}>${esc(p.value)}</div>`;
         return `<div class="insp-port"><div class="insp-port-name">${name}</div>${value}</div>`;
     }).join("")}</div>`;
 }
@@ -123,15 +133,14 @@ const NODE = [
     },
     activity,
     // The ports in two groups, Inputs (inout among them) and Outputs, a
-    // group with none left out: a pointer's {port, board, key, value} (the
-    // value its entry holds at the moment shown, null while unset), a
-    // literal's or a script's {port, literal}.
+    // group with none left out: a pointer's {port, board, key, value,
+    // missing, title} (pointerValue), a literal's or a script's {port, literal}.
     {
         id: "ports",
         compute({ subject, boards }) {
             const groups = {};
             for (const p of portValues(subject.data, boards)) {
-                const shown = p.ref ? { port: p.port, ...p.ref, value: p.has ? renderValue(p.value).summary : null }
+                const shown = p.ref ? { port: p.port, ...p.ref, ...pointerValue(p) }
                     : { port: p.port, literal: p.text };
                 (groups[p.dir === "out" ? "outputs" : "inputs"] ??= []).push(shown);
             }

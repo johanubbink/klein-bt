@@ -93,13 +93,13 @@ def _is_pointer(text):
 def _ports(node, summaries):
     """The inspector's ports for ``node``, each shown in full: a pointer's
     value line the value its binding's entry holds in ``summaries`` (as the
-    panel prints it) or "Not set", a literal's the port as written."""
+    panel prints it) or "(not shown)", a literal's the port as written."""
     want = []
     for port, text in node.get("ports", {}).items():
         bound = next((x for x in node["bindings"] if x["port"] == port), None)
         pointer = bound and _is_pointer(text)
         value = summaries.get(bound["board"], {}).get(bound["key"]) if pointer else None
-        want.append([port, value, value if value is not None else "Not set" if pointer else text, True])
+        want.append([port, value, value if value is not None else "(not shown)" if pointer else text, True])
     return want
 
 

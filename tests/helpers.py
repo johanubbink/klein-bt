@@ -36,6 +36,56 @@ MODEL_LESS_XML = """<root BTCPP_format="4" main_tree_to_execute="MainTree">
   </BehaviorTree>
 </root>"""
 
+# An autoremapped container (Core, no ports) over an autoremapped subtree
+# (Leave), the real mission shape; Dock: an explicit remap and a literal
+# beside an inferred autoremap; then the subtrees that stay on their own board.
+INFERRED_XML = """<root BTCPP_format="4">
+  <BehaviorTree ID="Mission" _fullpath="">
+    <Sequence _uid="1">
+      <SubTree ID="Core" _fullpath="Core::2" _uid="2"/>
+      <SubTree ID="Dock" _fullpath="Dock::9" _uid="9" pad="{pad_id}" speed="2"/>
+      <SubTree ID="Own" _fullpath="Own::12" _uid="12"/>
+      <SubTree ID="Lit" _fullpath="Lit::14" _uid="14" speed="3"/>
+      <SubTree ID="Scr" _fullpath="Scr::16" _uid="16"/>
+      <SubTree ID="Gone" _fullpath="Gone::18" _uid="18"/>
+    </Sequence>
+  </BehaviorTree>
+  <BehaviorTree ID="Core" _fullpath="Core::2">
+    <Sequence _uid="3"><SubTree ID="Leave" _fullpath="Core::2/Leave::4" _uid="4"/></Sequence>
+  </BehaviorTree>
+  <BehaviorTree ID="Leave" _fullpath="Core::2/Leave::4">
+    <Sequence _uid="5">
+      <Move _uid="6" goal="{goal}" error="{err}" result="{=}"/>
+      <Script _uid="7" code="tmp := 1"/>
+    </Sequence>
+  </BehaviorTree>
+  <BehaviorTree ID="Dock" _fullpath="Dock::9"><Act _uid="10" pad="{pad}" in="{speed}" out="{slot}"/></BehaviorTree>
+  <BehaviorTree ID="Own" _fullpath="Own::12"><Act _uid="13" out="{k}"/></BehaviorTree>
+  <BehaviorTree ID="Lit" _fullpath="Lit::14"><Act _uid="15" in="{speed}" out="{_p}"/></BehaviorTree>
+  <BehaviorTree ID="Scr" _fullpath="Scr::16"><Script _uid="17" code="s := 1"/></BehaviorTree>
+  <BehaviorTree ID="Gone" _fullpath="Gone::18"><Act _uid="19" out="{g}"/></BehaviorTree>
+  <TreeNodesModel>
+    <Action ID="Move">
+      <input_port name="goal" type="Pose"/>
+      <output_port name="error" type="int"/>
+      <output_port name="result" type="double"/>
+    </Action>
+    <Action ID="Act">
+      <input_port name="in" type="int"/>
+      <input_port name="pad" type="int"/>
+      <output_port name="out" type="int"/>
+    </Action>
+  </TreeNodesModel>
+</root>"""
+
+# Its first dump, parsed: every {key} entry where BT.CPP created it, null
+# until written, a literal's value, and no private (_) key.
+INFERRED_DUMP = {
+    "Mission": {"goal": None, "err": None, "result": None, "pad_id": 1, "slot": None},
+    "Core::2": {}, "Core::2/Leave::4": {}, "Dock::9": {"speed": "2"},
+    "Own::12": {"k": None}, "Lit::14": {"speed": "3"}, "Scr::16": {},
+}
+
 STATE_VALUES = [0, 1, 2, 3, 4, 10, 11, 12, 13, 14]     # every STATUS-encoded value
 # What a robot can report: never "was IDLE" (10), which transitions can't make.
 REPORTABLE = [v for v in STATE_VALUES if v != 10]
@@ -72,6 +122,13 @@ def _collect(node, key, acc=None):
     for child in node.get("children", []):
         _collect(child, key, acc)
     return acc
+
+
+def nodes(node):
+    """Every node of an unrolled layout, depth first."""
+    yield node
+    for child in node.get("children", []):
+        yield from nodes(child)
 
 
 def collect_uids(node):

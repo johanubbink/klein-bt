@@ -489,10 +489,13 @@ class PanelStorageTest(_PanelsCase):
         b.page.dblclick("#insp-handle")
         assert_width(INSPECTOR, "a double-click resets it")
 
-    def test_storage_that_throws_leaves_the_default_panels(self):
+    def test_storage_that_throws_or_is_empty_leaves_the_defaults_and_a_stored_layout_wins(self):
         """Blocked storage: the panels at their defaults, the Tree view, the
         horizontal layout and the theme Auto, so a dark system shows Dim; each
-        still changes, unsaved."""
+        still changes, unsaved. With no layout stored the tree grows left to
+        right (the root's first child right of it, not below) and the
+        settings show Horizontal; Vertical, once chosen, wins over the
+        default on a reload."""
         b = self.browser.new_page(color_scheme="dark", init_script=(
             "Object.defineProperty(window, 'localStorage',"
             " { get() { throw new Error('storage blocked'); } });"))
@@ -516,11 +519,6 @@ class PanelStorageTest(_PanelsCase):
         finally:
             b.close()
         self.assertEqual(errors, [])
-
-    def test_a_fresh_browser_grows_the_tree_rightward_and_a_stored_layout_wins(self):
-        """With no layout stored the tree grows left to right (the root's
-        first child right of it, not below) and the settings show
-        Horizontal; Vertical, once chosen, wins over the default on a reload."""
         b = self.browser.new_page(layout=None)
 
         def grows():
@@ -693,11 +691,13 @@ class CameraTest(_PanelsCase):
         card = next(c for c in g["cards"] if c["uid"] == uid)
         self.assertLessEqual(card["right"], insp["box"]["left"], f"{what}: under the inspector")
 
-    def test_r_stops_at_one_to_one(self):
+    def test_r_fits_at_most_one_to_one_and_below_the_zoom_floor(self):
         """The small patrol tree, with the sidebar folded, would fit at ~1.4:
-        R never zooms in past 1:1."""
+        R never zooms in past 1:1. 409 cards fit only well below the usual
+        0.1 zoom floor: R lowers the floor to the tree. And with that many
+        cards a relayout jumps, unanimated."""
         b = self.browser
-        with ReplaySite(seconds=1, warm=1, tree=mock_robot.PATROL) as site:
+        with self.subTest("patrol: 1:1"), ReplaySite(seconds=1, warm=1, tree=mock_robot.PATROL) as site:
             b.base_url = site.url
             b.open(wait_nodes=1, fresh=True)
             self.settle()
@@ -709,11 +709,6 @@ class CameraTest(_PanelsCase):
             self.assertAlmostEqual(g["k"], 1.0, places=6)
             self.assert_visible(g, [c["uid"] for c in g["cards"]], "R, patrol")
             b.screenshot(SHOTS, "patrol_r_one_to_one")
-
-    def test_r_fits_a_large_tree(self):
-        """409 cards fit only well below the usual 0.1 zoom floor: R lowers the
-        floor to the tree. And with that many cards a relayout jumps, unanimated."""
-        b = self.browser
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "large.btlog"
             write_large_tree(path)
@@ -734,7 +729,7 @@ class CameraTest(_PanelsCase):
                 self.assert_visible(g, [c["uid"] for c in g["cards"]], "R, 409 cards")
                 self.assertLess(g["k"], 0.1)
                 self.assertLessEqual(b.page.evaluate("() => zoomBehavior.scaleExtent()[0]"),
-                                     g["k"])
+                                     g["k"], "R lowers the floor to the tree")
                 b.screenshot(SHOTS, "large_tree_r")
 
     def test_camera_keys_work_with_focus_in_any_pane(self):
@@ -768,7 +763,9 @@ class RecorderTest(_PanelsCase):
     CLOCK = False                   # a live page keeps the real clock
     GATEWAY = {"poll_interval": 0.05}
 
-    def test_the_recorder_shows_the_kept_recording(self):
+    def test_the_recorder_shows_the_kept_recording_at_one_width_on_a_one_row_bar(self):
+        """Live: the length and transitions kept, the red dot, Save on. Then
+        ``_one_width``."""
         b = self.browser
         b.page.wait_for_function("document.getElementById('rec-info').title"
                                  ".includes('transitions')")
@@ -785,6 +782,7 @@ class RecorderTest(_PanelsCase):
         self.assertEqual((r["save"]["disabled"], r["save"]["hidden"]), (False, False))
         # Save's tooltip keeps the length and the size (rules §7.9).
         self.assertRegex(r["save"]["title"], SAVE_TITLE)
+        self._one_width()
 
     def fits(self):
         """Per view, live and paused: the page's scroll width, the window's,
@@ -804,7 +802,7 @@ class RecorderTest(_PanelsCase):
                             [bar["parts"][name] for name in ("transport", "live", "span", "overview")], bar["box"]])
         return out
 
-    def test_one_width_whatever_it_says_and_the_bar_stays_one_row(self):
+    def _one_width(self):
         """A 12 h capped recording: the recorder keeps its one size, which
         hovering doesn't change either; the tooltip holds it all, the
         size-limit notes on a line of their own. In a 700 px window the bar

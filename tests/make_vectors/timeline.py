@@ -35,6 +35,7 @@ from unittest import mock
 from klein import recording
 from klein.recording import Recording
 from tests.harness.model import Model, name_filter
+from tests.helpers import css_px
 from tests.make_vectors.blackboard import BB_KEYS, bb_times, bb_track_cases
 from tests.make_vectors.scenarios import CHUNK_SIZE, STATIC, build_named, dump
 from tests.make_vectors.store import intervals, store_cases
@@ -495,7 +496,8 @@ def lane_shape_vectors():
                       (3000, {"B": {"s": "a<b"}})):
         cases.append({"name": f"sample at {t}", "call": "$track.addBoards", "args": [t, boards],
                       "save": "_"})
-    svg = '<svg class="tl-steps" width="{}" height="22"><path class="tl-step" d="{}"/>{}</svg>'
+    # A lane is a Timeline row high: lanes.js's ROW must agree with the --row token.
+    svg = f'<svg class="tl-steps" width="{{}}" height="{css_px("--row"):g}"><path class="tl-step" d="{{}}"/>{{}}</svg>'
     lanes = [
         ("n", 40, svg.format(40, "M0.0 16H8.0M8.0 6H24.0M8.0 16V6",
                              '<circle class="tl-dot" cx="8.0" cy="6" r="2.5"/>'

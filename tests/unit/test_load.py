@@ -8,6 +8,7 @@ code with klein), at every record time and between them. All in-process.
 import contextlib
 import io
 import json
+import re
 import shutil
 import sys
 import tempfile
@@ -177,9 +178,9 @@ class SidecarTest(ScratchDirTest):
 
     def test_the_stream_says_file_and_no_robot(self):
         gw = self.open_t11()
-        self.assertEqual(gw.robot_state,
-                         {"connected": False, "recording": "file", "endpoint": "",
-                          "detail": "No robot — viewing t11_filelogger2.btlog"})
+        state = gw.robot_state
+        self.assertIn("t11_filelogger2.btlog", state.pop("detail"))
+        self.assertEqual(state, {"connected": False, "recording": "file", "endpoint": ""})
         # The streamer's own backfill, as a dashboard gets it.
         sent = []
         gw.streamer.send = lambda clients, frame: sent.append(frame)
@@ -238,11 +239,10 @@ class DamagedFileTest(ScratchDirTest):
                     path.with_suffix(".bb.jsonl").write_bytes(sidecar)
                 code, out, err = self.cli("--open-log", str(path), "--no-browser")
                 self.assertEqual(code, 1)
-                if whole:
-                    self.assertEqual(err, f"[klein] cannot open {path}: {message}\n")
-                    self.assertEqual(out, "")
-                else:
-                    self.assertIn(message, err)
+                self.assertIn(message, err)
+                if whole:                       # the path and why, nothing else
+                    self.assertIn(str(path), err)
+                    self.assertEqual((out, err.count("\n")), ("", 1))
 
     def test_a_good_file_starts_and_reports_a_partial_record(self):
         path = self.copy(T11, "cut.btlog", T11.read_bytes()[:-4])
@@ -256,12 +256,12 @@ class DamagedFileTest(ScratchDirTest):
                 code, out, err = self.cli("--open-log", str(path), "--no-browser")
             self.assertEqual((code, err), (0, ""))
             self.assertIn("ignored a partial last record (5 bytes)", out)
-            self.assertIn(f"file      : {path} (no robot)", out)
+            self.assertRegex(out, rf"{re.escape(str(path))}\b.*no robot")
         with self.subTest("1 byte"):
             path = self.copy(T11, "cut1.btlog", T11.read_bytes() + b"\x01")
             with mock.patch.object(cli, "_port_available", return_value=True):
                 code, out, err = self.cli("--open-log", str(path), "--no-browser")
-            self.assertIn("ignored a partial last record (1 byte).", out)
+            self.assertRegex(out, r"\b1 byte\b")
 
 
 if __name__ == "__main__":

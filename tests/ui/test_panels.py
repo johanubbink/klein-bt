@@ -450,8 +450,9 @@ class PanelStorageTest(_PanelsCase):
         before = assert_width(INSPECTOR, "the default")
         drag(450)
         after = assert_width(450, "dragged wider")
-        self.assertAlmostEqual(after["strip"] - before["strip"], 150, delta=1, msg="the strip widens")
-        self.assertAlmostEqual(after["painted"] - before["painted"], 150, delta=2,
+        wider = after["insp"]["width"] - before["insp"]["width"]
+        self.assertAlmostEqual(after["strip"] - before["strip"], wider, delta=1, msg="the strip widens")
+        self.assertAlmostEqual(after["painted"] - before["painted"], wider, delta=2,
                                msg="the strip is repainted at its new width")
         drag(100)
         assert_width(260, "the minimum")

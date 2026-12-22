@@ -910,7 +910,7 @@ class TreeSwapSelectionTest(LogView, DashboardCase):
         either side of the tree swap."""
         rows = self.model.rows()
         tree = {s["id"]: s["layout_id"] for s in self.state["segments"]}
-        near = 8                            # rows either side, all in view
+        near = len(self.browser.rows_in_view()["log"]) // 4    # rows either side: both in view
         pick = None
         for i in range(near, len(rows) - near):
             a, b = rows[i][0][0], rows[i + 1][0][0]

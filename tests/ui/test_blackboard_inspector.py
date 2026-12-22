@@ -247,10 +247,10 @@ class BlackboardAndInspectorTest(RenderCase):
             b = self._open(gw, "recording")
             b.page.wait_for_function("bbGroupEls['DoorClosed::7']"
                                      " && bbGroupEls['DoorClosed::7'].rows.lock_status")
-            # door_open has changed twice, for [ to step back over.
-            b.page.wait_for_function(
-                "(shownRecording().segments.at(-1).bb.keys.get('MainTree\\u0000door_open')"
-                "?.ts.length ?? 0) >= 3", timeout=30000)
+            # door_open has changed three times: [ steps back over two, and
+            # ◀ still has one before them.
+            b.run_until("(shownRecording().segments.at(-1).bb.keys.get('MainTree\\u0000door_open')"
+                        "?.ts.length ?? 0) >= 4")
             layout = b.page.evaluate("() => rootNodeSnapshot.data")
             self.assert_hover_links(layout)
             roles = links(layout, folded=(7, 4))[0]

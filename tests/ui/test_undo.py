@@ -286,6 +286,7 @@ class UndoTest(Steps, DashboardCase):
         b.select(PICKLOCK)
         b.settle()
         b.click_card(PASS_THROUGH, button="right")
+        self.page.wait_for_function("!document.getElementById('menu').hidden")
         for key in ("ArrowDown", "ArrowDown", "Enter"):
             self.press(key)
         hidden = [([PASS_THROUGH], 1)]

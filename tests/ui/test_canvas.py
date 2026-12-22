@@ -445,7 +445,12 @@ class CanvasTest(RenderCase):
             if close == "its button":               # beside its button, after a resize too
                 size = b.page.viewport_size
                 b.page.set_viewport_size({"width": size["width"], "height": size["height"] - 120})
-                b.next_frame()
+                # The resize event, then the render it asks for: frames apart.
+                b.page.wait_for_function(
+                    "() => { const p = document.getElementById('popover').getBoundingClientRect();"
+                    " const b = document.querySelector('#rail [data-popover=settings]')"
+                    ".getBoundingClientRect(); return Math.abs(p.bottom - b.bottom) <= 1; }",
+                    timeout=2000)
                 boxes = b.popover_boxes()
                 b.page.set_viewport_size(size)
                 self.assertAlmostEqual(boxes["popover"]["bottom"], boxes["button"]["bottom"], delta=1)

@@ -23,7 +23,7 @@ from unittest import mock
 
 from klein import recording
 from klein.groot2_protocol import NodeStatus, decode_status
-from tests.harness.model import name_filter, names
+from tests.make_vectors.reference import name_filter, names
 from tests.make_vectors.scenarios import CHUNK_SIZE, STATIC, build_named
 from tests.make_vectors.store import store_cases
 

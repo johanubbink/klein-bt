@@ -7,7 +7,7 @@ import math
 import unittest
 
 from klein import mock_robot
-from tests.harness.model import Model
+from tests.make_vectors.reference import Model
 from tests.harness.oracles import state_matches
 from tests.harness.targets import ReplaySite
 from tests.ui import FOLD, FOLD_MARKERS, TOGGLE_BOX, RenderCase, find_with_path, folded_view

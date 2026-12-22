@@ -3,7 +3,7 @@ the camera, the cursor flag and the splitters, each a hand-written table.
 """
 from pathlib import Path
 
-from tests.harness.model import flag_place
+from tests.make_vectors.reference import flag_place
 from tests.make_vectors.scenarios import STATIC, _node
 
 
@@ -283,7 +283,7 @@ def _split_cases():
 
 def _flag_cases():
     """``flagPlace``: the cursor flag (60 px wide on a 500 px row) from
-    ``flag_place`` (tests/harness/model.py): right of the cursor, flipped
+    ``flag_place`` (``reference.py``): right of the cursor, flipped
     near the right end, never past either end."""
     table = [("mid-row: right of the cursor", 200), ("at the left end", 0),
              ("1 px in", 1), ("just fits", 441), ("one more px: flipped", 442),

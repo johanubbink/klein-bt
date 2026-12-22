@@ -22,7 +22,7 @@ import unittest
 from pathlib import Path
 
 from klein import mock_robot
-from tests.harness.model import fmt_hms, fmt_span
+from tests.make_vectors.reference import fmt_hms
 from tests.harness.probes.gateway import GatewayProbe
 from tests.harness.probes.page import PARSED_THEME, RECORD_PARSED_THEME, THEME
 from tests.harness.targets import ReplaySite
@@ -515,7 +515,7 @@ class PanelStorageTest(_PanelsCase):
             errors = b.page_errors()
         finally:
             b.close()
-        self.assertEqual(errors, [])
+        self.assertEqual(errors, [], "blocked storage")
 
     def test_a_fresh_browser_grows_the_tree_rightward_and_a_stored_layout_wins(self):
         """With no layout stored the tree grows left to right (the root's
@@ -540,7 +540,7 @@ class PanelStorageTest(_PanelsCase):
             errors = b.page_errors()
         finally:
             b.close()
-        self.assertEqual(errors, [])
+        self.assertEqual(errors, [], "no layout stored")
 
     def test_a_stored_theme_wins_before_the_first_paint_and_auto_follows_the_system(self):
         """klein.theme light or dark wins over the system and is on <html> as
@@ -734,7 +734,7 @@ class CameraTest(_PanelsCase):
                 self.assert_visible(g, [c["uid"] for c in g["cards"]], "R, 409 cards")
                 self.assertLess(g["k"], 0.1)
                 self.assertLessEqual(b.page.evaluate("() => zoomBehavior.scaleExtent()[0]"),
-                                     g["k"])
+                                     g["k"], "R lowers the floor to the tree")
                 b.screenshot(SHOTS, "large_tree_r")
 
     def test_camera_keys_work_with_focus_in_any_pane(self):
@@ -768,7 +768,9 @@ class RecorderTest(_PanelsCase):
     CLOCK = False                   # a live page keeps the real clock
     GATEWAY = {"poll_interval": 0.05}
 
-    def test_the_recorder_shows_the_kept_recording(self):
+    def test_the_recorder_shows_the_kept_recording_at_one_width_on_a_one_row_bar(self):
+        """Live: the length and transitions kept, the red dot, Save on. Then
+        ``_one_width``."""
         b = self.browser
         b.page.wait_for_function("document.getElementById('rec-info').title"
                                  ".includes('transitions')")
@@ -785,6 +787,7 @@ class RecorderTest(_PanelsCase):
         self.assertEqual((r["save"]["disabled"], r["save"]["hidden"]), (False, False))
         # Save's tooltip keeps the length and the size (rules §7.9).
         self.assertRegex(r["save"]["title"], SAVE_TITLE)
+        self._one_width()
 
     def fits(self):
         """Per view, live and paused: the page's scroll width, the window's,
@@ -804,7 +807,7 @@ class RecorderTest(_PanelsCase):
                             [bar["parts"][name] for name in ("transport", "live", "span", "overview")], bar["box"]])
         return out
 
-    def test_one_width_whatever_it_says_and_the_bar_stays_one_row(self):
+    def _one_width(self):
         """A 12 h capped recording: the recorder keeps its one size, which
         hovering doesn't change either; the tooltip holds it all, the
         size-limit notes on a line of their own. In a 700 px window the bar
@@ -851,95 +854,6 @@ class RecorderTest(_PanelsCase):
                     self.assertAlmostEqual(a["top"], b_["top"], delta=1, msg="one row")
                 self.assertLessEqual(items[-1]["right"], bar["right"] + 0.5)
                 self.assertGreater(items[-1]["width"], 0, "the overview keeps a width")
-
-
-# -- size limits ------------------------------------------------------------ #
-_CAPPED = """() => {
-  const rec = recordingStore.recording;
-  const [text, note = ''] = document.getElementById('rec-info').title.split('\\n');
-  return {
-    text, note,
-    head: rec ? rec.head : null, tMin: rec ? rec.tMin : null,
-    bbStarts: rec ? rec.segments.map(s => s.bb.tStart) : null,
-  };
-}"""
-
-
-class CappedGatewayProbe(GatewayProbe):
-    """The gateway with tiny size caps and 64-record chunks, so the caps bind
-    within seconds. Only the gateway's Python model is patched."""
-
-    MAX_BYTES = 6_000
-    BB_MAX_BYTES = 400
-    _CODE = ("import sys, functools; from klein import cli, gateway, recording; "
-             "recording.CHUNK_SIZE = 64; "
-             "cli.Recording = functools.partial(recording.Recording, "
-             "max_bytes={mb}, bb_max_bytes={bb}); "
-             "gateway.POLL_INTERVAL = float(sys.argv.pop(1)); cli.main_cli()")
-
-    def __init__(self, robot_port, **kwargs):
-        super().__init__(robot_port, poll_interval=0.02, **kwargs)
-        self.launcher = ["-c", self._CODE.format(mb=self.MAX_BYTES, bb=self.BB_MAX_BYTES),
-                         "0.02"]
-
-
-class ForcedCapTest(DashboardCase):
-    """Tiny caps: both "(size limit)" notes appear, worded from the mirror,
-    and each head frame reports the size after that drain's eviction."""
-
-    VIEWPORT = (WIDTH, HEIGHT)
-    OPEN = None
-
-    @classmethod
-    def make_gateway(cls, robot_port):
-        return CappedGatewayProbe(robot_port, debug=True)
-
-    @staticmethod
-    def expected_note(capped):
-        """Both "(size limit)" notes, worded from the store as ``_CAPPED`` read it."""
-        bb_since = min(t for t in capped["bbStarts"] if t is not None)
-        return (f"transitions: last {fmt_span(capped['head'] - capped['tMin'])} (size limit) · "
-                f"blackboard history: last {fmt_span(capped['head'] - bb_since)} (size limit)")
-
-    def test_caps_show_notes_and_head_bytes_are_post_eviction(self):
-        b, gw = self.browser, self.gw
-        with gw.watch() as ws:
-            b.open(wait_nodes=13, unfold=True)
-            b.page.wait_for_function(
-                "(() => { const r = recordingStore.recording;"
-                " return r && r.capped.includes('transitions') && r.capped.includes('blackboard'); })()",
-                timeout=40000)
-            # The recorder shows what the last render painted; the store may have
-            # moved on since (a head, an eviction). Read again for a few frames
-            # until what is painted matches the store read in the same task.
-            for _ in range(20):
-                capped = b.page.evaluate(_CAPPED)
-                if capped["note"] == self.expected_note(capped):
-                    break
-                b.next_frame()
-            b.screenshot(SHOTS, "recorder_capped")
-            heads = ws.of_type("head")
-            self.assertTrue(heads)
-            for frame in heads:
-                self.assertIn("bytes", frame)
-                self.assertIsInstance(frame["capped"], list)
-                self.assertTrue(set(frame["capped"]) <= {"transitions", "blackboard"})
-                # After eviction the blackboard is within its sub-cap unless only
-                # bases are left, and the total within the cap whenever a sealed
-                # chunk could have gone (64-record chunks: < 1 kB each).
-                self.assertLessEqual(sum(frame["bytes"]), CappedGatewayProbe.MAX_BYTES,
-                                     f"head frame reports pre-eviction size: {frame}")
-            self.assertTrue(any("transitions" in f["capped"] for f in heads))
-            self.assertTrue(any("blackboard" in f["capped"] for f in heads))
-
-            bb_since = min(t for t in capped["bbStarts"] if t is not None)
-            self.assertEqual(capped["note"], self.expected_note(capped))
-            self.assertTrue(capped["text"].startswith(
-                f"Recording · {fmt_hms(capped['head'] - capped['tMin'])} · "), capped)
-            # The browser's blackboard start equals the gateway's.
-            state = gw.require_debug_state()
-            gw_bb = min(s["t_start"] for s in state["blackboard"] if s["t_start"] is not None)
-            self.assertLessEqual(abs(gw_bb - bb_since), 2_000_000)
 
 
 if __name__ == "__main__":

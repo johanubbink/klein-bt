@@ -61,9 +61,9 @@ The first run that needs t11 builds it (~4 s, cached in `tests/harness/.build/`)
 - Don't loosen an oracle, widen a tolerance or add a skip to make a test pass
   without saying why in the commit. A check that is genuinely timing-bound
   is a measurement, not a test, and stays out of the suite.
-- The harness decides what is correct independently of klein: `tests/harness/`
-  never imports klein's code to decide what is correct, and
-  `btlog_ref.py` shares no code with `klein/btlog.py`.
+- What is correct is decided independently of klein: `tests/harness/` and
+  `tests/make_vectors/reference.py` never import klein's code to decide it,
+  and `btlog_ref.py` shares no code with `klein/btlog.py`.
 - No assertion depends on a screenshot.
 
 ## Lint and complexity — `scripts/check.py`
@@ -250,18 +250,18 @@ and later changes don't break them for nothing:
    Save), which keeps the real clock. A held clock paints nothing until
    advanced, so "nothing changed" means something only across an `advance`.
 
-### The debug dump — `model.py`
+### The reference — `tests/make_vectors/reference.py`
 
-`Model(dump)` reads a recording's debug dump (`GET /debug/state`) independently: each
-segment's records, `state_at_seq`, `seq_at(t)`, the cards' `labels`,
-`bb_at(seg, t)`, a node's `intervals` and `changes` (where `[` and `]` stop), the tree `runs`, the transitions in
-a span (`count_in`), and (given each segment's layout) the Log's `rows`
-(filtered as the search field filters). With it, the dashboard's wording
-written out again (the Log's `fmt_log` and `change_words`, `fmt_span`, the bar's
-`fmt_rel`, `fmt_file`, `fmt_abs` and the recorder's `fmt_hms`,
-`card_label`, `names`), and the search field's matcher (`fuzzy_score`,
-`name_filter`), from `search.js`'s rules. The UI tests compare the browser with it, the
-integration tests a saved file.
+`Model(dump)` reads a recording's debug dump (`GET /debug/state`) and answers
+what only the browser computes: a node's `intervals` and `changes` (where `[`
+and `]` stop), `failures`, `count_in`, the blackboard's marks (`bb_fresh`),
+the inspector's facts and (given each segment's layout) the Log's `rows`,
+filtered as the search field filters. Beside it the dashboard's wording
+written out again (`fmt_log`, `change_words`, `fmt_abs`, `card_label`, …) and
+the search field's matcher (`fuzzy_score`, `name_filter`). What klein's
+`Recording` answers (the state at a seq, the seq at a time) the tests ask the
+`Recording`. The vectors expect the reference's answers, the UI tests show
+them once, the integration tests read a saved file's records with it.
 
 **Screenshots and kept files.** With `KLEIN_SHOTS=1`, `screenshot()` saves a
 PNG to `tests/ui/artifacts/<group>/<name>.png` (gitignored; groups are named by
@@ -300,7 +300,7 @@ bad vectors.
 
 The vectors are built from the Python model when the tests run, by
 `tests/make_vectors/`: a module per area, listed in its `__init__.py`, each
-expecting what the Python model, the harness `Model` or a hand table answers.
+expecting what the Python model, the reference `Model` or a hand table answers.
 `python -m tests.make_vectors FILE.json` writes the replay vectors out, to
 read a failure.
 

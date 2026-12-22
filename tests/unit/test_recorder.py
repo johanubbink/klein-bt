@@ -8,10 +8,12 @@ in test_gateway.py (``RecordingGatewayTest``).
 import contextlib
 import io
 import unittest
+from unittest import mock
 
 from klein.groot2_protocol import TRANSITION_BUFFER_MAX
 from klein.layout import parse_layout
 from klein.recorder import Recorder
+from klein import recording
 from klein.recording import Recording
 from klein.robot_link import RobotTimeout
 from tests.helpers import UUID_A, UUID_B, FakeRobot, status_record
@@ -230,6 +232,18 @@ class RecorderTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.rec.blackboard_capped)
         changes = self.rec.segments[0].blackboard.changes()
         self.assertEqual(changes[-1], (self.robot.starts[0] + 10_000_000, "MainTree", "n", "19"))
+
+    async def test_a_drains_head_frame_has_the_sizes_after_its_eviction(self):
+        self.fresh(max_bytes=400)           # bytes: a few 4-record chunks
+        with mock.patch.object(recording, "CHUNK_SIZE", 4):
+            await self.arm()
+            heads = []
+            self.rec.listener = lambda event, *_: event == "head" and heads.append(self.rec.bytes_used())
+            for i in range(20):
+                self.now += 0.1
+                await self.drain([(i * 1000 + k, 13, 1 + k % 2) for k in range(4)])
+                self.assertEqual(heads[-1], self.rec.bytes_used(), i)
+        self.assertTrue(self.rec.transitions_capped)
 
 
 if __name__ == "__main__":

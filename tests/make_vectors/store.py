@@ -11,6 +11,7 @@ import base64
 import json
 
 from klein.recording import apply_transition, decode_state
+from klein.streaming import head_frame
 from tests.make_vectors.scenarios import T0
 
 
@@ -142,6 +143,12 @@ def _store_cases(name, frames, rec):
     cases.append({"name": f"{name}: a status frame is not the recording's",
                   "call": f"${name}.ingest", "args": [{"type": "status", "data": {}}],
                   "expect": False})
+    rec.transitions_capped = True               # a head frame's sizes and caps, kept for the recorder
+    cases.append({"name": f"{name}: a capped head", "call": f"${name}.ingest", "args": [_arg(head_frame(rec))],
+                  "expect": True})
+    rec.transitions_capped = False
+    cases += [{"name": f"{name}: {field}", "get": f"${name}_rec.{field}", "expect": want}
+              for field, want in (("bytes", list(rec.bytes_used())), ("capped", ["transitions"]))]
     cases.append({"name": f"{name}: describe", "call": "KleinRecording.describe",
                   "args": [{"$ref": f"{name}_rec"}], "expect": _describe(rec)})
     cases.append({"name": f"{name}: historyDropped", "call": "KleinRecording.historyDropped",

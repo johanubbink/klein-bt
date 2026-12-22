@@ -16,7 +16,7 @@ import unittest
 from klein import layout, mock_robot
 from klein.groot2_protocol import parse_blackboard
 from tests.harness import btlog_ref
-from tests.harness.model import Model
+from tests.make_vectors.reference import Model
 from tests.harness.oracles import state_matches, transitions_match
 from tests.harness.probes.browser import ARTIFACTS_DIR, SHOTS
 from tests.harness.probes.gateway import GatewayProbe

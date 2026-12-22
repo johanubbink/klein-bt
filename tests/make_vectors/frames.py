@@ -6,7 +6,7 @@ from unittest import mock
 from klein import recording
 from klein.recording import Recording, decode_state
 from klein.streaming import Streamer
-from tests.harness.model import Model
+from tests.make_vectors.reference import Model
 from tests.make_vectors.scenarios import CHUNK_SIZE, STATIC, T0, _failures, _layout, _layouts
 from tests.make_vectors.store import _arg, cursor_pos, evicted, store_cases
 
@@ -41,7 +41,7 @@ def _status(segment, seq):
 
 def _of_recording(rec, clock, now):
     """What a frame shows of ``rec`` at ``clock``: the position (cursor_pos),
-    its segment, tree and state, the failures (the harness Model's) and the
+    its segment, tree and state, the failures (the reference Model's) and the
     one the cursor is on."""
     pos = cursor_pos(clock, now, rec)
     segment = next(s for s in rec.segments if s.id == pos["seg"])

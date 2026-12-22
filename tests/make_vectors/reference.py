@@ -1,11 +1,13 @@
-"""klein's recording read from the outside: the gateway's ``GET /debug/state``
-dump, and the dashboard's wording, both written out here from their rules.
+"""The reference for the dashboard's browser-only logic, written out from its
+rules with no import from klein: what the Log lists and words, a node's
+intervals, changes, facts and failures, the blackboard's change marks, the
+counts and the strips, read from a recording's ``GET /debug/state`` dump.
 
-``Model(dump)`` re-derives from the dump alone what each segment holds at any
-seq or time, the blackboard at a time, a node's intervals, the tree runs,
-and (given each segment's layout) the Log's rows. The UI tests compare the browser with it,
-the integration tests a saved file. Like the rest of the harness it imports
-nothing from klein.
+``Model(dump)`` reads the dump segment by segment; what klein's own
+``Recording`` answers (the state at a seq, the seq at a time) the tests ask
+the ``Recording``, which ``tests/unit/test_recording.py`` checks against brute
+force. The vectors expect these answers, the UI tests show them once, and the
+integration tests read a saved file's records with it.
 """
 import json
 import math
@@ -291,7 +293,7 @@ def _cause(records, kids, uid, end):
 
 
 # --------------------------------------------------------------------------- #
-# The debug dump
+# The debug dump: the reference's own read of it
 # --------------------------------------------------------------------------- #
 class Model:
     """A ``/debug/state`` dump, segment by segment. ``segments`` maps each id
@@ -343,23 +345,6 @@ class Model:
         for _ts, uid, status in records[:seq - s["start_seq"]]:
             apply(state, uid, status)
         return state
-
-    def seq_at(self, t):
-        """``(seg, seq)`` at time t: the latest segment begun by then, with
-        every record up to t applied."""
-        seg = max(s["id"] for s in self.state["segments"] if s["t_begin"] <= t)
-        s, records = self.segments[seg]
-        return seg, s["start_seq"] + sum(1 for r in records if r[0] <= t)
-
-    def labels(self, seg, seq, uids):
-        """The cards' labels for ``uids`` at (seg, seq)."""
-        state = self.state_at_seq(seg, seq)
-        return {uid: card_label(state[uid]) for uid in uids}
-
-    def decoded(self, seg, seq, uids):
-        """``{uid: {"status", "from"}}`` for ``uids`` (ints or their strings) at (seg, seq)."""
-        state = self.state_at_seq(seg, seq)
-        return {uid: decode(state[int(uid)]) for uid in uids}
 
     def rows(self, needle=""):
         """((seg, seq), [time, node, change, note], t, uid) of each Log row the

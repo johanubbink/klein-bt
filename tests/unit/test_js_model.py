@@ -3,7 +3,7 @@
 First the runner itself: that it *fails* — with a non-zero exit — on wrong
 expectations (Maps, Sets and ArrayBuffers included), unknown functions and
 cases with nothing to check. Then each DOM-free module against the vectors
-``tests/make_vectors/`` builds from the Python model, the harness model or a
+``tests/make_vectors/`` builds from the Python model, the reference or a
 table by hand, one subtest per builder. Everything skips when gjs is missing.
 """
 import json
@@ -74,7 +74,7 @@ def _frames_check(test, data):
 # it should), one gjs run each.
 TABLE = [
     ("the browser model answers as the Python model", replay.vectors, _replay_check),
-    ("bbChange, key steps and row marks answer as the harness model",
+    ("bbChange, key steps and row marks answer as the reference",
      blackboard.bb_change_vectors, _blackboard_check),
     ("a press names the action the rules bind", keys.key_vectors, None),
     ("search ranks fuzzy matches and filters names", search.search_vectors, None),

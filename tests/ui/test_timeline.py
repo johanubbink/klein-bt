@@ -55,11 +55,13 @@ import unittest
 from pathlib import Path
 
 from klein import mock_robot
-from tests.harness.model import Model, children, fmt_abs, fmt_elapsed, names
+from klein.recording import decode_state
+from tests.make_vectors.reference import Model, children, fmt_abs, fmt_elapsed, names
 from tests.harness.probes.page import (BACK_TO_LIVE, GO_SHOWN, LONGER, MODE, SHORTER, SHOWN_TIME,
                                        SHOWN_TIME_TIP)
 from tests.helpers import css_px
-from tests.ui import CARD_LABELS, LAYOUTS, DashboardCase, folded_view, links, mid, overview_t, overview_x
+from tests.ui import (CARD_LABELS, LAYOUTS, DashboardCase, at_time, folded_view, labels, links, mid, overview_t,
+                      overview_x, segment)
 
 SHOTS = "timeline"
 FIXTURE = Path(__file__).resolve().parent.parent / "fixtures" / "t11_filelogger2.btlog"
@@ -237,9 +239,8 @@ class TimelineTest(DashboardCase):
         # Five moments, oldest first: each midway between two records at
         # least 4 px apart, spread over the records (the mock's mission has
         # 1 s with none, so times spread evenly can share a moment).
-        model = self.model
-        times = sorted({r[0] for r in model.records(max(model.segments))
-                        if tl["t0"] < r[0] < t_end})
+        seg = self.site.recording.segments[-1]
+        times = sorted({r[1] for r in seg.iter_records(seg.start_seq, seg.head_seq) if tl["t0"] < r[1] < t_end})
         px = tl["span"] / tl["width"]
         mids = [(a + b) / 2 for a, b in zip(times, times[1:]) if b - a >= 4 * px]
         targets = [mids[round(f * (len(mids) - 1))] for f in (0.1, 0.3, 0.5, 0.7, 0.9)]
@@ -256,14 +257,14 @@ class TimelineTest(DashboardCase):
         for _x, view in seen + [(None, self.read())]:
             self.assertEqual((view["tl"]["t0"], view["tl"]["span"]), (tl["t0"], tl["span"]),
                              "the window holds still")
-        model = self.model
         for x, view in seen:
             t = view["tl"]["pos"]["t"]
             self.assertAlmostEqual(self.x_of(t, tl), x, delta=1, msg="the playhead follows the pointer")
             self.assertTrue(view["past"])
             self.assertEqual(view["timeTip"], fmt_abs(t))
             self.assertEqual(view["state"], ["past", True])
-            self.assert_cards(view, model.labels(*model.seq_at(t), dict(view["cards"])), f"at {t}")
+            rec = self.site.recording
+            self.assert_cards(view, labels(rec, *at_time(rec, t), dict(view["cards"])), f"at {t}")
         self.assertEqual(len({v["tl"]["pos"]["seq"] for _x, v in seen}), 5, "five moments")
 
     def test_folds_are_shared_by_the_canvas_the_rows_and_the_map(self):
@@ -373,7 +374,7 @@ class TimelineTest(DashboardCase):
         self.click_time((runs[2][0] + runs[2][1]) / 2)          # PickLock running
         pos = self.read()["tl"]["pos"]
         table = names(self.layout)
-        state = self.model.decoded(pos["seg"], pos["seq"], list(table))
+        state = decode_state(segment(self.site.recording, pos["seg"]).state_at_seq(pos["seq"]), table)
         m = b.treemap()
         dots = {n["uid"]: n for n in m["nodes"]}
         self.assertEqual(set(dots), set(table))
@@ -499,7 +500,7 @@ class TimelineTest(DashboardCase):
         self.page.evaluate("() => { document.getElementById('log-body').scrollTop = 100; }")
         self.frame()
         seg, seq, uid = self.browser.click_log_row_in_view(8)
-        t = self.model.record(seg, seq)[0]
+        t = next(segment(self.site.recording, seg).iter_records(seq, seq + 1))[1]
         # ...selects its node, and puts the playhead on its time.
         view = self.read()
         self.assertEqual(self.browser.selection(), {"kind": "node", "uid": uid})
@@ -1099,7 +1100,7 @@ class TimelineAcrossASwapTest(DashboardCase):
         self.assertEqual((paused["time"], paused["timeTip"]), (fmt_elapsed(shown - origin), fmt_abs(shown)))
         cards = dict(paused["cards"])
         self.assertEqual(cards, dict(view["cards"]))
-        self.assertEqual(cards, self.model.labels(last, head_seq, cards))
+        self.assertEqual(cards, labels(self.site.recording, last, head_seq, cards))
         self.assertEqual(page.get_attribute("#tr-play", "aria-label"), "Play")
         # The Log scrolled off its newest row: back to live by ▶ (not
         # Go live), it follows the newest row again.

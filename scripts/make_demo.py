@@ -102,8 +102,8 @@ class _Dashboard:
         raise StopAsyncIteration
 
 
-async def _capture(seconds, warm, tree=mock_robot.BARISTA, switch_every=0, recording=None,
-                   outages=()):
+async def _capture(seconds, warm, tree=mock_robot.BARISTA, switch_every=0, replay=None,
+                   recording=None, outages=()):
     clock = _Clock()
     frames = []                     # [(seconds since the dashboard connected, frame)]
     connected = None
@@ -117,9 +117,9 @@ async def _capture(seconds, warm, tree=mock_robot.BARISTA, switch_every=0, recor
                 frame = json.dumps({**message, "detail": DEMO_DETAIL, "endpoint": "demo"})
         frames.append((clock.t - connected, frame))
 
-    publisher = mock_robot.ScriptedPublisher(
-        tree, switch_every, say=lambda _text: None, clock=clock,
-        wall_clock=lambda: ROBOT_EPOCH + clock.t)
+    robot = {"say": lambda _text: None, "clock": clock, "wall_clock": lambda: ROBOT_EPOCH + clock.t}
+    publisher = (mock_robot.ScriptedPublisher(tree, switch_every, **robot) if replay is None
+                 else mock_robot.ReplayPublisher(replay, **robot))
     publisher.start()
     gateway = KleinGateway("127.0.0.1", 1667, 8080,
                            recording=Recording() if recording is None else recording,
@@ -155,7 +155,8 @@ def capture(seconds, warm, **scenario):
     that has watched the barista mock for ``warm`` seconds, over the
     ``seconds`` after, without the ``status`` frames: ``[(seconds since it
     connected, frame)]``. The ``scenario`` (the UI tests' sessions): another
-    ``tree``, swapped every ``switch_every`` polls; the gateway's
+    ``tree``, swapped every ``switch_every`` polls, or a ``.btlog``'s bytes
+    to ``replay`` (as ``mock_robot --replay``); the gateway's
     ``recording`` (a ``Recording``, kept by the caller); and ``outages``,
     ``[(from, to)]`` s where the robot answers nothing."""
     with contextlib.redirect_stdout(io.StringIO()), \

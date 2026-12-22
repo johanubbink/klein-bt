@@ -1,8 +1,8 @@
 """The Timeline view.
 
-``TimelineTest`` runs in a real browser (Playwright) against the mock robot,
-with the gateway's own model (``GET /debug/state``, ``--debug``) as the
-reference:
+``TimelineTest`` runs in a real browser (Playwright) on a session of the mock
+played to the page (``ReplaySite``), with the gateway's own recording of it
+as the reference:
 
 * dragging the playhead to 5 times shows, on every card, the model's state
   at each time, and the time shown that moment (its tooltip) with Go live;
@@ -36,29 +36,28 @@ reference:
   line; the wheel over the overview pans, and a scrub on its strip holds the
   window, which then shows the cursor.
 
-The robot keeps running: windows are read well behind the head (1 s), where
-the browser's mirror and the gateway's dump read after it agree.
+The session plays on as the tests run.
+``ThrottledBarsTest``, on the live mock: a click while the bars wait to be
+rebuilt lands where they were drawn.
 
 ``TimelineAcrossASwapTest``: across a tree swap the other tree's stretch is a
 band, the playhead dragged into it shows that tree's rows, and playing from
 the past reaches the head and goes live, where pause pauses at the head.
 
-``TimelineReplayTest``: on real t11 timing (the mock replaying the t11
-FileLogger2 fixture), section headers carry their FAILURE marks and tint,
+``TimelineReplayTest``: on real t11 timing (the t11 FileLogger2 fixture,
+replayed), section headers carry their FAILURE marks and tint,
 and a nested section's header sticks only inside its section.
 
 Skipped when Playwright is missing.
 """
 import math
-import signal
-import time
 import unittest
 from pathlib import Path
 
+from klein import mock_robot
 from tests.harness.model import Model, children, fmt_abs, fmt_elapsed, names
-from tests.harness.probes.page import (BACK_TO_LIVE, GO_SHOWN, LONGER, MODE, NEXT_FRAME, SHORTER, SHOWN_TIME,
+from tests.harness.probes.page import (BACK_TO_LIVE, GO_SHOWN, LONGER, MODE, SHORTER, SHOWN_TIME,
                                        SHOWN_TIME_TIP)
-from tests.harness.targets import ReplayTarget
 from tests.helpers import css_px
 from tests.ui import CARD_LABELS, LAYOUTS, DashboardCase, folded_view, links, mid, overview_t, overview_x
 
@@ -114,22 +113,20 @@ def expected_shapes(ivs):
 
 
 class TimelineTest(DashboardCase):
-    GATEWAY = {"debug": True, "poll_interval": 0.05}
+    REPLAY = {"seconds": 120, "warm": 12, "tree": mock_robot.CROSSDOOR}
+    CLOCK = True
     VIEWPORT = (WIDTH, HEIGHT)
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        with cls.gw.watch() as ws:
-            cls.layout = ws.wait_for(lambda w: w.of_type("layout"))[0]["data"]
+        rec = cls.site.recording
+        cls.layout = rec.segments[0].layout.tree
+        cls.model = Model(rec.debug_dump(), {str(s.id): s.layout.tree for s in rec.segments})
         b = cls.browser
         b.wait_connected()
         b.view("timeline")
-        # A whole run of PickLock's five attempts, settled behind the head.
-        deadline = time.monotonic() + 30
-        while cls.attempts() is None:
-            assert time.monotonic() < deadline, "no full PickLock run recorded"
-            b.page.wait_for_timeout(200)
+        assert cls.attempts(), "no full PickLock run recorded"
         shot(b, "live")
 
     @classmethod
@@ -137,9 +134,9 @@ class TimelineTest(DashboardCase):
         """(model, [5 PickLock RUNNING intervals]) of its last run fully in the
         live window and settled, else None."""
         tl = cls.page.evaluate("() => KleinTimeline.debug()")
-        model = Model(cls.gw.require_debug_state())
+        model = cls.model
         seg = max(model.segments)
-        t1 = min(tl["t1"], model.state["head"] - SETTLED_US)
+        t1 = min(tl["t1"], cls.page.evaluate("kleinDebug().head") - SETTLED_US)
         ivs = model.intervals(seg, PICKLOCK, tl["t0"], t1)
         runs = [i for i, iv in enumerate(ivs) if iv[2] == 1 and i + 1 < len(ivs)]
         for k in range(len(runs) - 5, -1, -1):
@@ -240,7 +237,7 @@ class TimelineTest(DashboardCase):
         # Five moments, oldest first: each midway between two records at
         # least 4 px apart, spread over the records (the mock's mission has
         # 1 s with none, so times spread evenly can share a moment).
-        model = Model(self.gw.require_debug_state())
+        model = self.model
         times = sorted({r[0] for r in model.records(max(model.segments))
                         if tl["t0"] < r[0] < t_end})
         px = tl["span"] / tl["width"]
@@ -259,7 +256,7 @@ class TimelineTest(DashboardCase):
         for _x, view in seen + [(None, self.read())]:
             self.assertEqual((view["tl"]["t0"], view["tl"]["span"]), (tl["t0"], tl["span"]),
                              "the window holds still")
-        model = Model(self.gw.require_debug_state())
+        model = self.model
         for x, view in seen:
             t = view["tl"]["pos"]["t"]
             self.assertAlmostEqual(self.x_of(t, tl), x, delta=1, msg="the playhead follows the pointer")
@@ -323,25 +320,16 @@ class TimelineTest(DashboardCase):
             # from the playhead the click left) puts back the selection its
             # first click replaced and, on a container's row, folds it, as a
             # label's does; the first click's seek stays.
-            # Live, the bars to click are whatever ran in the last window:
-            # wait (5 s at most) for two wide enough and 20 px apart, the
-            # second a container's other than the root's: a fold that hides
-            # the selection clears it, and only the root's hides KEPT.
+            # Paused, so the bars stay where they were read: two wide enough
+            # and 20 px apart, the second a container's other than the
+            # root's: a fold that hides the selection clears it, and only
+            # the root's hides KEPT.
             expandable = {r["uid"] for r in self.rows() if r["expandable"]} - {1}
-
-            def wide_bars():
-                found = [(r["uid"], (bar[0] + bar[1]) / 2, r["y"]) for r in b.timeline_shapes()
-                         if r["uid"] not in (None, PICKLOCK) for bar in r["bars"] if bar[1] - bar[0] >= 8]
-                return found if any(f[0] in expandable and abs(f[1] - found[0][1]) > 20 for f in found) else []
-            # Each read paused, so the bars stay where they were read.
-            deadline = time.monotonic() + 5
-            while True:
-                b.pause()
-                if (bars := wide_bars()) or time.monotonic() > deadline:
-                    break
-                b.go_live()
-                self.page.wait_for_timeout(100)
-            self.assertTrue(bars, f"no two bars of 8 px or more: {b.timeline_shapes()}")
+            b.pause()
+            bars = [(r["uid"], (bar[0] + bar[1]) / 2, r["y"]) for r in b.timeline_shapes()
+                    if r["uid"] not in (None, PICKLOCK) for bar in r["bars"] if bar[1] - bar[0] >= 8]
+            self.assertTrue(any(f[0] in expandable and abs(f[1] - bars[0][1]) > 20 for f in bars),
+                            f"no two bars of 8 px or more: {b.timeline_shapes()}")
             uid, x, y = bars[0]
             b.select(PICKLOCK)
             self.page.mouse.click(x, y)
@@ -385,7 +373,7 @@ class TimelineTest(DashboardCase):
         self.click_time((runs[2][0] + runs[2][1]) / 2)          # PickLock running
         pos = self.read()["tl"]["pos"]
         table = names(self.layout)
-        state = Model(self.gw.require_debug_state()).decoded(pos["seg"], pos["seq"], list(table))
+        state = self.model.decoded(pos["seg"], pos["seq"], list(table))
         m = b.treemap()
         dots = {n["uid"]: n for n in m["nodes"]}
         self.assertEqual(set(dots), set(table))
@@ -468,12 +456,10 @@ class TimelineTest(DashboardCase):
         b.go_live()
         self.set_span(2_000_000)
         self.addCleanup(self.set_span, 30_000_000)
+        self.addCleanup(b.resume)
+        b.hold()                    # no record lands between a paint and the read
         self.frame()
-        # A record can arrive between a paint and the read (newer than the
-        # row marked, or past the window's end): read until a paint caught up.
-        deadline = time.monotonic() + 5
-        while (live := self.page.evaluate(read))["cursor"] != live["newest"] and time.monotonic() < deadline:
-            self.frame()
+        live = self.page.evaluate(read)
         self.assertEqual(live["clock"]["mode"], "live")
         self.assertEqual(live["cursor"], live["newest"], "live: the newest row is the cursor's")
         self.assertEqual(live["keys"][-1], live["newest"])
@@ -483,8 +469,7 @@ class TimelineTest(DashboardCase):
         self.frame()
         paused = self.page.evaluate(read)
         tl = paused["tl"]
-        model = Model(self.gw.require_debug_state(), self.page.evaluate(LAYOUTS))
-        rows = [(list(k), t) for k, _c, t, _u in model.rows()]
+        rows = [(list(k), t) for k, _c, t, _u in self.model.rows()]
         inside = [k for k, t in rows if tl["t0"] <= t <= tl["t1"]]
         self.assertTrue(inside)
         self.assertEqual(paused["keys"], inside)
@@ -514,8 +499,7 @@ class TimelineTest(DashboardCase):
         self.page.evaluate("() => { document.getElementById('log-body').scrollTop = 100; }")
         self.frame()
         seg, seq, uid = self.browser.click_log_row_in_view(8)
-        model = Model(self.gw.require_debug_state())
-        t = model.record(seg, seq)[0]
+        t = self.model.record(seg, seq)[0]
         # ...selects its node, and puts the playhead on its time.
         view = self.read()
         self.assertEqual(self.browser.selection(), {"kind": "node", "uid": uid})
@@ -713,12 +697,13 @@ class TimelineTest(DashboardCase):
         # Paused on a still window behind the head, the robot's new records
         # (past the window's right edge) rebuild no track.
         self.assertLess(tl["t1"], self.page.evaluate("() => kleinDebug().head"))
-        rebuilt = self.page.evaluate("""() => new Promise(done => {
-          let n = 0;
-          const obs = new MutationObserver(ms => { n += ms.length; });
-          obs.observe(document.getElementById('tl-rows'), { childList: true, subtree: true });
-          setTimeout(() => { obs.disconnect(); done(n); }, 800);
-        })""")
+        self.page.evaluate("""() => { window.__rebuilt = 0;
+          window.__obs = new MutationObserver(ms => { __rebuilt += ms.length; });
+          __obs.observe(document.getElementById('tl-rows'), { childList: true, subtree: true }); }""")
+        self.browser.hold()
+        self.browser.advance(800)
+        self.browser.resume()
+        rebuilt = self.page.evaluate("() => { __obs.disconnect(); return __rebuilt; }")
         self.assertEqual(rebuilt, 0, "track rebuilds over 0.8 s while paused")
         # Pan with a drag on the lanes: the window moves, the cursor does not.
         lanes = self.page.locator("#tl-lanes").bounding_box()
@@ -787,30 +772,6 @@ class TimelineTest(DashboardCase):
         finally:
             self.set_span(30_000_000)
 
-    def test_a_click_while_the_bars_wait_lands_where_they_were_drawn(self):
-        # Following a busy tree, the bars and the axis rebuild only so often
-        # (tracks.js rebuildNow) while the window moves on with the head: a
-        # click is read against the axis as painted. The wait is made long
-        # by putting performance.now 30 s back after a paint: long enough to
-        # click in, short enough that the rebuild timer it sets runs out
-        # and clears soon after the clock is restored.
-        self.page.evaluate("() => { const real = performance.now.bind(performance);"
-                           " window.realNow = real; performance.now = () => real() - 3e4; }")
-        self.addCleanup(self.page.evaluate, "() => { performance.now = window.realNow; }")
-        drift = ("() => { const tl = KleinTimeline.debug();"
-                 " return tl.t1 - tl.barsT1 > 20 * tl.span / tl.width; }")
-        self.page.wait_for_function(drift)
-        tl = self.page.evaluate("() => KleinTimeline.debug()")
-        lanes = self.page.locator("#tl-lanes").bounding_box()
-        below = self.page.locator("#tl-panel .tl-head").bounding_box()
-        top = max(lanes["y"], below["y"] + below["height"])
-        x = tl["left"] + tl["width"] / 2
-        self.page.mouse.click(x, top + min(60, lanes["height"] / 2))
-        self.frame()
-        t = self.page.evaluate("() => KleinTimeline.debug().pos.t")
-        painted = {**tl, "t0": tl["barsT1"] - tl["span"]}
-        self.assertAlmostEqual(self.x_of(t, painted), x, delta=1)
-
     def test_a_typed_window_length_applies_on_enter_and_esc_cancels_it(self):
         """The bar's window length can be typed, in either view: Enter
         applies it (held to the ladder's 200 µs … 1 h), text naming no length
@@ -856,7 +817,7 @@ class TimelineTest(DashboardCase):
         t = head - 3_000_000
         page.evaluate("(t) => seek(KleinCursor.pauseAt(shownRecording(), t))", t)
         t = page.evaluate("KleinCursor.cursorPos(clock, 0, shownRecording()).t")
-        origin = self.gw.require_debug_state()["t_origin"]
+        origin = self.model.state["t_origin"]
         for view in ("tree", "timeline"):
             b.view(view)
             for where, right, side in (("mid", t + 1_000_000, "right"), ("left edge", t + 2_000_000, "right"),
@@ -979,18 +940,65 @@ class TimelineTest(DashboardCase):
             self.set_span(30_000_000)
 
 
-class TimelineAcrossASwapTest(DashboardCase):
-    """After a tree swap (mock ``--switch-every``): the earlier tree's stretch
-    is a band naming it, and the playhead dragged into it switches the rows
-    (and the canvas) to that tree; back to live shows the new tree again.
-    Then playing reaches the head (here, so the frozen robot's outage can't
-    disturb TimelineTest)."""
+class ThrottledBarsTest(DashboardCase):
+    """On the live mock: replay.js plays a stream on ``performance.now``, which
+    this test puts back to hold the bars' rebuild (and would hold the stream)."""
 
-    POLL = 0.05
-    ROBOT = {"switch_every": 40}
-    GATEWAY = {"debug": True, "poll_interval": POLL}
+    VIEWPORT = (WIDTH, HEIGHT)
+
+    def setUp(self):
+        self.browser.wait_connected()
+        self.browser.view("timeline")
+        self.page.wait_for_function("kleinDebug().head - kleinDebug().tMin > 3e6", timeout=10000)
+        self.set_span(2_000_000)            # shorter than the recording: a click lands in it
+
+    def x_of(self, t, tl):
+        return tl["left"] + (t - tl["t0"]) * tl["width"] / tl["span"]
+
+    def test_a_click_while_the_bars_wait_lands_where_they_were_drawn(self):
+        # Following a busy tree, the bars and the axis rebuild only so often
+        # (tracks.js rebuildNow) while the window moves on with the head: a
+        # click is read against the axis as painted. The wait is made long
+        # by putting performance.now 30 s back after a paint: long enough to
+        # click in, short enough that the rebuild timer it sets runs out
+        # and clears soon after the clock is restored.
+        self.page.evaluate("() => { const real = performance.now.bind(performance);"
+                           " window.realNow = real; performance.now = () => real() - 3e4; }")
+        self.addCleanup(self.page.evaluate, "() => { performance.now = window.realNow; }")
+        drift = ("() => { const tl = KleinTimeline.debug();"
+                 " return tl.t1 - tl.barsT1 > 20 * tl.span / tl.width; }")
+        self.page.wait_for_function(drift)
+        tl = self.page.evaluate("() => KleinTimeline.debug()")
+        lanes = self.page.locator("#tl-lanes").bounding_box()
+        below = self.page.locator("#tl-panel .tl-head").bounding_box()
+        top = max(lanes["y"], below["y"] + below["height"])
+        x = tl["left"] + tl["width"] / 2
+        self.page.mouse.click(x, top + min(60, lanes["height"] / 2))
+        self.frame()
+        t = self.page.evaluate("() => KleinTimeline.debug().pos.t")
+        painted = {**tl, "t0": tl["barsT1"] - tl["span"]}
+        self.assertAlmostEqual(self.x_of(t, painted), x, delta=1)
+
+
+class TimelineAcrossASwapTest(DashboardCase):
+    """After a tree swap: the earlier tree's stretch is a band naming it, and
+    the playhead dragged into it switches the rows (and the canvas) to that
+    tree; back to live shows the new tree again. Then, the robot gone (an
+    outage 2 s into the session: the head stops), playing reaches the head.
+    (The robot comes back before the session ends: a stream ends, and starts
+    over, with its last frame.)"""
+
+    REPLAY = {"seconds": 30, "warm": 9.3, "tree": mock_robot.CROSSDOOR, "switch_every": 40,
+              "outages": [(11.5, 38)]}
+    CLOCK = True
     VIEWPORT = (WIDTH, HEIGHT)
     OPEN = 5
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        rec = cls.site.recording
+        cls.model = Model(rec.debug_dump(), {str(s.id): s.layout.tree for s in rec.segments})
 
     def test_rows_follow_the_tree_at_the_playhead(self):
         b, page = self.browser, self.page
@@ -1005,7 +1013,7 @@ class TimelineAcrossASwapTest(DashboardCase):
         self.assertTrue(any(tree in text for text in bands for tree in trees), (bands, trees))
         shot(b, "after_tree_swap")
         # The overview marks where each tree run starts.
-        model = Model(self.gw.require_debug_state(), page.evaluate(LAYOUTS))
+        model = self.model
         self.assertTrue(self.assert_overview(model, model.state["gaps"], "a swap")[0]["bar"]["runs"])
         b.screenshot("overview", "tree_swap")
         # Drag into the previous tree's stretch: its rows (and cards) show.
@@ -1039,102 +1047,81 @@ class TimelineAcrossASwapTest(DashboardCase):
         self.play_to_the_head()
 
     def play_to_the_head(self):
-        """Playing from 0.6 s back reaches the head and goes live. At 1x it
-        keeps its distance from a head that moves at 1x too, so the robot is
-        frozen (SIGSTOP) first: the head stops, as when the robot goes away."""
-        page, robot = self.page, self.robot
-        robot.proc.send_signal(signal.SIGSTOP)
-        try:
-            self.wait_for_the_last_drain()
-            tl = page.evaluate("() => KleinTimeline.debug()")
-            head = page.evaluate("() => kleinDebug().head")
-            ruler = page.locator("#tl-ruler").bounding_box()
-            x = tl["left"] + (head - 600_000 - tl["t0"]) * tl["width"] / tl["span"]
-            page.mouse.click(x, ruler["y"] + 10)
-            self.frame()
-            self.assertTrue(page.evaluate("() => document.body.classList.contains('viewing-past')"))
-            started = time.monotonic()
-            # ▶ pressed and the page read in one task, on the frame painted
-            # after it: a read a few round trips later can be at the head.
-            label, state, past = page.evaluate("""async () => {
-              const play = document.getElementById('tr-play');
-              play.click();
-              await (""" + NEXT_FRAME + """)();
-              return [play.getAttribute('aria-label'), (""" + _READ + """)().state[0],
-                      document.body.classList.contains('viewing-past')]; }""")
-            self.assertEqual([label, state], ["Pause", "past"])
-            self.assertTrue(past, "playing is still the past")
-            page.wait_for_function("!document.body.classList.contains('viewing-past')",
-                                   timeout=3000)
-            took = time.monotonic() - started
-            self.frame()
-            self.assertTrue(page.evaluate("() => KleinTimeline.debug().pos.live"))
-            # Settled: a swap played through just before the head leaves the
-            # old tree's cards fading out beside the new tree's for 250 ms.
-            self.browser.wait_for_nodes(1)
-            view = page.evaluate(_READ)
-            self.assertIn(view["state"], AT_HEAD)
-            shown = Model(self.gw.require_debug_state()).head_time()
-            self.assertEqual((view["time"], view["timeTip"]), ("", ""), "at the head no time is shown")
-            self.assertEqual(page.evaluate("KleinCursor.shownTime(KleinTimeline.debug().pos, shownRecording())"),
-                             shown, "the head's time (or its sample's)")
-            self.assertGreater(took, 0.4, "played at 1x, not jumped")
-            # Live, pause pauses at the moment shown: the head's state, the same
-            # moment; play from there is at the head, so live again at once.
-            self.assertFalse(page.is_disabled("#tr-play"))
-            self.assertEqual([page.get_attribute("#tr-play", "aria-label"),
-                              page.get_attribute("#tr-play", "title")],
-                             ["Pause", "Pause Space"])
-            page.click("#tr-play")
-            self.frame()
-            paused = page.evaluate(_READ)
-            pos = paused["tl"]["pos"]
-            last = paused["tl"]["pos"]["seg"]
-            head_seq = page.evaluate("() => kleinDebug().segments.at(-1).headSeq")
-            self.assertEqual((pos["seq"], pos["t"], pos["live"]), (head_seq, shown, False))
-            self.assertEqual(paused["state"], ["past", True])
-            origin = self.gw.require_debug_state()["t_origin"]
-            self.assertEqual((paused["time"], paused["timeTip"]), (fmt_elapsed(shown - origin), fmt_abs(shown)))
-            cards = dict(paused["cards"])
-            self.assertEqual(cards, dict(view["cards"]))
-            self.assertEqual(cards, Model(self.gw.require_debug_state()).labels(last, head_seq, cards))
-            self.assertEqual(page.get_attribute("#tr-play", "aria-label"), "Play")
-            # The Log scrolled off its newest row: back to live by ▶ (not
-            # Go live), it follows the newest row again.
-            at_end = ("() => { const b = document.getElementById('log-body');"
-                      " return b.scrollTop + b.clientHeight >= b.scrollHeight - 1; }")
-            page.evaluate("document.getElementById('log-body').scrollTop = 0")
-            self.frame()
-            self.assertFalse(page.evaluate(at_end), "scrolled off the newest row")
-            page.click("#tr-play")
-            page.wait_for_function("!document.body.classList.contains('viewing-past')")
-            self.assertIn(page.evaluate(_READ)["state"], AT_HEAD)
-            self.frame()
-            self.assertTrue(page.evaluate(at_end), "live again, the Log follows the newest row")
-        finally:
-            robot.proc.send_signal(signal.SIGCONT)
-
-    def wait_for_the_last_drain(self):
-        """Once the robot is frozen: until the gateway's head stays put and
-        the browser holds it (a reply in flight still lands)."""
-        head = None
-        while True:
-            now = self.gw.require_debug_state()["head"]
-            self.page.wait_for_function("(h) => kleinDebug().head === h", arg=now, timeout=5000)
-            if now == head:
-                return
-            head = now
-            time.sleep(self.POLL)
+        """Playing from 0.6 s back reaches the head and goes live, at 1x: on
+        the held clock, not before 0.5 s and by 0.7 s."""
+        page, b = self.page, self.browser
+        page.wait_for_function(f"{MODE} === 'offline'", timeout=10000)      # the head stops
+        self.addCleanup(b.resume)
+        b.hold()
+        tl = page.evaluate("() => KleinTimeline.debug()")
+        head = page.evaluate("() => kleinDebug().head")
+        ruler = page.locator("#tl-ruler").bounding_box()
+        x = tl["left"] + (head - 600_000 - tl["t0"]) * tl["width"] / tl["span"]
+        page.mouse.click(x, ruler["y"] + 10)
+        self.frame()
+        self.assertTrue(page.evaluate("() => document.body.classList.contains('viewing-past')"))
+        page.click("#tr-play")
+        self.frame()
+        label, state, past = page.evaluate("""() => [document.getElementById('tr-play').getAttribute('aria-label'),
+          (""" + _READ + """)().state[0], document.body.classList.contains('viewing-past')]""")
+        self.assertEqual([label, state], ["Pause", "past"])
+        self.assertTrue(past, "playing is still the past")
+        b.advance(500)
+        self.assertTrue(page.evaluate("document.body.classList.contains('viewing-past')"),
+                        "played at 1x, not jumped")
+        b.advance(200)
+        self.assertTrue(page.evaluate("() => KleinTimeline.debug().pos.live"))
+        b.resume()
+        # Settled: a swap played through just before the head leaves the
+        # old tree's cards fading out beside the new tree's for 250 ms.
+        self.browser.wait_for_nodes(1)
+        view = page.evaluate(_READ)
+        self.assertIn(view["state"], AT_HEAD)
+        shown = self.model.head_time(view["tl"]["pos"]["seg"])         # the outage ended it
+        self.assertEqual((view["time"], view["timeTip"]), ("", ""), "at the head no time is shown")
+        self.assertEqual(page.evaluate("KleinCursor.shownTime(KleinTimeline.debug().pos, shownRecording())"),
+                         shown, "the head's time (or its sample's)")
+        # Live, pause pauses at the moment shown: the head's state, the same
+        # moment; play from there is at the head, so live again at once.
+        self.assertFalse(page.is_disabled("#tr-play"))
+        self.assertEqual([page.get_attribute("#tr-play", "aria-label"),
+                          page.get_attribute("#tr-play", "title")],
+                         ["Pause", "Pause Space"])
+        page.click("#tr-play")
+        self.frame()
+        paused = page.evaluate(_READ)
+        pos = paused["tl"]["pos"]
+        last = paused["tl"]["pos"]["seg"]
+        head_seq = page.evaluate("() => kleinDebug().segments.at(-1).headSeq")
+        self.assertEqual((pos["seq"], pos["t"], pos["live"]), (head_seq, shown, False))
+        self.assertEqual(paused["state"], ["past", True])
+        origin = self.model.state["t_origin"]
+        self.assertEqual((paused["time"], paused["timeTip"]), (fmt_elapsed(shown - origin), fmt_abs(shown)))
+        cards = dict(paused["cards"])
+        self.assertEqual(cards, dict(view["cards"]))
+        self.assertEqual(cards, self.model.labels(last, head_seq, cards))
+        self.assertEqual(page.get_attribute("#tr-play", "aria-label"), "Play")
+        # The Log scrolled off its newest row: back to live by ▶ (not
+        # Go live), it follows the newest row again.
+        at_end = ("() => { const b = document.getElementById('log-body');"
+                  " return b.scrollTop + b.clientHeight >= b.scrollHeight - 1; }")
+        page.evaluate("document.getElementById('log-body').scrollTop = 0")
+        self.frame()
+        self.assertFalse(page.evaluate(at_end), "scrolled off the newest row")
+        page.click("#tr-play")
+        page.wait_for_function("!document.body.classList.contains('viewing-past')")
+        self.assertIn(page.evaluate(_READ)["state"], AT_HEAD)
+        self.frame()
+        self.assertTrue(page.evaluate(at_end), "live again, the Log follows the newest row")
 
 
 class TimelineReplayTest(DashboardCase):
-    """t11's real timing: µs bursts, retries inside one poll, and nodes that
-    finish in the tick they start (IsDoorClosed: single marks; the plain mock
-    has none). One gateway, one browser, paused near the head."""
+    """t11's real timing (the mock replaying the t11 FileLogger2 fixture, as
+    ``mock_robot --replay``): µs bursts, retries inside one poll, and nodes
+    that finish in the tick they start. Its first 6 s as a backfill, paused
+    near the head."""
 
-    ROBOT_CLASS = ReplayTarget
-    ROBOT = {"btlog_path": FIXTURE}
-    GATEWAY = {"debug": True, "poll_interval": 0.05}
+    REPLAY = {"warm": 6, "replay": FIXTURE.read_bytes()}
     VIEWPORT = (WIDTH, HEIGHT)
 
     @classmethod
@@ -1142,22 +1129,7 @@ class TimelineReplayTest(DashboardCase):
         super().setUpClass()
         page = cls.page
         cls.browser.view("timeline")
-        # PickLock's caps (its last is ~3.2 s into a mission) and a single
-        # mark recorded: arming can land after the first mission's opening
-        # marks, and the next mission starts ~5.7 s in.
-        # And four FAILURE marks on the door's section header, which its
-        # test needs (a late arm can miss the first mission's first ones).
-        page.wait_for_function("kleinDebug().head - kleinDebug().segments[0].tBegin > 3600000"
-                               " && document.querySelector('#tl-rows [data-shape=mark]')"
-                               " && document.querySelectorAll("
-                               "'#tl-rows [data-header][data-uid=\"7\"] [data-shape=fail]').length >= 4",
-                               timeout=15000, polling=100)
-        # That mark settled: the head well past it.
-        page.wait_for_function("(h) => kleinDebug().head >= h",
-                               arg=page.evaluate("kleinDebug().head") + 2 * MARK_SETTLED_US,
-                               timeout=10000, polling=50)
-        # Pause near the head, then zoom to fit: the window holds still from
-        # here on (one longer than the recording would move on with the head).
+        # Pause near the head, then zoom to fit: the window holds still.
         tl = page.evaluate("() => KleinTimeline.debug()")
         ruler = page.locator("#tl-ruler").bounding_box()
         page.mouse.click(tl["left"] + tl["width"] - 3, ruler["y"] + 10)
@@ -1166,7 +1138,7 @@ class TimelineReplayTest(DashboardCase):
         cls.frame()
         cls.tl = page.evaluate("() => KleinTimeline.debug()")
         cls.rows = cls.browser.timeline_shapes()
-        cls.dump = cls.gw.require_debug_state()
+        cls.dump = cls.site.recording.debug_dump()
         cls.model = Model(cls.dump)
 
     def settled_head(self):

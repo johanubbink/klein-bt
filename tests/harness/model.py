@@ -313,13 +313,18 @@ class Model:
                 self.layouts[s["id"]] = layouts[str(s["id"])]
                 self.names[s["id"]] = names(self.layouts[s["id"]])
 
-    def head_time(self):
+    def head_time(self, newest=None):
         """The newest moment live shows: the head, or the newest sample of the
         newest segment's blackboard (its start, a board first seen or a
-        change), whichever is later. The overview and the Timeline end there."""
-        newest = max(self.segments)
+        change), whichever is later. The overview and the Timeline end there.
+        ``newest``: as it was when that segment, ended, was the newest."""
+        head = self.state["head"]
+        if newest is None:
+            newest = max(self.segments)
+        else:
+            head = next(s["t_end"] for s in self.state["segments"] if s["id"] == newest)
         e = next((b for b in self.state["blackboard"] if b["seg"] == newest), None)
-        times = [self.state["head"]]
+        times = [head]
         if e and e["t_start"] is not None:
             times += [e["t_start"], *e["boards"].values(), *(c[0] for c in e["changes"])]
         return max(times)

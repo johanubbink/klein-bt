@@ -245,5 +245,6 @@ class RecorderTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(heads[-1], self.rec.bytes_used(), i)
         self.assertTrue(self.rec.transitions_capped)
 
+
 if __name__ == "__main__":
     unittest.main()

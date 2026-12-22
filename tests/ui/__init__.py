@@ -129,6 +129,7 @@ RUNNING_PATH = """() => {
            path: KleinView.runningPath(rootNodeSnapshot.data, kleinDebug().displayed, folded) };
 }"""
 
+
 def segment(rec, seg):
     """The segment of id ``seg`` in a klein ``Recording``."""
     return next(s for s in rec.segments if s.id == seg)

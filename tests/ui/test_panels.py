@@ -518,7 +518,7 @@ class PanelStorageTest(_PanelsCase):
             errors = b.page_errors()
         finally:
             b.close()
-        self.assertEqual(errors, [])
+        self.assertEqual(errors, [], "blocked storage")
         b = self.browser.new_page(layout=None)
 
         def grows():
@@ -538,7 +538,7 @@ class PanelStorageTest(_PanelsCase):
             errors = b.page_errors()
         finally:
             b.close()
-        self.assertEqual(errors, [])
+        self.assertEqual(errors, [], "no layout stored")
 
     def test_a_stored_theme_wins_before_the_first_paint_and_auto_follows_the_system(self):
         """klein.theme light or dark wins over the system and is on <html> as

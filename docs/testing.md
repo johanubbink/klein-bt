@@ -300,7 +300,7 @@ bad vectors.
 
 The vectors are built from the Python model when the tests run, by
 `tests/make_vectors/`: a module per area, listed in its `__init__.py`, each
-expecting what the Python model, the reference `Model` (`tests/make_vectors/reference.py`) or a hand table answers.
+expecting what the Python model, the reference `Model` or a hand table answers.
 `python -m tests.make_vectors FILE.json` writes the replay vectors out, to
 read a failure.
 

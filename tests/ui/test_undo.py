@@ -446,6 +446,7 @@ class UndoTest(Steps, DashboardCase):
         self.press(UNDO)
         self.assertEqual(self.folds(), [], "outside the field, Ctrl+Z undoes the fold")
 
+
 class ViewsTest(ViewsStrip, DashboardCase):
     """Saved views (docs/ui-rules.md §3, "Views strip"): CrossDoor, each
     test on a fresh page (nothing stored), every fold open, live, in the

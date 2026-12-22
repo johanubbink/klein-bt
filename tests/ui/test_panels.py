@@ -489,13 +489,10 @@ class PanelStorageTest(_PanelsCase):
         b.page.dblclick("#insp-handle")
         assert_width(INSPECTOR, "a double-click resets it")
 
-    def test_storage_that_throws_or_is_empty_leaves_the_defaults_and_a_stored_layout_wins(self):
+    def test_storage_that_throws_leaves_the_default_panels(self):
         """Blocked storage: the panels at their defaults, the Tree view, the
         horizontal layout and the theme Auto, so a dark system shows Dim; each
-        still changes, unsaved. With no layout stored the tree grows left to
-        right (the root's first child right of it, not below) and the
-        settings show Horizontal; Vertical, once chosen, wins over the
-        default on a reload."""
+        still changes, unsaved."""
         b = self.browser.new_page(color_scheme="dark", init_script=(
             "Object.defineProperty(window, 'localStorage',"
             " { get() { throw new Error('storage blocked'); } });"))
@@ -519,6 +516,11 @@ class PanelStorageTest(_PanelsCase):
         finally:
             b.close()
         self.assertEqual(errors, [], "blocked storage")
+
+    def test_a_fresh_browser_grows_the_tree_rightward_and_a_stored_layout_wins(self):
+        """With no layout stored the tree grows left to right (the root's
+        first child right of it, not below) and the settings show
+        Horizontal; Vertical, once chosen, wins over the default on a reload."""
         b = self.browser.new_page(layout=None)
 
         def grows():
@@ -691,13 +693,11 @@ class CameraTest(_PanelsCase):
         card = next(c for c in g["cards"] if c["uid"] == uid)
         self.assertLessEqual(card["right"], insp["box"]["left"], f"{what}: under the inspector")
 
-    def test_r_fits_at_most_one_to_one_and_below_the_zoom_floor(self):
+    def test_r_stops_at_one_to_one(self):
         """The small patrol tree, with the sidebar folded, would fit at ~1.4:
-        R never zooms in past 1:1. 409 cards fit only well below the usual
-        0.1 zoom floor: R lowers the floor to the tree. And with that many
-        cards a relayout jumps, unanimated."""
+        R never zooms in past 1:1."""
         b = self.browser
-        with self.subTest("patrol: 1:1"), ReplaySite(seconds=1, warm=1, tree=mock_robot.PATROL) as site:
+        with ReplaySite(seconds=1, warm=1, tree=mock_robot.PATROL) as site:
             b.base_url = site.url
             b.open(wait_nodes=1, fresh=True)
             self.settle()
@@ -709,6 +709,11 @@ class CameraTest(_PanelsCase):
             self.assertAlmostEqual(g["k"], 1.0, places=6)
             self.assert_visible(g, [c["uid"] for c in g["cards"]], "R, patrol")
             b.screenshot(SHOTS, "patrol_r_one_to_one")
+
+    def test_r_fits_a_large_tree(self):
+        """409 cards fit only well below the usual 0.1 zoom floor: R lowers the
+        floor to the tree. And with that many cards a relayout jumps, unanimated."""
+        b = self.browser
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "large.btlog"
             write_large_tree(path)

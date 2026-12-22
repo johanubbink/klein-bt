@@ -469,13 +469,10 @@ class ViewsTest(ViewsStrip, DashboardCase):
         self.browser.select(uid)
         self.press("h")
 
-    def test_a_view_chosen_again_edited_updated_and_reloaded_keeps_its_shape(self):
+    def test_a_view_chosen_again_shows_its_shape_exactly_in_both_views(self):
         """Save opens its name field; the name typed is part of its step.
         All, then the view chosen in the Timeline view, puts back every
-        fold and hide; Save is greyed while the shape is a view's or All.
-        On fresh pages: a change makes the view edited and Update takes it
-        (``_edited``); the views, the shape and the one chosen survive a
-        reload (``_reloaded``)."""
+        fold and hide; Save is greyed while the shape is a view's or All."""
         b = self.browser
         self.hide(PASS_THROUGH)
         self.page.evaluate(FOLD, DOOR_CLOSED)
@@ -502,12 +499,8 @@ class ViewsTest(ViewsStrip, DashboardCase):
         self.assertEqual(self.shape(), door, "the same in the Tree view; switching changes nothing")
         self.press(UNDO)
         self.assertEqual(self.shape(), ([], []), "choosing it: one step")
-        self.setUp()
-        self._edited()
-        self.setUp()
-        self._reloaded()
 
-    def _edited(self):
+    def test_a_change_makes_the_view_edited_and_update_takes_it(self):
         self.hide(PASS_THROUGH)
         self.save("Door")
         self.page.evaluate(FOLD, DOOR_CLOSED)
@@ -526,7 +519,7 @@ class ViewsTest(ViewsStrip, DashboardCase):
         self.assertEqual(self.tag_menu("Door")[1], ["Update", "", False, ""], "not chosen: greyed")
         self.press("Escape")
 
-    def _reloaded(self):
+    def test_views_the_shape_and_the_one_chosen_survive_a_reload(self):
         self.hide(PASS_THROUGH)
         self.save("Door")
         self.page.evaluate(FOLD, DOOR_CLOSED)

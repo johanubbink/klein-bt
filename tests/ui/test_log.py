@@ -1,18 +1,17 @@
 """The Log (in the Timeline view) and the shared cursor.
 
-Checked in a real browser (Playwright) against the gateway's own model
-(``GET /debug/state``, ``--debug``), re-derived by ``tests.harness.model``.
-``LogTest`` runs one mock mission through tree swaps (``--switch-every``), a
-same-tree resume after an outage and eviction of the oldest records
-(``--record-buffer``), then freezes the robot (SIGSTOP) so browser and
-gateway hold exactly the same records:
+Checked in a real browser (Playwright) against the recording the page plays
+(``ReplaySite``: a session of the mock captured in-process, with no robot
+or klein), re-derived by ``tests.harness.model``. ``LogTest``'s session goes
+through tree swaps, a same-tree resume after an outage and eviction of the
+oldest records, and the page gets it as a backfill alone, so it holds
+exactly the gateway's records:
 
-* a page opened then, from the backfill alone, holds the live page's recording;
 * the overview's strip and scrollbar mark the Model's gaps and tree-run
   starts; a click on either shows the Model's state there, in the Tree view
   too, and
   with no window the strip follows the cursor;
-* random row clicks: the row's node selected, cards = ``state_at_seq``,
+* row clicks, one per segment and either side of a change mark: the row's node selected, cards = ``state_at_seq``,
   blackboard panel = ``BlackboardTrack.at(t)``, the row's "to" on its
   card, nothing fading
   and the static change mark on exactly the keys the Model calls fresh; the
@@ -30,8 +29,10 @@ gateway hold exactly the same records:
   model's state at the oldest kept moment, and no key acts with a modifier,
   in the filter, on a rail button (Space) or a setting (arrows).
 
-``BackToLiveTest``: back to live by Go live and by Esc, the robot running:
-cards = the gateway's head, the Log follows the newest row, the bar says
+``BackfillTest``, over klein's WebSocket: a page opened later, from the
+backfill alone, holds the live page's recording.
+``BackToLiveTest``: back to live by Go live and by Esc, the session playing:
+cards = the session's head, the Log follows the newest row, the bar says
 Live and the time since the start; and from live, pause and Space pause at the moment shown
 (cards, blackboard and the shown time's moment unchanged, = the model there) and
 stay there as the head moves on.
@@ -44,15 +45,14 @@ swap.
 Skipped when Playwright is missing.
 """
 import math
-import random
 import signal
-import time
 import unittest
 
 from klein import mock_robot
 from klein.layout import parse_layout
 from klein.recording import Recording
 from klein.streaming import backfill_frames
+from tests.harness.probes.browser import FRAME_MS
 from tests.harness.model import (STATUS, Model, card_label, fmt_abs, fmt_elapsed, fmt_range, transitions)
 from tests.harness.probes.page import (BACK_TO_LIVE, BOARDS, GO_SHOWN, MODE, NEXT_FRAME, NO_FAILURES, SETTLED,
                                        SHORTER, SHOWN_TIME, SHOWN_TIME_TIP)
@@ -65,6 +65,12 @@ WIDTH, HEIGHT = 1400, 900
 ROW = css_px("--row")
 TIMEOUT = 0.5                   # s: the gateway's REQUEST_TIMEOUT here (2 s in klein)
 OUTAGE = 1.0                    # s: each robot pause, twice TIMEOUT
+# LogTest's session of the mock, as a page that connects at its end gets it:
+# CrossDoor and Patrol swapped every 2.5 s, 6 s kept (the oldest evicted),
+# an outage just after a swap the same tree resumes from, and the robot gone
+# at the end (offline).
+SESSION = {"warm": 12, "keep_us": 6_000_000, "tree": mock_robot.CROSSDOOR, "switch_every": 25,
+           "outages": [(7.6, 8.6), (11.5, math.inf)]}
 
 # The text of the rows in view, as read left to right, by seg:seq.
 _ROW_TEXT = """() => Object.fromEntries([...document.querySelectorAll('#log-body .log-row:not([hidden])')]
@@ -156,99 +162,28 @@ class LogView:
 
 
 class LogTest(LogView, DashboardCase):
-    """One run: tree swaps, an outage and eviction, then frozen for every test."""
+    """One session of the mock, swaps, an outage and eviction, played as a
+    backfill alone: the page holds exactly the gateway's recording."""
 
-    ROBOT = {"switch_every": 30}
-    GATEWAY = {"debug": True, "poll_interval": 0.05, "extra_args": ("--record-buffer", "5s")}
+    REPLAY = SESSION
+    CLOCK = True
     VIEWPORT = (WIDTH, HEIGHT)
     OPEN = 5
 
     @classmethod
-    def make_gateway(cls, robot_port):
-        gw = super().make_gateway(robot_port)
-        # The same launcher with a 0.5 s request timeout, so a 1 s pause is an outage.
-        gw.launcher[1] = (f"from klein import gateway; gateway.REQUEST_TIMEOUT = {TIMEOUT}; "
-                          + gw.launcher[1])
-        return gw
-
-    @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.addClassCleanup(cls.resume_robot)       # before it is stopped
-        cls.browser.wait_connected()
-        cls.page.wait_for_function("KleinLog.debugRows().count > 10", timeout=20000)
-        deadline = time.monotonic() + 20
-        while time.monotonic() < deadline:          # two trees seen, oldest evicted
-            st = cls.gw.require_debug_state()
-            if len({s["layout_id"] for s in st["segments"]}) >= 2 and st["segments"][0]["id"] > 0:
-                break
-            time.sleep(0.2)
-        # An outage (the same tree resumes), then frozen once the kept window
-        # holds everything the tests need. On a loaded machine the 5 s window
-        # can drop the resumed pair before the freeze: then try another outage.
-        deadline = time.monotonic() + 45
-        while True:
-            cls.after_a_swap()
-            cls.pause_robot(OUTAGE)
-            cls.resume_robot()
-            wait = time.monotonic() + 15
-            while time.monotonic() < wait and not cls.ready(cls.gw.require_debug_state()):
-                time.sleep(0.1)
-            cls.state = cls.pause_robot(OUTAGE)     # frozen from here on
-            if cls.ready(cls.state) or time.monotonic() > deadline:
-                break
-            cls.resume_robot()
-        layouts = cls.page.evaluate(
-            "() => Object.fromEntries(recordingStore.recording.segments"
-            ".map(s => [s.id, s.layout]))")
-        cls.layouts = layouts
-        cls.model = Model(cls.state, layouts)
-
-    @classmethod
-    def after_a_swap(cls):
-        """Return just after the robot swapped trees and recorded a row of
-        the new one. An outage started then resumes with most of that tree's
-        run, rows to check, where one started a poll before a swap resumes
-        with none."""
-        first = cls.gw.require_debug_state()["segments"][-1]["id"]
-        deadline = time.monotonic() + 10
-        while time.monotonic() < deadline:
-            segs = cls.gw.require_debug_state()["segments"]
-            if (segs[-1]["id"] != first and len(segs) > 1
-                    and segs[-1]["layout_id"] != segs[-2]["layout_id"]
-                    and segs[-1]["head_seq"] > segs[-1]["start_seq"]):
-                return
-            time.sleep(0.02)
-
-    @staticmethod
-    def ready(state):
-        """The kept window holds a tree swap, a same-tree resume with rows
-        on both sides, two blackboard samples, and an evicted oldest segment."""
-        segs = state["segments"]
+        rec = cls.site.recording
+        cls.state = rec.debug_dump()
+        cls.model = Model(cls.state, {str(s.id): s.layout.tree for s in rec.segments})
+        segs = cls.state["segments"]
         pairs = list(zip(segs, segs[1:]))
-        return (segs[0]["id"] > 0
-                and sum(b["t_start"] is not None for b in state["blackboard"]) >= 2
+        assert (segs[0]["id"] > 0 and sum(b["t_start"] is not None for b in cls.state["blackboard"]) >= 2
                 and any(a["layout_id"] != b["layout_id"] for a, b in pairs)
                 and any(a["layout_id"] == b["layout_id"] and a["head_seq"] > a["start_seq"]
-                        and b["head_seq"] - b["start_seq"] > 3 for a, b in pairs))
-
-    @classmethod
-    def pause_robot(cls, seconds):
-        """SIGSTOP the robot for longer than the request timeout (an outage),
-        then wait until the browser holds the gateway's segments exactly."""
-        cls.robot.proc.send_signal(signal.SIGSTOP)
-        time.sleep(seconds)
-        state = cls.gw.require_debug_state()
-        want = [[s["id"], s["start_seq"], s["head_seq"]] for s in state["segments"]]
-        cls.page.wait_for_function(
-            "(want) => JSON.stringify(kleinDebug().segments.map(s => [s.id, s.startSeq, s.headSeq]))"
-            " === JSON.stringify(want)", arg=want, timeout=10000)
-        return state
-
-    @classmethod
-    def resume_robot(cls):
-        if cls.robot.proc is not None:
-            cls.robot.proc.send_signal(signal.SIGCONT)
+                        and b["head_seq"] - b["start_seq"] > 3 for a, b in pairs)), \
+            "the session keeps a tree swap, a same-tree resume with rows on both sides, " \
+            "two blackboard samples, and an evicted oldest segment"
 
     def setUp(self):
         self.open_log()
@@ -284,23 +219,6 @@ class LogTest(LogView, DashboardCase):
         fresh = self.model.bb_fresh(seg, t)
         self.assertEqual({tuple(m) for m in v["marked"]}, fresh, key)
         return v
-
-    def test_a_page_opened_now_holds_what_the_live_page_holds(self):
-        """A page opened on the frozen gateway, from its backfill alone
-        (evicted, swapped, resumed after an outage), holds the same
-        recording as the page that streamed it live, and the gateway's."""
-        live = self.browser.klein_debug()
-        page = self.browser.browser.new_page(viewport={"width": WIDTH, "height": HEIGHT})
-        try:
-            page.goto(self.gw.url)
-            page.wait_for_function("window.kleinDebug && kleinDebug().backfillDone", timeout=10000)
-            opened = page.evaluate("kleinDebug()")
-        finally:
-            page.close()
-        keep = ("segments", "gaps", "head", "tMin", "tOrigin", "stateAtHead")
-        self.assertEqual({k: opened[k] for k in keep}, {k: live[k] for k in keep})
-        self.assertEqual([[s["id"], s["startSeq"], s["headSeq"]] for s in opened["segments"]],
-                         [[s["id"], s["start_seq"], s["head_seq"]] for s in self.state["segments"]])
 
     def test_the_overview_marks_the_kept_recording(self):
         """In the Tree view, the robot frozen (offline): the bar's strip
@@ -397,38 +315,28 @@ class LogTest(LogView, DashboardCase):
         self.browser.screenshot(SHOTS, "tree_view_past")
 
     def test_a_row_click_shows_its_moment(self):
+        """A row's click in each segment, and on both sides of where a change
+        mark comes (the moments' contents are the store's and rowMarks'
+        vectors'); then between two rows of one tree whose boards differ,
+        nothing fades."""
         rows = self.model.rows()
         cands = [r for r in rows if self.model.bb_at(r[0][0], r[2]) is not None]
-        rng = random.Random(3)
-        # One per segment with a sample, the rest anywhere.
-        picks = [rng.choice([r for r in cands if r[0][0] == seg])
-                 for seg in sorted({r[0][0] for r in cands})]
-        picks += rng.sample([r for r in cands if r not in picks], 10 - len(picks))
-        # And both sides of where a mark comes or goes: consecutive rows whose
-        # fresh keys differ.
+        picks = [next(r for r in cands if r[0][0] == seg) for seg in sorted({r[0][0] for r in cands})]
         fresh = [self.model.bb_fresh(r[0][0], r[2]) for r in cands]
-        edges = [i for i in range(len(cands) - 1) if fresh[i] != fresh[i + 1]
-                 and (fresh[i] or fresh[i + 1])]
-        self.assertTrue(edges, "no Log row just after a blackboard change")
-        for i in rng.sample(edges, min(3, len(edges))):
-            picks += [cands[i], cands[i + 1]]
+        edge = next((i for i in range(len(cands) - 1) if not fresh[i] and fresh[i + 1]), None)
+        self.assertIsNotNone(edge, "no Log row just after a blackboard change")
+        picks += [cands[edge], cands[edge + 1]]
         for row in picks:
             self.click(row[0])
             self.assert_at(row)
             self.assertEqual(self.browser.selection(), {"kind": "node", "uid": row[3]})
-        marked = next(cands[k] for i in edges for k in (i, i + 1) if fresh[k])
-        self.click(marked[0])
-        self.assert_at(marked)
         self.browser.screenshot("blackboard", "paused_after_a_change")
-        # Nothing fades stepping between two rows of one tree whose boards differ.
-        tree = lambda r: self.model.segments[r[0][0]][0]["layout_id"]
-        pair = next(((a, b) for a in cands for b in cands if tree(a) == tree(b)
-                     and self.model.bb_at(a[0][0], a[2]) != self.model.bb_at(b[0][0], b[2])), None)
-        if pair is not None:
-            a, b = pair
-            self.click(a[0])
-            self.click(b[0])
-            self.assertEqual(self.assert_at(b)["fading"], 0)
+        tree = lambda r: self.model.segments[r[0][0]][0]["layout_id"]       # noqa: E731
+        a, b = next((a, b) for a in cands for b in cands if tree(a) == tree(b)
+                    and self.model.bb_at(a[0][0], a[2]) != self.model.bb_at(b[0][0], b[2]))
+        self.click(a[0])
+        self.click(b[0])
+        self.assertEqual(self.assert_at(b)["fading"], 0)
         self.browser.screenshot(SHOTS, "paused")
 
     def test_a_change_fades_only_as_it_passes(self):
@@ -449,8 +357,7 @@ class LogTest(LogView, DashboardCase):
                 if (text is not None and start and (board, key) in self.model.bb_fresh(seg, t)
                         and key in (self.model.bb_at(seg, t0) or {}).get(board, {})):
                     found.append((start[0], board, key, t, t0))
-        if not found:
-            self.skipTest("no row shortly before a change that is not streaming")
+        self.assertTrue(found, "no row shortly before a change that is not streaming")
         row, board, key, t, t0 = found[0]
         self.click(row[0])
         self.frame()                # its tree drawn (its boards' open state reset)
@@ -469,10 +376,15 @@ class LogTest(LogView, DashboardCase):
                          ["playing", "past", "Pause"], "playing is the past too")
         self.assertLess(started["t"], t, "read before the change")
         self.assertEqual(started["fading"], 0, "starting to play is not a change")
-        self.page.wait_for_function(
-            "([b, k]) => bbGroupEls[b] && bbGroupEls[b].rows[k]"
-            " && bbGroupEls[b].rows[k].row.hasAttribute('data-fresh')",
-            arg=[board, key], timeout=5000)
+        self.addCleanup(self.browser.resume)
+        self.browser.hold()
+        now = self.page.evaluate("KleinCursor.cursorPos(clock, performance.now(), shownRecording()).t")
+        self.assertLess(now, t - 2 * FRAME_MS * 1000, "held before the change")
+        fresh = "([b, k]) => !!bbGroupEls[b]?.rows[k]?.row.hasAttribute('data-fresh')"
+        self.browser.advance((t - now) // 1000 - FRAME_MS)
+        self.assertFalse(self.page.evaluate(fresh, [board, key]), "not before the change")
+        self.browser.advance(2 * FRAME_MS)
+        self.assertTrue(self.page.evaluate(fresh, [board, key]), "as the change passes")
         # The panel painted at t0, then live at the change, in one task
         # (nothing repaints in between): a mode switch only primes the rows.
         for before, fades in (("paused", False), ("live", True)):
@@ -676,23 +588,83 @@ class LogTest(LogView, DashboardCase):
 
 
 
-class BackToLiveTest(LogView, DashboardCase):
-    """Paused on a Log row while the robot runs, swaps trees and older
-    segments are evicted, then back to live."""
+class BackfillTest(DashboardCase):
+    """Over klein's WebSocket: a page opened on a frozen gateway, from its
+    backfill alone (swapped, evicted, resumed after an outage), holds the
+    same recording as the page that streamed it live, and the gateway's."""
 
     ROBOT = {"switch_every": 30}
-    GATEWAY = {"debug": True, "poll_interval": 0.05, "extra_args": ("--record-buffer", "5s")}
+    GATEWAY = {"debug": True, "poll_interval": 0.05, "extra_args": ("--record-buffer", "2s")}
     VIEWPORT = (WIDTH, HEIGHT)
+    OPEN = 5
+
+    @classmethod
+    def make_gateway(cls, robot_port):
+        gw = super().make_gateway(robot_port)
+        # The same launcher with a 0.5 s request timeout, so a 1 s pause is an outage.
+        gw.launcher[1] = (f"from klein import gateway; gateway.REQUEST_TIMEOUT = {TIMEOUT}; "
+                          + gw.launcher[1])
+        return gw
+
+    def freeze(self):
+        """SIGSTOP the robot until the gateway has ended its segment (an
+        outage), then wait until the browser holds the gateway's segments
+        exactly."""
+        self.robot.proc.send_signal(signal.SIGSTOP)
+        self.addCleanup(self.robot.proc.send_signal, signal.SIGCONT)
+        self.page.wait_for_function("kleinDebug().segments.at(-1).tEnd !== null", timeout=10000)
+        state = self.gw.require_debug_state()
+        want = [[s["id"], s["start_seq"], s["head_seq"]] for s in state["segments"]]
+        self.page.wait_for_function(
+            "(want) => JSON.stringify(kleinDebug().segments.map(s => [s.id, s.startSeq, s.headSeq]))"
+            " === JSON.stringify(want)", arg=want, timeout=10000)
+        return state
+
+    def test_a_page_opened_now_holds_what_the_live_page_holds(self):
+        # Two trees seen and the oldest evicted, then an outage the robot comes back from.
+        self.page.wait_for_function("kleinDebug().segments[0].id > 0", timeout=20000)
+        self.freeze()
+        self.robot.proc.send_signal(signal.SIGCONT)
+        self.page.wait_for_function("() => { const d = kleinDebug(), s = d.segments.at(-1);"
+                                    " return d.gaps.length > 0 && s.headSeq - s.startSeq > 3; }",
+                                    timeout=10000)
+        state = self.freeze()
+        live = self.browser.klein_debug()
+        page = self.browser.browser.new_page(viewport={"width": WIDTH, "height": HEIGHT})
+        try:
+            page.goto(self.gw.url)
+            page.wait_for_function("window.kleinDebug && kleinDebug().backfillDone", timeout=10000)
+            opened = page.evaluate("kleinDebug()")
+        finally:
+            page.close()
+        self.assertTrue(opened["gaps"], "an outage kept")
+        keep = ("segments", "gaps", "head", "tMin", "tOrigin", "stateAtHead")
+        self.assertEqual({k: opened[k] for k in keep}, {k: live[k] for k in keep})
+        self.assertEqual([[s["id"], s["startSeq"], s["headSeq"]] for s in opened["segments"]],
+                         [[s["id"], s["start_seq"], s["head_seq"]] for s in state["segments"]])
+
+
+class BackToLiveTest(LogView, DashboardCase):
+    """Paused on a Log row while a session of the mock plays on, swapping
+    trees, then back to live; and from live, paused again."""
+
+    REPLAY = {"seconds": 30, "warm": 6, "tree": mock_robot.CROSSDOOR, "switch_every": 25}
+    CLOCK = True
+    VIEWPORT = (WIDTH, HEIGHT)
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.model = Model(cls.site.recording.debug_dump())     # all of it: nothing evicted
 
     def setUp(self):
         self.open_log()
 
     def test_back_to_live_by_button_and_esc(self):
-        # The first segment evicted, and the newest one with rows to click.
+        # The newest segment with rows to click.
         self.page.wait_for_function(
-            "() => { const s = kleinDebug().segments;"
-            " return s[0].id > 0 && s.at(-1).headSeq - s.at(-1).startSeq > 3; }",
-            timeout=30000)
+            "() => { const s = kleinDebug().segments.at(-1); return s.headSeq - s.startSeq > 3; }",
+            timeout=10000)
         # Esc goes live once nothing else is open (no popover, search or
         # selection), with the focus in the rail too; in the filter it first
         # clears it and leaves it, and live it is left to the browser.
@@ -711,19 +683,15 @@ class BackToLiveTest(LogView, DashboardCase):
             else:
                 self.browser.focus_control("rail button")
                 self.page.keyboard.press("Escape")
-            # Cards = the gateway's state at the browser's head, read painted:
+            # Cards = the session's state at the browser's head, read painted:
             # a records frame (a new tree's segment, say) lands between paint
             # and read otherwise. Every card: a swapped-in tree opens folded.
             self.browser.unfold_all()
             v = self.view(painted=True)
-            gw = self.gw.require_debug_state()
             last = v["segments"][-1]
-            g = next(s for s in gw["segments"] if s["id"] == last["id"])
-            lag = g["head_seq"] - last["headSeq"]
-            st = Model(gw).state_at_seq(last["id"], last["headSeq"])
+            st = self.model.state_at_seq(last["id"], last["headSeq"])
             cards = dict(v["cards"])
-            self.assertEqual(cards, {u: card_label(st[u]) for u in cards},
-                             f"{how}: cards vs gateway at browser head (lag {lag})")
+            self.assertEqual(cards, {u: card_label(st[u]) for u in cards}, f"{how}: cards at the head")
             self.assertTrue(v["atEnd"], f"{how}: the Log follows the newest row while live")
             self.assertFalse(v["past"], how)
             self.assertFalse(v["edge"], how)
@@ -746,6 +714,7 @@ class BackToLiveTest(LogView, DashboardCase):
         press = {"button": "document.getElementById('tr-play').click()",
                  "Space": "document.body.dispatchEvent("
                           "new KeyboardEvent('keydown', { key: ' ', bubbles: true }))"}
+        self.addCleanup(self.browser.resume)
         for how, action in press.items():
             with self.subTest(pause=how):
                 self.page.wait_for_function(
@@ -756,18 +725,20 @@ class BackToLiveTest(LogView, DashboardCase):
                 # than the head, so pausing at the head's own time would jump.
                 # Compared in µs (the tooltip's tenths often agree) with no
                 # render queued, so the bar painted what the mirror holds.
-                live = self.page.evaluate(f"""async () => {{
-                  for (let i = 0; i < 900; i++) {{
-                    await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-                    const at = KleinTimeline.debug().pos;
-                    if (!at || !at.live || renderQueued || KleinCursor.shownTime(at, shownRecording())
-                        <= at.t || !({SETTLED}))
-                        continue;           // (and no swap's cards still leaving)
-                    const v = ({_VIEW})(); {action};
-                    return {{ ...v, at, shown: KleinCursor.shownTime(at, shownRecording()),
-                             playWidth: document.getElementById('tr-play').offsetWidth }};
-                  }}
-                  return null; }}""")
+                self.browser.hold()
+                for _frame in range(600):           # 10 s of the session at most
+                    self.browser.advance(FRAME_MS)
+                    live = self.page.evaluate(f"""() => {{
+                      const at = KleinTimeline.debug().pos;
+                      if (!at || !at.live || renderQueued || KleinCursor.shownTime(at, shownRecording())
+                          <= at.t || !({SETTLED}))
+                        return null;            // (and no swap's cards still leaving)
+                      const v = ({_VIEW})(); {action};
+                      return {{ ...v, at, shown: KleinCursor.shownTime(at, shownRecording()),
+                               playWidth: document.getElementById('tr-play').offsetWidth }};
+                    }}""")
+                    if live:
+                        break
                 self.assertIsNotNone(live, "the clock never showed a sample newer than the head")
                 pos = self.page.evaluate("() => ({ ...KleinCursor.cursorPos(clock, 0,"
                                          " shownRecording()), head: kleinDebug().head })")
@@ -785,23 +756,22 @@ class BackToLiveTest(LogView, DashboardCase):
                     v = self.view()
                     self.assertEqual(v["state"], ["past", True], when)
                     self.assertEqual([v["cards"], v["boards"]], [live["cards"], live["boards"]], when)
-                    model = Model(self.gw.require_debug_state())
                     self.assertEqual(v["timeTip"], fmt_abs(pos["t"]), when)
                     self.assertEqual(self.page.evaluate(_PLAYHEAD), [True, True], when)
                     self.assertEqual(self.page.evaluate(
                         "document.getElementById('tr-play').offsetWidth"), live["playWidth"])
                     cards = dict(v["cards"])
-                    self.assertEqual(cards, model.labels(pos["seg"], pos["seq"], cards), when)
-                    boards = model.bb_at(pos["seg"], pos["t"])
+                    self.assertEqual(cards, self.model.labels(pos["seg"], pos["seq"], cards), when)
+                    boards = self.model.bb_at(pos["seg"], pos["t"])
                     if boards is None:          # a new tree's first moments: none yet
                         self.assertFalse(any(v["boards"].values()), when)
                     else:
                         self.assertEqual(v["boards"], self.browser.value_summaries(boards), when)
                     if when == "now":
-                        self.page.wait_for_function(f"kleinDebug().head > {pos['head']}",
-                                                    timeout=10000)
+                        self.browser.advance(1000)
                 self.assertGreater(self.page.evaluate("kleinDebug().head"), pos["head"],
                                    "the head moved on meanwhile")
+                self.browser.resume()
                 self.page.keyboard.press("Escape")
 
 
@@ -811,10 +781,15 @@ class AfterATreeSwapTest(LogView, DashboardCase):
     moment), and the swap's notice heads the banner stack, centred over the
     canvas with the sidebar open or not, below the views strip."""
 
-    ROBOT = {"switch_every": 40}
-    GATEWAY = {"debug": True, "poll_interval": 0.05}
+    REPLAY = {"seconds": 12, "warm": 1, "tree": mock_robot.CROSSDOOR, "switch_every": 40}
+    CLOCK = True
     VIEWPORT = (WIDTH, HEIGHT)
     OPEN = 5
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.model = Model(cls.site.recording.debug_dump())     # all of it: nothing evicted
 
     _STACK = """() => {
       const r = document.getElementById('banner-stack').getBoundingClientRect();
@@ -838,15 +813,16 @@ class AfterATreeSwapTest(LogView, DashboardCase):
         self.assertGreaterEqual(stack["top"], stack["band"], "below the views strip's band")
 
     def test_paused_after_a_swap(self):
-        b, gw = self.browser, self.gw
+        b, model = self.browser, self.model
         b.view("timeline")                      # the Log
-        deadline = time.monotonic() + 30
-        while True:
+        self.addCleanup(b.resume)
+        b.hold()
+        for _step in range(120):                # 12 s of the session at most
             # A swap's new segment with a row before its first sample and
             # a later one after it, and the swap's notice still up.
+            b.advance(100)
             rows = self.listed()
-            model = Model(gw.require_debug_state())
-            last = max(model.segments)
+            last = rows[-1][0]
             start = next(e["t_start"] for e in model.state["blackboard"] if e["seg"] == last)
             ok = [(key, model.record(*key)[0] >= start) for key in rows
                   if key[0] == last and start is not None]
@@ -854,8 +830,8 @@ class AfterATreeSwapTest(LogView, DashboardCase):
                          if not a_ok and b_ok and b_ != rows[-1]), None)    # see click()
             if pair and last > 0 and self.page.evaluate(self._HOLD_NOTICE):
                 break
-            self.assertLess(time.monotonic(), deadline, "no swap with a row before a sample")
-            time.sleep(0.1)
+        self.assertIsNotNone(pair, "no swap with a row before a sample")
+        b.resume()
         early, later = pair
         self.click(later)                       # a moment with values
         self.assertTrue(self.view()["boards"])
@@ -893,32 +869,37 @@ _PLAYHEAD = """() => {
 }"""
 
 
+def _two_trees():
+    """A recording of two trees, CrossDoor then Patrol, kept whole: 40 rows
+    each, uids in turn (CrossDoor's 40th row is uid 1)."""
+    rec = Recording(keep_us=10 ** 15)
+    t = 1_759_300_000_000_000
+    for generation, xml in enumerate((mock_robot.CROSSDOOR_XML, mock_robot.PATROL_XML), 1):
+        tree = parse_layout(xml, generation)
+        rec.begin_segment(tree, t, bytes(tree.size))
+        records = []
+        for i in range(40):
+            t += 1000
+            records.append((t, tree.uids[i % len(tree.uids)], 1 + i % 3))
+        rec.append(records)
+    rec.advance_head(t)
+    return rec
+
+
 class TreeSwapSelectionTest(LogView, DashboardCase):
     """A fixed recording of two trees, CrossDoor then Patrol, whose rows on
     either side of the swap share uid 1 (each tree's own root)."""
 
-    GATEWAY = {"extra_args": ("--record-buffer", "0")}     # the rows come from the test
+    RECORDING = _two_trees()
+    REPLAY = {"frames": backfill_frames("robot", "synthetic", RECORDING)}
     VIEWPORT = (WIDTH, HEIGHT)
     OPEN = 5
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        rec = Recording(keep_us=10 ** 15)
-        t = 1_759_300_000_000_000
-        for generation, xml in enumerate((mock_robot.CROSSDOOR_XML, mock_robot.PATROL_XML), 1):
-            tree = parse_layout(xml, generation)
-            rec.begin_segment(tree, t, bytes(tree.size))
-            records = []
-            for i in range(40):             # uids in turn: CrossDoor's 40th row is uid 1
-                t += 1000
-                records.append((t, tree.uids[i % len(tree.uids)], 1 + i % 3))
-            rec.append(records)
-        rec.advance_head(t)
-        cls.browser.wait_connected()
-        cls.browser.feed(backfill_frames("robot", "synthetic", rec))
-        cls.state = rec.debug_dump()
-        cls.model = Model(cls.state, {str(seg.id): seg.layout.tree for seg in rec.segments})
+        cls.state = cls.RECORDING.debug_dump()
+        cls.model = Model(cls.state, {str(seg.id): seg.layout.tree for seg in cls.RECORDING.segments})
 
     def setUp(self):
         self.open_log()

@@ -68,8 +68,8 @@ klein-bt --robot-port 1777       # in another terminal
 ## License
 
 MIT, see [LICENSE](https://github.com/johanubbink/klein-bt/blob/main/LICENSE).
-Bundles [D3.js](https://d3js.org) v7 (ISC), served locally so it works
-offline.
+Bundles the [D3.js](https://d3js.org) v7 modules it uses (ISC; d3-ease also
+BSD-3-Clause), served locally so it works offline.
 
 klein is independent of, and not endorsed by, the BehaviorTree.CPP and
 Groot2 projects; it talks to robots over the open-source Groot2 publisher

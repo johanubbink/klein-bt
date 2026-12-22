@@ -11,6 +11,7 @@ rather than a socket.
 import argparse
 import asyncio
 import contextlib
+import gzip
 import io
 import json
 import re
@@ -66,8 +67,11 @@ class StaticAssetsTest(unittest.TestCase):
         self.routes = Routes(gateway.STATIC_DIR)
         self.routes.load()
 
-    def request(self, path):
-        return answer(self.routes, path)
+    def request(self, path, encoding=None):
+        """``GET path``, the browser accepting ``encoding`` if given."""
+        if encoding is None:
+            return answer(self.routes, path)
+        return self.routes.handle(path, Headers({"Accept-Encoding": encoding}))
 
     def build(self, routes=None):
         """The build id ``/ping`` names, and the one in the served page's meta."""
@@ -78,33 +82,51 @@ class StaticAssetsTest(unittest.TestCase):
         return ping.removeprefix("klein "), meta
 
     def served_index(self):
-        """index.html as served: the file with the build filled in."""
+        """index.html as served, less its <base> and preload links (see
+        ``without_links``): the file with the build filled in."""
         return (gateway.STATIC_DIR / "index.html").read_bytes().replace(
             routes.BUILD_META,
             f'<meta name="klein-build" content="{self.build()[0]}">'.encode())
 
+    @staticmethod
+    def without_links(body):
+        return re.sub(rb'<base href="[^"]*">|<link rel="modulepreload" href="[^"]*">', b"", body)
+
     def test_every_static_file_served(self):
         # Every file in static/ and its css/ is served at its path there with
         # its type, so a new script needs no list; the package ships both.
+        # Also under its build's URL, cached for good (a new build is a new
+        # URL); gzipped to a browser that takes it, to which the answer varies.
         static = gateway.STATIC_DIR
         files = sorted(f.relative_to(static).as_posix() for f in static.rglob("*") if f.is_file())
         self.assertGreaterEqual(set(files),
-                                {"index.html", "css/styles.css", "d3.v7.min.js", "app.js"})
+                                {"index.html", "css/styles.css", "d3.klein.min.js", "app.js"})
+        build = self.build()[0]
         for name in files:
-            with self.subTest(name):
-                r = self.request(f"/{name}")
-                self.assertEqual(r.status_code, 200)
-                self.assertEqual(r.body, self.served_index() if name == "index.html"
-                                 else (static / name).read_bytes())
-                self.assertEqual(r.headers["Content-Type"],
-                                 routes.CONTENT_TYPES[Path(name).suffix])
+            want = self.served_index() if name == "index.html" else (static / name).read_bytes()
+            for path, cache in ((f"/{name}", "no-store"),
+                                (f"/b/{build}/{name}", "public, max-age=31536000, immutable")):
+                with self.subTest(path):
+                    plain, packed = self.request(path), self.request(path, "gzip, deflate, br")
+                    self.assertEqual(plain.status_code, 200)
+                    self.assertEqual(self.without_links(plain.body), want)
+                    self.assertEqual(gzip.decompress(packed.body), plain.body)
+                    self.assertEqual((plain.headers.get("Content-Encoding"),
+                                      packed.headers.get("Content-Encoding")), (None, "gzip"))
+                    for r in (plain, packed):
+                        self.assertEqual((r.headers["Content-Type"], r.headers["Cache-Control"],
+                                          r.headers["Vary"]),
+                                         (routes.CONTENT_TYPES[Path(name).suffix], cache,
+                                          "Accept-Encoding"))
         pyproject = (Path(__file__).resolve().parents[2] / "pyproject.toml").read_text()
         self.assertIn('klein = ["static/*", "static/css/*"]', pyproject)
 
     def test_every_script_reference_resolves(self):
         # The page's <script src>s (relative: the page also works under a
         # sub-path) and every relative import between the dashboard's
-        # modules name a file in static/.
+        # modules name a file in static/. The served page loads them from
+        # its build's URL, and asks for every module at once rather than
+        # import by import: it preloads the whole graph, and only that.
         static = gateway.STATIC_DIR
         refs = [("index.html", src) for src in
                 re.findall(r'<script[^>]*\ssrc="([^"]+)"', (static / "index.html").read_text())]
@@ -116,6 +138,16 @@ class StaticAssetsTest(unittest.TestCase):
         for where, name in refs:
             with self.subTest(f"{where} -> {name}"):
                 self.assertTrue((static / name).is_file())
+        graph, todo = set(), ["app.js"]
+        while todo:
+            name = todo.pop()
+            graph.add(name)
+            todo += [to for where, to in refs if where == name and to not in graph]
+        page = self.request("/").body.decode()
+        self.assertEqual(re.findall(r'<base href="([^"]*)">', page), [f"/b/{self.build()[0]}/"])
+        self.assertLess(page.index("<base"), page.index(' src="'))
+        self.assertEqual(sorted(re.findall(r'<link rel="modulepreload" href="([^"]+)">', page)),
+                         sorted(graph))
 
     def test_the_page_links_every_stylesheet_once(self):
         # The cascade is index.html's <link> order (styles.css, the tokens,
@@ -138,13 +170,23 @@ class StaticAssetsTest(unittest.TestCase):
             ("a path out of a folder", "/css/../index.html", 404, b"not found"),
             ("a path out of static/", "/../routes.py", 404, b"not found"),
             ("ping", "/ping", 200, f"klein {self.build()[0]}".encode()),
+            ("another build's file", "/b/000000000000/app.js", 404, b"not found"),
+            ("this build's, of no file", f"/b/{self.build()[0]}/nope", 404, b"not found"),
+            ("this build's, of no path", f"/b/{self.build()[0]}/", 404, b"not found"),
         ]
         for label, path, status, body in cases:
             with self.subTest(label):
                 r = self.request(path)
                 self.assertEqual(r.status_code, status)
-                self.assertEqual(r.body, body)
+                self.assertEqual(self.without_links(r.body), body)
         self.assertEqual(self.request("/").headers["Content-Type"], "text/html; charset=utf-8")
+        # Only the static files are gzipped, and only to a browser that takes it.
+        for path, encoding in (("/ping", "gzip"), ("/app.js", "br, deflate")):
+            with self.subTest(path=path, encoding=encoding):
+                r = self.request(path, encoding)
+                self.assertEqual(r.body, answer(self.routes, path).body)
+                self.assertNotIn("Content-Encoding", r.headers)
+        self.assertNotIn("Vary", self.request("/ping", "gzip").headers)
 
     def test_the_build_names_the_dashboards_files(self):
         # An open tab reloads when klein comes back serving another build, so
@@ -208,11 +250,11 @@ class StaticAssetsTest(unittest.TestCase):
         with contextlib.redirect_stderr(err):
             empty.load()
         self.assertEqual(answer(empty, "/").body, routes.INDEX_FALLBACK)
-        for path in ("/css/styles.css", "/app.js", "/d3.v7.min.js"):
+        for path in ("/css/styles.css", "/app.js", "/d3.klein.min.js"):
             with self.subTest(path):
                 self.assertEqual(answer(empty, path).status_code, 404)
         # Both render-critical assets are reported missing.
-        self.assertIn("d3.v7.min.js not bundled", err.getvalue())
+        self.assertIn("d3.klein.min.js not bundled", err.getvalue())
         self.assertIn("app.js not bundled", err.getvalue())
 
 

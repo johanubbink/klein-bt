@@ -19,9 +19,24 @@
             if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
         } catch (e) { /* Auto */ }
     </script>
-    <!-- D3 v7 is vendored locally so the dashboard works on air-gapped robot networks.
+    <!-- A page served just before klein restarted with another build asks
+         for its old build's files, which 404: reload onto the new one.
+         Inline, as app.js may be one of those files. -->
+    <script>
+        let asked = false;
+        addEventListener("error", (event) => {
+            const build = document.querySelector('meta[name="klein-build"]').content;
+            if (asked || !build || !(event.target.src || event.target.href)) return;
+            asked = true;           // one /ping for however many files failed
+            fetch("/ping", { cache: "no-store" }).then(r => r.text()).then((body) => {
+                if (body.startsWith("klein ") && body !== `klein ${build}`) location.reload();
+            }, () => {});
+        }, true);
+    </script>
+    <!-- D3 (the modules klein uses, scripts/vendor_d3.py) is vendored so the dashboard
+         works on air-gapped robot networks.
          Every path is relative: the page also works under a sub-path (the demo's). -->
-    <script src="d3.v7.min.js"></script>
+    <script src="d3.klein.min.js"></script>
     <!-- In cascade order; motion.css (reduced motion) last. -->
     <link rel="stylesheet" href="css/styles.css">
     <link rel="stylesheet" href="css/rail.css">

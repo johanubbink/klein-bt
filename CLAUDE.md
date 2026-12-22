@@ -20,13 +20,15 @@ module's header: write its first clause to stand alone as the module's summary.
 
 - `klein/static/css/` — `styles.css` (the Dim and Crisp theme blocks, the
   page's base) and a stylesheet per area, linked by `index.html` in cascade
-  order. `klein/static/d3.v7.min.js` is vendored.
+  order. `klein/static/d3.klein.min.js` is vendored: the D3 modules klein
+  uses.
 - The DOM-free modules (their headers say so) are checked by gjs vectors
   (`tests/make_vectors/`); `groot2_protocol.py` is the one source of the
   wire format, shared by the gateway (decode) and the mock (encode).
 - `scripts/` — dev tools: `check.py` (the gate: lint, complexity, colour
   literals, docs, size), `docs.py` (generated doc sections, checked
-  references), `make_demo.py` (the "Try it" site), and the opt-in
+  references), `make_demo.py` (the "Try it" site), `vendor_d3.py` (writes
+  `d3.klein.min.js`), and the opt-in
   `measure.py`, `make_gifs.py` and `shoot.py`.
 - `tests/` — stdlib unittest, one directory per tier: `unit/` (in-process),
   `smoke/` (one end-to-end run), `integration/` (real robots and gateways),

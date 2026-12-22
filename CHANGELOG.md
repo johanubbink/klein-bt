@@ -6,6 +6,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+- The dashboard loads faster: its files are sent gzipped, kept by the browser until klein serves another build, and fetched all at once; it bundles only the D3 modules it uses.
+
 ## [0.11.1] - 2026-12-21
 
 ### Changed

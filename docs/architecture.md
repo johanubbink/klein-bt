@@ -17,9 +17,10 @@ The [module map](#module-map) is at the end. The dashboard (`klein/static/`) is
 native ES modules with no build step: `index.html` loads D3 as a classic
 script (the modules use its global `d3`) and `app.js` as a module, the
 composition root, which imports the rest and connects their hooks. D3 is
-vendored so it works without internet; Dependabot can't see a vendored file,
-so check [D3's releases](https://github.com/d3/d3/releases) when cutting a
-release.
+vendored so it works without internet: `d3.klein.min.js` holds only the D3
+modules the dashboard uses, at the versions `scripts/vendor_d3.py` pins.
+Dependabot can't see a vendored file, so check
+[D3's releases](https://github.com/d3/d3/releases) when cutting a release.
 
 ## Robot side: one socket, two pollers
 
@@ -232,6 +233,15 @@ can't read the telemetry over `localhost`.
 `Routes` serves every file under `static/` at its path there, so a new file
 needs no list. `/ping` answers `klein <build>`, a hash of the static files
 (not the version, which an editable install keeps while its files change).
+Each file is also served at `/b/<build>/<path>`, cached for good: a new
+build is a new URL. The page itself is never cached; `load()` points its
+relative URLs there with a `<base>` and lists every module as a
+`modulepreload`, so a warm load asks only for the page and a cold one
+fetches the module graph at once, not import by import. The files are
+gzipped once at startup and sent so to a browser that takes gzip.
+A page served just before a restart asks for its old build's files, which
+404: a few inline lines in index.html then ask `/ping` and reload onto the
+new build.
 When its WebSocket closes, the page reconnects only after `/ping` has
 answered with its own build (another build: the page reloads). It doesn't
 retry the WebSocket itself because Firefox delays a WebSocket to an endpoint

@@ -78,8 +78,8 @@ _HOVER_SWEEP = """() => {
 # The fold toggles as drawn, with the state and layout they were painted
 # from, in one task: per card its uid, its card's box and, for a container,
 # its toggle: shown (its opacity), and when folded the +N's box (stub and
-# pill), count, ring status (by colour), whether the pill pulses and the
-# tooltip.
+# pill), count, ring status (by colour), its outline's width and animation
+# and the tooltip.
 FOLD_MARKERS = """() => {
   const colour = (v) => { const e = document.createElement('div'); e.style.color = v;
     document.body.append(e); const c = getComputedStyle(e).color; e.remove(); return c; };
@@ -95,7 +95,7 @@ FOLD_MARKERS = """() => {
       toggle: t ? Number(getComputedStyle(t).opacity) : null,
       marker: folded ? { box: box(t), count: t.querySelector('.fold-count').textContent,
         ring: ring[getComputedStyle(pill).stroke] || getComputedStyle(pill).stroke,
-        pulse: getComputedStyle(pill).animationName,
+        width: getComputedStyle(pill).strokeWidth, moves: getComputedStyle(pill).animationName,
         title: t.querySelector('title').textContent } : null };
   });
   return { cards, displayed: kleinDebug().displayed, layout: rootNodeSnapshot.data };

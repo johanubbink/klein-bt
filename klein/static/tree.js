@@ -10,7 +10,7 @@ import * as KleinView from "./view.js";
 import * as KleinIcons from "./icons.js";
 import * as KleinFormat from "./format.js";
 import * as KleinCamera from "./camera.js";
-import { restartClass } from "./ui.js";
+import { restartClass, reducedMotion, onReducedMotion } from "./ui.js";
 import { measureText, paintMatches } from "./cardtext.js";
 
 let hooks = { canvasShown: () => true, revealRows() {}, cardsMoved() {}, cardHovered() {},
@@ -243,8 +243,8 @@ function appendCards(nodeEnter) {
 }
 
 // A pill (docs/ui-rules.md §3, "Hidden pill"): a run of hidden siblings,
-// shaped like the fold toggle's +N pill and ringed and pulsing by the same
-// rule (paintFolds).
+// shaped like the fold toggle's +N pill and ringed by the same rule
+// (paintFolds).
 const HIDDEN_H = 22;
 const DOTS = 12;
 const DOTS_X = 8;               // from the pill's left edge
@@ -520,17 +520,40 @@ let shownRun = new Set();
 // The running path last painted (paintRunningPath), or null to repaint it.
 let litKey = null;
 
-// statusMap: {uid: {status, from}}.
-function paintStatus(statusMap) {
+// statusMap: {uid: {status, from}}; live: shown as it is now, with fresh
+// data (the bar's Live), so the running caps tick.
+function paintStatus(statusMap, live = false) {
     lastStatusMap = statusMap;
     for (const [uid, { status, from }] of Object.entries(statusMap)) {
         if (status !== "IDLE" || (from && from !== "IDLE")) shownRun.add(Number(uid));
     }
-    if (Object.values(lastStatusMap).some(entry => entry.status === "RUNNING")) {
-        lastActiveStatusMap = lastStatusMap;
-    }
+    const running = Object.values(lastStatusMap).some(entry => entry.status === "RUNNING");
+    if (running) lastActiveStatusMap = lastStatusMap;
     paintCards(lastStatusMap);
+    tickWanted = live && running && hooks.canvasShown();
+    tickCaps();
 }
+
+// The running caps' arc ticks by one attribute on the canvas (canvas.css,
+// data-tick; docs/ui-rules.md §3 row 9). Whatever runs, its root (always a
+// card) runs too, so a Running status means a running cap shown.
+let tickWanted = false;
+let ticker = null;
+let tick = 0;
+
+function tickCaps() {
+    const on = tickWanted && !reducedMotion() && document.visibilityState === "visible";
+    if (on === (ticker !== null)) return;
+    clearInterval(ticker);
+    ticker = null;
+    if (!on) {
+        svg.attr("data-tick", null);
+        return;
+    }
+    ticker = setInterval(() => svg.attr("data-tick", tick = (tick + 1) % 4), 250);
+}
+document.addEventListener("visibilitychange", tickCaps);
+onReducedMotion(tickCaps);
 
 // The state last shown (paintStatus), for the test harness (kleinDebug).
 function displayed() {

@@ -1,4 +1,4 @@
-"""The robot or klein going away and coming back: the pulse freezes and the
+"""The robot or klein going away and coming back: the spinner stops and the
 last state stays, the page asks over HTTP while klein is down, a restarted
 gateway replaces the recording, and a changed dashboard reloads the tab.
 Checked in a real browser (Playwright) against the mock; skipped when
@@ -21,13 +21,21 @@ from tests.ui import FOLD_MARKERS, RUNNING_PATH, RenderCase, running_path
 SHOTS = "render"                    # screenshot group (KLEIN_SHOTS=1)
 
 
-# Every Running card's cap animation (its arc spins), and whether the body
-# is frozen.
-_PULSE = """() => ({
-  animations: [...document.querySelectorAll('#canvas g.node[data-status="RUNNING"] .node-cap .mk-arc')]
-                .map(el => getComputedStyle(el).animationName),
-  stale: document.body.classList.contains('telemetry-stale'),
-})"""
+# The canvas's tick (data-tick, null at rest) and every Running card's arc's
+# turn in degrees, sampled 7 times 100 ms apart (a quarter turn is 250 ms);
+# whether the body is stale, and a card outline's fade.
+_SPIN = """async () => {
+  const canvas = document.getElementById('canvas'), samples = [];
+  const turn = (arc) => { const m = new DOMMatrix(getComputedStyle(arc).transform);
+    return (Math.round(Math.atan2(m.b, m.a) * 180 / Math.PI) + 360) % 360; };
+  for (let i = 0; i < 7; i++) {
+    if (i) await new Promise(r => setTimeout(r, 100));
+    samples.push({ tick: canvas.dataset.tick ?? null, turns: [...document.querySelectorAll(
+      '#canvas g.node[data-status="RUNNING"] .node-cap .mk-arc')].map(turn) });
+  }
+  return { samples, stale: document.body.classList.contains('telemetry-stale'),
+           fade: getComputedStyle(document.querySelector('#canvas .node-rect')).transitionDuration };
+}"""
 
 _TRANSFORM = "() => document.querySelector('#canvas g.draw-group').getAttribute('transform')"
 # Whether each card on the canvas carries the mark a test put on it.
@@ -41,7 +49,7 @@ class OutageTest(RenderCase):
     ROBOT = None
     GATEWAY = None
 
-    # -- pulse, outage --------------------------------------------------- #
+    # -- tick, outage ---------------------------------------------------- #
     def assert_running_path(self, what):
         """The lit edges and stubs are the running path (``running_path``) of
         the state, layout and folds painted, read in one task."""
@@ -50,11 +58,33 @@ class OutageTest(RenderCase):
         self.assertEqual((set(got["edges"]), set(got["stubs"])), (edges, stubs), what)
         return edges, stubs
 
-    def test_the_pulse_freezes_and_an_outage_keeps_the_last_state(self):
-        """Live, a Running card's cap spins and the edges into the Running
-        cards are lit (and the stub into a fold hiding one); in the past and
-        in an outage the caps stand still, and the last state stays painted,
-        lit path included. In the outage the bar says Offline, no time shown,
+    def assert_spin(self, ticking, what, caps=False):
+        """Every Running arc turns by the canvas's tick, a quarter turn a
+        step; ``ticking``: the tick moves on, else it is unset (at rest, 0°),
+        each once a paint has started or stopped it. ``caps``: Running caps
+        are shown, so a stop is not just nothing running."""
+        self.browser.page.wait_for_function(
+            f"{'' if ticking else '!'}document.getElementById('canvas').hasAttribute('data-tick')",
+            timeout=5000)
+        got = self.browser.page.evaluate(_SPIN)
+        for s in got["samples"]:
+            want = {int(s["tick"] or 0) * 90} if s["turns"] else set()
+            self.assertEqual(set(s["turns"]), want, what)
+        ticks = {s["tick"] for s in got["samples"]}
+        if ticking:
+            self.assertGreater(len(ticks - {None}), 1, what)
+        else:
+            self.assertEqual(ticks, {None}, what)
+        if caps:
+            self.assertTrue(got["samples"][-1]["turns"], what)
+        return got
+
+    def test_running_caps_tick_only_live_and_an_outage_keeps_the_last_state(self):
+        """Live, a Running card's cap ticks round and the edges into the
+        Running cards are lit (and the stub into a fold hiding one); in the
+        past, in the Timeline view, under reduced motion (set at any time),
+        with nothing running and in an outage the caps stand still, and the
+        last state stays painted, lit path included. In the outage the bar says Offline, no time shown,
         the live box's tooltip counting the seconds since the robot was last
         seen, and the recorder shows the slashed ring."""
         with MockTarget() as robot:
@@ -62,9 +92,8 @@ class OutageTest(RenderCase):
                 b = self._open(gw, "recording")
                 b.page.wait_for_function(
                     "document.querySelectorAll('#canvas g.node[data-status=\"RUNNING\"]').length > 1")
-                live = b.page.evaluate(_PULSE)
-                self.assertTrue(live["animations"])
-                self.assertEqual(set(live["animations"]), {"klein-spin"})
+                live = self.assert_spin(True, "live", caps=True)
+                self.assertEqual(live["fade"], "0s", "a card outline fades")
                 self.assertTrue(self.assert_running_path("live")[0], "nothing lit")
                 b.page.wait_for_function("kleinDebug().displayed['11']?.status === 'RUNNING'",
                                          timeout=15000)
@@ -74,15 +103,39 @@ class OutageTest(RenderCase):
                 self.assertFalse(b.page.evaluate(
                     "() => document.body.classList.contains('viewing-past')"))
 
-                past = b.page.evaluate("() => { document.body.classList.add('viewing-past');"
-                                       f" return ({_PULSE})(); }}")
-                self.assertEqual(set(past["animations"]), {"none"})
-                b.page.evaluate("() => document.body.classList.remove('viewing-past')")
+                # The last state with a Running node stays painted (the mock
+                # idles between runs), so only each step's own cause stops
+                # the caps.
+                b.page.evaluate("() => { window.__paint = paintStatus; let held; paintStatus ="
+                                " (m, ...rest) => { if (Object.values(m).some(e => e.status ==="
+                                " 'RUNNING')) held = m; __paint(held ?? m, ...rest); }; }")
+                b.pause()
+                self.assert_spin(False, "past", caps=True)
+                b.go_live()
+                self.assert_spin(True, "live again")
+                b.view("timeline")
+                self.assert_spin(False, "the canvas not shown", caps=True)
+                b.view("tree")
+                self.assert_spin(True, "the canvas shown again")
+                # A changed setting acts at once, not at the next render.
+                b.page.evaluate("() => { window.__render = render; render = () => {}; }")
+                b.page.emulate_media(reduced_motion="reduce")
+                self.assert_spin(False, "reduced motion", caps=True)
+                b.page.emulate_media(reduced_motion="no-preference")
+                self.assert_spin(True, "reduced motion off")
+                b.page.evaluate("() => { render = __render; }")
+                # Every node painted Idle: nothing runs, so nothing ticks.
+                b.page.evaluate("() => { paintStatus = (m, ...rest) =>"
+                                " __paint(Object.fromEntries(Object.keys(m).map(uid =>"
+                                " [uid, { status: 'IDLE' }])), ...rest); }")
+                self.assert_spin(False, "nothing running")
+                b.page.evaluate("() => { paintStatus = __paint; }")
+                self.assert_spin(True, "running again")
 
                 # Record every state painted from here on.
                 b.page.evaluate("() => { const paint = paintStatus; window.__painted = [];"
-                                " window.paintStatus = (m) => {"
-                                " __painted.push(JSON.stringify(m)); paint(m); }; }")
+                                " window.paintStatus = (m, ...rest) => {"
+                                " __painted.push(JSON.stringify(m)); paint(m, ...rest); }; }")
                 robot.stop()
                 # The status poll times out (2 s): the robot is marked gone and
                 # the segment ends; nothing more arrives after that.
@@ -91,9 +144,8 @@ class OutageTest(RenderCase):
                     " && window.kleinDebug().segments.at(-1).tEnd !== null", timeout=15000)
                 mark = b.page.evaluate("() => __painted.length")
                 b.page.wait_for_timeout(300)        # a while into the outage
-                stale = b.page.evaluate(_PULSE)
+                stale = self.assert_spin(False, "an outage")
                 self.assertTrue(stale["stale"])
-                self.assertEqual(set(stale["animations"]) - {"none"}, set(), "still pulsing")
                 offline, rec = b.bar(), b.recorder()
                 self.assertEqual((offline["mode"], offline["goLive"]), ("offline", False))
                 self.assertEqual((offline["live"]["state"], offline["live"]["word"]), ("offline", "Offline"))
@@ -115,8 +167,8 @@ class OutageTest(RenderCase):
                 self.assertEqual(snap["displayed"], head)
                 same = state_matches(snap["state"], head, allow_was_vs_idle=False)
                 self.assertTrue(same, same.detail)
-                # The RUNNING cards keep their colour, just not the spin.
-                self.assertEqual(len(stale["animations"]),
+                # The RUNNING cards keep their colour, just not the tick.
+                self.assertEqual(len(stale["samples"][-1]["turns"]),
                                  sum(e["status"] == "RUNNING" for e in head.values()),
                                  "the RUNNING cards lost their colour")
                 self.assert_running_path("an outage")

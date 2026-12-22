@@ -586,13 +586,12 @@ class CanvasTest(RenderCase):
         """Exactly the cards of ``want``'s uids show +N, each hiding as many
         nodes as it says and matching ``fold_summary`` for the state painted
         (read in the same task): its count, its ring (the most urgent hidden
-        status), its pulse (while a Running node hides in it, live only) and
-        its tooltip. ``placed``, the layout ("vertical" or "horizontal") to check
+        status), its 2 px outline (while a Running node hides in it; it never
+        moves) and its tooltip. ``placed``, the layout ("vertical" or "horizontal") to check
         the +N's places in: none overlaps another card, and each starts at
         its own card's out-edge (below it vertical, right of it horizontal),
         centred on it."""
         got = self.browser.page.evaluate(FOLD_MARKERS)
-        live = self.browser.page.evaluate("() => clock.mode === 'live'")
         cards = {c["uid"]: c for c in got["cards"]}
         shown = {uid for uid, c in cards.items() if c["marker"]}
         self.assertEqual(shown, set(want), what)
@@ -603,8 +602,8 @@ class CanvasTest(RenderCase):
                 self.assertEqual(oracle["count"], count)
                 self.assertEqual(m["count"], f"+{count}")
                 self.assertEqual(m["ring"], oracle["worst"])
-                self.assertEqual(m["pulse"] == "klein-pill-pulse",
-                                 live and bool(oracle["running"]), m["pulse"])
+                self.assertEqual((m["width"] == "2px", m["moves"]),
+                                 (bool(oracle["running"]), "none"), m["width"])
                 self.assertEqual(m["title"], oracle["title"])
                 if placed:
                     self.assert_marker_placed(m["box"], card, cards, uid, placed)

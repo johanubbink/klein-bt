@@ -1,10 +1,9 @@
 /* motion.css — reduced motion: the last stylesheet index.html loads, so it
-   overrides every animation and transition before it at equal specificity. */
+   overrides every animation and transition before it at equal specificity.
+   The running caps' tick is tree.js's, which keeps their arc at rest. */
 @media (prefers-reduced-motion: reduce) {
     .bb-row[data-fresh]::before, .bb-row[data-fresh] .bb-value { animation: none; }
     .bb-chevron .icon { transition: none; }
-    .node-rect { transition: none; }
-    .node .mk-arc, :is(.fold-toggle, .node.pill).running .fold-pill { animation: none; }
     .fold-toggle { transition: none; }
     .node-rect.focused { animation: none; stroke: var(--accent); }
     .banner, #popover, #menu { animation: none; }

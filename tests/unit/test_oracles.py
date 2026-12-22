@@ -81,7 +81,7 @@ class StateMatchesTest(unittest.TestCase):
             state[uid] = entry
         return state
 
-    def test_bad_states_fail(self):
+    def test_bad_states_fail_and_a_state_in_a_frame_passes(self):
         was, ref = self.was, self.reference
         other = "FAILURE" if ref[was]["from"] != "FAILURE" else "SUCCESS"
         plain_idle = {"status": "IDLE", "from": None}
@@ -102,16 +102,16 @@ class StateMatchesTest(unittest.TestCase):
                 result = state_matches(observed, reference, **kwargs)
                 self.assertFalse(result, result.detail)
                 self.assertIn(why, result.detail)
-
-    def test_state_in_frames_passes_on_any_and_fails_on_none(self):
+        # state_in_frames: equal to one of the frames, strictly.
         altered = self.altered(11, {"status": "SUCCESS", "from": None})
-        self.assertTrue(state_in_frames(self.reference, [altered, self.reference]))
-        failed = state_in_frames(self.reference, [altered, altered])
-        self.assertFalse(failed)
-        self.assertIn("uid 11", failed.detail)
-        # Strict: a "was X" that the frame reports as plain IDLE doesn't match.
-        plain = self.altered(self.was, {"status": "IDLE", "from": None})
-        self.assertFalse(state_in_frames(self.reference, [plain]))
+        self.assertTrue(state_in_frames(ref, [altered, ref]), "equal to a frame")
+        for label, frames, why in (("in no frame", [altered, altered], "uid 11"),
+                                   ("was X as plain IDLE in the frame", [self.altered(was, plain_idle)],
+                                    f"uid {was}")):
+            with self.subTest(label):
+                result = state_in_frames(ref, frames)
+                self.assertFalse(result, result.detail)
+                self.assertIn(why, result.detail)
 
 
 if __name__ == "__main__":

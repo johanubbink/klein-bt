@@ -17,16 +17,14 @@ window lists exactly the rows whose time lies in it (none for a window off
 either end); the first row of a segment after another's says whether the
 tree is new or resumed. A list kept up as each frame arrives (the previous one passed
 back, as the Log does) ends with the same rows as one listed at the end.
-Without a recording there are no rows. Skips without gjs.
+Without a recording there are no rows.
 """
-import unittest
 from unittest import mock
 
 from klein import recording
 from klein.groot2_protocol import NodeStatus, decode_status
-from tests.harness.js import assert_vectors_pass
 from tests.harness.model import name_filter, names
-from tests.make_vectors.scenarios import STATIC, build_named
+from tests.make_vectors.scenarios import CHUNK_SIZE, STATIC, build_named
 from tests.make_vectors.store import store_cases
 
 # Lower case ignores case, an upper-case letter matches it (smart case);
@@ -54,10 +52,25 @@ def expected_rows(rec, needle, hidden=None):
     return rows
 
 
-def vectors():
-    """Called with CHUNK_SIZE patched to 8, as the Python model reads it."""
+def log_rows_vectors():
+    """The Log's rows against the Python records, on ``build_named``."""
+    with mock.patch.object(recording, "CHUNK_SIZE", CHUNK_SIZE):     # small chunks: eviction
+        return _log_rows_vectors()
+
+
+def _log_rows_vectors():
     rec, frames = build_named()
     assert rec.segments[0].start_seq > 0, "the scenario should evict a chunk"
+    # The scenario is what the docstring says, and the filters bite.
+    assert [s.layout.generation for s in rec.segments] == [1, 1, 2, 3]
+    counts = [len(expected_rows(rec, f)) for f in FILTERS]
+    assert counts[0] > counts[1] > 0 and counts[-1] == 0, counts
+    # Hiding drops rows of the first tree and keeps the same uids' rows in
+    # the third (another layout).
+    layout = {s.id: s.layout.generation for s in rec.segments}
+    kept = [(layout[r["seg"]], r["uid"]) for r in expected_rows(rec, "", HIDDEN)]
+    assert len(kept) < counts[0]
+    assert any(gen == 3 and uid in HIDDEN["uids"] for gen, uid in kept), kept
     cases = store_cases("s", frames)
     probes = [(s.id, q) for s in rec.segments
               for q in (0, s.start_seq - 1, s.start_seq, s.start_seq + 3, s.head_seq - 1, s.head_seq)]
@@ -93,8 +106,11 @@ def vectors():
               {"name": "no recording: index of 0:0", "call": "$no rows.indexOf", "args": [0, 0],
                "expect": 0}]
     cases += incremental_cases(frames, rec)
+    assert {c["expect"] for c in cases if ": boundary " in c["name"]} == {None, "resumed", "new tree"}
+    anchors = [c["expect"] for c in cases if ": anchor " in c["name"]]
+    assert None in anchors and any(anchors), "rows found again and gone"
     return {"modules": {"KleinRecording": str(STATIC / "recording.js"),
-                        "KleinView": str(STATIC / "view.js")}, "cases": cases}, rec
+                        "KleinView": str(STATIC / "view.js")}, "cases": cases}
 
 
 def incremental_cases(frames, rec):
@@ -163,28 +179,3 @@ def window_cases(needle, rows, ref):
             cases.append({"name": f"{name}: index of the oldest row", "call": f"{saved}.indexOf",
                           "args": [first["seg"], first["seq"]], "expect": 0})
     return cases
-
-
-class LogRowsTest(unittest.TestCase):
-    @mock.patch.object(recording, "CHUNK_SIZE", 8)      # small chunks: boundaries and eviction
-    def test_rows_equal_the_python_records(self):
-        data, rec = vectors()
-        # The scenario is what the docstring says, and the filters bite.
-        self.assertEqual([s.layout.generation for s in rec.segments], [1, 1, 2, 3])
-        counts = [len(expected_rows(rec, f)) for f in FILTERS]
-        self.assertTrue(counts[0] > counts[1] > 0 and counts[-1] == 0, counts)
-        # Hiding drops rows of the first tree and keeps the same uids'
-        # rows in the third (another layout).
-        layout = {s.id: s.layout.generation for s in rec.segments}
-        kept = [(layout[r["seg"]], r["uid"]) for r in expected_rows(rec, "", HIDDEN)]
-        self.assertLess(len(kept), counts[0])
-        self.assertTrue(any(gen == 3 and uid in HIDDEN["uids"] for gen, uid in kept), kept)
-        notes = {c["expect"] for c in data["cases"] if ": boundary " in c["name"]}
-        self.assertEqual(notes, {None, "resumed", "new tree"})
-        anchors = [c["expect"] for c in data["cases"] if ": anchor " in c["name"]]
-        self.assertTrue(None in anchors and any(anchors), "rows found again and gone")
-        assert_vectors_pass(self, data)
-
-
-if __name__ == "__main__":
-    unittest.main()

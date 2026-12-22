@@ -27,17 +27,16 @@
   across the restart, the gap and the new run, between and just touching
   segments, the open tail past the head and past it, and too many records.
 
-Skips without gjs.
+Each builder asserts its scenario holds what this says.
 """
 import unittest
 from unittest import mock
 
 from klein import recording
 from klein.recording import Recording
-from tests.harness.js import assert_vectors_pass
 from tests.harness.model import Model, name_filter
 from tests.make_vectors.blackboard import BB_KEYS, bb_times, bb_track_cases
-from tests.make_vectors.scenarios import STATIC, build_named, dump
+from tests.make_vectors.scenarios import CHUNK_SIZE, STATIC, build_named, dump
 from tests.make_vectors.store import intervals, store_cases
 
 RUNNING, SUCCESS, FAILURE, SKIPPED = 1, 2, 3, 4
@@ -354,9 +353,16 @@ def window_cases(rec):
     return cases
 
 
-def vectors():
-    """Called with CHUNK_SIZE patched to 8, as ``build_named`` wants."""
+def timeline_vectors():
+    """The helpers above against the references, on ``build_named``."""
+    _references_bite()
+    with mock.patch.object(recording, "CHUNK_SIZE", CHUNK_SIZE):
+        return _timeline_vectors()
+
+
+def _timeline_vectors():
     rec, frames = build_named()
+    assert rec.segments[0].start_seq > 0, "a chunk was evicted"
     cases = store_cases("s", frames)
     for k, seg in enumerate(rec.segments):
         cases.append({"name": f"segment {seg.id}", "call": "$s_rec.segments.at", "args": [k],
@@ -402,15 +408,44 @@ def vectors():
                       "expect": sections(TREE, set(folded), needle, KEYS, hidden)})
     cases += window_cases(rec)
     cases += lane_cases("bb") + lane_cases("bb_evicted", evict_before=5.2)
+    # The windows hold each kind of band, the start edge and none, bars
+    # and none, and too many records.
+    got = [c["expect"] for c in cases if c["name"].startswith("timelineWindow")]
+    assert {b["title"] for w in got for b in w["bands"]} == {
+        "Earlier run of MainTree", "The robot ran another tree: MainTree",
+        "The robot ran another tree: PatrolTree", "Not recorded (outage)"}
+    assert {w["edge"] for w in got} == {None, rec.t_min}
+    assert {bool(w["per"]) for w in got} == {True, False}
+    assert len({r["seg"] for w in got for r in w["runs"]}) > 1, "runs in two segments"
+    assert {w["tooMany"] for w in got} == {True, False}
+    lanes = [c["expect"] for c in cases if ": keyLane " in c["name"]]
+    assert ({True, False} == {bool(lane["changes"]) for lane in lanes}
+            and any(lane["start"] is None for lane in lanes)
+            and any(c["value"] is None for lane in lanes for c in lane["changes"]))
     return {"modules": {"KleinRecording": str(STATIC / "recording.js"),
-                        "KleinView": str(STATIC / "view.js")}, "cases": cases}, rec
+                        "KleinView": str(STATIC / "view.js")}, "cases": cases}
 
 
-def run_vectors():
+def run_number_vectors():
     """``runNumber`` at every kept record of each segment of a store that
     saw ``build_named`` from its start, its oldest chunks evicted; and only
     the kept runs' starts kept (eviction bounds them)."""
+    with mock.patch.object(recording, "CHUNK_SIZE", CHUNK_SIZE):
+        return _run_number_vectors()
+
+
+def _run_number_vectors():
     rec, frames, history = build_with_history()
+    first = rec.segments[0]
+    assert first.start_seq > 0, "a chunk was evicted"
+    kept = next(first.iter_records(first.start_seq, first.start_seq + 1))[1]
+    assert run_number(history[first.id], first.layout.tree["uid"], kept - 1) > 0, \
+        "runs were evicted before the oldest kept record"
+    restart = rec.segments[1]
+    assert restart.layout is first.layout, "a same-tree restart"
+    start = next(restart.iter_records(restart.start_seq, restart.start_seq + 1))[1]
+    assert run_number(history[restart.id], first.layout.tree["uid"], start - 1) > 0, \
+        "the restart goes on counting the runs before it"
     cases = store_cases("h", frames)
     for k, seg in enumerate(rec.segments):
         cases.append({"name": f"segment {seg.id}", "call": "$h_rec.segments.at", "args": [k],
@@ -426,7 +461,7 @@ def run_vectors():
             cases.append({"name": f"seg {seg.id} runNumber at {ts}", "call": "KleinRecording.runNumber",
                           "args": [{"$ref": f"seg{seg.id}"}, ts],
                           "expect": run_number(history[seg.id], root, ts)})
-    return {"modules": {"KleinRecording": str(STATIC / "recording.js")}, "cases": cases}, rec, history
+    return {"modules": {"KleinRecording": str(STATIC / "recording.js")}, "cases": cases}
 
 
 def _shape(kind, cls, left, width=None, status=None):
@@ -539,80 +574,41 @@ def strip_shape_cases():
                     for what, lane, width, t, want in strips]
 
 
-class TimelineModelTest(unittest.TestCase):
-    def test_reference_rules_bite(self):
-        """The written-out references say what the docstring claims."""
-        self.assertEqual(marks([{"t0": 0, "t1": 4, "status": 0}, {"t0": 4, "t1": 4, "status": 2}]),
-                         {"bars": [], "marks": [{"t": 4, "status": 2}], "failures": [],
-                          "changes": [4]})
-        top = sections(TREE, set(), "")
-        self.assertEqual([i["name"] for i in top["items"]],
-                         ["Script", "Fallback", "Inverter", "IsDoorClosed", "DoorClosed",
-                          "PassThroughDoor"])
-        door = top["items"][4]
-        self.assertEqual([i["name"] for i in door["items"]], ["tryOpen", "OpenDoor", "Unlock"])
-        self.assertEqual((door["tint"], door["items"][2]["tint"]), (1, 2))
-        self.assertEqual(sections(TREE, {"f"}, "")["items"][4]["items"], [])
-        keyed = sections(TREE, set(), "", KEYS)
-        self.assertEqual([i.get("key", i.get("name")) for i in keyed["items"][:3]],
-                         ["door", "goal", "Script"])
-        unlock = keyed["items"][6]["items"][2]
-        self.assertEqual([i.get("key") for i in unlock["items"]], ["tries", None, None])
-        self.assertTrue(sections(TREE, set(), "tries", KEYS)["items"][0]["context"])
-        self.assertEqual(sections(TREE, {"i"}, "", KEYS)["items"][6]["items"][2]["items"], [])
-        pick = sections(TREE, set(), "pick")
-        self.assertTrue(pick["context"] and pick["items"][0]["context"])
-        self.assertIsNone(sections(TREE, set(), "zzz"))
-        # A pill is one row where its nodes were; a folded row over one
-        # says the shown tree's count (OpenDoor's pill once: 4, not 5).
-        hid = sections(TREE, set(), "", hidden={"b"})["items"][0]
-        self.assertEqual((hid["pill"], hid["hidden"], hid["names"], hid["inner"]), (True, 1, ["Script"], [2]))
-        door = sections(TREE, {"g"}, "", hidden={"h"})["items"][4]
-        self.assertEqual((door["items"][0]["hidden"], door["items"][0]["inner"]), (4, [8, 9, 10]))
-        two = sections(TREE, set(), "", hidden={"d", "f"})["items"]
-        self.assertEqual([(i.get("name"), i.get("names"), i["hidden"]) for i in two],
-                         [("Script", None, 0), ("Fallback", None, 0),
-                          (None, ["Inverter", "DoorClosed"], 8), ("PassThroughDoor", None, 0)])
-        self.assertNotIn("pill", str(sections(TREE, set(), "door", hidden={"b"})))
-
-    @mock.patch.object(recording, "CHUNK_SIZE", 8)
-    def test_helpers_equal_the_python_references(self):
-        data, rec = vectors()
-        self.assertGreater(rec.segments[0].start_seq, 0, "a chunk was evicted")
-        # The windows hold each kind of band, the start edge and none, bars
-        # and none, and too many records.
-        got = [c["expect"] for c in data["cases"] if c["name"].startswith("timelineWindow")]
-        self.assertEqual({b["title"] for w in got for b in w["bands"]},
-                         {"Earlier run of MainTree", "The robot ran another tree: MainTree",
-                          "The robot ran another tree: PatrolTree", "Not recorded (outage)"})
-        self.assertEqual({w["edge"] for w in got}, {None, rec.t_min})
-        self.assertEqual({bool(w["per"]) for w in got}, {True, False})
-        self.assertGreater(len({r["seg"] for w in got for r in w["runs"]}), 1, "runs in two segments")
-        self.assertEqual({w["tooMany"] for w in got}, {True, False})
-        lanes = [c["expect"] for c in data["cases"] if ": keyLane " in c["name"]]
-        self.assertTrue({True, False} == {bool(lane["changes"]) for lane in lanes}
-                        and any(lane["start"] is None for lane in lanes)
-                        and any(c["value"] is None for lane in lanes for c in lane["changes"]))
-        assert_vectors_pass(self, data)
-
-    def test_lane_shapes_by_hand(self):
-        assert_vectors_pass(self, lane_shape_vectors())
-
-    @mock.patch.object(recording, "CHUNK_SIZE", 8)
-    def test_run_numbers_count_the_evicted_runs(self):
-        data, rec, history = run_vectors()
-        first = rec.segments[0]
-        self.assertGreater(first.start_seq, 0, "a chunk was evicted")
-        kept = next(first.iter_records(first.start_seq, first.start_seq + 1))[1]
-        self.assertGreater(run_number(history[first.id], first.layout.tree["uid"], kept - 1), 0,
-                           "runs were evicted before the oldest kept record")
-        restart = rec.segments[1]
-        self.assertIs(restart.layout, first.layout, "a same-tree restart")
-        start = next(restart.iter_records(restart.start_seq, restart.start_seq + 1))[1]
-        self.assertGreater(run_number(history[restart.id], first.layout.tree["uid"], start - 1), 0,
-                           "the restart goes on counting the runs before it")
-        assert_vectors_pass(self, data)
+# Asserts with unittest's messages, outside a test.
+_CHECK = unittest.TestCase()
 
 
-if __name__ == "__main__":
-    unittest.main()
+def _references_bite():
+    """The written-out references say what the docstring claims."""
+    _CHECK.assertEqual(marks([{"t0": 0, "t1": 4, "status": 0}, {"t0": 4, "t1": 4, "status": 2}]),
+                     {"bars": [], "marks": [{"t": 4, "status": 2}], "failures": [],
+                      "changes": [4]})
+    top = sections(TREE, set(), "")
+    _CHECK.assertEqual([i["name"] for i in top["items"]],
+                     ["Script", "Fallback", "Inverter", "IsDoorClosed", "DoorClosed",
+                      "PassThroughDoor"])
+    door = top["items"][4]
+    _CHECK.assertEqual([i["name"] for i in door["items"]], ["tryOpen", "OpenDoor", "Unlock"])
+    _CHECK.assertEqual((door["tint"], door["items"][2]["tint"]), (1, 2))
+    _CHECK.assertEqual(sections(TREE, {"f"}, "")["items"][4]["items"], [])
+    keyed = sections(TREE, set(), "", KEYS)
+    _CHECK.assertEqual([i.get("key", i.get("name")) for i in keyed["items"][:3]],
+                     ["door", "goal", "Script"])
+    unlock = keyed["items"][6]["items"][2]
+    _CHECK.assertEqual([i.get("key") for i in unlock["items"]], ["tries", None, None])
+    _CHECK.assertTrue(sections(TREE, set(), "tries", KEYS)["items"][0]["context"])
+    _CHECK.assertEqual(sections(TREE, {"i"}, "", KEYS)["items"][6]["items"][2]["items"], [])
+    pick = sections(TREE, set(), "pick")
+    _CHECK.assertTrue(pick["context"] and pick["items"][0]["context"])
+    _CHECK.assertIsNone(sections(TREE, set(), "zzz"))
+    # A pill is one row where its nodes were; a folded row over one
+    # says the shown tree's count (OpenDoor's pill once: 4, not 5).
+    hid = sections(TREE, set(), "", hidden={"b"})["items"][0]
+    _CHECK.assertEqual((hid["pill"], hid["hidden"], hid["names"], hid["inner"]), (True, 1, ["Script"], [2]))
+    door = sections(TREE, {"g"}, "", hidden={"h"})["items"][4]
+    _CHECK.assertEqual((door["items"][0]["hidden"], door["items"][0]["inner"]), (4, [8, 9, 10]))
+    two = sections(TREE, set(), "", hidden={"d", "f"})["items"]
+    _CHECK.assertEqual([(i.get("name"), i.get("names"), i["hidden"]) for i in two],
+                     [("Script", None, 0), ("Fallback", None, 0),
+                      (None, ["Inverter", "DoorClosed"], 8), ("PassThroughDoor", None, 0)])
+    _CHECK.assertNotIn("pill", str(sections(TREE, set(), "door", hidden={"b"})))

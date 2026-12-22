@@ -3,7 +3,6 @@ dashboard's tree (subtree unrolling, uids and ids, ports and their blackboard
 bindings, node categories, and the blackboards to ask for)."""
 import re
 import unittest
-import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from klein import btlog, layout, mock_robot
@@ -20,22 +19,6 @@ def _find(node, uid):
         if hit is not None:
             return hit
     return None
-
-
-class ExtractUidTest(unittest.TestCase):
-    def test_extract_uid(self):
-        cases = [
-            ("underscore uid", '<Action _uid="5"/>', 5),
-            ("plain uid fallback", '<Action uid="7"/>', 7),
-            # ID is a subtree *name*, not a numeric UID.
-            ("ID alone", '<SubTree ID="PickSub"/>', None),
-            ("ID beside _uid", '<SubTree ID="PickSub" _uid="4"/>', 4),
-            ("non-numeric", '<Action _uid="abc"/>', None),
-            ("missing", '<Action/>', None),
-        ]
-        for label, xml, expected in cases:
-            with self.subTest(label):
-                self.assertEqual(layout.extract_uid(ET.fromstring(xml)), expected)
 
 
 class LayoutTest(unittest.TestCase):
@@ -129,6 +112,15 @@ class LayoutTest(unittest.TestCase):
                     self.assertEqual(_find(parsed.tree, ref)["children"][0]["uid"], child)
                 self.assertEqual(collect_uids(parsed.tree), uids)
 
+    def test_a_nodes_uid_is_its_uid_attribute(self):
+        # _uid, else uid, as an int; ID is a subtree's *name*, never its uid.
+        cases = [('_uid="5"', 5), ('uid="7"', 7), ('ID="PickSub"', None), ('ID="PickSub" _uid="4"', 4),
+                 ('_uid="abc"', None), ("", None)]
+        tree = parse_layout('<root BTCPP_format="4" main_tree_to_execute="A"><BehaviorTree ID="A">'
+                            '<Sequence _uid="1">' + "".join(f"<Action {a}/>" for a, _ in cases)
+                            + "</Sequence></BehaviorTree></root>", 1).tree
+        self.assertEqual([child["uid"] for child in tree["children"]], [uid for _, uid in cases])
+
     def test_cyclic_subtree_terminates(self):
         xml = ('<root BTCPP_format="4" main_tree_to_execute="A">'
                '<BehaviorTree ID="A"><SubTree ID="A" _uid="1"/></BehaviorTree></root>')
@@ -141,7 +133,7 @@ class LayoutTest(unittest.TestCase):
 class PortsTest(unittest.TestCase):
     """Ports ride along with the layout so the dashboard can draw them."""
 
-    def test_crossdoor_ports(self):
+    def test_ports_ride_along_as_written(self):
         tree = parse_layout(mock_robot.CROSSDOOR.xml, 1).tree
         cases = [
             (2, {"code": "door_open:=false"}),           # <Script code="door_open:=false"/>
@@ -161,9 +153,7 @@ class PortsTest(unittest.TestCase):
         subtree_ref = _find(tree, 7)
         self.assertEqual(subtree_ref["subtree_id"], "DoorClosed")
         self.assertEqual(subtree_ref["board"], "DoorClosed::7")
-
-    def test_inline_ports(self):
-        cases = [
+        inline = [
             ("document order",
              '<Switch2 name="pick" _uid="1" variable="{mode}" case_1="GO" case_2="STOP"/>',
              [("variable", "{mode}"), ("case_1", "GO"), ("case_2", "STOP")]),
@@ -172,7 +162,7 @@ class PortsTest(unittest.TestCase):
              '<Wait name="hold" _uid="1" _skipIf="done" msec="500"/>',
              [("_skipIf", "done"), ("msec", "500")]),
         ]
-        for label, node, expected in cases:
+        for label, node, expected in inline:
             with self.subTest(label):
                 tree = parse_layout(
                     '<root BTCPP_format="4" main_tree_to_execute="A"><BehaviorTree ID="A">'
@@ -517,49 +507,30 @@ class NodeCategoryTest(unittest.TestCase):
         return acc
 
     def test_model_section_decides_every_category(self):
-        tree = parse_layout(mock_robot.CROSSDOOR.xml, 1).tree
-        found = self.categories(tree)
-        self.assertEqual(tree["type"], "Sequence")     # the registration name, untouched
+        crossdoor = parse_layout(mock_robot.CROSSDOOR.xml, 1).tree
+        self.assertEqual(crossdoor["type"], "Sequence")     # the registration name, untouched
         cases = [
-            (1, "Control"),       # Sequence
-            (5, "Decorator"),     # Inverter
-            (6, "Condition"),     # IsDoorClosed
-            (7, "SubTree"),       # the <SubTree> reference
-            (10, "Decorator"),    # Retry, inside the subtree
+            (crossdoor, 1, "Control"),       # Sequence
+            (crossdoor, 5, "Decorator"),     # Inverter
+            (crossdoor, 6, "Condition"),     # IsDoorClosed
+            (crossdoor, 7, "SubTree"),       # the <SubTree> reference
+            (crossdoor, 10, "Decorator"),    # Retry, inside the subtree
             # OpenDoor and SmashDoor are both childless; the robot registers one
             # as an Action and the other as a Condition. Only the model knows.
-            (9, "Action"),
-            (12, "Condition"),
+            (crossdoor, 9, "Action"),
+            (crossdoor, 12, "Condition"),
+            # The editor spelling: the tag IS the category and ID is the
+            # registration name. See docs/protocol.md.
+            (parse_layout(REAL_SHAPED_XML, 1).tree, 47, "Action"),
         ]
-        for uid, expected in cases:
+        for tree, uid, expected in cases:
             with self.subTest(uid=uid):
-                self.assertEqual(found[uid], expected)
+                self.assertEqual(self.categories(tree)[uid], expected)
 
-    def test_a_robot_with_no_model_section(self):
+    def test_a_robot_with_no_usable_model_section(self):
         # The builtin table covers the standard nodes; a custom one is
-        # Undefined, never guessed.
-        parsed = parse_layout(MODEL_LESS_XML, 1)
-        self.assertEqual(parsed.categories, {})
-        found = self.categories(parsed.tree)
-        cases = [
-            (1, "Control"),
-            (2, "Decorator"),
-            (4, "Control"),       # a one-child Sequence is still Control
-            (3, "Undefined"),     # custom Dock, 0 children
-            (5, "Undefined"),     # custom Wait, 0 children
-        ]
-        for uid, expected in cases:
-            with self.subTest(uid=uid):
-                self.assertEqual(found[uid], expected)
-
-    def test_explicit_category_tag_is_believed(self):
-        # The editor spelling: the tag IS the category and ID is the
-        # registration name. See docs/protocol.md.
-        tree = parse_layout(REAL_SHAPED_XML, 1).tree
-        self.assertEqual(_find(tree, 47)["category"], "Action")
-
-    def test_malformed_model_entries_are_skipped(self):
-        xml = """<root BTCPP_format="4">
+        # Undefined, never guessed. Malformed model entries are skipped.
+        malformed = """<root BTCPP_format="4">
           <BehaviorTree ID="MainTree"><Dock _uid="1"/></BehaviorTree>
           <TreeNodesModel>
             <Action/>
@@ -567,9 +538,19 @@ class NodeCategoryTest(unittest.TestCase):
             <MetadataFields><Metadata author="x"/></MetadataFields>
           </TreeNodesModel>
         </root>"""
-        parsed = parse_layout(xml, 1)
-        self.assertEqual(parsed.categories, {})
-        self.assertEqual(parsed.tree["category"], "Undefined")
+        cases = [
+            (MODEL_LESS_XML, 1, "Control"),
+            (MODEL_LESS_XML, 2, "Decorator"),
+            (MODEL_LESS_XML, 4, "Control"),       # a one-child Sequence is still Control
+            (MODEL_LESS_XML, 3, "Undefined"),     # custom Dock, 0 children
+            (MODEL_LESS_XML, 5, "Undefined"),     # custom Wait, 0 children
+            (malformed, 1, "Undefined"),
+        ]
+        for xml, uid, expected in cases:
+            with self.subTest(uid=uid, malformed=xml is malformed):
+                parsed = parse_layout(xml, 1)
+                self.assertEqual(parsed.categories, {})
+                self.assertEqual(self.categories(parsed.tree)[uid], expected)
 
 
 # A trimmed copy of a real ROS 2 mission tree's FULLTREE reply. It carries the
@@ -596,6 +577,7 @@ REAL_SHAPED_XML = """<root BTCPP_format="4" main_tree_to_execute="MissionBehavio
     <Action ID="SetLiftHeight" _uid="47"/>
   </BehaviorTree>
 </root>"""
+
 
 # The same subtree used twice, as FULLTREE sends it (addTreeToXML in BT.CPP's
 # src/xml_parsing.cpp): one <BehaviorTree> per instance, the ID shared, each
@@ -708,6 +690,13 @@ class BoardOnLayoutTest(unittest.TestCase):
              lambda tree: tree, "MissionBehaviorTree", "MissionBehaviorTree"),
             ("a name equal to the ID: the instance's path", NAME_IS_ID_XML,
              lambda tree: _find(tree, 2), "Main", "Work"),
+            # One subtree ID used twice keeps each instance's own path.
+            ("an instance's path", REAL_SHAPED_XML, lambda tree: _find(tree, 12),
+             "MissionBehaviorTree", "Pick_SubTree::12"),
+            ("a nested instance's path", REAL_SHAPED_XML, lambda tree: _find(tree, 17),
+             "MissionBehaviorTree", "Pick_SubTree::12/MoveLift::17"),
+            ("a named instance: no ::uid in its path", REAL_SHAPED_XML, lambda tree: _find(tree, 46),
+             "MissionBehaviorTree", "park_sequence"),
         ]
         for label, xml, node, root_tree_id, board in cases:
             with self.subTest(label):
@@ -717,15 +706,6 @@ class BoardOnLayoutTest(unittest.TestCase):
         # The subtree's own ports are read against that board too.
         inner = _find(parse_layout(NAME_IS_ID_XML, 1).tree, 3)
         self.assertEqual([(b["board"], b["key"]) for b in inner["bindings"]], [("Work", "item")])
-
-    def test_repeated_subtree_id_keeps_per_instance_paths(self):
-        found = self.boards(parse_layout(REAL_SHAPED_XML, 1).tree)
-        self.assertEqual(found, [
-            ("MissionBehaviorTree", 0, 1),
-            ("Pick_SubTree::12", 1, 12),
-            ("Pick_SubTree::12/MoveLift::17", 2, 17),
-            ("park_sequence", 1, 46),           # named instance: no ::uid in the path
-        ])
 
     def test_every_requested_board_resolves_to_exactly_one_node(self):
         # The invariant the whole panel rests on: what klein asks the robot for

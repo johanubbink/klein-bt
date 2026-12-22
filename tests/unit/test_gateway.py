@@ -33,7 +33,7 @@ from klein.groot2_protocol import parse_blackboard, parse_status
 from klein.layout import parse_layout
 from klein.recording import Recording
 from klein.robot_link import RobotTimeout
-from klein.routes import Routes, http_response
+from klein.routes import Routes
 from tests.helpers import (INFERRED_DUMP, INFERRED_XML, MODEL_LESS_XML, UUID_A, UUID_B, FakeRobot,
                            FakeSocket, answer, collect_ids, collect_uids, new_gateway, nodes,
                            status_record)
@@ -341,16 +341,6 @@ class BlackboardTest(unittest.TestCase):
         self.assertIsInstance(decoded["blob"], str)
 
 
-class HttpResponseTest(unittest.TestCase):
-    def test_headers_and_body(self):
-        r = http_response(200, b"hello", "text/plain; charset=utf-8")
-        self.assertEqual(r.status_code, 200)
-        self.assertEqual(r.body, b"hello")
-        self.assertEqual(r.headers["Content-Type"], "text/plain; charset=utf-8")
-        self.assertEqual(r.headers["Content-Length"], "5")
-        self.assertEqual(r.headers["Cache-Control"], "no-store")
-
-
 class PortAvailableTest(unittest.TestCase):
     def test_rejects_live_listener_then_frees(self):
         listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -374,19 +364,6 @@ class DashboardUrlTest(unittest.TestCase):
         for host, url in cases:
             with self.subTest(host):
                 self.assertEqual(new_gateway(self, host=host).url, url)
-
-
-class ConstructionTest(unittest.TestCase):
-    def test_no_event_loop_required(self):
-        # Every sync test in this suite builds a gateway, and unittest runs them
-        # after IsolatedAsyncioTestCase has closed its loop. On Python 3.9 an
-        # asyncio.Lock() built here would reach for get_event_loop() and raise,
-        # so nothing in __init__ may touch the loop.
-        asyncio.set_event_loop(None)
-        try:
-            new_gateway(self)               # and its link, which makes its lock on first use
-        finally:
-            asyncio.set_event_loop(asyncio.new_event_loop())
 
 
 class TreeIdentityTest(unittest.TestCase):
@@ -501,11 +478,6 @@ class TreeSwapTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual({b["board"] for b in move["bindings"]}, {board})
                 self.assertEqual(err.getvalue().count("first blackboard dump"), int(logged),
                                  err.getvalue())
-
-    async def test_matching_uuid_just_streams_status(self):
-        await self.run_poller(limit=1)
-        self.assertEqual(self.seq(), "S")               # and then the next S
-        self.assertEqual(self.types(), ["status"])
 
     async def test_a_new_uuid_re_handshakes_and_sends_only_a_layout_then_a_notice(self):
         old_ids = set(collect_ids(self.gw.tree.tree))

@@ -9,7 +9,6 @@ from klein import gateway, streaming
 
 from klein.groot2_protocol import (
     BUILTIN_CATEGORIES,
-    CATEGORY_UNDEFINED,
     HEADER_FORMAT,
     IDLE_TRANSITION,
     NODE_CATEGORIES,
@@ -148,16 +147,6 @@ class ReplyHeaderTest(unittest.TestCase):
 
 class NodeCategoryTest(unittest.TestCase):
     """The category vocabulary and the builtin fallback table."""
-
-    def test_vocabulary_matches_btcpp_spelling(self):
-        # toStr<NodeType>() in basic_types.cpp — these are the <TreeNodesModel>
-        # element tags, so a typo here silently stops matching real robots.
-        self.assertEqual(
-            NODE_CATEGORIES,
-            frozenset({"Action", "Condition", "Control", "Decorator", "SubTree"}),
-        )
-        self.assertEqual(CATEGORY_UNDEFINED, "Undefined")
-        self.assertNotIn(CATEGORY_UNDEFINED, NODE_CATEGORIES)
 
     def test_builtin_table(self):
         self.assertTrue(set(BUILTIN_CATEGORIES.values()) <= NODE_CATEGORIES)

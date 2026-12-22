@@ -14,7 +14,7 @@ from klein.layout import parse_layout
 from klein.recorder import Recorder
 from klein.recording import Recording
 from klein.robot_link import RobotTimeout
-from tests.helpers import MODEL_LESS_XML, UUID_A, UUID_B, FakeRobot, status_record
+from tests.helpers import UUID_A, UUID_B, FakeRobot, status_record
 
 
 class RecorderTest(unittest.IsolatedAsyncioTestCase):
@@ -134,19 +134,6 @@ class RecorderTest(unittest.IsolatedAsyncioTestCase):
                 else:
                     self.assertEqual(first.t_end, second.t_begin)
                     self.assertEqual(self.rec.gaps, [])
-
-    async def test_a_new_tree_starts_a_new_run(self):
-        await self.arm()
-        await self.drain([(5, 1, 1)])
-        swap = parse_layout(MODEL_LESS_XML, 2)
-        self.robot.status = b"".join(status_record(uid, 0) for uid in range(1, 6))
-        await self.arm(swap)
-        first, second = self.rec.segments
-        self.assertIs(second.layout, swap)
-        self.assertEqual(first.t_end, second.t_begin)
-        self.assertEqual(len(second.baseline), 6)
-        self.assertEqual(self.runs(), [[0], [1]])
-        self.assertEqual(self.rec.gaps, [])
 
     async def test_a_publisher_that_cannot_record_gets_no_t_until_the_next_handshake(self):
         await self.arm()

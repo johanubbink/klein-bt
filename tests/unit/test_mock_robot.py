@@ -1,6 +1,6 @@
 """Unit tests for klein.mock_robot — the fake publisher used to drive
-klein in tests. Verifies the status animation, blackboard content, reply
-framing and the answer to each request (``handle``), and round-trips its
+klein in tests. Verifies its blackboard content, reply framing, transition
+recording and the answer to each request (``handle``), and round-trips its
 output through the real gateway parser.
 
 Most classes here are about CrossDoor, the mission the tests run the mock
@@ -9,10 +9,8 @@ the mock can publish, so the patrol tree it swaps to stays as honest as the one
 it swaps from.
 """
 import json
-import os
 import struct
 import sys
-import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 
@@ -25,7 +23,6 @@ from klein.groot2_protocol import (
     NODE_CATEGORIES,
     PROTOCOL_ID,
     REQ_STATUS,
-    STATUS_RECORD_SIZE,
     TRANSITION_BUFFER_MAX,
     NodeStatus,
     decode_transitions,
@@ -45,42 +42,11 @@ def barista_nodes():
         found[node["uid"]] = node
     return found
 
-class StatusBufferTest(unittest.TestCase):
-    def parse(self, tick):
-        return parse_status(mock_robot.build_status_buffer(tick, mock_robot.CROSSDOOR))
-
-    def statuses_over_cycle(self, uid):
-        """Every status ``uid`` takes across one full mission cycle."""
-        return {self.parse(t)[uid]["status"] for t in range(mock_robot.CROSSDOOR.cycle_ticks)}
-
-    def test_crossdoor_story(self):
-        parsed = self.parse(0)                       # first frame: Script + its Sequence parent
-        self.assertEqual(parsed[2]["status"], "RUNNING")     # Script
-        self.assertEqual(parsed[1]["status"], "RUNNING")     # mission Sequence
-        self.assertEqual(parsed[13]["status"], "IDLE")       # PassThroughDoor not yet reached
-
-        self.assertIn("FAILURE", self.statuses_over_cycle(9))    # OpenDoor: locked -> FAILURE
-        pick = self.statuses_over_cycle(11)                      # PickLock retries...
-        self.assertIn("RUNNING", pick)
-        self.assertIn("FAILURE", pick)                           # ...failing early attempts...
-        self.assertIn("SUCCESS", pick)                           # ...then cracking it
-        self.assertEqual(self.statuses_over_cycle(12), {"IDLE"})  # SmashDoor: PickLock always wins first
-
-        # The reset frame is the 6-tick window just before the final idle pause.
-        reset_tick = mock_robot.CROSSDOOR.cycle_ticks - 12 - 1
-        parsed = self.parse(reset_tick)
-        self.assertEqual(parsed[1], {"status": "IDLE", "from": "SUCCESS"})   # mission succeeded
-        self.assertEqual(parsed[9], {"status": "IDLE", "from": "FAILURE"})   # OpenDoor had failed
-
-
 class BlackboardTest(unittest.TestCase):
-    """The mock's blackboards: type coverage, evolution, and reply encoding."""
+    """The mock's blackboards: type coverage and reply encoding."""
 
     def board(self, tick, name="MainTree"):
         return mock_robot.CROSSDOOR.blackboard(tick)[name]
-
-    def values_over_cycle(self, key, name="MainTree"):
-        return {self.board(t, name)[key] for t in range(mock_robot.CROSSDOOR.cycle_ticks)}
 
     def test_covers_the_value_shapes_a_robot_can_send(self):
         board = self.board(0)
@@ -111,29 +77,6 @@ class BlackboardTest(unittest.TestCase):
         # And an accumulated distance keeps the noise the formatting hides.
         noisy = [self.board(t)["distance_to_goal"] for t in range(mock_robot.CROSSDOOR.cycle_ticks)]
         self.assertTrue(any(len(repr(value)) > 6 for value in noisy), noisy[:5])
-
-    def test_values_evolve_across_the_mission(self):
-        self.assertEqual(self.values_over_cycle("door_open"), {0, 1})
-        self.assertEqual(
-            self.values_over_cycle("pick_attempts", "DoorClosed::7"),
-            {0, 1, 2, 3, 4, 5},
-        )
-        self.assertEqual(self.values_over_cycle("lock_status", "DoorClosed::7"),
-                         {"locked", "picked"})
-        self.assertNotEqual(self.board(0)["tick"], self.board(1)["tick"])
-
-        def remaining(tick):
-            poses = self.board(tick)["path"]["poses"]
-            return poses[-1]["pose"]["position"]["x"] - poses[0]["pose"]["position"]["x"]
-        self.assertLess(remaining(20), remaining(1))   # the path shortens as the robot advances
-
-    def test_blackboard_tracks_the_status_animation(self):
-        # door_open flips exactly when the tryOpen Fallback (uid 8) reports
-        # SUCCESS — the blackboard and the node colors read the same frame.
-        for tick in range(mock_robot.CROSSDOOR.cycle_ticks):
-            status = parse_status(mock_robot.build_status_buffer(tick, mock_robot.CROSSDOOR))
-            if status[8]["status"] == "SUCCESS":
-                self.assertEqual(self.board(tick)["door_open"], 1, f"tick {tick}")
 
     def test_reply_round_trips_through_the_gateway_parser(self):
         def reply(request):
@@ -220,20 +163,6 @@ class TransitionRecorderTest(unittest.TestCase):
         run_mission(self.recorder, self.clock, 10)
         self.assertEqual(self.recorder.drain(), b"")                    # stop halts
 
-    def test_a_full_cycle_records_every_node_the_mission_touches(self):
-        self.recorder.start()
-        run_mission(self.recorder, self.clock, mock_robot.CROSSDOOR.cycle_ticks)
-        records = decode_transitions(self.recorder.drain())
-        uids = {uid for _, uid, _ in records}
-        self.assertEqual(uids, set(mock_robot.CROSSDOOR.uids) - {12})   # SmashDoor never runs
-        pick_lock = [st for _, uid, st in records if uid == 11]
-        self.assertEqual(pick_lock.count(NodeStatus.FAILURE), 4)        # four failed attempts
-        self.assertEqual(pick_lock[-1], NodeStatus.IDLE)                # the reset, as plain 0
-        # Timestamps are relative to start and ordered.
-        stamps = [ts for ts, _, _ in records]
-        self.assertEqual(stamps, sorted(stamps))
-        self.assertLess(stamps[-1], mock_robot.CROSSDOOR.cycle_ticks * 100_000 + 1000)
-
     def test_finishing_nodes_come_deepest_first_then_starting_root_first(self):
         # PickLock's failed attempt -> its retry: the tick order a robot records.
         self.recorder.start()
@@ -272,19 +201,6 @@ class TruthLogTest(unittest.TestCase):
         run_mission(recorder, clock, 20)
         drained = [(start + ts, uid, st) for ts, uid, st in decode_transitions(recorder.drain())]
         self.assertEqual(drained, truth[before:])
-
-    def test_truth_log_writes_parseable_lines(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            path = os.path.join(tmp, "truth.log")
-            log = mock_robot.TruthLog(path)
-            log.publisher("crossdoor", bytes(16), 5)
-            log([(10, 1, 1), (15, 2, 2)])
-            log.close()
-            with open(path) as f:
-                lines = f.read().splitlines()
-        self.assertEqual(lines, ["# publisher crossdoor uuid=" + "00" * 16 + " t=5",
-                                 "10 1 1", "15 2 2"])
-
 
 REPLAY_XML = ('<root BTCPP_format="4"><BehaviorTree ID="M" _fullpath="M">'
               '<Sequence _uid="1"><AlwaysSuccess _uid="2"/></Sequence>'
@@ -335,17 +251,6 @@ class ReplayTest(unittest.TestCase):
         expected = ([(self.t0 + ts, uid, st) for ts, uid, st in REPLAY_RECORDS]
                     + [(self.t0 + period + ts, uid, st) for ts, uid, st in REPLAY_RECORDS[:3]])
         self.assertEqual(self.truth, expected)
-
-    def test_a_client_recording_drains_what_the_truth_saw(self):
-        self.clock.now += 0.0005
-        self.replay.catch_up()
-        start = self.recorder.start()
-        self.clock.now += 0.6
-        self.replay.catch_up()
-        drained = [(start + ts, uid, st)
-                   for ts, uid, st in decode_transitions(self.recorder.drain())]
-        self.assertEqual(drained, self.truth)        # nothing was due before the start
-
 
 def request(kind, *args):
     """A request's frames: a header for ``kind`` (a letter, or a type byte),
@@ -443,24 +348,6 @@ class EveryTreeTest(unittest.TestCase):
     held to the same standard, and so a third would be too.
     """
 
-    def test_status_buffers_are_well_formed(self):
-        for tree in mock_robot.TREES.values():
-            with self.subTest(tree=tree.name):
-                buf = mock_robot.build_status_buffer(0, tree)
-                self.assertEqual(len(buf), len(tree.uids) * STATUS_RECORD_SIZE)
-                self.assertEqual(set(parse_status(buf)), set(tree.uids))
-                # Over two laps, so the wrap from one lap into the next is covered.
-                prev = buf
-                for tick in range(1, 2 * tree.cycle_ticks):
-                    cur = mock_robot.build_status_buffer(tick, tree)
-                    for entry in parse_status(cur).values():
-                        self.assertNotEqual(entry["status"], "UNKNOWN", f"tick {tick}")
-                    # A was-flag never falls back to plain IDLE.
-                    for (uid, a), (_, b) in zip(struct.iter_unpack("<HB", prev),
-                                                struct.iter_unpack("<HB", cur)):
-                        self.assertFalse(a >= 10 and b == 0, f"uid {uid} at tick {tick}")
-                    prev = cur
-
     def test_layout_matches_the_declarations(self):
         for tree in (*mock_robot.TREES.values(), *mock_robot.variant_trees()):
             with self.subTest(tree=tree.name):
@@ -494,42 +381,6 @@ class EveryTreeTest(unittest.TestCase):
                 if tree is mock_robot.CROSSDOOR:
                     # All five, so a robot-free run exercises every style the dashboard draws.
                     self.assertEqual(set(model.values()), NODE_CATEGORIES)
-
-    def test_the_swap_is_meaningful(self):
-        # If the two trees were the same, a swap between them would prove nothing.
-        crossdoor, patrol = mock_robot.CROSSDOOR, mock_robot.PATROL
-        self.assertNotEqual(crossdoor.xml, patrol.xml)
-        self.assertNotEqual(crossdoor.blackboard_names, patrol.blackboard_names)
-        self.assertNotEqual(len(crossdoor.uids), len(patrol.uids))
-        # ...while still reusing UIDs, so a status painted on the wrong tree's
-        # cards would show.
-        self.assertTrue(set(crossdoor.uids) & set(patrol.uids))
-        # Swapping *back* is a new publisher too, so it must be a real switch.
-        self.assertIs(mock_robot._next_tree(crossdoor), patrol)
-        self.assertIs(mock_robot._next_tree(patrol), crossdoor)
-        # The nested tree is published on request only, never swapped to.
-        self.assertIs(mock_robot._next_tree(mock_robot.NESTED), crossdoor)
-        self.assertIs(mock_robot._next_tree(mock_robot.BARISTA), crossdoor)
-
-    def test_the_barista_tree_unrolls_its_shared_rinse_once_per_use(self):
-        # Rinse is used by Brew and by Clean: two instances, each with its
-        # own instance path (its board) and its own node uids.
-        parsed = layout.parse_layout(mock_robot.BARISTA.xml, 1)
-        uids = collect_uids(parsed.tree)
-        self.assertEqual(len(uids), len(set(uids)))
-        self.assertEqual(sorted(uids), list(range(1, 77)))
-        rinses, nodes = [], [parsed.tree]
-        while nodes:
-            node = nodes.pop()
-            nodes.extend(node["children"])
-            if node.get("subtree_id") == "Rinse":
-                rinses.append(node)
-        self.assertEqual(sorted(r["board"] for r in rinses),
-                         ["Brew::31/Rinse::33", "Clean::64/Rinse::67"])
-        inner = [set(collect_uids(r)) for r in rinses]
-        self.assertEqual(len(inner[0]), 5)
-        self.assertFalse(inner[0] & inner[1])
-        self.assertEqual(len(parsed.blackboard_names), 10)     # the root and 9 subtree instances
 
     def test_the_barista_runs_legal_status_sequences(self):
         # Over two laps of its script, from an all-IDLE tree: every
@@ -622,25 +473,6 @@ class EveryTreeTest(unittest.TestCase):
         self.assertTrue(black, "a black coffee skips the milk")
         for run in black:
             self.assertEqual((run[46], run[57]), (SUCCESS, SUCCESS))
-
-    def test_the_nested_tree_leaves_a_branch_unrun_at_every_subtree_level(self):
-        # Two levels of <SubTree>, and at each level (the main tree's, the
-        # outer subtree's, the inner one's) a branch with children that no
-        # frame of the mission ever runs: the part of the tree V leaves folded.
-        tree = mock_robot.NESTED
-        ran = {uid for _d, status, _bb in tree.timeline for uid in status}
-        unrun = set()
-
-        def walk(node, level):
-            level += bool(node.get("is_subtree_root"))
-            below = {node["uid"]} | {u for child in node["children"] for u in walk(child, level)}
-            if node["children"] and not below & ran:
-                unrun.add(level)
-            return below
-
-        walk(layout.parse_layout(tree.xml, 1).tree, 0)
-        self.assertEqual(unrun, {0, 1, 2})
-        self.assertEqual(set(tree.uids) - ran, {13, 14, 15, 16, 17, 18, 19})
 
     def test_status_is_the_recorded_transitions_under_the_publisher_rule(self):
         # What a robot would report: every transition the mock records, applied

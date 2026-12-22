@@ -188,8 +188,8 @@ docs/ui-rules.md.
 The page code the tests evaluate reaches the dashboard through the globals
 `app.js` puts on `window` in one block at its end ("Page globals"). The
 modules share nothing through `window`, so a name a test needs goes in that
-block. Variables are accessors; a test can swap `render`, `requestRender`,
-`showTree` or `paintStatus`, and app.js uses the new one.
+block. Variables are accessors; a test can swap `render`, `requestRender`
+or `paintStatus`, and app.js uses the new one.
 
 ### What a test is worth
 

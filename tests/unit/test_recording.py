@@ -255,16 +255,18 @@ class BlackboardTrackTest(unittest.TestCase):
         for t in range(10):
             track.add(t, {"Main": {"fixed": "f", "moving": t, "gone": t} if t < 3 else
                           {"fixed": "f", "moving": t}})
-        before = track.nbytes
+        held = lambda: sum(len(text or "") for *_, text in track.changes())     # noqa: E731
+        self.assertEqual(track.nbytes, held())
         track.evict_before(6)
         self.assertIsNone(track.at(5))
         self.assertEqual(track.at(6), {"Main": {"fixed": "f", "moving": 6}})
         self.assertEqual(track.at(9), {"Main": {"fixed": "f", "moving": 9}})
         # "gone" was removed before the cutoff: none of its changes is left
         self.assertNotIn("gone", {key for _, _, key, _ in track.changes()})
-        self.assertTrue(0 < track.nbytes < before, "the evicted values' bytes freed, the bases' kept")
+        self.assertEqual(track.nbytes, held(), "nbytes counts the values held: the cap's measure")
         self.assertTrue(track.evict_oldest())
         self.assertEqual(track.at(7), {"Main": {"fixed": "f", "moving": 7}})
+        self.assertEqual(track.nbytes, held())
 
 
 class EvictionTest(unittest.TestCase):

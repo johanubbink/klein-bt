@@ -19,7 +19,8 @@ gateway hold exactly the same records:
   time shown, elapsed since the session's start (its tooltip the moment),
   and Go live in the mode's place, and the canvas's accent edge;
 * playing from a row before a blackboard change fades the key in as the
-  change passes, and nothing at the start;
+  change passes, and nothing at the start; a jump to it from a paused
+  moment does not fade either;
 * the rows either side of a segment boundary as drawn (their note too), the
   filter's empty state, ↑/↓ across the boundary, filtered ↓ to the next match, ↑ from live
   to the newest row, and the keyboard guards (rail, filter input); the
@@ -97,6 +98,16 @@ _OPEN_BOARD = """(board) => {
   const g = bbGroupEls[board];
   if (!g) bbGroupOpen[board] = true;
   else if (g.body.hidden) g.toggle.click();
+}"""
+
+# Paint the panel at t0 in mode `before`, then live at t1, with the key's
+# board open: does the key fade?
+_JUMP = """([seg, t0, t1, before, board, key]) => {
+  const s = recordingStore.recording.segment(seg);
+  KleinBlackboard.render(KleinRecording.bbAt(s, t0), { track: s.bb, t: t0, mode: before });
+  (""" + _OPEN_BOARD + """)(board);
+  KleinBlackboard.render(KleinRecording.bbAt(s, t1), { track: s.bb, t: t1, mode: 'live' });
+  return bbGroupEls[board].rows[key].row.hasAttribute('data-fresh');
 }"""
 
 class LogView:
@@ -422,8 +433,10 @@ class LogTest(LogView, DashboardCase):
 
     def test_a_change_fades_only_as_it_passes(self):
         """Played from a row before a (not streaming) change, the key fades
-        in when the change time passes, and nothing fades at the start.
-        (Which paints fade: ``rowMarks`` in the blackboard vectors.)"""
+        in when the change time passes, and nothing fades at the start. A
+        jump to the change from a paused moment does not fade it; moving onto
+        it while live does (the rest of which paints fade: ``rowMarks`` in
+        the blackboard vectors)."""
         rows, bb = self.model.rows(), self.state["blackboard"]
         # A change of a key already shown 0.6 s before, with a row before
         # that.
@@ -460,6 +473,12 @@ class LogTest(LogView, DashboardCase):
             "([b, k]) => bbGroupEls[b] && bbGroupEls[b].rows[k]"
             " && bbGroupEls[b].rows[k].row.hasAttribute('data-fresh')",
             arg=[board, key], timeout=5000)
+        # The panel painted at t0, then live at the change, in one task
+        # (nothing repaints in between): a mode switch only primes the rows.
+        for before, fades in (("paused", False), ("live", True)):
+            with self.subTest(before=before):
+                fading = self.page.evaluate(_JUMP, [row[0][0], t0, t, before, board, key])
+                self.assertEqual(fading, fades)
 
     def test_keys_across_a_boundary_and_guards(self):
         rows = self.model.rows()

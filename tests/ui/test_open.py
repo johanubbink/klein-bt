@@ -177,6 +177,10 @@ class OpenFileTest(DashboardCase):
         ticks = v["zoomed"]["ticks"]
         self.assertTrue(ticks)
         self.assertEqual(len(set(ticks)), len(ticks), "none before the file starts (each would read 0:00)")
+        z0, z1 = ((t - self.first) / 1e6 for t in overview_span(v, "zoomed"))
+        for tick in ticks:                  # m:ss(.s) from the file's start, inside the strip (rules §7.6)
+            s = sum(float(part) * 60 ** i for i, part in enumerate(reversed(tick.split(":"))))
+            self.assertTrue(z0 - 0.05 <= s <= z1 + 0.05, (tick, z0, z1))
         at = round(x((self.first + end) / 2))
         self.browser.hover_strip("bar", at)
         t0, t1 = overview_span(v)

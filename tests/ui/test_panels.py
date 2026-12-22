@@ -474,10 +474,10 @@ class PanelStorageTest(_PanelsCase):
         self.assertAlmostEqual(g["insp"]["width"], 420, delta=1, msg="one width in both views")
         self.assertAlmostEqual(g["map"], g["insp"]["left"], delta=1, msg="the map beside it")
         map_room = self.splits["side"]["rest"] - INSPECTOR     # beside the inspector, however wide
-        for width in (None, 450):
+        self.drag_to("side", WIDTH)         # the Log at its limit
+        for width in (None, 450):           # then the inspector wider: the Log gives way
             if width:
                 drag(width)
-            self.drag_to("side", WIDTH)     # the Log at its limit
             g = b.page.evaluate(_INSPECTOR)
             self.assertAlmostEqual(g["insp"]["left"] - g["mapLeft"], map_room, delta=1,
                                    msg=f"the map keeps its room: {g}")

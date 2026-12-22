@@ -146,10 +146,11 @@ class SaveOneTreeTest(_SaveCase):
                     f"() => {{ window._fetch = window.fetch; window.fetch = {stub}; hideBanner('saved'); }}")
                 try:
                     self.page.click("#rec-save")
+                    self.page.wait_for_selector('#banner-stack [data-key="saved"]')
+                    (failed,) = [x for x in self.browser.banners() if x["key"] == "saved"]
                     # Saved, it would fade; failed, it stays until dismissed.
-                    self.page.wait_for_function("banners.get('saved')?.timers.length === 0")
-                    failed = next(x["text"] for x in self.browser.banners() if x["key"] == "saved")
-                    self.assertTrue(failed and not ZIP_NAME.search(failed), failed)
+                    self.assertFalse(failed["fades"], failed)
+                    self.assertTrue(failed["text"] and not ZIP_NAME.search(failed["text"]), failed)
                 finally:
                     self.page.evaluate("() => { window.fetch = window._fetch; hideBanner('saved'); }")
 

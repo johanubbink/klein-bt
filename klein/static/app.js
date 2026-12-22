@@ -692,14 +692,14 @@ function unfoldAll() {
 
 // The UI tests and BrowserProbe (tests/harness/probes/) drive the page by
 // name, so those names go on window here, and only here. Variables are
-// accessors, so a read is current; a test can swap render, requestRender,
-// showTree or paintStatus, and app.js's own calls use the new one.
+// accessors, so a read is current; a test can swap render, requestRender
+// or paintStatus, and app.js's own calls use the new one.
 Object.assign(window, {
     KleinRenderers, KleinRecording, KleinCursor, KleinWindow, KleinView, KleinUI, KleinTree,
     KleinBlackboard, KleinLog, KleinBar, KleinTimeline, KleinTreemap, KleinRail, KleinSettings,
     KleinRecorder, KleinFormat, KleinFind, KleinSplits,
     kleinDebug, recordingStore, shownRecording, seek, frames, frameTrack: KleinFrames.track,
-    onGatewayMessage, strips,
+    onGatewayMessage, strips, showTree,
     selectNode: (uid) => selectNode(uid), clearSelection, fold, unfoldAll,
     banners: KleinBanners.banners, showBanner: KleinBanners.show, hideBanner: KleinBanners.hide,
     sidebarWidth: KleinSplits.sidebarWidth,
@@ -717,6 +717,5 @@ Object.defineProperties(window, {
     recordingSupport: { get: () => recordingSupport, set: (v) => { recordingSupport = v; } },
     render: { get: () => render, set: (f) => { render = f; } },
     requestRender: { get: () => requestRender, set: (f) => { requestRender = f; } },
-    showTree: { get: () => showTree, set: (f) => { showTree = f; } },
     paintStatus: { get: () => paintStatus, set: (f) => { paintStatus = f; } },
 });

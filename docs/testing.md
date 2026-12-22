@@ -113,7 +113,7 @@ Ground truth is always what the robot did, from the robot's side, as
 <!-- gen:targets -->
 - `terminate(proc, grace=3.0)`
 - `scratch_dir(owner, prefix)`: A temp directory removed when `owner` is garbage-collected (or at exit).
-- `repo_env()`: An environment whose `python -m klein.…` imports this checkout.
+- `repo_env(root=REPO_ROOT)`: An environment whose `python -m klein.…` imports this checkout (or `root`).
 - `spawn(argv, log_path, cwd=REPO_ROOT, env=None)`: Start a tracked subprocess with stdout+stderr going to `log_path`.
 - `free_port(pair=False)`: A TCP port free right now on 127.0.0.1 (and `port + 1` too, if `pair`).
 - `robot_request(port, request_type, payload=None, timeout=1.0)`: One Groot2 request straight to a publisher; returns the reply frames.
@@ -170,7 +170,7 @@ copy of each read, for tests that combine it with another in one JS task.
 <!-- gen:probes -->
 - `decode_message(direction, frames)`: One ZMTP message (all frames up to MORE=0) as a Groot2 record dict.
 - **`WireTap(upstream_port)`**: A transparent TCP proxy in front of a robot that logs every Groot2 message. Methods: `start`, `stop`, `messages`, `requests`, `request_sequence`, `transitions`, `wait_for`.
-- **`GatewayProbe(robot_port, debug=False, extra_args=(), poll_interval=None, static_dir=None, profiler=None, profile_path=None, asyncio_debug=False)`**: klein's gateway as a subprocess (`python -m klein.cli`) on a free port. Methods: `url`, `start`, `restart`, `stop`, `fetch`, `debug_state`, `require_debug_state`, `watch`.
+- **`GatewayProbe(robot_port, debug=False, extra_args=(), poll_interval=None, static_dir=None, profiler=None, profile_path=None, asyncio_debug=False, checkout=None)`**: klein's gateway as a subprocess (`python -m klein.cli`) on a free port. Methods: `url`, `start`, `restart`, `stop`, `fetch`, `debug_state`, `require_debug_state`, `watch`.
 - **`DashboardSocket(url)`**: A WebSocket to the gateway, collecting frames on a background thread. Methods: `of_type`, `wait_for`.
 - `label_to_state(label)`: A card cap's words as `{"status", "from"}`: "Running" is RUNNING, "was Success" is IDLE-from-SUCCESS.
 - `card_state(node)`: A card's state as painted (`nodes()`'s `status` and `from`), or, when its cap's words say otherwise, a status naming the disagreement, so no oracle can pass it.
@@ -311,6 +311,7 @@ suite; each one's docstring says what it does:
 
 ```bash
 python scripts/measure.py            # the dashboard's real-time budgets; or name one: trace, busy
+python scripts/perf.py live big      # where the time goes, live or played, in the page and the gateway
 python scripts/make_gifs.py          # assets/klein-demo.gif (needs ffmpeg)
 python scripts/shoot.py --out shots  # named states in Dim and Crisp, for a reviewer
 ```
@@ -319,6 +320,12 @@ The real-time budgets are measured, not tested: a loaded machine misses them,
 so in the suite they flaked. Run `measure.py` on a quiet machine after a
 change to the Log's scrolling or the Timeline's drawing; it exits 1 over a
 budget. Add a row to `shoot.py`'s `STATES` for the states a UI change brings.
+
+`perf.py` measures where the page's and the gateway's time goes, per
+scenario (`--help` lists them and what each prints). `--against REF` runs a
+`git archive` of REF too, alternating run by run, and `--profile DIR` adds
+Chrome's and py-spy's profiles. One run on a busy machine is noise: only a
+difference whose [min-max] ranges don't overlap means anything.
 
 **Profiling** (measurement, never an assertion). In the browser,
 `BrowserProbe.cpu_profile(path)` wraps any page actions in Chrome's sampling

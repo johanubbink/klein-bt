@@ -29,13 +29,13 @@ module's header: write its first clause to stand alone as the module's summary.
   literals, docs, size), `docs.py` (generated doc sections, checked
   references), `make_demo.py` (the "Try it" site), `vendor_d3.py` (writes
   `d3.klein.min.js`), and the opt-in
-  `measure.py`, `make_gifs.py` and `shoot.py`.
+  `measure.py`, `perf.py`, `make_gifs.py` and `shoot.py`.
 - `tests/` — stdlib unittest, one directory per tier: `unit/` (in-process),
   `smoke/` (one end-to-end run), `integration/` (real robots and gateways),
   `ui/` (Playwright + Chrome); `harness/` (robot targets, probes, oracles),
   `run.py` (parallel runner).
 - `.claude/` — the `implementer` and `reviewer` agents, the `/feature`,
-  `/mutation-test` and `/slim` skills, and hooks running ruff and
+  `/mutation-test`, `/slim` and `/perf` skills, and hooks running ruff and
   `scripts/docs.py` on every file Claude edits.
 
 ## Working on it
@@ -62,6 +62,11 @@ module's header: write its first clause to stand alone as the module's summary.
 - User-visible changes get a line under `## [Unreleased]` in `CHANGELOG.md`.
 - Dashboard feature modules don't import each other; `app.js` connects them
   through hooks.
+- Structures that rule out whole classes of bugs: state that is on or off
+  is derived in one place from all its inputs and recomputed when any
+  changes; a snapshot is read, never the live object; a liveness limit
+  (a transition drain before the publisher's 1,000 overflow) is measured
+  (`scripts/perf.py connect`), not assumed.
 
 ## Size
 

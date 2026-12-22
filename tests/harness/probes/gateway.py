@@ -13,7 +13,7 @@ import urllib.request
 
 from pathlib import Path
 
-from tests.harness.targets import PYTHON, Process, free_port, launch, repo_env, terminate
+from tests.harness.targets import PYTHON, REPO_ROOT, Process, free_port, launch, repo_env, terminate
 
 
 class GatewayProbe(Process):
@@ -34,7 +34,9 @@ class GatewayProbe(Process):
     ``profile_path`` (default: the work directory) when it stops; it must
     launch the process, since attaching to one is often refused (ptrace).
     ``asyncio_debug=True`` logs every callback that blocks the event loop
-    over 100 ms to ``log()``. Measurement only: none of this is for a test.
+    over 100 ms to ``log()``. ``checkout`` runs another checkout's gateway
+    (a directory holding its ``klein/``, as ``git archive`` writes one), to
+    compare two versions. Measurement only: none of this is for a test.
     """
 
     # ``poll_interval`` runs the same CLI with the gateway's status poll
@@ -45,8 +47,10 @@ class GatewayProbe(Process):
     name = "gateway"
 
     def __init__(self, robot_port, debug=False, extra_args=(), poll_interval=None,
-                 static_dir=None, profiler=None, profile_path=None, asyncio_debug=False):
+                 static_dir=None, profiler=None, profile_path=None, asyncio_debug=False,
+                 checkout=None):
         super().__init__()
+        self.checkout = Path(checkout or REPO_ROOT)
         if profiler not in (None, "py-spy", "memray"):
             raise ValueError(f"unknown profiler {profiler!r}")
         self.profiler = profiler
@@ -114,7 +118,9 @@ class GatewayProbe(Process):
         argv = lambda port: self._profiled(
             [PYTHON, *launcher, "--robot-host", "127.0.0.1", "--robot-port", str(self.robot_port),
              "--port", str(port), "--no-browser", *self.args])
-        env = dict(repo_env(), PYTHONASYNCIODEBUG="1") if self.asyncio_debug else None
+        env = repo_env(self.checkout)
+        if self.asyncio_debug:
+            env["PYTHONASYNCIODEBUG"] = "1"
 
         def ready(port, proc):
             # Served by this gateway, which says so once it listens: one that
@@ -131,7 +137,7 @@ class GatewayProbe(Process):
                 time.sleep(0.05)
             raise RuntimeError(f"gateway never served / on port {port}\n{self.log()[-2000:]}")
 
-        launch(self, argv, pick_port, env=env, ready=ready)
+        launch(self, argv, pick_port, cwd=self.checkout, env=env, ready=ready)
 
     def fetch(self, path, timeout=5.0):
         """``(status, headers, body_bytes)`` for a GET; HTTP errors are returned, not raised."""

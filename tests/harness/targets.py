@@ -70,11 +70,11 @@ def scratch_dir(owner, prefix):
     return path
 
 
-def repo_env():
-    """An environment whose ``python -m klein.…`` imports this checkout."""
+def repo_env(root=REPO_ROOT):
+    """An environment whose ``python -m klein.…`` imports this checkout (or ``root``)."""
     env = dict(os.environ)
-    env["PYTHONPATH"] = str(REPO_ROOT) + (os.pathsep + env["PYTHONPATH"]
-                                          if env.get("PYTHONPATH") else "")
+    env["PYTHONPATH"] = str(root) + (os.pathsep + env["PYTHONPATH"]
+                                     if env.get("PYTHONPATH") else "")
     env["PYTHONUNBUFFERED"] = "1"
     return env
 

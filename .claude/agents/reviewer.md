@@ -36,6 +36,10 @@ Read every changed hunk, with enough context to judge it. In order:
 1. **Correctness**: bugs, missed cases, races in the gateway's pollers,
    off-by-ones in the recording's segments and chunks, state the dashboard
    can get into but not out of.
+   Ask what the change assumes that nothing checks (an element nobody
+   measures, an input that never changes at runtime, two requests that
+   reach the same build), and whether it keeps CLAUDE.md's bug-ruling
+   structures: derived state, snapshots, measured liveness.
 2. **Docs drift**: `docs/` and `CLAUDE.md` still true, per the rules in
    `CLAUDE.md` (protocol mirrored in `docs/protocol.md`, CHANGELOG entry)?
    Generated sections (`<!-- gen:NAME -->`) come from their sources, so

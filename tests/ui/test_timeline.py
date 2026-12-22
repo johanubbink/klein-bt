@@ -60,7 +60,7 @@ from tests.harness.model import Model, children, fmt_abs, fmt_elapsed, names
 from tests.harness.probes.page import (BACK_TO_LIVE, GO_SHOWN, LONGER, MODE, NEXT_FRAME, SHORTER, SHOWN_TIME,
                                        SHOWN_TIME_TIP)
 from tests.harness.targets import ReplayTarget
-from tests.ui import CARD_LABELS, LAYOUTS, DashboardCase, links, mid, overview_t, overview_x, running_path
+from tests.ui import CARD_LABELS, LAYOUTS, DashboardCase, links, mid, overview_t, overview_x
 
 SHOTS = "timeline"
 FIXTURE = Path(__file__).resolve().parent.parent / "fixtures" / "t11_filelogger2.btlog"
@@ -374,7 +374,7 @@ class TimelineTest(DashboardCase):
 
     def test_the_tree_map_shares_selection_and_cursor(self):
         """The tree map: a dot per node in its status at the cursor (the
-        Model's), the running path lit (``running_path``), and the one
+        Model's), the running path lit (``runningPath``), and the one
         selection both ways with the rows, the Log and the inspector; a
         selected key's writers and readers outlined on the map and on the
         rows alike (``links``); a Log row hovered outlines its node on both;
@@ -390,7 +390,8 @@ class TimelineTest(DashboardCase):
         self.assertEqual(set(dots), set(table))
         self.assertEqual({u: (d["status"], d["from"]) for u, d in dots.items()},
                          {u: (st["status"], st["from"]) for u, st in state.items()})
-        edges, _stubs = running_path(self.layout, {str(u): st for u, st in state.items()}, ())
+        edges = set(b.page.evaluate("(s) => KleinView.runningPath(rootNodeSnapshot.data, s, []).edges",
+                                    {str(u): st for u, st in state.items()}))
         self.assertTrue(edges, "PickLock runs")
         self.assertEqual(set(m["lit"]), edges)
         # Every leaf is named, the one at the pane's edge too.

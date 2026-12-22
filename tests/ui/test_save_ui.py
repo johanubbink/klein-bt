@@ -10,9 +10,8 @@ stopped so the recording stops growing:
   blackboard (live and paused), the rail keeps Save's row blank, and the
   gateway's zip has no ``.bb.jsonl``;
 * a failed fetch (gateway gone, or an error status) shows "Save failed";
-* disabled while nothing is recorded, the tooltip saying so; the tooltip
-  counts tree runs, not segments. (Greyed out without a recording:
-  ``test_render``.)
+* disabled while nothing is recorded, the tooltip saying so. (Greyed out
+  without a recording: ``test_render``.)
 
 The saved zips go to a temporary folder. Skipped when Playwright is missing.
 """
@@ -167,11 +166,10 @@ class SaveOneTreeTest(_SaveCase):
         self.assertEqual(sorted(self.entries), [f"{stem}.bb.jsonl", f"{stem}.btlog"])
 
 class SaveEmptyTest(_SaveCase):
-    def test_disabled_while_nothing_is_recorded_and_the_tooltip_counts_runs(self):
+    def test_disabled_while_nothing_is_recorded(self):
         """No robot: greyed out, "Nothing recorded yet", and the canvas says
-        which robot it waits for. Then a hand-made mirror: segments of one
-        layout (a restart or an outage) are one run, as Recording.runs(): A,
-        A (restart), B, A is 3 runs in 4 segments."""
+        which robot it waits for. (The tooltip's run count: saveTitle in the
+        words vectors.)"""
         port = free_port()
         gw = GatewayProbe(port).start()                 # no robot there
         self.addCleanup(gw.stop)
@@ -180,15 +178,6 @@ class SaveEmptyTest(_SaveCase):
         self.assertEqual(self.page.evaluate(_SAVE), {
             "shown": True, "disabled": True, "recorder": "offline",
             "title": "Nothing recorded yet"})
-        title = self.page.evaluate("""() => {
-          const a = {root_tree_id: 'A'}, b = {root_tree_id: 'B'};
-          const seg = (layout) => ({layout, layoutId: layout.root_tree_id, startSeq: 0, headSeq: 5,
-                                   bb: {tStart: null}});
-          KleinRecorder.show({segments: [seg(a), seg(a), seg(b), seg(a)], head: 9e6,
-                              tMin: 1e6, bytes: [1, 1], capped: []}, "on", true);
-          return document.getElementById('rec-save').title; }""")
-        self.assertEqual(title, "Save recording · 0:08 · 3 tree runs · <1 kB")
-
 
     def test_a_file_opened_without_its_sidecar_has_no_blackboard(self):
         """The panel says so, live and paused, and Save leaves the sidecar out."""

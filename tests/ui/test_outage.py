@@ -16,7 +16,7 @@ from tests.harness.oracles import state_matches
 from tests.harness.probes.gateway import GatewayProbe
 from tests.harness.probes.page import MODE
 from tests.harness.targets import MockTarget
-from tests.ui import FOLD_MARKERS, RUNNING_PATH, RenderCase, running_path
+from tests.ui import FOLD_MARKERS, RUNNING_PATH, RenderCase
 
 SHOTS = "render"                    # screenshot group (KLEIN_SHOTS=1)
 
@@ -60,10 +60,11 @@ class OutageTest(RenderCase):
 
     # -- tick, outage ---------------------------------------------------- #
     def assert_running_path(self, what):
-        """The lit edges and stubs are the running path (``running_path``) of
-        the state, layout and folds painted, read in one task."""
+        """The lit edges and stubs are the running path (``runningPath``, its
+        rule pinned by the canvas vectors) of the state, layout and folds
+        painted, read in one task."""
         got = self.browser.page.evaluate(RUNNING_PATH)
-        edges, stubs = running_path(got["layout"], got["displayed"], set(got["folded"]))
+        edges, stubs = set(got["path"]["edges"]), set(got["path"]["stubs"])
         self.assertEqual((set(got["edges"]), set(got["stubs"])), (edges, stubs), what)
         return edges, stubs
 

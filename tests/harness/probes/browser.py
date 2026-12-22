@@ -254,6 +254,20 @@ class BrowserProbe:
         self.page.clock.resume()
         self.held = False
 
+    def run_until(self, js, ms=30_000, step=100):
+        """Run the page's clock (``clock=True``) on ``step`` ms at a time, as
+        fast as the page keeps up, until ``js`` holds (within ``ms`` of page
+        time); then let it run again."""
+        self.hold()
+        try:
+            for _ in range(ms // step):
+                if self.page.evaluate(js):
+                    return
+                self.advance(step)
+            raise AssertionError(f"not within {ms} ms: {js}")
+        finally:
+            self.resume()
+
     def go_live(self):
         """Back to live (what "Go live" and Esc do), unless already live."""
         self.page.evaluate("() => { if (clock.mode !== 'live') KleinBar.goLive(); }")

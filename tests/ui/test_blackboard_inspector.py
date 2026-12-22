@@ -7,12 +7,13 @@ marks are the Model's fresh keys: ``test_log``'s ``assert_at``). Hovering a
 key row or a card links exactly what the layout's bindings name, a folded
 subtree standing for what it hides; a selected key stays outlined, and the
 inspector shows it, with a node's or a key's activity and facts at the cursor.
-Checked in a real browser (Playwright) against the mock; skipped when
-Playwright is missing.
+Checked in a real browser (Playwright) on a played session of the mock, the
+page's clock run on to the moments a test needs; skipped when Playwright is
+missing.
 """
-import time
 import unittest
 
+from klein import mock_robot
 from tests.harness.model import BB_STREAMING, Model
 from tests.harness.probes.browser import SHOTS as SHOTS_ON
 from tests.harness.probes.gateway import GatewayProbe
@@ -106,7 +107,11 @@ def _ports(node, summaries):
 
 class BlackboardAndInspectorTest(RenderCase):
     """The Blackboard panel's change marks, the hover links between keys and
-    cards, and what the inspector says of a node or a key."""
+    cards, and what the inspector says of a node or a key. On a played
+    session (the Model, its whole recording), but for the custom mocks."""
+
+    REPLAY = {"seconds": 120, "warm": 7.6, "tree": mock_robot.CROSSDOOR}
+    CLOCK = True
 
     # -- blackboard change marks ---------------------------------------- #
     def _watch_marks(self, b, gw, seconds):
@@ -116,18 +121,20 @@ class BlackboardAndInspectorTest(RenderCase):
         a stretch of its changes can all be streaming):
         ``({key: [(ms, text, classes, background, seg, tChange, frames' tLast)]}, Model)``."""
         b.page.evaluate(WATCH_MARKS)
-        deadline = time.monotonic() + seconds + 20
-        while time.monotonic() < deadline:
-            b.page.wait_for_timeout(250)
+        model = Model(gw.recording.debug_dump())
+        self.addCleanup(b.resume)
+        b.hold()
+        for _ in range(int(seconds + 20) * 4):      # on the page's clock, held
+            b.advance(250)
             log = b.page.evaluate("() => window.__bbMarks")
             if not log or log[-1][0] - log[0][0] < seconds * 1000:
                 continue
-            model = Model(gw.require_debug_state())
             rows = {}
             for ms, key, *rest in log:
                 rows.setdefault(key, []).append((ms, *rest))
             if any(recent < BB_STREAMING for *_x, recent in self._phase_changes(rows, model)):
                 break
+        b.resume()
         return rows, model
 
     @staticmethod
@@ -214,10 +221,9 @@ class BlackboardAndInspectorTest(RenderCase):
                           " if (!g.body.hidden) g.toggle.click();"
                           " window.__closedAt = Object.fromEntries(Object.entries(g.rows)"
                           ".map(([k, r]) => [k, r.tChange])); }")
-            page.wait_for_function(
+            b.run_until(
                 "Object.entries(bbGroupEls.MainTree.rows).some(([k, r]) =>"
-                " r.tChange !== window.__closedAt[k] && r.row.dataset.mark !== 'streaming')",
-                timeout=20000)
+                " r.tChange !== window.__closedAt[k] && r.row.dataset.mark !== 'streaming')")
             fading = page.evaluate("() => { const g = bbGroupEls.MainTree;"
                                    " const fading = () => [...g.body.querySelectorAll('[data-fresh]')]"
                                    ".map(r => r.firstChild.textContent);"
@@ -268,7 +274,7 @@ class BlackboardAndInspectorTest(RenderCase):
         try:
             seg, t = b.page.evaluate("() => { const p = KleinCursor.cursorPos(clock,"
                                      " performance.now(), shownRecording()); return [p.seg, p.t]; }")
-            summaries = b.value_summaries(Model(gw.require_debug_state()).bb_at(seg, t) or {})
+            summaries = b.value_summaries(Model(gw.recording.debug_dump()).bb_at(seg, t) or {})
             resolved = 0
             for node in _nodes(layout):
                 if not node.get("ports"):
@@ -301,7 +307,7 @@ class BlackboardAndInspectorTest(RenderCase):
         (solid, dashed) while it is selected. [ and ] step to its changes
         in the Model; a writer's click selects that node; Esc clears a
         key."""
-        model = Model(gw.require_debug_state())
+        model = Model(gw.recording.debug_dump())
         roles = links(layout)[0]
         summaries = b.value_summaries(model.bb_at(seg, t) or {})
         panel = b.blackboard()
@@ -393,12 +399,12 @@ class BlackboardAndInspectorTest(RenderCase):
             b.select(11)
             self.assertTrue(b.inspector_steps_kept(), "‹ › kept while the strip repainted")
             # A whole lap: the Sequence (1) has finished and gone idle.
-            b.page.wait_for_function("kleinDebug().stateAtHead['1']?.from", timeout=30000)
+            b.run_until("kleinDebug().stateAtHead['1']?.from")
             b.page.mouse.move(5, 5)
             b.key(" ")
             b.page.wait_for_function("clock.mode === 'paused'")
             try:
-                model = Model(gw.require_debug_state())
+                model = Model(gw.recording.debug_dump())
                 layout = b.page.evaluate("() => rootNodeSnapshot.data")
                 self._node_activity(b, model, layout)
                 self._key_activity(b, model)

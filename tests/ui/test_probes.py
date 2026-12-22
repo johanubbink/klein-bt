@@ -3,27 +3,26 @@ without Playwright or a browser."""
 import asyncio
 import unittest
 
+from klein import mock_robot
 from tests.harness.oracles import state_matches
 from tests.harness.probes.browser import BrowserProbe
-from tests.harness.probes.gateway import GatewayProbe
-from tests.harness.targets import MockTarget
+from tests.harness.targets import ReplaySite
 from tests.ui import DashboardCase
 
 
 class BrowserProbeTest(DashboardCase):
-    """One browser; each test brings its own robot and gateway."""
+    """One browser; each test brings its own played session."""
 
     ROBOT = GATEWAY = OPEN = None
     # Wide enough that the camera's fixed 0.8 scale shows the whole CrossDoor
     # tree beside the sidebar (at 1400 px SmashDoor runs off the right edge).
     VIEWPORT = (1680, 1000)
 
-    def _open(self, gateway):
+    def _open(self, site):
         b = self.browser
-        b.base_url = gateway.url
+        b.base_url = site.url
         b.open(wait_nodes=13, unfold=True)
         b.wait_connected()
-        b.wait_for_status_frames(3)
         return b
 
     def test_snapshot_reads_the_card_text_so_tampering_is_caught(self):
@@ -47,8 +46,8 @@ class BrowserProbeTest(DashboardCase):
             "words": card + "c.setAttribute('aria-label', c.getAttribute('aria-label') === 'Failure'"
                             " ? 'Success' : 'Failure')",
         }
-        with MockTarget() as robot, GatewayProbe(robot.port) as gw:
-            b = self._open(gw)
+        with ReplaySite(seconds=60, warm=5, tree=mock_robot.CROSSDOOR) as site:
+            b = self._open(site)
             for what, js in tampers.items():
                 with self.subTest(what):
                     tampered = b.snapshot(js)
@@ -66,15 +65,15 @@ class BrowserProbeTest(DashboardCase):
         class's ``asyncio.run`` starts."""
         self.addCleanup(self.browser.start)         # the class's page went with the browser
         stored = "() => localStorage.getItem('klein.probe-test')"
-        with GatewayProbe(1) as gw:                 # the page alone: no robot needed
-            first = BrowserProbe(gw.url).start().open(wait_nodes=0)
+        with ReplaySite(frames=[]) as site:         # the page alone
+            first = BrowserProbe(site.url).start().open(wait_nodes=0)
             self.addCleanup(first.stop)
             first.page.evaluate("() => localStorage.setItem('klein.probe-test', 'kept')")
-            second = BrowserProbe(gw.url).start().open(wait_nodes=0)
+            second = BrowserProbe(site.url).start().open(wait_nodes=0)
             self.addCleanup(second.stop)
             self.assertEqual((first.page.evaluate(stored), second.page.evaluate(stored)), ("kept", None))
             second.browser.close()
-            third = BrowserProbe(gw.url).start().open(wait_nodes=0)
+            third = BrowserProbe(site.url).start().open(wait_nodes=0)
             self.addCleanup(third.stop)
             self.assertIsNone(third.page.evaluate(stored))
             third.stop()                            # the class's page died with the browser

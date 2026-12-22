@@ -7,6 +7,7 @@ same-tree resume after an outage and eviction of the oldest records
 (``--record-buffer``), then freezes the robot (SIGSTOP) so browser and
 gateway hold exactly the same records:
 
+* a page opened then, from the backfill alone, holds the live page's recording;
 * the overview's strip and scrollbar mark the Model's gaps and tree-run
   starts; a click on either shows the Model's state there, in the Tree view
   too, and
@@ -285,6 +286,23 @@ class LogTest(LogView, DashboardCase):
         fresh = self.model.bb_fresh(seg, t)
         self.assertEqual({tuple(m) for m in v["marked"]}, fresh, key)
         return v
+
+    def test_a_page_opened_now_holds_what_the_live_page_holds(self):
+        """A page opened on the frozen gateway, from its backfill alone
+        (evicted, swapped, resumed after an outage), holds the same
+        recording as the page that streamed it live, and the gateway's."""
+        live = self.browser.klein_debug()
+        page = self.browser.browser.new_page(viewport={"width": WIDTH, "height": HEIGHT})
+        try:
+            page.goto(self.gw.url)
+            page.wait_for_function("window.kleinDebug && kleinDebug().backfillDone", timeout=10000)
+            opened = page.evaluate("kleinDebug()")
+        finally:
+            page.close()
+        keep = ("segments", "gaps", "head", "tMin", "tOrigin", "stateAtHead")
+        self.assertEqual({k: opened[k] for k in keep}, {k: live[k] for k in keep})
+        self.assertEqual([[s["id"], s["startSeq"], s["headSeq"]] for s in opened["segments"]],
+                         [[s["id"], s["start_seq"], s["head_seq"]] for s in self.state["segments"]])
 
     def test_the_overview_marks_the_kept_recording(self):
         """In the Tree view, the robot frozen (offline): the bar's strip

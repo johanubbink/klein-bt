@@ -68,11 +68,6 @@ def build(xml, first_timestamp_us, records, version=VERSION):
     return bytes(out)
 
 
-def record_offset(log, index):
-    """Byte offset of record ``index`` in the file ``log`` was parsed from."""
-    return len(MAGIC) + 1 + 4 + len(log.xml.encode("utf-8")) + 8 + index * RECORD_SIZE
-
-
 def absolute(log):
     """The records as ``(absolute_us, uid, status)``."""
     return [(log.first_timestamp_us + ts, uid, st) for ts, uid, st in log.records]

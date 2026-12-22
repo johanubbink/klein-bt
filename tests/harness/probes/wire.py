@@ -29,10 +29,6 @@ def decode_message(direction, frames):
     kind = rec["type"]
     if direction == "req":
         rec["arg"] = body[:200].decode("utf-8", "replace")
-    elif kind == "t":
-        rec["transitions"] = [
-            (int.from_bytes(body[o:o + 6], "little"), *struct.unpack_from("<HB", body, o + 6))
-            for o in range(0, len(body), 9)]
     elif kind == "S":
         rec["status"] = dict(struct.iter_unpack("<HB", body))
     elif kind == "r":
@@ -200,10 +196,6 @@ class WireTap:
         """The request letters in order, e.g. ``"TSSBSS"``; ``ignore`` drops
         letters (``"B"`` hides the 2 Hz blackboard poll)."""
         return "".join(m["type"] for m in self.requests() if m["type"] not in ignore)
-
-    def transitions(self):
-        """Every transition in every answered ``t``, as ``(offset_us, uid, status)``."""
-        return [tr for m in self.requests("t") for tr in m.get("reply", {}).get("transitions", [])]
 
     def wait_for(self, predicate, timeout=10.0, interval=0.05):
         """Poll ``predicate(tap)`` until true; returns it, or False on timeout."""

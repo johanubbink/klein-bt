@@ -17,7 +17,7 @@ from klein import layout, mock_robot
 from klein.groot2_protocol import parse_blackboard
 from tests.harness import btlog_ref
 from tests.harness.model import Model
-from tests.harness.oracles import request_sequence_matches, state_matches, transitions_match
+from tests.harness.oracles import state_matches, transitions_match
 from tests.harness.probes.browser import ARTIFACTS_DIR, SHOTS
 from tests.harness.probes.gateway import GatewayProbe
 from tests.harness.probes.wire import WireTap
@@ -183,10 +183,8 @@ class MockRecordingTest(SavedRunChecks, unittest.TestCase):
 
         self.assertNotIn("poller error", gw.log())
         # The wire: arm on every handshake, then S t pairs; never `r stop`.
-        startup = request_sequence_matches(seq[:40], r"TrS(St)+S?t?")
-        self.assertTrue(startup, startup.detail)
-        whole = request_sequence_matches(seq, r"(TrS(St)+S*)+(t)?")
-        self.assertTrue(whole, whole.detail)
+        self.assertRegex(seq[:40], r"\ATrS(St)+S?t?\Z")
+        self.assertRegex(seq, r"\A(TrS(St)+S*)+(t)?\Z")
         self.assertEqual({r["arg"] for r in tap.requests("r")}, {"start"})
 
         # Segments and runs: crossdoor, patrol, crossdoor + the restart's resume.
@@ -333,8 +331,7 @@ class T11RecordingTest(SavedRunChecks, unittest.TestCase):
         self.assertGreater(records[-1][0] - records[0][0], 3_000_000, records[:3])
         result = transitions_match(records, truth, from_time=segment["t_begin"])
         self.assertTrue(result, result.detail)
-        wire = request_sequence_matches(seq, r"TrS(St)+S?")
-        self.assertTrue(wire, wire.detail)
+        self.assertRegex(seq, r"\ATrS(St)+S?\Z")
 
         # Saved: one run, the robot's FULLTREE XML, replaying to what was recorded.
         self.assertEqual(len(downloads), 1)

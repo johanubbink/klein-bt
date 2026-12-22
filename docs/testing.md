@@ -169,7 +169,7 @@ copy of each read, for tests that combine it with another in one JS task.
 
 <!-- gen:probes -->
 - `decode_message(direction, frames)`: One ZMTP message (all frames up to MORE=0) as a Groot2 record dict.
-- **`WireTap(upstream_port)`**: A transparent TCP proxy in front of a robot that logs every Groot2 message. Methods: `start`, `stop`, `messages`, `requests`, `request_sequence`, `transitions`, `wait_for`.
+- **`WireTap(upstream_port)`**: A transparent TCP proxy in front of a robot that logs every Groot2 message. Methods: `start`, `stop`, `messages`, `requests`, `request_sequence`, `wait_for`.
 - **`GatewayProbe(robot_port, debug=False, extra_args=(), poll_interval=None, static_dir=None, profiler=None, profile_path=None, asyncio_debug=False, checkout=None)`**: klein's gateway as a subprocess (`python -m klein.cli`) on a free port. Methods: `url`, `start`, `restart`, `stop`, `fetch`, `debug_state`, `require_debug_state`, `watch`.
 - **`DashboardSocket(url)`**: A WebSocket to the gateway, collecting frames on a background thread. Methods: `of_type`, `wait_for`.
 - `label_to_state(label)`: A card cap's words as `{"status", "from"}`: "Running" is RUNNING, "was Success" is IDLE-from-SUCCESS.
@@ -273,8 +273,6 @@ that uses it pass silently.
 - `transitions_match(klein_records, truth_records, max_offset_us=50, from_time=None)`: klein's recorded transitions equal the target's ground truth.
 - `state_matches(observed, reference, allow_was_vs_idle=True)`: Node-by-node equality of two `{uid: {"status", "from"}}` states.
 - `state_in_frames(observed, frames)`: `observed` equals (strictly, as `state_matches` without the was-vs-IDLE allowance) at least one of `frames`: status snapshots around the moment it was read, e.g.
-- `btlog_equivalent(a_bytes, b_bytes)`: Two `.btlog` files describe the same run.
-- `request_sequence_matches(seq, pattern)`: The whole request sequence, e.g.
 <!-- /gen:oracles -->
 
 `btlog_ref.py` is an independent `.btlog` reader/writer/replayer written from

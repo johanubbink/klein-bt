@@ -7,7 +7,7 @@ klein's tests are stdlib `unittest`, in one directory per tier:
 | `tests/unit/` | in-process: the protocol, gateway logic (a stubbed robot), the recording model, `.btlog` files, streaming, the mock (each request through `handle`), the harness's own oracles, the demo site `scripts/make_demo.py` writes (two builds the same bytes, every file its page loads), and the dashboard's JS models under gjs | pyzmq; gjs for the JS models | CI, ~3 s |
 | `tests/smoke/` | one end-to-end run: the mock and `klein-bt` as processes, from the page and live frames to a downloaded `.btlog` | — | CI, ~2 s |
 | `tests/integration/` | real processes against ground truth: what the gateway records from the mock and from BT.CPP's real `t11` | g++ and a BehaviorTree.CPP build for t11 | locally |
-| `tests/ui/` | the dashboard in a real browser: cards, the rail and its views, settings, the sidebar and the Timeline view's splitters, camera, Log, Timeline, eviction, Save, opening a file, and the demo site played from a static server under a sub-path | Playwright + Chrome (or Playwright's Chromium) | locally |
+| `tests/ui/` | the dashboard in a real browser: cards, the rail and its views, settings, the sidebar and the Timeline view's splitters, camera, Log, Timeline, eviction, Save, opening a file, and the demo site played from a static server under a sub-path | Playwright + Chrome (or Playwright's Chromium) | locally; the demo's in CI |
 
 ```bash
 pip install -e '.[dev]'                         # adds playwright (drives installed Chrome)
@@ -22,8 +22,9 @@ KLEIN_COLOR_SCHEME=light python tests/run.py tests/ui   # the browser in a light
 ```
 
 CI runs the unit and smoke tiers on every supported Python, with gjs on one of
-them. Run the integration and UI tiers before you push a change to the
-gateway, the recording or the dashboard.
+them, and `tests.ui.test_demo` in Playwright's Chromium. Run the integration
+and UI tiers before you push a change to the gateway, the recording or the
+dashboard.
 
 `tests/run.py` (stdlib only) runs each test class in its own worker process,
 `-j N` at once, longest first by the last run's times (`tests/.durations`).
@@ -127,6 +128,7 @@ Ground truth is always what the robot did, from the robot's side, as
 - `find_btcpp()`: The BehaviorTree.CPP checkout: `$KLEIN_BTCPP_DIR`, or a `BehaviorTree.CPP` directory next to this repo or any parent of it.
 - `build_t11()`: Compile (or reuse) the port-argument t11; returns its path or raises SkipTest.
 - **`T11Target()`**: The real BehaviorTree.CPP `t11_groot_howto` (CrossDoor, looping forever). Methods: `start`, `btlog_bytes`, `ground_truth`.
+- **`ReplaySite(seconds=0.0, warm=10.0, keep_us=600000000, path='', frames=None, **scenario)`**: No robot and no klein: the dashboard as a static site, served from a thread under `path`, playing a session of the mock captured in this process (`scripts/make_demo.py`'s `capture`: `seconds` after `warm`, the `scenario` as it takes it), or the `frames` given, all at once. Methods: `start`, `stop`.
 <!-- /gen:targets -->
 
 The live mock only advances on STATUS requests, so it makes no transitions
@@ -175,13 +177,14 @@ copy of each read, for tests that combine it with another in one JS task.
 - `label_to_state(label)`: A card cap's words as `{"status", "from"}`: "Running" is RUNNING, "was Success" is IDLE-from-SUCCESS.
 - `card_state(node)`: A card's state as painted (`nodes()`'s `status` and `from`), or, when its cap's words say otherwise, a status naming the disagreement, so no oracle can pass it.
 - **`CpuProfile`**: `BrowserProbe.cpu_profile`'s result: `profile` (CDP's format) and `summary()`, self time per function, the heaviest first. Methods: `summary`.
-- **`BrowserProbe(base_url, viewport=(1400, 900), layout=LAYOUT)`**: The dashboard in a real headless browser, via Playwright's sync API. Methods: `start`, `new_page`, `close`, `open`, `unfold_all`, `next_frame`, `go_live`, `pause`, `feed`, `page_errors`, `wait_for_nodes`, `wait_connected`, `wait_for_status_frames`, `nodes`, `pills`, `click_pill`, `menu`, `click_menu`, `keeps_browser_menu`, `focusbar`, `click_strip`, `pulsed_cards`, `state`, `snapshot`, `status_frames`, `value_summaries`, `selection`, `select`, `clear_selection`, `inspector`, `blackboard`, `board_row`, `click_log_row`, `click_log_row_of`, `click_log_row_in_view`, `board_row_in_view`, `toggle_board`, `click_key`, `timeline_rows`, `short_timeline`, `timeline_row_box`, `scroll_timeline`, `timeline_on_top`, `timeline_shapes`, `timeline_row`, `click_row`, `rows_in_view`, `hover_log_row`, `treemap`, `click_map`, `hover_map`, `on_canvas_background`, `card_box`, `camera`, `klein_debug`, `card`, `click`, `click_card`, `click_inspector_path`, `click_inspector_link`, `click_inspector_key`, `click_inspector_open`, `click_inspector_strip`, `click_inspector_step`, `inspector_steps_kept`, `wheel`, `drag`, `key`, `key_acted`, `focus_control`, `click_control`, `waiting_line`, `search`, `find`, `click_find_result`, `card_search`, `shown_view`, `view`, `toggle_panel`, `panel_size`, `tree_layout`, `popover`, `toggle_popover`, `popover_boxes`, `bar`, `flag`, `scrollbar`, `zoom_buttons`, `click_zoom`, `wait_live_title_change`, `type_span`, `recorder`, `overview`, `strip_box`, `hover_strip`, `strip_tip`, `strips_bare`, `banners`, `click_banner_action`, `click_rail_icon`, `rail_icon`, `setting`, `set_setting`, `set_layout`, `focus_released`, `settle`, `wait_settled`, `cpu_profile`, `heap_used`, `screenshot`.
+- **`BrowserProbe(base_url, viewport=(1400, 900), layout=LAYOUT, clock=False)`**: The dashboard in a real headless browser, via Playwright's sync API. Methods: `start`, `new_page`, `close`, `open`, `unfold_all`, `next_frame`, `hold`, `advance`, `resume`, `run_until`, `go_live`, `pause`, `feed`, `page_errors`, `wait_for_nodes`, `wait_connected`, `wait_for_status_frames`, `nodes`, `pills`, `click_pill`, `menu`, `click_menu`, `keeps_browser_menu`, `focusbar`, `click_strip`, `pulsed_cards`, `state`, `snapshot`, `status_frames`, `value_summaries`, `selection`, `select`, `clear_selection`, `inspector`, `blackboard`, `board_row`, `click_log_row`, `click_log_row_of`, `click_log_row_in_view`, `board_row_in_view`, `toggle_board`, `click_key`, `timeline_rows`, `short_timeline`, `timeline_row_box`, `scroll_timeline`, `timeline_on_top`, `timeline_shapes`, `timeline_row`, `click_row`, `rows_in_view`, `hover_log_row`, `treemap`, `click_map`, `hover_map`, `on_canvas_background`, `card_box`, `camera`, `klein_debug`, `card`, `click`, `click_card`, `click_inspector_path`, `click_inspector_link`, `click_inspector_key`, `click_inspector_open`, `click_inspector_strip`, `click_inspector_step`, `inspector_steps_kept`, `wheel`, `drag`, `key`, `key_acted`, `focus_control`, `click_control`, `waiting_line`, `search`, `find`, `click_find_result`, `card_search`, `shown_view`, `view`, `toggle_panel`, `panel_size`, `tree_layout`, `popover`, `toggle_popover`, `popover_boxes`, `bar`, `flag`, `scrollbar`, `zoom_buttons`, `click_zoom`, `wait_live_title_change`, `type_span`, `recorder`, `overview`, `strip_box`, `hover_strip`, `strip_tip`, `strips_bare`, `banners`, `click_banner_action`, `click_rail_icon`, `rail_icon`, `setting`, `set_setting`, `set_layout`, `focus_released`, `settle`, `wait_settled`, `cpu_profile`, `heap_used`, `screenshot`.
 <!-- /gen:probes -->
 
 `tests/ui/__init__.py`'s **`DashboardCase`** is the UI tests' base: class
-options `ROBOT`, `GATEWAY`, `VIEWPORT` and `OPEN`, started in `setUpClass` with
-class cleanups, so a failing set-up leaks no process; every test fails on an
-uncaught page error. Its helpers (hover links, card labels, folds, the
+options `ROBOT` and `GATEWAY`, or `REPLAY` (a mock session captured in-process,
+played by a static site: `ReplaySite`), `CLOCK` (Playwright's fake clock),
+`VIEWPORT` and `OPEN`, started in `setUpClass` with class cleanups, so a
+failing set-up leaks no process; every test fails on an uncaught page error. Its helpers (hover links, card labels, folds, the
 running path) check the page against independent readings of the layout and
 docs/ui-rules.md.
 
@@ -241,10 +244,15 @@ and later changes don't break them for nothing:
    no screenshot comparisons; `KLEIN_SHOTS` is for human eyes.
 6. **Every new test fails without the change**; the reviewer checks it by
    mutation.
+7. **Run the page's clock, don't wait on it:** a test that needs a recording
+   plays one (`REPLAY`, `CLOCK`) and steps time (`advance`, `run_until`);
+   sleeps and deadlines are for the live connection (connecting, outages,
+   Save), which keeps the real clock. A held clock paints nothing until
+   advanced, so "nothing changed" means something only across an `advance`.
 
 ### The debug dump — `model.py`
 
-`Model(dump)` reads a gateway's `GET /debug/state` independently: each
+`Model(dump)` reads a recording's debug dump (`GET /debug/state`) independently: each
 segment's records, `state_at_seq`, `seq_at(t)`, the cards' `labels`,
 `bb_at(seg, t)`, a node's `intervals` and `changes` (where `[` and `]` stop), the tree `runs`, the transitions in
 a span (`count_in`), and (given each segment's layout) the Log's `rows`

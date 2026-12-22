@@ -37,7 +37,7 @@ from klein import mock_robot                                        # noqa: E402
 from klein.gateway import BLACKBOARD_POLL_INTERVAL, POLL_INTERVAL, KleinGateway  # noqa: E402
 from klein.groot2_protocol import HEADER_FORMAT, PROTOCOL_ID, decode_tree_uuid  # noqa: E402
 from klein.recording import Recording                               # noqa: E402
-from klein.robot_link import Reply                                  # noqa: E402
+from klein.robot_link import Reply, RobotTimeout                     # noqa: E402
 from klein.routes import STATIC_DIR                                 # noqa: E402
 from klein.streaming import encode_stream                           # noqa: E402
 
@@ -48,7 +48,7 @@ STREAM_META = '<meta name="klein-stream" content="">'
 # live box's tooltip, and the tab's title.
 DEMO_DETAIL = "Demo"
 TITLE = "<title>klein — BT viewer</title>"
-ROBOT_EPOCH = 1_767_261_600         # the robot's wall clock at the start: 2026-01-01 10:00 UTC
+ROBOT_EPOCH = 1_767_261_600         # the robot's wall clock when the clock reads 0: 2026-01-01 10:00 UTC
 REQUEST_TIME = 0.001                # a request's round trip on the made-up clock, s
 
 
@@ -66,12 +66,15 @@ class _MockLink:
     """The mock robot as the gateway's link: each request answered by
     ``mock_robot.handle``, its round trip ``REQUEST_TIME`` on ``clock`` (the
     robot reads its clock half way, so what it records in answering one poll
-    is before the time klein has the answer)."""
+    is before the time klein has the answer). During ``outages`` (``[(from,
+    to)]`` s on ``clock``) every request times out."""
 
-    def __init__(self, publisher, clock):
-        self._publisher, self._clock = publisher, clock
+    def __init__(self, publisher, clock, outages=()):
+        self._publisher, self._clock, self._outages = publisher, clock, outages
 
     async def request(self, kind, payload=None):
+        if any(start <= self._clock.t < end for start, end in self._outages):
+            raise RobotTimeout("an outage")
         header = struct.pack(HEADER_FORMAT, PROTOCOL_ID, kind, 1)
         self._clock.t += REQUEST_TIME / 2
         frames = mock_robot.handle(self._publisher,
@@ -99,7 +102,18 @@ class _Dashboard:
         raise StopAsyncIteration
 
 
-async def _capture(seconds, warm):
+def _publisher(clock, tree, switch_every, replay):
+    """The mock robot on ``clock``, started: ``tree`` swapped every
+    ``switch_every`` polls, or a ``.btlog``'s bytes to ``replay``."""
+    robot = {"say": lambda _text: None, "clock": clock, "wall_clock": lambda: ROBOT_EPOCH + clock.t}
+    publisher = (mock_robot.ScriptedPublisher(tree, switch_every, **robot) if replay is None
+                 else mock_robot.ReplayPublisher(replay, **robot))
+    publisher.start()
+    return publisher
+
+
+async def _capture(seconds, warm, tree=mock_robot.BARISTA, switch_every=0, replay=None,
+                   recording=None, outages=()):
     clock = _Clock()
     frames = []                     # [(seconds since the dashboard connected, frame)]
     connected = None
@@ -113,12 +127,10 @@ async def _capture(seconds, warm):
                 frame = json.dumps({**message, "detail": DEMO_DETAIL, "endpoint": "demo"})
         frames.append((clock.t - connected, frame))
 
-    publisher = mock_robot.ScriptedPublisher(
-        mock_robot.BARISTA, say=lambda _text: None, clock=clock,
-        wall_clock=lambda: ROBOT_EPOCH)
-    publisher.start()
-    gateway = KleinGateway("127.0.0.1", 1667, 8080, recording=Recording(),
-                           link=_MockLink(publisher, clock), clock=clock,
+    publisher = _publisher(clock, tree, switch_every, replay)
+    gateway = KleinGateway("127.0.0.1", 1667, 8080,
+                           recording=Recording() if recording is None else recording,
+                           link=_MockLink(publisher, clock, outages), clock=clock,
                            broadcast=lambda _clients, frame: keep(frame))
     gateway.streamer.session = "demo"       # random otherwise
 
@@ -145,18 +157,30 @@ async def _capture(seconds, warm):
     return frames
 
 
-def capture(seconds, warm):
+def capture(seconds, warm, **scenario):
     """What a dashboard is sent from the moment it connects to a gateway
     that has watched the barista mock for ``warm`` seconds, over the
     ``seconds`` after, without the ``status`` frames: ``[(seconds since it
-    connected, frame)]``."""
-    with contextlib.redirect_stdout(io.StringIO()):     # the gateway's console lines
-        return asyncio.run(_capture(seconds, warm))
+    connected, frame)]``. The ``scenario`` (the UI tests' sessions): another
+    ``tree``, swapped every ``switch_every`` polls, or a ``.btlog``'s bytes
+    to ``replay`` (as ``mock_robot --replay``); the gateway's
+    ``recording`` (a ``Recording``, kept by the caller); and ``outages``,
+    ``[(from, to)]`` s where the robot answers nothing."""
+    with contextlib.redirect_stdout(io.StringIO()), \
+            contextlib.redirect_stderr(io.StringIO()):      # the gateway's console lines
+        return asyncio.run(_capture(seconds, warm, **scenario))
 
 
-def build(out, seconds, warm):
+def build(out, seconds, warm, **scenario):
     """Write the demo site to the directory ``out`` (made, or its files
-    replaced). Returns the stream's size in bytes."""
+    replaced), of the barista or another ``scenario`` (``capture``).
+    Returns the stream's size in bytes."""
+    return write_site(out, capture(seconds, warm, **scenario))
+
+
+def write_site(out, frames):
+    """Write the dashboard to the directory ``out``, playing ``frames``
+    (``[(s, frame)]``, ``capture``'s). Returns the stream's size in bytes."""
     out = Path(out)
     shutil.copytree(STATIC_DIR, out, dirs_exist_ok=True)
     index = (out / "index.html").read_text(encoding="utf-8")
@@ -166,7 +190,7 @@ def build(out, seconds, warm):
     index = index.replace(STREAM_META, STREAM_META.replace('""', f'"{STREAM_NAME}"'))
     (out / "index.html").write_text(index.replace(TITLE, "<title>klein demo</title>"),
                                     encoding="utf-8")
-    stream = encode_stream(capture(seconds, warm))
+    stream = encode_stream(frames)
     (out / STREAM_NAME).write_bytes(stream)
     return len(stream)
 

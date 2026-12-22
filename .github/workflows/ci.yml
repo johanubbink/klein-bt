@@ -28,6 +28,31 @@ jobs:
       - name: Smoke test
         run: python -m unittest discover -s tests/smoke -t .
 
+  browser:
+    # The browser smoke test: the demo site in headless Chromium, no robot
+    # (tests/ui/test_demo.py). A skip (no browser) fails the job.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install klein and Playwright
+        id: playwright
+        run: |
+          python -m pip install --upgrade pip && pip install . playwright
+          echo "version=$(python -c 'from importlib.metadata import version; print(version("playwright"))')" >> "$GITHUB_OUTPUT"
+      - name: Cache Chromium
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - name: Install Chromium
+        run: python -m playwright install --with-deps chromium
+      - name: Browser smoke test
+        shell: bash             # -o pipefail: the test's failure, not tee's success
+        run: python -m unittest -v tests.ui.test_demo 2>&1 | tee smoke.log && ! grep -q skipped smoke.log
+
   check:
     # Lint, complexity and docs (scripts/check.py). On a PR the complexity
     # limits are a ratchet against the base branch, so it needs the history;

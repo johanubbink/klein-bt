@@ -13,6 +13,7 @@ Delete and its banner's Undo, a reload, and the strip too narrow for them.
 And across a robot's changing tree: looking at an older tree keeps the
 steps, a new tree drops them; views are the main tree's.
 """
+from klein import mock_robot
 from tests.ui import FOLD, TOGGLE_BOX, DashboardCase
 
 # The uids of the drawn tree's folded nodes, those under a folded card
@@ -45,6 +46,7 @@ CTRL_Z_ACTED = """() => !document.body.dispatchEvent(new KeyboardEvent('keydown'
   { key: 'z', ctrlKey: true, bubbles: true, cancelable: true }))"""
 SEQUENCE, SCRIPT, UPDATE_POSITION, FALLBACK, INVERTER, IS_DOOR_CLOSED = 1, 2, 3, 4, 5, 6
 DOOR_CLOSED, TRY_OPEN, OPEN_DOOR, RETRY, PICKLOCK, SMASH_DOOR, PASS_THROUGH = 7, 8, 9, 10, 11, 12, 13
+SESSION = {"seconds": 120, "warm": 7.6, "tree": mock_robot.CROSSDOOR}     # CrossDoor, played
 
 
 class Steps:
@@ -84,7 +86,8 @@ class UndoTest(Steps, DashboardCase):
     """CrossDoor; each test starts live in the Tree view, every node shown
     and every fold open (All: a step it never undoes), nothing selected."""
 
-    GATEWAY = {"poll_interval": 0.05}
+    REPLAY = SESSION
+    CLOCK = True
 
     def setUp(self):
         self.browser.go_live()
@@ -283,6 +286,7 @@ class UndoTest(Steps, DashboardCase):
         b.select(PICKLOCK)
         b.settle()
         b.click_card(PASS_THROUGH, button="right")
+        self.page.wait_for_function("!document.getElementById('menu').hidden")
         for key in ("ArrowDown", "ArrowDown", "Enter"):
             self.press(key)
         hidden = [([PASS_THROUGH], 1)]
@@ -451,7 +455,8 @@ class ViewsTest(ViewsStrip, DashboardCase):
     test on a fresh page (nothing stored), every fold open, live, in the
     Tree view."""
 
-    GATEWAY = {"poll_interval": 0.05}
+    REPLAY = SESSION
+    CLOCK = True
     OPEN = None
 
     def setUp(self):

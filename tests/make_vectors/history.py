@@ -10,7 +10,7 @@ from klein.streaming import Streamer
 from tests.harness.model import Model, children
 from tests.helpers import layout
 from tests.make_vectors.scenarios import (T0, _failures, _layout, _layouts, _node, _visited_recording,
-                                          build_named, dump)
+                                          build_named)
 from tests.make_vectors.store import _arg, _head_pos, store_cases
 from tests.make_vectors.window import _paused_at, _window, _window_call
 
@@ -20,7 +20,7 @@ from tests.make_vectors.window import _paused_at, _window, _window_call
 # --------------------------------------------------------------------------- #
 def _tree_run_cases(name, rec):
     return [{"name": f"{name}: treeRuns", "call": "KleinRecording.treeRuns",
-             "args": [{"$ref": f"{name}_rec"}], "expect": Model(dump(rec)).runs()}]
+             "args": [{"$ref": f"{name}_rec"}], "expect": Model(rec.debug_dump()).runs()}]
 
 
 def _visited_scenario():
@@ -51,7 +51,7 @@ def _node_change_cases():
     Expected from the harness Model (``changes``, its replay of the dump),
     and those changes' times checked against ``Model.intervals``."""
     rec, frames = build_named()
-    model = Model(dump(rec))
+    model = Model(rec.debug_dump())
     cases = store_cases("named", frames)
     for s in rec.segments:
         seg, records = model.segments[s.id]
@@ -95,7 +95,7 @@ def _failure_and_ran_cases(name, rec):
     and per segment what ran in windows before it, round its records, over
     all of it and of no length."""
     ref = {"$ref": f"{name}_rec"}
-    model = Model(dump(rec), _layouts(rec))
+    model = Model(rec.debug_dump(), _layouts(rec))
     cases = [{"name": f"{name}: failures", "call": "KleinRecording.failures", "args": [ref],
               "expect": _failures(model)}]
     for s in rec.segments:
@@ -191,7 +191,7 @@ def _barista_failure_cases():
     rec.begin_segment(lay, T0, bytearray(lay.size))
     rec.append(records)
     rec.advance_head(records[-1][0])
-    want = _failures(Model(dump(rec), _layouts(rec)))
+    want = _failures(Model(rec.debug_dump(), _layouts(rec)))
     assert {f["uid"] for f in want} == {28, 43}, want
     return store_cases("barista", frames) + [{"name": "barista: failures", "call": "KleinRecording.failures",
                                               "args": [{"$ref": "barista_rec"}], "expect": want}]
@@ -216,7 +216,7 @@ def _failure_cases(name, tree, steps, hand, keep_us):
         t += len(records)
         rec.advance_head(t)
         rec.evict(t)
-        model = Model(dump(rec), _layouts(rec))
+        model = Model(rec.debug_dump(), _layouts(rec))
         want = _failures(model)
         assert [f["uid"] for f in want] == hand[i], (name, i, want)
         cases += [{"name": f"{name}: ingest {i}.{j}", "call": f"${name}.ingest", "args": [_arg(f)],
@@ -232,7 +232,7 @@ def _count_cases(name, rec):
     spans across segments, the gap and the evicted start; ``busiestColumn``
     at a few column lengths."""
     ref = {"$ref": f"{name}_rec"}
-    model = Model(dump(rec))
+    model = Model(rec.debug_dump())
     times = sorted({r[0] for _s, records in model.segments.values() for r in records})
     edges = sorted({t + e for t in times[::7] for e in (-1, 0, 1)}
                    | {s.t_begin for s in rec.segments} | {rec.t_min - 1, rec.head + 1})
@@ -295,7 +295,7 @@ def _growing_cases(d=50):
                    "expect": True} for j, f in enumerate(frames)]
         cases.append({"name": f"grow: busiestColumn {d} after step {i}",
                       "call": "KleinRecording.busiestColumn", "args": [ref, d],
-                      "expect": Model(dump(rec)).busiest_column(d)})
+                      "expect": Model(rec.debug_dump()).busiest_column(d)})
         for w, call, args, expect in windows[i](_head_pos(rec), _paused_at(rec, T0 + 10)):
             cases += _window_call(f"grow_{w}", f"grow: the {w} window after step {i}",
                                   call, args, expect)

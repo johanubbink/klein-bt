@@ -7,7 +7,7 @@ from klein import recording
 from klein.recording import Recording, decode_state
 from klein.streaming import Streamer
 from tests.harness.model import Model
-from tests.make_vectors.scenarios import CHUNK_SIZE, STATIC, T0, _failures, _layout, _layouts, dump
+from tests.make_vectors.scenarios import CHUNK_SIZE, STATIC, T0, _failures, _layout, _layouts
 from tests.make_vectors.store import _arg, cursor_pos, evicted, store_cases
 
 
@@ -45,7 +45,7 @@ def _of_recording(rec, clock, now):
     one the cursor is on."""
     pos = cursor_pos(clock, now, rec)
     segment = next(s for s in rec.segments if s.id == pos["seg"])
-    fails = _failures(Model(dump(rec), _layouts(rec)))
+    fails = _failures(Model(rec.debug_dump(), _layouts(rec)))
     at = next((i for i, f in enumerate(fails) if not pos["live"]
                and (f["segId"], f["seq"]) == (pos["seg"], pos["seq"])), -1)
     return {"pos": pos, "source": "recording", "seg.id": segment.id,

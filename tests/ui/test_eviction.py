@@ -1,8 +1,8 @@
 """Eviction as the dashboard shows it.
 
 A Python ``Recording`` with a short window is streamed through
-``klein.streaming`` straight into a real browser's store (the gateway runs
-with ``--record-buffer 0``, so nothing else feeds it), then grown until
+``klein.streaming`` straight into a real browser's store (a static site
+whose stream is empty, so nothing else feeds it), then grown until
 eviction drops its oldest chunk:
 
 * the Log's first line and the Timeline's start edge say that history older
@@ -28,10 +28,13 @@ eviction drops its oldest chunk:
 
 Skipped when Playwright is missing.
 """
+import json
 import math
 import random
 import unittest
 
+from klein import mock_robot
+from klein.layout import parse_layout
 from klein.recording import Recording
 from klein.streaming import Streamer
 from tests.harness.model import Model, fmt_elapsed, fmt_log, fmt_range, fmt_span, names, transitions
@@ -111,15 +114,11 @@ class Synthetic:
 class _EvictionCase(DashboardCase):
     """A browser whose store only the test feeds, in the Timeline view."""
 
-    GATEWAY = {"extra_args": ("--record-buffer", "0")}     # the frames come from the test
-
-    @classmethod
-    def setUpClass(cls):
-        super().setUpClass()
-        with cls.gw.watch() as ws:
-            cls.tree = ws.wait_for(lambda w: w.of_type("layout"))[0]["data"]
-        # The recorder as with a recording robot.
-        cls.page.evaluate("() => { recordingSupport = 'on'; }")
+    # A robot that records, online: the rest comes from the test.
+    REPLAY = {"frames": [json.dumps({"type": "robot", "connected": True, "detail": "",
+                                     "endpoint": "", "recording": "on"})]}
+    OPEN = 0
+    tree = parse_layout(mock_robot.CROSSDOOR.xml, 1).tree
 
     def setUp(self):
         self.browser.view("timeline")

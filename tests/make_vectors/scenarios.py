@@ -144,23 +144,6 @@ def build_named():
     return rec, frames
 
 
-def dump(rec):
-    """What ``GET /debug/state`` dumps of rec's segments, records, head and
-    blackboards: all the Model needs for tree runs, counts and the head's
-    time."""
-    return {"segments": [{"id": s.id, "t_begin": s.t_begin, "start_seq": s.start_seq,
-                          "head_seq": s.head_seq, "start_state": list(s.state_at_seq(s.start_seq)),
-                          "layout_id": s.layout.generation} for s in rec.segments],
-            "records": [[ts, uid, status] for s in rec.segments
-                        for _seq, ts, uid, status in s.iter_records(s.start_seq, s.head_seq)],
-            "head": rec.head,
-            "t_origin": rec.t_origin,
-            "blackboard": [{"seg": s.id, "t_start": s.blackboard.t_start,
-                            "boards": dict(s.blackboard.boards),
-                            "changes": [list(c) for c in s.blackboard.changes()]}
-                           for s in rec.segments]}
-
-
 def _visited_recording():
     """``(recording, frames)``: a tree run twice around a swap, kept whole
     (``_visited_scenario``)."""

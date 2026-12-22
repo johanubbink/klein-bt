@@ -774,52 +774,6 @@ class RecorderTest(_PanelsCase):
         # Save's tooltip keeps the length and the size.
         self.assertRegex(r["save"]["title"], r"^Save recording · \d+:\d\d · 1 tree run · \d+ kB$")
 
-    def test_recorder_wording(self):
-        """``KleinRecorder.summary`` on hand-made mirrors: lengths, counts,
-        sizes, caps; offline, off and an opened file."""
-        cases = """() => {
-          const seg = (startSeq, headSeq, bbStart) => ({startSeq, headSeq, bb: {tStart: bbStart}});
-          const rec = (o) => Object.assign({segments: [seg(0, 4800, 1e6)], head: 601e6,
-                                            tMin: 1e6, bytes: [60000, 40000], capped: []}, o);
-          const s = (r, support = "on", online = true) => KleinRecorder.summary(r, support, online);
-          return [
-            s(rec({})),
-            s(rec({tMin: 601e6 - 14 * 60e6})),                       // a slow tree keeps more
-            s(rec({segments: [seg(0, 1000000, 1e6), seg(0, 2500000, 2e6)],
-                   bytes: [180e6, 64e6], capped: ["blackboard"], head: 601e6, tMin: 1e6})),
-            s(rec({capped: ["transitions", "blackboard"], tMin: 421e6,
-                   segments: [seg(10, 20, 541e6)]})),
-            s(rec({head: 3600e6 + 3.9e8, tMin: 0})),
-            s(rec({bytes: null})),
-            s(rec({bytes: [300, 100]})), s(rec({bytes: [400, 100]})),
-            s(rec({}), "off"), s(rec({}), "unsupported"), s(undefined, null),
-            s(rec({segments: [], head: null, tMin: null})),
-            s(rec({}), "on", false),
-            s(rec({source: "file", name: "t11.btlog"}), "file", false),
-          ];
-        }"""
-        on = lambda text, note="": {"state": "on", "text": text, "note": note}
-        off = lambda text: {"state": "off", "text": text, "note": ""}
-        self.assertEqual(self.browser.page.evaluate(cases), [
-            on("Recording · 10:00 · 4800 transitions · 100 kB"),
-            on("Recording · 14:00 · 4800 transitions · 100 kB"),
-            on("Recording · 10:00 · 3.5M transitions · 244 MB",
-               note="blackboard history: last 10 min (size limit)"),
-            on("Recording · 3:00 · 10 transitions · 100 kB",
-               note="transitions: last 3 min (size limit) · "
-                    "blackboard history: last 1 min (size limit)"),
-            on("Recording · 1:06:30 · 4800 transitions · 100 kB"),
-            on("Recording · 10:00 · 4800 transitions"),
-            on("Recording · 10:00 · 4800 transitions · <1 kB"),
-            on("Recording · 10:00 · 4800 transitions · 1 kB"),
-            off("Recording off (--record-buffer 0)"),
-            off("Recording needs BehaviorTree.CPP ≥ 4.3.3"),
-            on("Recording · waiting for the robot"),
-            on("Recording · waiting for the robot"),
-            {"state": "offline", "text": "Not recording · 10:00", "note": ""},
-            {"state": "file", "text": "t11.btlog · 10:00 · 4800 transitions", "note": ""},
-        ])
-
     def fits(self):
         """Per view, live and paused: the page's scroll width, the window's,
         the boxes of the bar's parts in order (the transport, the live box, the window's length, the overview) and the

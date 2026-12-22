@@ -972,6 +972,13 @@ class TimelineTest(DashboardCase):
             self.assertEqual(tl["span"], was["span"])
             self.assertAlmostEqual(tl["t1"] - was["t1"], -100 * was["span"] / width,
                                    delta=was["span"] / width)
+            # On the lanes a sideways wheel, or Shift+wheel, pans as far as it turns.
+            for dx, dy, modifier in ((0, -100, "Shift"), (100, 0, None)):
+                was = overview("before a sideways wheel")["tl"]
+                self.browser.wheel((lanes["x"] + 700, lanes["y"] + 40), dx, dy, modifier)
+                now = overview(f"a sideways wheel on the lanes ({modifier})")["tl"]
+                self.assertAlmostEqual(now["t1"] - was["t1"], (dx + dy) * was["span"] / was["width"],
+                                       delta=was["span"] / was["width"], msg=modifier)
             ctrl_wheel(v["bar"]["box"]["left"] + 5, y, 200)
             v = overview("Ctrl+wheel over the strip")
             self.assertGreater(v["tl"]["span"], tl["span"])
@@ -1136,9 +1143,18 @@ class TimelineAcrossASwapTest(DashboardCase):
             self.assertEqual(cards, dict(view["cards"]))
             self.assertEqual(cards, Model(self.gw.require_debug_state()).labels(last, head_seq, cards))
             self.assertEqual(page.get_attribute("#tr-play", "aria-label"), "Play")
+            # The Log scrolled off its newest row: back to live by ▶ (not
+            # Go live), it follows the newest row again.
+            at_end = ("() => { const b = document.getElementById('log-body');"
+                      " return b.scrollTop + b.clientHeight >= b.scrollHeight - 1; }")
+            page.evaluate("document.getElementById('log-body').scrollTop = 0")
+            self.frame()
+            self.assertFalse(page.evaluate(at_end), "scrolled off the newest row")
             page.click("#tr-play")
             page.wait_for_function("!document.body.classList.contains('viewing-past')")
             self.assertIn(page.evaluate(_READ)["state"], AT_HEAD)
+            self.frame()
+            self.assertTrue(page.evaluate(at_end), "live again, the Log follows the newest row")
         finally:
             robot.proc.send_signal(signal.SIGCONT)
 

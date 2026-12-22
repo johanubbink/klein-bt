@@ -34,6 +34,12 @@ function due(frames, from, t) {
     return i;
 }
 
+// A text frame as lap `lap` hands it: from the second lap on, a `rec` frame
+// names a session of its own, so the dashboard drops the last lap's copy.
+function lapped(data, lap) {
+    return lap && data.type === "rec" ? { ...data, session: `${data.session}:${lap}` } : data;
+}
+
 // Loops; a stream that ends when it starts (a backfill alone) plays once.
 // A file that can't be fetched or read plays nothing: the page keeps waiting.
 async function play(url, sink) {
@@ -58,11 +64,10 @@ async function play(url, sink) {
     }
     function hand(data) {
         if (data instanceof ArrayBuffer) sink.records(data);
-        else if (lap && data.type === "rec") sink.message({ ...data, session: `${data.session}:${lap}` });
-        else sink.message(data);
+        else sink.message(lapped(data, lap));
     }
     begin();
     setInterval(tick, TICK_MS);
 }
 
-export { parse, due, play };
+export { parse, due, lapped, play };

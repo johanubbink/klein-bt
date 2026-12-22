@@ -14,7 +14,8 @@ taken from the layout and ``from`` from Python's ``state_at_seq``; a record
 kept, evicted, filtered out, past the head or of a segment that is gone,
 as the row at the top, is found again exactly when it is still listed; a
 window lists exactly the rows whose time lies in it (none for a window off
-either end). A list kept up as each frame arrives (the previous one passed
+either end); the first row of a segment after another's says whether the
+tree is new or resumed. A list kept up as each frame arrives (the previous one passed
 back, as the Log does) ends with the same rows as one listed at the end.
 Without a recording there are no rows. Skips without gjs.
 """
@@ -83,6 +84,8 @@ def vectors():
                           "call": "KleinView.anchorAfter", "args": [ref, {"seg": seg, "seq": seq}],
                           "expect": keys.index((seg, seq)) if (seg, seq) in keys else None})
         cases += window_cases(label, rows, ref)
+        if not hidden:
+            cases += boundary_cases(label, rows, rec)
     cases += [{"name": "no recording: rows", "call": "KleinRecording.logRows", "args": [None, ""],
                "save": "no rows"},
               {"name": "no recording: count", "get": "$no rows.count", "expect": 0},
@@ -116,6 +119,18 @@ def incremental_cases(frames, rec):
         cases += [{"name": f"{name}: row {i}", "call": f"${name}.at", "args": [i], "expect": row}
                   for i, row in enumerate(rows)]
     return cases
+
+
+def boundary_cases(needle, rows, rec):
+    """``rowBoundary`` for every listed row and the one above it: the first
+    row of a segment after another's says the tree is new, or (the same
+    layout) resumed."""
+    tree = {s.id: s.layout.generation for s in rec.segments}
+    return [{"name": f"{needle!r}: boundary of row {i}", "call": "KleinView.rowBoundary",
+             "args": [{"$ref": "s_rec"}, row, prev],
+             "expect": None if prev is None or prev["seg"] == row["seg"]
+             else "resumed" if tree[prev["seg"]] == tree[row["seg"]] else "new tree"}
+            for i, (prev, row) in enumerate(zip([None, *rows], rows))]
 
 
 def window_cases(needle, rows, ref):
@@ -164,6 +179,8 @@ class LogRowsTest(unittest.TestCase):
         kept = [(layout[r["seg"]], r["uid"]) for r in expected_rows(rec, "", HIDDEN)]
         self.assertLess(len(kept), counts[0])
         self.assertTrue(any(gen == 3 and uid in HIDDEN["uids"] for gen, uid in kept), kept)
+        notes = {c["expect"] for c in data["cases"] if ": boundary " in c["name"]}
+        self.assertEqual(notes, {None, "resumed", "new tree"})
         anchors = [c["expect"] for c in data["cases"] if ": anchor " in c["name"]]
         self.assertTrue(None in anchors and any(anchors), "rows found again and gone")
         assert_vectors_pass(self, data)

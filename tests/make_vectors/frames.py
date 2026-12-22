@@ -232,7 +232,8 @@ def _frame_scenario():
 def _quiet_frames_cases():
     """``frames.js`` on a blackboard gone quiet: a changes frame holding no
     change asks for no repaint, yet moves the track's time on (the panel's,
-    without a recording), so the marks it shows can age out."""
+    without a recording), so the marks it shows can age out; changes and
+    removals patch the boards."""
     quiet = {"type": "blackboard_changes", "t": FRAMES_T + 500_000,
              "changes": [], "removed": [], "boards": []}
     return [{"name": "latest: a snapshot", "call": "KleinFrames.take",
@@ -241,7 +242,12 @@ def _quiet_frames_cases():
             {"name": "latest: an empty changes frame repaints nothing", "call": "KleinFrames.take",
              "args": [quiet], "expect": {"boards": False}},
             {"name": "latest: and moves the track's time on", "get": "KleinFrames.track.tLast",
-             "expect": quiet["t"]}]
+             "expect": quiet["t"]},
+            {"name": "latest: a change and a removal", "call": "KleinFrames.take",
+             "args": [{**quiet, "changes": [["Main", "y", 2]], "removed": [["Main", "x"]]}],
+             "expect": {"boards": True}},
+            {"name": "latest: patch the boards", "get": "KleinFrames.frames.boards",
+             "expect": {"Main": {"y": 2}}}]
 
 
 def frame_vectors():

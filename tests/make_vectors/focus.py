@@ -14,6 +14,8 @@ TREE = CANVAS_TREE
 OTHER = {**_node(1, "Other", [_node(2, "x", [_node(3, "y")])]), "id": "m1"}
 OTHER["children"][0]["id"] = "m2"
 OTHER["children"][0]["children"][0]["id"] = "m3"
+# TREE drawn again with a node it lacked.
+GROWN = {**TREE, "children": [*TREE["children"], _node(10, "Added", [_node(11, "e")])]}
 
 
 _NONE = object()
@@ -51,6 +53,8 @@ def _shape_cases():
         *_call("knows the tree it met", "Focus.knows", "$s1", TREE, expect=True),
         *_call("met again: a node it names keeps its state", "Focus.meet", "$s1", TREE, ["n2"],
                save="s1b", get=["n5", "n7"], same="s1"),
+        *_call("met grown: a node it names keeps its state, a new one takes its first fold",
+               "Focus.meet", "$s1", GROWN, ["n2", "n10"], save="s1c", get=["n10", "n5", "n7"]),
         *_call("a fold inside a fold", "Focus.fold", "$s1", TREE, "n8", save="s2",
                get=["n5", "n7", "n8"]),
         *_call("a leaf has nothing to fold", "Focus.fold", "$s2", TREE, "n9", save="s2b",

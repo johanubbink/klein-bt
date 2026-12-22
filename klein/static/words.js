@@ -66,4 +66,55 @@ function changeWords(from, to) {
     return `${word(from)} → ${word(to)}`;
 }
 
-export { keptSpan, droppedNote, evictedNote, stripTip, changeWords };
+function hasRecords(rec) {
+    return Boolean(rec) && rec.segments.length > 0 && rec.head !== null;
+}
+
+// What a size cap, not the time window, cut short, or "".
+function capNote(rec) {
+    const notes = [];
+    if (rec.capped.includes("transitions")) {
+        notes.push(`transitions: last ${keptSpan(rec)} (size limit)`);
+    }
+    if (rec.capped.includes("blackboard")) {
+        const starts = rec.segments.map((s) => s.bb.tStart).filter((t) => t !== null);
+        const since = starts.length ? Math.min(...starts) : rec.head;
+        notes.push(`blackboard history: last ${F.formatKept(rec.head - since)} (size limit)`);
+    }
+    return notes.join(" · ");
+}
+
+// The length is the span actually kept, head back to the oldest record: a
+// slow tree keeps up to a chunk beyond --record-buffer, a size cap less.
+// `support`: the gateway's `recording`, null before klein says. The
+// recorder's tooltip (docs/ui-rules.md §7.9): {state, text, note}.
+function recorderSummary(rec, support, online = true) {
+    const records = hasRecords(rec);
+    const kept = records ? rec.head - rec.tMin : 0;
+    const transitions = rec ? rec.segments.reduce((n, s) => n + s.headSeq - s.startSeq, 0) : 0;
+    const counted = [F.hms(kept), `${F.formatCount(transitions)} transitions`];
+    if (rec && rec.source === "file") {
+        return { state: "file", text: [rec.name, ...(records ? counted : [])].join(" · "), note: "" };
+    }
+    if (support === "off") return { state: "off", text: "Recording off (--record-buffer 0)", note: "" };
+    if (support === "unsupported") {
+        return { state: "off", text: "Recording needs BehaviorTree.CPP ≥ 4.3.3", note: "" };
+    }
+    if (!online) return { state: "offline", text: `Not recording · ${F.hms(kept)}`, note: "" };
+    if (!records) return { state: "on", text: "Recording · waiting for the robot", note: "" };
+    if (rec.bytes) counted.push(F.formatBytes(rec.bytes[0] + rec.bytes[1]));
+    return { state: "on", text: ["Recording", ...counted].join(" · "), note: capNote(rec) };
+}
+
+// Save's tooltip, for recorderSummary's `state` and `text`.
+function saveTitle(rec, state, text, saves) {
+    if (state === "off") return text;
+    if (state === "file") return "";
+    if (!saves) return "Save needs klein running";
+    if (!hasRecords(rec)) return "Nothing recorded yet";
+    const runs = R.treeRuns(rec).length;
+    const size = rec.bytes ? ` · ${F.formatBytes(rec.bytes[0] + rec.bytes[1])}` : "";
+    return `Save recording · ${F.hms(rec.head - rec.tMin)} · ${runs} tree run${runs === 1 ? "" : "s"}${size}`;
+}
+
+export { keptSpan, droppedNote, evictedNote, stripTip, changeWords, hasRecords, recorderSummary, saveTitle };

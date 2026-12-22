@@ -37,6 +37,15 @@ _SPIN = """async () => {
            fade: getComputedStyle(document.querySelector('#canvas .node-rect')).transitionDuration };
 }"""
 
+# Records how many robot frames had come when the page went online again.
+_ONLINE_AFTER_ROBOT_FRAMES = """() => {
+  window.__robotFramesBefore = __kleinProbe.types.robot || 0;
+  window.__onlineAt = null;
+  new MutationObserver(() => {
+    if (window.__onlineAt === null && !document.body.classList.contains('telemetry-stale'))
+      window.__onlineAt = __kleinProbe.types.robot || 0;
+  }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+}"""
 _TRANSFORM = "() => document.querySelector('#canvas g.draw-group').getAttribute('transform')"
 # Whether each card on the canvas carries the mark a test put on it.
 _KEPT_CARDS = "() => [...document.querySelectorAll('#canvas g.node')].map(g => g.__kept === true)"
@@ -230,8 +239,14 @@ class OutageTest(RenderCase):
             with self._requests(b) as (sockets, pings):
                 self._stop_until_pinged(b, gw, pings)
                 self.assertEqual(sockets, [], "a WebSocket while klein is down")
+                # With klein gone the robot is unknown: back, the page is
+                # online only once klein's robot frame says so.
+                b.page.evaluate(_ONLINE_AFTER_ROBOT_FRAMES)
                 gw.restart()
                 b.wait_connected(timeout=5)
+                self.assertGreater(b.page.evaluate("window.__onlineAt"),
+                                   b.page.evaluate("window.__robotFramesBefore"),
+                                   "online again before klein's robot frame")
                 self.assertEqual(len(sockets), 1, sockets)
                 self.assertTrue(b.page.evaluate("window.__sameDocument === true"),
                                 "the page reloaded for the same dashboard")

@@ -21,10 +21,17 @@ _FRAMES = [
 ]
 
 
+_REC = {"type": "rec", "session": "demo"}
+_LAPPED = [("the first lap's rec as it is", _REC, 0, _REC),
+           ("a later lap's rec in a session of its own", _REC, 2, {**_REC, "session": "demo:2"}),
+           ("any other frame as it is", {"type": "head", "seg": 1}, 2, {"type": "head", "seg": 1})]
+
+
 def stream_vectors():
     """``parse`` gives back every frame ``encode_stream`` was handed, in
     order, its time to the ms; ``due`` is the index past the last frame
-    whose time has come, a frame at exactly that time included."""
+    whose time has come, a frame at exactly that time included; ``lapped``
+    gives a later lap's ``rec`` frame a session of its own."""
     parsed = [{"t": round(seconds * 1000),
                "data": json.loads(frame) if isinstance(frame, str) else {"$bytes": list(frame)}}
               for seconds, frame in _FRAMES]
@@ -40,4 +47,7 @@ def stream_vectors():
          "args": [{"$base64": base64.b64encode(encode_stream([])).decode()}], "expect": []},
         *({"name": f"due: {what}", "call": "KleinReplay.due",
            "args": [{"$ref": "frames"}, start, t], "expect": want}
-          for what, start, t, want in due)]}
+          for what, start, t, want in due),
+        *({"name": f"lapped: {what}", "call": "KleinReplay.lapped", "args": [frame, lap],
+           "expect": want}
+          for what, frame, lap, want in _LAPPED)]}

@@ -6,10 +6,12 @@ import math
 from unittest import mock
 
 from klein import recording
+from klein.recording import Recording
+from klein.streaming import Streamer
 from tests.harness.model import (Model, change_words, fmt_abs, fmt_elapsed, fmt_log, fmt_range, fmt_span,
                                  fmt_wall, transitions)
-from tests.make_vectors.scenarios import (CHUNK_SIZE, STATIC, T0, _failures, _layouts, _visited_recording, build_named,
-                                          dump)
+from tests.make_vectors.scenarios import (CHUNK_SIZE, STATIC, T0, _failures, _layout, _layouts, _visited_recording,
+                                          build_named, dump)
 from tests.make_vectors.store import store_cases
 
 
@@ -43,6 +45,9 @@ FORMAT_TABLE = {
                    (9_603_000, "0:09.603"), (140_603_000, "2:20.603"), (140_603_499, "2:20.603"),
                    (140_603_500, "2:20.604"), (59_999_600, "1:00.000"),
                    (3_741_603_000, "1:02:21.603")],
+    # §7.8: the window's length in the bar, to three figures in its unit.
+    "formatWindow": [(200, "200 µs"), (500_000, "500 ms"), (1_234_567, "1.23 s"), (2 * S, "2 s"),
+                     (45 * S, "45 s"), (90 * S, "1.5 min"), (3600 * S, "60 min")],
     # §9.5: no thousands separator below 10 000, then 12.3k.
     "formatCount": [(0, "0"), (999, "999"), (4800, "4800"), (9999, "9999"),
                     (10_000, "10.0k"), (12_345, "12.3k"), (999_949, "999.9k"),
@@ -107,6 +112,119 @@ def _strip_tip(rec, model, s, t, stretch, reach):
     return f"{fmt_range(a, b, rec.t_origin)} · {facts}"
 
 
+def _dropped_whole():
+    """``(recording, live frames, late frames)``: a restart, then eviction drops the
+    first segment whole and nothing of the second; the late client joins
+    after (its backfill)."""
+    tree = _layout(1, [1, 2, 3])
+    rec = Recording(keep_us=1_000)
+    frames = {"live": [], "late": []}
+    streamer = Streamer(rec, lambda clients, f: [frames[c].append(f) for c in clients])
+    streamer.subscribe("live")
+    rec.begin_segment(tree, T0, bytes(tree.size))
+    rec.append([(T0 + 10, 2, 1), (T0 + 15, 2, 2)])
+    rec.end_segment(T0 + 20)
+    rec.begin_segment(tree, T0 + 20, bytes(tree.size))
+    rec.append([(T0 + 30, 3, 1)])
+    rec.evict(T0 + 1025)
+    rec.advance_head(T0 + 1025)
+    first, = rec.segments
+    assert first.id == 1 and first.t_start == first.t_begin
+    streamer.subscribe("late")
+    return rec, frames["live"], frames["late"]
+
+
+def _dropped_whole_cases():
+    """A whole dropped segment is dropped history too, and the times still
+    count from its begin, live and after a backfill."""
+    cases = []
+    rec, *streams = _dropped_whole()
+    for name, frames in zip(("whole_live", "whole_late"), streams):
+        ref = {"$ref": f"{name}_rec"}
+        cases += [*store_cases(name, frames),
+                  {"name": f"{name}: droppedNote", "call": "KleinWords.droppedNote", "args": [ref],
+                   "expect": f"Transitions older than the kept {fmt_span(rec.head - rec.t_min)} were dropped"},
+                  {"name": f"{name}: times from the dropped segment's begin", "get": f"${name}_rec.tOrigin",
+                   "expect": T0}]
+    return cases
+
+
+def _seg(start_seq, head_seq, bb_start, layout="A"):
+    return {"startSeq": start_seq, "headSeq": head_seq, "bb": {"tStart": bb_start}, "layoutId": layout}
+
+
+def _mirror(**fields):
+    return {"segments": [_seg(0, 4800, 1e6)], "head": 601e6, "tMin": 1e6, "bytes": [60000, 40000],
+            "capped": [], **fields}
+
+
+def _on(text, note=""):
+    return {"state": "on", "text": text, "note": note}
+
+
+def _off(text):
+    return {"state": "off", "text": text, "note": ""}
+
+
+# (what, mirror, support, online, recorderSummary's answer), by hand from
+# docs/ui-rules.md §7.9: lengths, counts, sizes and caps; offline, off and
+# an opened file.
+_RECORDER = [
+    ("ten minutes", _mirror(), "on", True, _on("Recording · 10:00 · 4800 transitions · 100 kB")),
+    ("a slow tree keeps more", _mirror(tMin=601e6 - 14 * 60e6), "on", True,
+     _on("Recording · 14:00 · 4800 transitions · 100 kB")),
+    ("big, the blackboard capped",
+     _mirror(segments=[_seg(0, 1_000_000, 1e6), _seg(0, 2_500_000, 2e6)], bytes=[180e6, 64e6],
+             capped=["blackboard"]), "on", True,
+     _on("Recording · 10:00 · 3.5M transitions · 244 MB",
+         "blackboard history: last 10 min (size limit)")),
+    ("both capped", _mirror(capped=["transitions", "blackboard"], tMin=421e6,
+                            segments=[_seg(10, 20, 541e6)]), "on", True,
+     _on("Recording · 3:00 · 10 transitions · 100 kB",
+         "transitions: last 3 min (size limit) · blackboard history: last 1 min (size limit)")),
+    ("12 h, both capped", _mirror(segments=[_seg(0, 3_500_000, 43021e6)], head=43201e6,
+                                  bytes=[180e6, 64e6], capped=["transitions", "blackboard"]), "on", True,
+     _on("Recording · 12:00:00 · 3.5M transitions · 244 MB",
+         "transitions: last 12 h (size limit) · blackboard history: last 3 min (size limit)")),
+    ("over an hour", _mirror(head=3600e6 + 3.9e8, tMin=0), "on", True,
+     _on("Recording · 1:06:30 · 4800 transitions · 100 kB")),
+    ("no size", _mirror(bytes=None), "on", True, _on("Recording · 10:00 · 4800 transitions")),
+    ("under 1 kB", _mirror(bytes=[300, 100]), "on", True,
+     _on("Recording · 10:00 · 4800 transitions · <1 kB")),
+    ("1 kB", _mirror(bytes=[400, 100]), "on", True, _on("Recording · 10:00 · 4800 transitions · 1 kB")),
+    ("off", _mirror(), "off", True, _off("Recording off (--record-buffer 0)")),
+    ("unsupported", _mirror(), "unsupported", True, _off("Recording needs BehaviorTree.CPP ≥ 4.3.3")),
+    ("no mirror yet", None, None, True, _on("Recording · waiting for the robot")),
+    ("nothing recorded", _mirror(segments=[], head=None, tMin=None), "on", True,
+     _on("Recording · waiting for the robot")),
+    ("offline", _mirror(), "on", False, {"state": "offline", "text": "Not recording · 10:00", "note": ""}),
+    ("an opened file", _mirror(source="file", name="t11.btlog"), "file", False,
+     {"state": "file", "text": "t11.btlog · 10:00 · 4800 transitions", "note": ""}),
+]
+# A restart or an outage resumes a tree run: A, A, B, A is 3 runs.
+_RUNS = {"segments": [_seg(0, 5, None, x) for x in "AABA"], "head": 9e6, "tMin": 1e6,
+         "bytes": [1, 1], "capped": []}
+# (what, mirror, recorder state and text, saves, Save's tooltip)
+_SAVE = [
+    ("counts tree runs", _RUNS, "on", "", True, "Save recording · 0:08 · 3 tree runs · <1 kB"),
+    ("one run, no size", _mirror(bytes=None), "on", "", True, "Save recording · 10:00 · 1 tree run"),
+    ("nothing recorded", _mirror(segments=[], head=None), "on", "", True, "Nothing recorded yet"),
+    ("no klein to ask", _RUNS, "on", "", False, "Save needs klein running"),
+    ("off says why", _RUNS, "off", "Recording off (--record-buffer 0)", True,
+     "Recording off (--record-buffer 0)"),
+    ("an opened file has no Save", _RUNS, "file", "t11.btlog", False, ""),
+]
+
+
+def _recorder_cases():
+    return ([{"name": f"recorderSummary: {what}", "call": "KleinWords.recorderSummary",
+              "args": [rec, support, online], "expect": want}
+             for what, rec, support, online, want in _RECORDER]
+            + [{"name": f"saveTitle: {what}", "call": "KleinWords.saveTitle",
+                "args": [rec, state, text, saves], "expect": want}
+               for what, rec, state, text, saves, want in _SAVE])
+
+
 def words_vectors():
     """``words.js`` on ``build_named`` (evicted, a restart, a swap, an
     outage gap, failures) and on the ``visited`` recording (nothing
@@ -114,7 +232,7 @@ def words_vectors():
     and the strips' tooltip, online and offline, at every tree run's tab,
     just off it and over a sweep past both ends, and a Log row's change
     words for every pair of statuses; expected by hand from the
-    harness Model."""
+    harness Model. Then the recorder's and Save's tooltips by hand."""
     with mock.patch.object(recording, "CHUNK_SIZE", CHUNK_SIZE):
         rec, frames = build_named()
         cases = store_cases("named", frames)
@@ -162,5 +280,6 @@ def words_vectors():
         cases += store_cases("whole", _visited_recording()[1])
         cases.append({"name": "whole: droppedNote", "call": "KleinWords.droppedNote",
                       "args": [{"$ref": "whole_rec"}], "expect": None})
+    cases += _dropped_whole_cases() + _recorder_cases()
     return {"modules": {"KleinRecording": str(STATIC / "recording.js"),
                         "KleinWords": str(STATIC / "words.js")}, "cases": cases}

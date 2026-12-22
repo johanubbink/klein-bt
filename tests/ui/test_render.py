@@ -15,6 +15,7 @@ from tests.harness.oracles import state_in_frames, state_matches
 from tests.harness.probes.gateway import GatewayProbe
 from tests.harness.probes.page import NO_FAILURES
 from tests.harness.targets import MockTarget, PYTHON, _ready_robot, launch
+from tests.make_vectors.words import OFF_TEXT, UNSUPPORTED_TEXT
 from tests.ui import WATCH_MARKS, RenderCase
 
 SHOTS = "render"                    # screenshot group (KLEIN_SHOTS=1)
@@ -143,9 +144,8 @@ class RenderTest(RenderCase):
         same, the bar says Live and now with its transport off, and there is
         no Go live and no zoom."""
         for name, robot_cls, args, reason in (
-                ("record_buffer_0", MockTarget, ["--record-buffer", "0"],
-                 "Recording off (--record-buffer 0)"),
-                ("cannot_record", NoRecordingMock, [], "Recording needs BehaviorTree.CPP ≥ 4.3.3")):
+                ("record_buffer_0", MockTarget, ["--record-buffer", "0"], OFF_TEXT),
+                ("cannot_record", NoRecordingMock, [], UNSUPPORTED_TEXT)):
             with self.subTest(name):
                 with robot_cls() as robot, \
                      GatewayProbe(robot.port, extra_args=args, poll_interval=0.05) as gw:

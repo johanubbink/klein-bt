@@ -57,6 +57,7 @@ from tests.harness.model import (STATUS, Model, card_label, fmt_abs, fmt_elapsed
 from tests.harness.probes.page import (BACK_TO_LIVE, BOARDS, GO_SHOWN, MODE, NEXT_FRAME, NO_FAILURES, SETTLED,
                                        SHORTER, SHOWN_TIME, SHOWN_TIME_TIP)
 from tests.helpers import css_px
+from tests.make_vectors.frames import EARLY_TEXT
 from tests.ui import CARD_LABELS, DashboardCase, mid, overview_span, overview_t, overview_x
 
 SHOTS = "log"
@@ -867,8 +868,7 @@ class AfterATreeSwapTest(LogView, DashboardCase):
         view = self.view()
         self.assertTrue(view["past"])
         self.assertEqual(view["boards"], {})
-        self.assertEqual(self.page.text_content("#bb-empty"),
-                         "No blackboard sample yet")
+        self.assertEqual(self.page.text_content("#bb-empty"), EARLY_TEXT)
         self.assertTrue(self.page.is_visible("#bb-empty"))
         stack = self.page.evaluate(self._STACK)
         self.assertEqual(stack["keys"][:1], ["notice"])

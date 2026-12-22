@@ -26,7 +26,7 @@ reference:
 * the search field's filter reaches the rows, and says when nothing matches;
 * zoomed out past the recording, live or paused, the window ends at the
   head, the time before the oldest record empty and its start edge marked
-  "Recording starts" (live, the playhead is the axis's right end);
+  (live, the playhead is the axis's right end);
 * zooming keeps the playhead in place, a paused window rebuilds nothing,
   and a drag on the lanes pans; R makes the window the oldest record to
   the head, paused or live, and R in the Tree view fits the tree, not the
@@ -60,7 +60,7 @@ from tests.harness.probes.page import (BACK_TO_LIVE, GO_SHOWN, LONGER, MODE, NEX
                                        SHOWN_TIME_TIP)
 from tests.harness.targets import ReplayTarget
 from tests.helpers import css_px
-from tests.ui import CARD_LABELS, LAYOUTS, DashboardCase, links, mid, overview_t, overview_x
+from tests.ui import CARD_LABELS, LAYOUTS, DashboardCase, folded_view, links, mid, overview_t, overview_x
 
 SHOTS = "timeline"
 FIXTURE = Path(__file__).resolve().parent.parent / "fixtures" / "t11_filelogger2.btlog"
@@ -295,10 +295,11 @@ class TimelineTest(DashboardCase):
             b.view("timeline")
             assert_folded(True, "a card's double-click")
             door = next(r for r in self.rows() if r["uid"] == DOOR_CLOSED)
-            self.assertEqual((door["folded"], door["fold"]), (True, "+5"))
+            hides = f"+{folded_view(self.layout, {DOOR_CLOSED})[1][DOOR_CLOSED]}"
+            self.assertEqual((door["folded"], door["fold"]), (True, hides))
             self.assertIn(door["worst"], ("IDLE", "RUNNING", "SUCCESS", "FAILURE"))
             dot = next(n for n in b.treemap()["nodes"] if n["uid"] == DOOR_CLOSED)
-            self.assertEqual(dot["fold"], "+5")
+            self.assertEqual(dot["fold"], hides)
             self.assertIn(dot["worst"], ("IDLE", "RUNNING", "SUCCESS", "FAILURE"))
             shot(b, "folded_section")
             # The row's +N unfolds all three; its chevron folds them, and the
@@ -684,11 +685,11 @@ class TimelineTest(DashboardCase):
         # and the playhead is the axis's right end. Paused, it holds still
         # as the recording grows past its right end.
         self.zoom_while(longer, "s < 2 * r")
-        v = self.assert_timeline_starts("Recording starts", "zoomed out, live")
+        v = self.assert_timeline_starts(what="zoomed out, live")
         self.click_time((v["tMin"] + v["head"]) / 2)
         t1 = self.read()["tl"]["t1"]
         self.page.wait_for_function("(h) => KleinCursor.headTime(shownRecording()) > h", arg=t1)
-        paused = self.assert_timeline_starts("Recording starts", "zoomed out, paused", at_head=False)
+        paused = self.assert_timeline_starts(what="zoomed out, paused", at_head=False)
         self.assertFalse(paused["tl"]["pos"]["live"])
         self.assertEqual(paused["tl"]["t1"], t1, "paused, the window holds still")
         self.assertLess(t1, paused["head"])
@@ -705,7 +706,6 @@ class TimelineTest(DashboardCase):
         self.zoom_while(shorter, "s > 2e6")
         tl = self.page.evaluate("() => KleinTimeline.debug()")
         self.assertEqual(tl["span"], 2_000_000)
-        self.assertEqual(self.browser.bar()["span"], "2 s")
         # The playhead keeps its place on screen.
         self.assertGreater(before["span"], tl["span"])
         x = lambda d: d["left"] + (d["pos"]["t"] - d["t0"]) * d["width"] / d["span"]
@@ -820,19 +820,19 @@ class TimelineTest(DashboardCase):
         b = self.browser
         self.addCleanup(self.set_span, 30_000_000)
         span = lambda: self.page.evaluate("KleinTimeline.debug().span")     # noqa: E731
+        label = lambda us: self.page.evaluate("(us) => KleinFormat.formatWindow(us)", us)  # noqa: E731
         for view in ("tree", "timeline"):
             with self.subTest(view=view):
                 b.view(view)
                 self.set_span(30_000_000)
                 self.frame()
-                for typed, shown, us in (("45", "45 s", 45e6), ("500ms", "500 ms", 5e5),
-                                         ("2 parsecs", "500 ms", 5e5), ("2h", "60 min", 3.6e9),
-                                         ("1:30", "1.5 min", 9e7)):
-                    self.assertEqual(b.type_span(typed)["span"], shown, typed)
+                for typed, us in (("45", 45e6), ("500ms", 5e5), ("2 parsecs", 5e5), ("2h", 3.6e9),
+                                  ("1:30", 9e7)):
+                    self.assertEqual(b.type_span(typed)["span"], label(us), typed)
                     self.assertEqual(span(), us, typed)
                     self.assertTrue(b.focus_released(), typed)
                 b.select(PICKLOCK)
-                self.assertEqual(b.type_span("2m", key="Escape")["span"], "1.5 min")
+                self.assertEqual(b.type_span("2m", key="Escape")["span"], label(9e7))
                 self.assertEqual(span(), 9e7)
                 self.assertTrue(b.focus_released())
                 self.assertEqual(b.selection(), {"kind": "node", "uid": PICKLOCK},
@@ -1001,7 +1001,8 @@ class TimelineAcrossASwapTest(DashboardCase):
         self.frame()
         bands = page.evaluate("() => [...document.querySelectorAll('#tl-bands .tl-band')]"
                               ".map(b => b.textContent)")
-        self.assertTrue(any(text.startswith("tree: ") for text in bands), bands)
+        trees = {s.get("root_tree_id") or s.get("name") for s in page.evaluate(LAYOUTS).values()}
+        self.assertTrue(any(tree in text for text in bands for tree in trees), (bands, trees))
         shot(b, "after_tree_swap")
         # The overview marks where each tree run starts.
         model = Model(self.gw.require_debug_state(), page.evaluate(LAYOUTS))

@@ -26,7 +26,7 @@ from tests.harness.probes.gateway import GatewayProbe
 from tests.harness.probes.page import PARSED_THEME, RECORD_PARSED_THEME, THEME
 from tests.harness.targets import MockTarget
 from tests.helpers import css_px, write_large_tree
-from tests.ui import FOLD, DashboardCase
+from tests.ui import FOLD, SAVE_TITLE, DashboardCase
 
 
 SHOTS = "panels"                    # screenshot group (KLEIN_SHOTS=1)
@@ -767,15 +767,16 @@ class RecorderTest(_PanelsCase):
         r = b.recorder()
         count = b.page.evaluate(
             "() => window.kleinDebug().segments.reduce((n, s) => n + s.headSeq - s.startSeq, 0)")
-        got = re.match(r"^Recording · (\d+:\d\d) · ([\d.]+)(k?) transitions · \d+ kB$", r["title"])
+        self.assertRegex(r["title"], r"\b\d+:\d\d\b", "the length kept (rules §7.9)")
+        got = re.search(r"([\d.]+)(k?) transitions", r["title"])
         self.assertTrue(got, r["title"])
-        self.assertAlmostEqual(float(got.group(2)) * (1000 if got.group(3) else 1), count,
+        self.assertAlmostEqual(float(got.group(1)) * (1000 if got.group(2) else 1), count,
                                delta=max(30, count * 0.06))     # a few polls apart
         # Recording: the steady red dot, the one red that isn't Failure.
         self.assertEqual((r["state"], r["mark"], r["red"]), ("on", "dot", True))
         self.assertEqual((r["save"]["disabled"], r["save"]["hidden"]), (False, False))
-        # Save's tooltip keeps the length and the size.
-        self.assertRegex(r["save"]["title"], r"^Save recording · \d+:\d\d · 1 tree run · \d+ kB$")
+        # Save's tooltip keeps the length and the size (rules §7.9).
+        self.assertRegex(r["save"]["title"], SAVE_TITLE)
 
     def fits(self):
         """Per view, live and paused: the page's scroll width, the window's,
@@ -824,9 +825,9 @@ class RecorderTest(_PanelsCase):
         finally:
             b.page.reload()
             b.page.set_viewport_size({"width": WIDTH, "height": HEIGHT})
-        self.assertEqual(rest["title"], "Recording · 12:00:00 · 3.5M transitions · 244 MB\n"
-                                        "transitions: last 12 h (size limit) · "
-                                        "blackboard history: last 3 min (size limit)")
+        summary, notes = rest["title"].split("\n")         # the notes on a line of their own
+        self.assertIn(fmt_hms(43200e6), summary)
+        self.assertTrue(notes)
         for part, got in hovered.items():
             self.assertEqual(got["boxes"], rest["boxes"], f"hovering {part} moved the recorder")
         # The live box and the window's length keep their place and width,

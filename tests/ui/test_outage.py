@@ -103,7 +103,7 @@ class OutageTest(RenderCase):
                 b.page.wait_for_function(
                     "document.querySelectorAll('#canvas g.node[data-status=\"RUNNING\"]').length > 1")
                 live = self.assert_spin(True, "live", caps=True)
-                self.assertEqual(live["fade"], "0s", "a card outline fades")
+                self.assertEqual(live["fade"], "0s", "card outlines change at once (rules §8.5)")
                 self.assertTrue(self.assert_running_path("live")[0], "nothing lit")
                 b.page.wait_for_function("kleinDebug().displayed['11']?.status === 'RUNNING'",
                                          timeout=15000)

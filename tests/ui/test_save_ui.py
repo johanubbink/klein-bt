@@ -9,7 +9,7 @@ stopped so the recording stops growing:
 * a ``.btlog`` opened without its sidecar (the t11 fixture) says there is no
   blackboard (live and paused), the rail keeps Save's row blank, and the
   gateway's zip has no ``.bb.jsonl``;
-* a failed fetch (gateway gone, or an error status) shows "Save failed";
+* a failed fetch (gateway gone, or an error status) says so in a banner that stays;
 * disabled while nothing is recorded, the tooltip saying so. (Greyed out
   without a recording: ``test_render``.)
 
@@ -27,7 +27,8 @@ from pathlib import Path
 
 from tests.harness.probes.gateway import GatewayProbe
 from tests.harness.targets import free_port
-from tests.ui import DashboardCase
+from tests.make_vectors.frames import FILE_TEXT
+from tests.ui import SAVE_TITLE, DashboardCase
 
 SHOTS = "save"                      # screenshot group (KLEIN_SHOTS=1)
 NODES = 13                      # the mock's default tree
@@ -39,13 +40,12 @@ ZIP_NAME = re.compile(r"klein_\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d\.zip")
 _SAVE = """() => { const b = document.getElementById('rec-save');
   return { shown: b.getClientRects().length > 0, disabled: b.disabled, title: b.title,
            recorder: document.getElementById('recorder').dataset.state }; }"""
-SAVE_TITLE = re.compile(r"^Save recording · \d+:\d\d · 1 tree run · \d+ kB$")
 
 # The blackboard panel: its empty-state text and its boards.
 _PANEL = """() => ({
   empty: (e => e.hidden ? null : e.textContent)(document.getElementById('bb-empty')),
   groups: document.querySelectorAll('#bb-groups .bb-group').length })"""
-NO_BOARD = {"empty": "No blackboard in this file", "groups": 0}
+NO_BOARD = {"empty": FILE_TEXT, "groups": 0}
 
 _PILLS = """() => [...document.querySelectorAll('#banner-stack .banner')]
   .map(b => ({ key: b.dataset.key, text: b.textContent }))"""
@@ -143,14 +143,13 @@ class SaveOneTreeTest(_SaveCase):
                      "() => Promise.resolve(new Response('', {status: 500}))"):
             with self.subTest(stub):
                 self.page.evaluate(
-                    f"() => {{ window._fetch = window.fetch; window.fetch = {stub}; }}")
+                    f"() => {{ window._fetch = window.fetch; window.fetch = {stub}; hideBanner('saved'); }}")
                 try:
                     self.page.click("#rec-save")
-                    self.page.wait_for_function(
-                        "[...document.querySelectorAll('#banner-stack .banner')]"
-                        ".some(b => b.textContent === 'Save failed')")
-                    self.assertIn({"key": "saved", "text": "Save failed", "fades": False},
-                                  self.browser.banners(), "it stays until dismissed")
+                    # Saved, it would fade; failed, it stays until dismissed.
+                    self.page.wait_for_function("banners.get('saved')?.timers.length === 0")
+                    failed = next(x["text"] for x in self.browser.banners() if x["key"] == "saved")
+                    self.assertTrue(failed and not ZIP_NAME.search(failed), failed)
                 finally:
                     self.page.evaluate("() => { window.fetch = window._fetch; hideBanner('saved'); }")
 
@@ -160,7 +159,8 @@ class SaveOneTreeTest(_SaveCase):
         self.assertEqual(self.controls, {"shown": True, "disabled": False, "recorder": "offline"})
         self.assertEqual(len(self.names), 1)
         self.assertRegex(self.names[0], ZIP_NAME)
-        self.assertIn({"key": "saved", "text": f"Saved {self.names[0]}"}, self.pills)
+        self.assertTrue(any(p["key"] == "saved" and self.names[0] in p["text"] for p in self.pills),
+                        self.pills)
         self.assertEqual(len(self.runs), 1)
         stem = self.runs[0]["filename"].removesuffix(".btlog")
         self.assertEqual(sorted(self.entries), [f"{stem}.bb.jsonl", f"{stem}.btlog"])

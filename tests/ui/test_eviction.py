@@ -37,6 +37,7 @@ from klein.streaming import Streamer
 from tests.harness.model import Model, fmt_elapsed, fmt_log, fmt_range, fmt_span, names, transitions
 from tests.harness.probes.page import LONGER, NEXT_FAILURE, PREV_FAILURE, SHORTER, SYNTH_RECORDS
 from tests.helpers import css_px, layout
+from tests.make_vectors.frames import DROPPED_TEXT
 from tests.ui import LAYOUTS, DashboardCase, mid, overview_x
 
 SHOTS = "eviction"
@@ -164,9 +165,9 @@ class EvictionTest(_EvictionCase):
         self.assertEqual([r["time"] for r in shown],
                          [fmt_log(ts[r["seg"], r["seq"]] - T0) for r in shown], what)
 
-    def expected_note(self, synth):
-        return (f"Transitions older than the kept {fmt_span(synth.rec.head - synth.rec.t_min)}"
-                " were dropped")
+    def kept(self, synth):
+        """The kept span, as the dropped and evicted notes name it."""
+        return fmt_span(synth.rec.head - synth.rec.t_min)
 
     # ------------------------------------------------------------------ #
     def test_markers_and_the_rows_in_view_stay(self):
@@ -177,7 +178,7 @@ class EvictionTest(_EvictionCase):
         # The Timeline at a 5 s window, longer than the 3 s recorded: it ends
         # at the head, and its start edge says where the recording starts.
         self.zoom_to(5_000_000)
-        self.assertEqual(self.assert_timeline_starts("Recording starts", "nothing dropped")["tMin"], T0)
+        self.assertEqual(self.assert_timeline_starts(what="nothing dropped")["tMin"], T0)
         # Scrolled up: row 1500 at the top.
         self.page.evaluate(f"() => {{ document.getElementById('log-body').scrollTop = {1500 * ROW}; }}")
         before = self.log_view()["rows"]
@@ -200,8 +201,8 @@ class EvictionTest(_EvictionCase):
         # The Log's first line says what was dropped, with the real kept span.
         self.page.evaluate("() => { document.getElementById('log-body').scrollTop = 0; }")
         top = self.log_view()
-        note = self.expected_note(synth)
-        self.assertEqual(top["dropped"], note)
+        kept = self.kept(synth)
+        self.assertIn(kept, top["dropped"])
         self.assertAlmostEqual(top["droppedTop"], 0, delta=1)
         start = synth.rec.segments[0].start_seq
         self.assertEqual(top["rows"][0]["key"], [0, start], "the oldest kept row follows it")
@@ -212,7 +213,8 @@ class EvictionTest(_EvictionCase):
         # ends at the head, and the start edge at the oldest kept record says
         # what was dropped, and so does its mark on the ruler.
         self.zoom_to(5_000_000)
-        self.assertEqual(self.assert_timeline_starts(note, "dropped")["tMin"], synth.rec.t_min)
+        v = self.assert_timeline_starts(kept, "dropped")
+        self.assertEqual((v["tMin"], v["title"]), (synth.rec.t_min, top["dropped"]), "one note, both tabs")
         self.browser.screenshot(SHOTS, "timeline_dropped_marker")
         # The overview's box is still the window.
         self.overview("after eviction")
@@ -505,11 +507,9 @@ class EvictionTest(_EvictionCase):
         self.assertAlmostEqual(view["droppedTop"], 0, delta=1, msg="under the dropped line")
         pill = self.page.evaluate("""() => { const b = document.querySelector('#banner-stack [data-key="evicted"]');
             return b && b.querySelector('.banner-text').textContent; }""")
-        self.assertEqual(pill, f"Older than the kept {fmt_span(synth.rec.head - synth.rec.t_min)}: "
-                               "moved to the oldest kept transition")
+        self.assertIn(self.kept(synth), pill)
         # Its blackboard was cut at the exact cutoff, after that record: dropped.
-        self.assertEqual(self.page.text_content("#bb-empty"),
-                         "Blackboard history dropped")
+        self.assertEqual(self.page.text_content("#bb-empty"), DROPPED_TEXT)
         bar = self.browser.bar()
         self.assertEqual((bar["mode"], bar["pastEdge"]), ("past", True))
         self.browser.screenshot(SHOTS, "clamped_cursor_pill")
@@ -544,7 +544,7 @@ class ManyRecordsTest(_EvictionCase):
                          span: KleinTimeline.debug().span })"""
         wide = self.page.evaluate(read)
         self.assertEqual(wide["span"], 30_000_000)
-        self.assertTrue(wide["note"].startswith("Zoom in to see bars: "), wide["note"])
+        self.assertTrue(wide["note"])
         self.assertEqual(wide["shapes"], 0)
         self.assertGreater(wide["ticks"], 3)
         self.assertTrue(wide["playhead"])

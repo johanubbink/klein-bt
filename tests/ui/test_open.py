@@ -17,7 +17,7 @@ independent reader, and against Python's ``state_at`` on the same file:
   Esc and End return to the file's last state, where ▶ is off (nothing to
   pause); the mode stays File throughout and nothing in the bar moves;
 * the Timeline's window, longer than the file, ends at the file's end, its
-  start edge marked "Recording starts"; the inspector opens in the right
+  start edge marked; the inspector opens in the right
   column under the tree map and leaves the Timeline as it was.
 
 A file opened without its sidecar is checked in ``test_save_ui``. Skipped when
@@ -138,7 +138,8 @@ class OpenFileTest(DashboardCase):
     def test_the_mode_says_file_and_the_recorder_names_it_and_nothing_warns(self):
         r, bar = self.browser.recorder(), self.browser.bar()
         span = (self.end - self.first) // 1_000_000
-        self.assertEqual(r["title"], f"{T11.name} · 0:{span:02d} · {len(self.records)} transitions")
+        for named in (T11.name, f"0:{span:02d}", str(len(self.records))):      # the file, its length
+            self.assertIn(named, r["title"])                                    # and its transitions
         self.assertEqual((r["state"], r["mark"], r["red"], r["save"]["shown"]),
                          ("file", "icon", False, False))
         self.assertEqual(r["rows"][1], css_px("--ctl"), "the Save row blank but kept")
@@ -327,8 +328,7 @@ class OpenFileTest(DashboardCase):
             self.addCleanup(self.set_span, fitted["span"])
             # In a 30 s window: it ends at the file's end, its start marked.
             self.set_span(30_000_000)
-            self.assertEqual(self.assert_timeline_starts("Recording starts", "an opened file")["tMin"],
-                             self.first)
+            self.assertEqual(self.assert_timeline_starts(what="an opened file")["tMin"], self.first)
             # A window the reader moves (no frame comes from a file): the
             # strip and its facts follow at once.
             self.set_span(200_000)

@@ -4,7 +4,7 @@ inspector's left edge and the Timeline view's two splitters (Log | map, top
 that frames the canvas beside the sidebar and above the bar, the settings,
 and the rail's recorder.
 
-Checked in a real browser (Playwright) against the mock robot. Each panel
+Checked in a real browser (Playwright) on a played session of the mock. Each panel
 drags to resize within its clamps (at 1280×720 too), keeps its size across a
 reload, and falls back to its default when storage throws, as do the theme,
 the layout and the view. The sidebar folds by double-click, its rail icon or
@@ -21,10 +21,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from klein import mock_robot
 from tests.harness.model import fmt_hms, fmt_span
 from tests.harness.probes.gateway import GatewayProbe
 from tests.harness.probes.page import PARSED_THEME, RECORD_PARSED_THEME, THEME
-from tests.harness.targets import MockTarget
+from tests.harness.targets import ReplaySite
 from tests.helpers import css_px, write_large_tree
 from tests.ui import FOLD, SAVE_TITLE, DashboardCase
 
@@ -121,10 +122,11 @@ _RUNNING = "Object.values(window.kleinDebug().displayed).some(e => e.status === 
 
 
 class _PanelsCase(DashboardCase):
-    """One mock, gateway and browser for the class; every test starts from
-    the dashboard as first opened."""
+    """One played session and browser for the class; every test starts from
+    the dashboard as first opened (where the session starts again)."""
 
-    GATEWAY = {"poll_interval": 0.05}
+    # It opens with PickLock running for about 4 s: F has a frontier at once.
+    REPLAY = {"seconds": 60, "warm": 7.6, "tree": mock_robot.CROSSDOOR}
     VIEWPORT = (WIDTH, HEIGHT)
     OPEN = None
 
@@ -134,6 +136,7 @@ class _PanelsCase(DashboardCase):
         # No 300 ms camera flights (reduced motion): where R and F land is
         # checked, not the animation.
         cls.page.emulate_media(reduced_motion="reduce")
+        cls.url = cls.browser.base_url
 
     def setUp(self):
         self.fresh()
@@ -144,7 +147,7 @@ class _PanelsCase(DashboardCase):
     def fresh(self):
         """The dashboard as first opened: default panels, connected, still."""
         b = self.browser
-        b.base_url = self.gw.url
+        b.base_url = self.url
         b.page.set_viewport_size({"width": WIDTH, "height": HEIGHT})
         b.open(wait_nodes=13, fresh=True, unfold=True)
         b.wait_connected()
@@ -492,7 +495,6 @@ class PanelStorageTest(_PanelsCase):
         b = self.browser.new_page(color_scheme="dark", init_script=(
             "Object.defineProperty(window, 'localStorage',"
             " { get() { throw new Error('storage blocked'); } });"))
-        b.base_url = self.gw.url
         try:
             b.open(wait_nodes=13)                   # CrossDoor as it opens: it fits, so unfolded
             self.assertEqual(b.page.evaluate(THEME), "dark")
@@ -519,7 +521,6 @@ class PanelStorageTest(_PanelsCase):
         first child right of it, not below) and the settings show
         Horizontal; Vertical, once chosen, wins over the default on a reload."""
         b = self.browser.new_page(layout=None)
-        b.base_url = self.gw.url
 
         def grows():
             root, child = b.page.evaluate("() => [rootNodeSnapshot.data.uid, rootNodeSnapshot.children[0].data.uid]")
@@ -548,7 +549,7 @@ class PanelStorageTest(_PanelsCase):
         page = self.browser.browser.new_page(viewport={"width": WIDTH, "height": HEIGHT})
         try:
             page.add_init_script(RECORD_PARSED_THEME)
-            page.goto(self.gw.url)
+            page.goto(self.url)
             for stored, system, shown in (("light", "dark", "light"), ("dark", "light", "dark"),
                                           ("auto", "light", "light"), ("sepia", "dark", "dark"),
                                           (None, "light", "light")):
@@ -695,8 +696,8 @@ class CameraTest(_PanelsCase):
         """The small patrol tree, with the sidebar folded, would fit at ~1.4:
         R never zooms in past 1:1."""
         b = self.browser
-        with MockTarget(tree="patrol") as robot, GatewayProbe(robot.port) as gw:
-            b.base_url = gw.url
+        with ReplaySite(seconds=1, warm=1, tree=mock_robot.PATROL) as site:
+            b.base_url = site.url
             b.open(wait_nodes=1, fresh=True)
             self.settle()
             b.toggle_panel()
@@ -759,7 +760,11 @@ class CameraTest(_PanelsCase):
 
 
 class RecorderTest(_PanelsCase):
-    """The rail's recorder (#recorder: its mark and Save)."""
+    """The rail's recorder (#recorder: its mark and Save, which asks klein
+    for the file: on the live mock)."""
+
+    REPLAY = None
+    GATEWAY = {"poll_interval": 0.05}
 
     def test_the_recorder_shows_the_kept_recording(self):
         b = self.browser

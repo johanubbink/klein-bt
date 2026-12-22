@@ -17,6 +17,7 @@ the ``with`` block, so ``ground_truth()`` can be read after it. ``Process`` is
 the base the targets share with ``probes.gateway.GatewayProbe``.
 """
 import atexit
+import concurrent.futures
 import functools
 import http.server
 import os
@@ -438,9 +439,12 @@ class ReplaySite:
         from tests.helpers import load_script       # it imports this module
         make_demo = load_script("make_demo")
         root = scratch_dir(self, "klein-site-")
-        frames = ([(0, f) for f in self.frames] if self.frames is not None else
-                  make_demo.capture(self.seconds, self.warm, recording=self.recording,
-                                    **self.scenario))
+        if self.frames is not None:
+            frames = [(0, f) for f in self.frames]
+        else:                       # in a thread: a test's Playwright holds this one's event loop
+            with concurrent.futures.ThreadPoolExecutor(1) as pool:
+                frames = pool.submit(make_demo.capture, self.seconds, self.warm,
+                                     recording=self.recording, **self.scenario).result()
         make_demo.write_site(root / self.path, frames)
         self._server = http.server.ThreadingHTTPServer(
             ("127.0.0.1", 0), functools.partial(_Quiet, directory=str(root)))

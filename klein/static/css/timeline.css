@@ -25,7 +25,7 @@ body[data-view="timeline"] #timeline-view { visibility: visible; }
 }
 /* Folded: the map and the inspector hidden, the selection kept. */
 #tl-top.collapsed #tl-map-pane, #tl-top.collapsed #split-side { visibility: hidden; }
-body[data-view="timeline"]:has(#tl-top.collapsed) #inspector { display: none; }
+body[data-view="timeline"].tl-folded #inspector { display: none; }
 #tl-map-pane {
     position: relative;
     flex: 1;
@@ -80,7 +80,7 @@ body[data-view="timeline"] #past-edge { z-index: 16; }
     position: absolute;
     inset: 0;
 }
-body:has(#inspector:not([hidden])) #tl-map { right: var(--inspector-width); }
+body.inspecting #tl-map { right: var(--inspector-width); }
 .tm { display: block; }
 .tm-link { fill: none; stroke: var(--link-color); stroke-width: 1.5px; }
 .tm-link.run { stroke: var(--color-RUNNING); stroke-width: 2px; }

@@ -38,6 +38,9 @@ const zoomBehavior = d3.zoom()
     .clickDistance(3)
     .filter(zoomFilter)
     .wheelDelta(wheelDelta)
+    // The window, which the svg spans: d3 would measure the svg, 0 × 0 while
+    // the Timeline view hides it, and fly the camera through NaN.
+    .extent(() => [[0, 0], [window.innerWidth, window.innerHeight]])
     .on("zoom", (event) => {
         stage.attr("transform", event.transform);
         paintButtons(event.transform.k);

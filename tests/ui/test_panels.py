@@ -373,9 +373,10 @@ class PanelStorageTest(_PanelsCase):
         """The Timeline view's splitters keep their sizes across a reload. A
         double-click on Log | map splits the top in half; one on top |
         Timeline folds the top to its 32 px strip, the Log's header: the map
-        and the docked inspector hidden, the selection kept; folded across a
-        reload, and opened again at its size by another double-click or a
-        drag. The inspector docks at the map pane's right edge, under the
+        and the docked inspector and the view tags hidden, the selection
+        kept; folded across a reload (a node selected there opens no
+        inspector), and opened again at its size by another double-click or
+        a drag. The inspector docks at the map pane's right edge, under the
         search field and down to the Timeline."""
         b = self.browser
         b.view("timeline")
@@ -398,16 +399,22 @@ class PanelStorageTest(_PanelsCase):
         self.assertGreaterEqual(docked["insp"]["top"], docked["find"]["bottom"], "under the search")
         self.assertAlmostEqual(docked["map"]["right"], docked["insp"]["left"], delta=1, msg="the map beside it")
         b.screenshot(SHOTS, "timeline_docked")
+        self.assertTrue(b.page.is_visible("#focusbar"))
         self.toggle("top")
         g = self.assert_size("top", TOP_STRIP, "folded")
         self.assertTrue(g["collapsed"]["top"])
         self.assertFalse(b.page.is_visible("#inspector"), "the inspector hides")
+        self.assertFalse(b.page.is_visible("#focusbar"), "the view tags hide")
         self.assertFalse(b.page.is_visible("#tl-map-pane"), "the map hides")
         self.assertTrue(b.page.is_visible("#log-panel .panel-header"), "the Log's header stays")
         self.assertEqual(b.selection(), {"kind": "node", "uid": PICKLOCK}, "the selection stays")
         b.screenshot(SHOTS, "timeline_top_folded")
         b.open(wait_nodes=13, unfold=True)
         self.assert_size("top", TOP_STRIP, "folded after a reload")
+        b.select(PICKLOCK)
+        b.next_frame()
+        self.assertFalse(b.page.is_visible("#inspector") or b.page.is_visible("#focusbar"),
+                         "folded after a reload: no inspector, no view tags")
         self.toggle("top")
         self.assert_size("top", 400, "unfolding restores the size")
         self.toggle("top")

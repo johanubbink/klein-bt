@@ -98,6 +98,7 @@ function open(kind, sections) {
     headKey = null;
     sectionKeys.clear();
     panel.hidden = !kind;
+    // For the stylesheets, as a body:has() would recheck the page on every DOM change.
     document.body.classList.toggle("inspecting", Boolean(kind));
     if (kind) panel.dataset.kind = kind;
     else {

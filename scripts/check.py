@@ -14,9 +14,10 @@ REF`` the complexity limits are a ratchet on the changed files: a function
 over its limit fails if it is new or got more complex than at the merge base
 with REF. Functions that got simpler are listed too. A colour literal outside
 the theme blocks, a stale generated doc section or a broken doc reference
-fails in both modes. The size report (lines per category, comment share,
-bytes served) shows the net change against REF with ``--diff``, and warns
-there over a ``SIZE_BUDGETS`` entry; it never fails the check.
+fails in both modes. The size report (lines per category and test tier,
+comment share, test lines per source line, bytes served) shows the net change
+against REF with ``--diff``, and warns there over a ``SIZE_BUDGETS`` entry; it
+never fails the check.
 """
 import argparse
 import ast
@@ -49,9 +50,11 @@ COLOUR = re.compile(r"#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\w-
 # A theme block's selector: :root, optionally qualified by data-theme.
 THEME_SELECTOR = re.compile(r":root(?:\[data-theme[^\]]*\]|:not\(\[data-theme[^\]]*\]\))*")
 CSS_COMMENT = re.compile(r"/\*.*?\*/", re.S)
-# Going over one warns: a prompt to look at what grew, not a gate.
+# Going over one warns: a prompt to look at what grew, not a gate. The test
+# budgets are the 2026-12 cleanup's values (1.30, 7344 lines) plus about 5%.
 SIZE_BUDGETS = {"comment share py": 0.18, "comment share js": 0.13,
-                "comment share css": 0.07, "docs lines": 2090}
+                "comment share css": 0.07, "docs lines": 2090,
+                "tests/source ratio": 1.36, "tests ui": 7700}
 DOCS = ("docs/", "README.md", "CLAUDE.md")         # CHANGELOG.md grows by design
 JS_COMMENT = re.compile(r"""("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|/\*.*?\*/|//[^\n]*""", re.S)
 CSS_PART = re.compile(r"[^{};]*[{};]?")
@@ -297,13 +300,26 @@ def size_report(files, read):
             add(f"code {lang}", code)
         elif path.startswith("tests/") and lang in ("py", "js"):
             add("tests", lines)
+            add(_test_tier(path), lines)
         elif path.endswith(".md") and path.startswith(DOCS):
             add("docs lines", lines)
         if path.startswith("klein/static/"):
             add("static bytes, no D3", len(text.encode()))
+    return _shares(out)
+
+
+def _test_tier(path):
+    parts = path.split("/")
+    return f"tests {parts[1] if len(parts) > 2 else 'top'}"
+
+
+def _shares(out):
+    """Add the ratios to a size report: comment share per language, test lines per source line."""
     for lang in ("py", "js", "css"):
         total = out.get(f"comment {lang}", 0) + out.get(f"code {lang}", 0)
         out[f"comment share {lang}"] = round(out.get(f"comment {lang}", 0) / max(total, 1), 3)
+    source = sum(out.get(f"source {lang}", 0) for lang in ("py", "js", "css"))
+    out["tests/source ratio"] = round(out.get("tests", 0) / max(source, 1), 2)
     return out
 
 

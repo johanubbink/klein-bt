@@ -87,8 +87,8 @@ python scripts/check.py --diff main   # ruff, the complexity ratchet vs main, co
 - **Colour literals**: a hex, `rgb(a)(` or `hsl(a)(` colour in
   `klein/static/` belongs only in the theme blocks of `css/styles.css`
   (`docs/ui-rules.md` §2); one anywhere else fails, with or without `--diff`.
-- **Size**: lines per category, comment share and bytes served; with
-  `--diff` the net change, with a warning over `SIZE_BUDGETS` (CLAUDE.md, "Size").
+- **Size**: lines per category and test tier, comment share, bytes served;
+  `--diff` adds the net change and warns over `SIZE_BUDGETS` (CLAUDE.md, "Size").
 - CI runs the ratchet against a PR's base branch, and the plain check on
   pushes to main.
 
@@ -212,9 +212,9 @@ refactor.
    without a browser, a sleep or the module's internals, move the logic into
    a pure module with a narrow interface ([architecture.md](architecture.md),
    "Module design") and test that, instead of writing a clever test.
-5. **Ground truth over hand-picked asserts:** a scenario checked by an
-   oracle that shares no code with klein, or a table of cases, beats a
-   dozen single asserts on values copied from a run.
+5. **Assert the promise to the reader:** a relation, or a value derived
+   from ground truth (an oracle sharing no code with klein, a table of
+   cases); an exact number only where exactness is the behaviour.
 6. **No tests that restate the code:** a constant equal to itself, a mock
    that was called, a getter returning what was set, a test per function by
    rote, a case another test already covers.
@@ -244,10 +244,10 @@ and later changes don't break them for nothing:
    no screenshot comparisons; `KLEIN_SHOTS` is for human eyes.
 6. **Every new test fails without the change**; the reviewer checks it by
    mutation.
-7. **Run the page's clock, don't wait on it:** a test that needs a recording
-   plays one (`REPLAY`, `CLOCK`) and steps time (`advance`, `run_until`);
-   sleeps and deadlines are for the live connection (connecting, outages,
-   Save), which keeps the real clock. A held clock paints nothing until
+7. **Replay, and run the page's clock:** a UI test plays a recording
+   (`REPLAY`, `CLOCK`) and steps time (`advance`, `run_until`) unless it is
+   about the live connection (connecting, outages, Save), which keeps the
+   real clock and its deadlines. A held clock paints nothing until
    advanced, so "nothing changed" means something only across an `advance`.
 
 ### The reference — `tests/make_vectors/reference.py`

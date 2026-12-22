@@ -53,6 +53,11 @@ ALONE = {
     "tests.integration.test_gateway_recording.MockRecordingTest",
 }
 
+# A tier's wall-time budget in seconds (the fast tier is what CI runs); going
+# over warns.
+TIER_OF = {"unit": "fast", "smoke": "fast"}
+TIER_BUDGETS = {"fast": 10, "ui": 60}
+
 # Each class's time in the last run that ran it, {name: seconds}; untracked.
 DURATIONS = REPO_ROOT / "tests" / ".durations"
 
@@ -102,6 +107,31 @@ def _save_durations(results):
     durations.update({r["name"]: round(r["time"], 1) for r in results if r["tests"]})
     with contextlib.suppress(OSError):
         DURATIONS.write_text(json.dumps(durations, indent=0, sort_keys=True) + "\n")
+
+
+def tier_times(results, jobs):
+    """Each tier's share of the run's wall time, {tier: seconds}. The tiers run
+    in one pool, so the share is estimated as the tier's class times over the
+    jobs (an ALONE class's whole time), but never less than its longest class."""
+    total, longest = {}, {}
+    for r in results:
+        part = r["name"].split(".")[1]
+        tier = TIER_OF.get(part, part)
+        total[tier] = total.get(tier, 0) + r["time"] / (1 if r["name"] in ALONE else jobs)
+        longest[tier] = max(longest.get(tier, 0), r["time"])
+    return {tier: max(total[tier], longest[tier]) for tier in total}
+
+
+def _print_tiers(results, jobs):
+    times = tier_times(results, jobs)
+    if len(times) < 2 and not TIER_BUDGETS.keys() & times:
+        return
+    print("\nTiers (class times over the jobs):")
+    for tier, seconds in sorted(times.items()):
+        budget = TIER_BUDGETS.get(tier)
+        over = budget is not None and seconds > budget
+        print(f"  {'WARN ' if over else ''}{tier:12} {seconds:6.1f}s"
+              + (f"  budget {budget}s" if budget is not None else ""))
 
 
 def changed_paths(base):
@@ -299,6 +329,7 @@ def main(argv=None):
     print("\nSlowest classes:")
     for r in sorted(results, key=lambda r: -r["time"])[:8]:
         print(f"  {r['time']:6.1f}s  {r['name']}")
+    _print_tiers(results, args.jobs)
     total = sum(r["tests"] for r in results)
     failures, errors, unexpected = every("failures"), every("errors"), every("unexpected")
     print(f"\nRan {total} tests in {len(results)} classes in {wall:.1f}s with {args.jobs} jobs: "

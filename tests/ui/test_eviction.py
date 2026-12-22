@@ -586,6 +586,7 @@ class ManyRecordsTest(_EvictionCase):
         self.page.evaluate("(tree) => { window.__synthTree = tree; }", self.tree)
         self.page.evaluate(SYNTH_RECORDS, [n, uids])
         self.page.wait_for_function("document.querySelectorAll('#log-rows .log-row:not([hidden])').length > 0")
+        self.frame()                                        # the render the records asked for
         self.page.evaluate("() => KleinWindow.fit()")       # the Log lists the window: make it everything
         self.frame()
         spacer = self.page.evaluate("document.getElementById('log-rows').offsetHeight")

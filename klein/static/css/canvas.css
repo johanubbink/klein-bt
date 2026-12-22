@@ -95,11 +95,12 @@ body[data-view="timeline"] #canvas-waiting { visibility: hidden; }
     z-index: 10;
     background: var(--panel-bg);
 }
-body:has(#inspector:not([hidden])) #zoom-buttons { right: calc(var(--inspector-width) + var(--sp-2)); }
+body.inspecting #zoom-buttons { right: calc(var(--inspector-width) + var(--sp-2)); }
 body[data-view="timeline"] #zoom-buttons { visibility: hidden; }
-/* Hidden rather than display: none, so a tree drawn meanwhile still
-   measures its names. */
-body[data-view="timeline"] #canvas { visibility: hidden; }
+/* Out of layout, so a live tree's status changes cost no style or paint;
+   nothing measures it (the camera aims at the window, cardtext.js measures
+   names on a canvas of its own). */
+body[data-view="timeline"] #canvas { display: none; }
 
 svg {
     width: 100%;
@@ -257,7 +258,7 @@ body.viewing-past :is(.fold-toggle, .node.pill).running .fold-pill { animation: 
 #focusbar > * { flex: none; pointer-events: auto; }
 #focusbar[hidden] { display: none; }
 body[data-view="timeline"] #focusbar { left: calc(var(--rail) + var(--split-side) + var(--sp-2)); }
-body[data-view="timeline"]:has(#tl-top.collapsed) #focusbar { visibility: hidden; }
+body[data-view="timeline"].tl-folded #focusbar { visibility: hidden; }
 .view-tag { display: inline-flex; align-items: center; border-radius: var(--r-1); }
 .view-name-text { max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
 .view-tag[data-cut="true"] .view-name-text { max-width: 64px; }

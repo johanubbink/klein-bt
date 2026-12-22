@@ -81,7 +81,7 @@ const side = pane({
 const top = pane({
     el: document.getElementById("tl-top"), handle: document.getElementById("split-top"),
     key: "klein.split.top", sizeName: "height", cssVar: "--split-top", axis: "y", grow: 1,
-    initial: Math.round(SPLITS.top.initial * height()), strip: () => FOLDED,
+    initial: Math.round(SPLITS.top.initial * height()), strip: () => FOLDED, bodyClass: "tl-folded",
     clamp: (h) => splitSize("top", h, height()),
 });
 

@@ -8,6 +8,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 - The dashboard loads faster: its files are sent gzipped, kept by the browser until klein serves another build, and fetched all at once; it bundles only the D3 modules it uses.
+- The dashboard uses less CPU while live on big trees, most in the Timeline view.
 
 ## [0.11.1] - 2026-12-21
 

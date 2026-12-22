@@ -54,6 +54,7 @@ header sticks only inside its section.
 
 Skipped when Playwright is missing.
 """
+import math
 import signal
 import time
 import unittest
@@ -641,13 +642,29 @@ class TimelineTest(DashboardCase):
     def test_open_in_timeline_keeps_selection_and_cursor(self):
         """The inspector's other-view button and the keys 1 and 2 switch views
         keeping the selection and the paused cursor, and bring the selected
-        node's row into a short Timeline; the button names the other view."""
+        node's row into a short Timeline; the button names the other view.
+        Nothing selected, the canvas comes back from the Timeline view as it
+        was, camera and cards; a camera flight begun there (a new layout)
+        flies through real places, so shown midway the tree is on screen."""
         b = self.browser
         _model, runs = self.attempts()
         self.click_time(runs[1][0])
         cursor = self.page.evaluate("clock")
         self.addCleanup(self.browser.short_timeline(120))
         b.view("tree")
+        shown = (b.camera(), b.card_box(PICKLOCK))
+        b.view("timeline")
+        b.view("tree")
+        self.assertEqual((b.camera(), b.card_box(PICKLOCK)), shown, "the canvas back as it was")
+        slow = "(t) => document.documentElement.style.setProperty('--t-camera', t)"
+        self.page.evaluate(slow, "60000ms")                 # a flight that lasts the test
+        b.view("timeline")
+        b.set_setting("layout", "horizontal")
+        b.view("tree")
+        self.assertTrue(all(map(math.isfinite, b.camera().values())), "midway, a real camera")
+        self.page.evaluate(slow, "")
+        b.set_layout("vertical")
+        self.assertEqual((b.camera(), b.card_box(PICKLOCK)), shown, "the vertical fit again")
         b.select(PICKLOCK)
         self.page.evaluate("() => { document.getElementById('tl-panel').scrollTop = 0; }")
         self.frame()

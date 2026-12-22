@@ -43,10 +43,12 @@ function blurOnClick(el) {
 // <html>, so whatever sits beside it follows in CSS alone. `grow` ±1: the
 // way it grows; clamp(px) limits the expanded size, strip() is the collapsed
 // one; `double` replaces folding on a double-click. fit() lays it out again
-// when its limits change other than with the window.
+// when its limits change other than with the window. `bodyClass` marks it
+// folded on <body> too, for rules elsewhere on the page: a body:has() would
+// make Chrome recheck the whole page on every DOM change.
 function pane({ el, handle, button = null, key, sizeName, cssVar, axis, grow, initial, clamp,
                 strip, labels = ["", ""], ariaLabel = false, onResize = () => {},
-                onFold = () => {}, double = null }) {
+                onFold = () => {}, double = null, bodyClass = null }) {
     let size = initial;
     let collapsed = false;
     let saved = null;
@@ -65,6 +67,7 @@ function pane({ el, handle, button = null, key, sizeName, cssVar, axis, grow, in
     function apply() {
         document.documentElement.style.setProperty(cssVar, `${shown()}px`);
         el.classList.toggle("collapsed", collapsed);
+        if (bodyClass) document.body.classList.toggle(bodyClass, collapsed);
         if (!button) return;
         const label = labels[collapsed ? 1 : 0];
         button.setAttribute("aria-expanded", String(!collapsed));

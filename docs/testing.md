@@ -7,7 +7,7 @@ klein's tests are stdlib `unittest`, in one directory per tier:
 | `tests/unit/` | in-process: the protocol, gateway logic (a stubbed robot), the recording model, `.btlog` files, streaming, the mock (each request through `handle`), the harness's own oracles, the demo site `scripts/make_demo.py` writes (two builds the same bytes, every file its page loads), and the dashboard's JS models under gjs | pyzmq; gjs for the JS models | CI, ~3 s |
 | `tests/smoke/` | one end-to-end run: the mock and `klein-bt` as processes, from the page and live frames to a downloaded `.btlog` | — | CI, ~2 s |
 | `tests/integration/` | real processes against ground truth: what the gateway records from the mock and from BT.CPP's real `t11` | g++ and a BehaviorTree.CPP build for t11 | locally |
-| `tests/ui/` | the dashboard in a real browser: cards, the rail and its views, settings, the sidebar and the Timeline view's splitters, camera, Log, Timeline, eviction, Save, opening a file, and the demo site played from a static server under a sub-path | Playwright + Chrome (or Playwright's Chromium) | locally |
+| `tests/ui/` | the dashboard in a real browser: cards, the rail and its views, settings, the sidebar and the Timeline view's splitters, camera, Log, Timeline, eviction, Save, opening a file, and the demo site played from a static server under a sub-path | Playwright + Chrome (or Playwright's Chromium) | locally; the demo's in CI |
 
 ```bash
 pip install -e '.[dev]'                         # adds playwright (drives installed Chrome)
@@ -22,8 +22,9 @@ KLEIN_COLOR_SCHEME=light python tests/run.py tests/ui   # the browser in a light
 ```
 
 CI runs the unit and smoke tiers on every supported Python, with gjs on one of
-them. Run the integration and UI tiers before you push a change to the
-gateway, the recording or the dashboard.
+them, and `tests.ui.test_demo` in Playwright's Chromium. Run the integration
+and UI tiers before you push a change to the gateway, the recording or the
+dashboard.
 
 `tests/run.py` (stdlib only) runs each test class in its own worker process,
 `-j N` at once, longest first by the last run's times (`tests/.durations`).

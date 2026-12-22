@@ -34,7 +34,7 @@ you trust, or use an SSH tunnel instead
 ![klein's Tree view: a CrossDoor tree paused on PickLock's failure, the Blackboard on the left, the inspector on the right, and the bar's strips below](../assets/klein-tree.png)
 
 - Each card's outline and mark show its status: green Success, amber
-  Running (the mark spins while live), red Failure, grey Idle.
+  Running (the mark turns while live), red Failure, grey Idle.
 - Scroll to pan (Shift+scroll sideways), Ctrl+scroll or pinch to zoom, and
   drag to pan. Double-click a node, or click the `−` under it, to fold or
   unfold its children; a folded node shows `+N` for what it hides. A tree

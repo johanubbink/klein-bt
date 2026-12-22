@@ -201,8 +201,11 @@ const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
 function reducedMotion() {
     return motion.matches;
 }
+function onReducedMotion(changed) {
+    motion.addEventListener("change", changed);
+}
 
 export {
     drag, blurOnClick, focusKind, pane, stored, store, setText, setAttr, setStyle, el, restartClass, restartAttr,
-    syncKeyed, reducedMotion,
+    syncKeyed, reducedMotion, onReducedMotion,
 };

@@ -504,8 +504,7 @@ function render() {
     if (view.playing) requestRender({ boards: true });     // playing moves on every frame
     if (view.source !== displaySource) boardsDirty = true;
     displaySource = view.source;
-    // Away from live nothing spins; an opened file has no robot by design:
-    // offline, but not stale.
+    // An opened file has no robot by design: offline, but not stale.
     document.body.dataset.mode = view.mode;
     document.body.classList.toggle("viewing-past", view.viewingPast);
     document.body.classList.toggle("viewing-file", rec?.source === "file");
@@ -531,7 +530,7 @@ function render() {
         status: view.status, selected: selectedUid(), links, query: KleinFind.query(),
         orientation: KleinSettings.treeLayout(),
     });
-    paintStatus(view.status);
+    paintStatus(view.status, view.mode === "live");
     paintSearch(view);
     paintSelection(view);
     if (boardsDirty || KleinView.marksAgeOut(boardsPainted, view.t)) paintBoards(view);

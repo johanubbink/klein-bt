@@ -32,7 +32,7 @@ sys.path.insert(0, str(REPO_ROOT))
 
 from klein.recording import Recording  # noqa: E402
 from klein.streaming import backfill_frames  # noqa: E402
-from tests.harness.model import names  # noqa: E402
+from tests.make_vectors.reference import names  # noqa: E402
 from tests.harness.probes.page import SYNTH_RECORDS  # noqa: E402
 from tests.helpers import layout  # noqa: E402
 from tests.ui import DashboardCase  # noqa: E402

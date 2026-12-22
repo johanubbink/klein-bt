@@ -34,7 +34,7 @@ from unittest import mock
 
 from klein import recording
 from klein.recording import Recording
-from tests.harness.model import Model, name_filter
+from tests.make_vectors.reference import Model, name_filter
 from tests.helpers import css_px
 from tests.make_vectors.blackboard import BB_KEYS, bb_times, bb_track_cases
 from tests.make_vectors.scenarios import CHUNK_SIZE, STATIC, build_named
@@ -289,7 +289,7 @@ def tree_name(layout):
 
 def window(rec, seg, t0, t1, most):
     """``timelineWindow``, from its definition: the transitions in the window
-    (counted by the harness Model); each segment in it, to its end (else the
+    (counted by the reference Model); each segment in it, to its end (else the
     next one's begin, else the head's time), as its marks per uid when it ran
     seg's layout and the window holds at most ``most`` (the root's bars
     also as runs, with their segment), else as a band; the gaps it

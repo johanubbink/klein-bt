@@ -7,7 +7,7 @@ import functools
 import re
 import unittest
 
-from tests.harness.model import long_strip
+from tests.make_vectors.reference import card_label, long_strip
 from tests.harness.probes.browser import BrowserProbe
 from tests.harness.probes.gateway import GatewayProbe
 from tests.harness.targets import MockTarget, ReplaySite
@@ -16,7 +16,7 @@ from tests.harness.targets import MockTarget, ReplaySite
 SAVE_TITLE = re.compile(r"\d+:\d\d\b.* \d+ kB\b")
 
 # The layouts of the shown recording's segments, {str(id): layout}, as the
-# harness Model takes them (for failures).
+# reference Model takes them (for failures).
 LAYOUTS = """() => Object.fromEntries(shownRecording().segments.map(s => [String(s.id), s.layout]))"""
 
 # The Timeline's start edge as drawn, in one task, or null while a render is
@@ -128,6 +128,24 @@ RUNNING_PATH = """() => {
   return { edges: lit('#canvas path.link'), stubs: lit('#canvas .fold-toggle .fold-stub'),
            path: KleinView.runningPath(rootNodeSnapshot.data, kleinDebug().displayed, folded) };
 }"""
+
+def segment(rec, seg):
+    """The segment of id ``seg`` in a klein ``Recording``."""
+    return next(s for s in rec.segments if s.id == seg)
+
+
+def at_time(rec, t):
+    """``(seg, seq)`` at time ``t`` in a klein ``Recording``: the latest
+    segment begun by then, every record up to ``t`` applied."""
+    s = max((s for s in rec.segments if s.t_begin <= t), key=lambda s: s.id)
+    return s.id, s.seq_at_time(t)
+
+
+def labels(rec, seg, seq, uids):
+    """What the cards of ``uids`` say at (seg, seq) of a klein ``Recording``."""
+    state = segment(rec, seg).state_at_seq(seq)
+    return {uid: card_label(state[uid]) for uid in uids}
+
 
 def overview_span(v, where="bar"):
     """The times at the left and right ends of an overview strip, the bar's
@@ -266,7 +284,7 @@ class DashboardCase(unittest.TestCase):
 
     def assert_overview(self, model, gaps=(), what=""):
         """Both overview strips as drawn (``BrowserProbe.overview``) against ``model`` (a
-        harness ``Model`` given the page's ``LAYOUTS``) and its ``gaps``
+        reference ``Model`` given the page's ``LAYOUTS``) and its ``gaps``
         (``[t_from, t_to, kind]``): a hatched band per gap, a tab numbered
         2, 3, … where each tree run after the first starts, and a pin per
         failure (``Model.failures``; at most one per pixel), all to ±1 px.

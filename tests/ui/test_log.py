@@ -2,7 +2,7 @@
 
 Checked in a real browser (Playwright) against the recording the page plays
 (``ReplaySite``: a session of the mock captured in-process, with no robot
-or klein), re-derived by ``tests.harness.model``. ``LogTest``'s session goes
+or klein), re-derived by ``tests.make_vectors.reference``. ``LogTest``'s session goes
 through tree swaps, a same-tree resume after an outage and eviction of the
 oldest records, and the page gets it as a backfill alone, so it holds
 exactly the gateway's records:
@@ -53,12 +53,12 @@ from klein.layout import parse_layout
 from klein.recording import Recording
 from klein.streaming import backfill_frames
 from tests.harness.probes.browser import FRAME_MS
-from tests.harness.model import (STATUS, Model, card_label, fmt_abs, fmt_elapsed, fmt_range, transitions)
+from tests.make_vectors.reference import (STATUS, Model, fmt_abs, fmt_elapsed, fmt_range, transitions)
 from tests.harness.probes.page import (BACK_TO_LIVE, BOARDS, GO_SHOWN, MODE, NEXT_FRAME, NO_FAILURES, SETTLED,
                                        SHORTER, SHOWN_TIME, SHOWN_TIME_TIP)
 from tests.helpers import css_px
 from tests.make_vectors.frames import EARLY_TEXT
-from tests.ui import CARD_LABELS, DashboardCase, mid, overview_span, overview_t, overview_x
+from tests.ui import CARD_LABELS, DashboardCase, at_time, labels, mid, overview_span, overview_t, overview_x, segment
 
 SHOTS = "log"
 WIDTH, HEIGHT = 1400, 900
@@ -118,6 +118,14 @@ _JUMP = """([seg, t0, t1, before, board, key]) => {
 
 class LogView:
     """Reading and driving the Log, for a ``DashboardCase``."""
+
+    @property
+    def rec(self):
+        """The recording the page plays."""
+        return self.site.recording
+
+    def bb_at(self, seg, t):
+        return segment(self.rec, seg).blackboard.at(t)
 
     def open_log(self):
         """The Log (in the Timeline view), live, unfiltered, nothing focused."""
@@ -205,14 +213,13 @@ class LogTest(LogView, DashboardCase):
         self.assertEqual(v["timeTip"], fmt_abs(t))
         self.assertEqual(v["state"], ["past", True], "Go live in the mode's place")
         self.assertTrue(v["edge"], "the past's accent edge")
-        st = self.model.state_at_seq(seg, seq + 1)
         cards = dict(v["cards"])
-        self.assertEqual(cards, {u: card_label(st[u]) for u in cards}, key)
+        self.assertEqual(cards, labels(self.rec, seg, seq + 1, cards), key)
         # Off by one: the card of the row's node shows the row's "to".
         if uid in cards:
             self.assertIn(cards[uid], [to.capitalize()] +
                           ([f"was {s.capitalize()}" for s in STATUS] if to == "IDLE" else []))
-        boards = self.model.bb_at(seg, t)
+        boards = self.bb_at(seg, t)
         if boards is None:
             return v
         self.assertEqual(v["boards"], self.browser.value_summaries(boards), key)
@@ -295,9 +302,8 @@ class LogTest(LogView, DashboardCase):
             self.assertTrue(view["past"], what)
             self.assertGreaterEqual(pos["t"], math.floor(overview_t(before, at - 1, where)), what)
             self.assertLessEqual(pos["t"], math.ceil(overview_t(before, at + 1, where) + later), what)
-            st = self.model.state_at_seq(*self.model.seq_at(pos["t"]))
             cards = dict(view["cards"])
-            self.assertEqual(cards, {u: card_label(st[u]) for u in cards}, what)
+            self.assertEqual(cards, labels(self.rec, *at_time(self.rec, pos["t"]), cards), what)
             self.assertAlmostEqual(mid(after[where]["cursor"]), overview_x(after, pos["t"], where),
                                    delta=1, msg=what)
             return pos
@@ -320,7 +326,7 @@ class LogTest(LogView, DashboardCase):
         vectors'); then between two rows of one tree whose boards differ,
         nothing fades."""
         rows = self.model.rows()
-        cands = [r for r in rows if self.model.bb_at(r[0][0], r[2]) is not None]
+        cands = [r for r in rows if self.bb_at(r[0][0], r[2]) is not None]
         picks = [next(r for r in cands if r[0][0] == seg) for seg in sorted({r[0][0] for r in cands})]
         fresh = [self.model.bb_fresh(r[0][0], r[2]) for r in cands]
         edge = next((i for i in range(len(cands) - 1) if not fresh[i] and fresh[i + 1]), None)
@@ -333,7 +339,7 @@ class LogTest(LogView, DashboardCase):
         self.browser.screenshot("blackboard", "paused_after_a_change")
         tree = lambda r: self.model.segments[r[0][0]][0]["layout_id"]       # noqa: E731
         a, b = next((a, b) for a in cands for b in cands if tree(a) == tree(b)
-                    and self.model.bb_at(a[0][0], a[2]) != self.model.bb_at(b[0][0], b[2]))
+                    and self.bb_at(a[0][0], a[2]) != self.bb_at(b[0][0], b[2]))
         self.click(a[0])
         self.click(b[0])
         self.assertEqual(self.assert_at(b)["fading"], 0)
@@ -355,7 +361,7 @@ class LogTest(LogView, DashboardCase):
                 t0 = max(t - 600_000, e["t_start"])
                 start = [r for r in rows if r[0][0] == seg and t - 1.5e6 < r[2] < t0]
                 if (text is not None and start and (board, key) in self.model.bb_fresh(seg, t)
-                        and key in (self.model.bb_at(seg, t0) or {}).get(board, {})):
+                        and key in (self.bb_at(seg, t0) or {}).get(board, {})):
                     found.append((start[0], board, key, t, t0))
         self.assertTrue(found, "no row shortly before a change that is not streaming")
         row, board, key, t, t0 = found[0]
@@ -543,13 +549,13 @@ class LogTest(LogView, DashboardCase):
         # there is the first kept row after it.
         self.page.keyboard.press("Home")
         t_min = self.state["t_min"]
-        seg, seq = self.model.seq_at(t_min)
+        seg, seq = at_time(self.rec, t_min)
         pos = self.page.evaluate("KleinCursor.cursorPos(clock, 0, shownRecording())")
         self.assertEqual((pos["seg"], pos["seq"], pos["t"], pos["live"]), (seg, seq, t_min, False))
         v = self.view()
         self.assertEqual(v["timeTip"], fmt_abs(t_min))
         cards = dict(v["cards"])
-        self.assertEqual(cards, self.model.labels(seg, seq, cards))
+        self.assertEqual(cards, labels(self.rec, seg, seq, cards))
         self.page.keyboard.press("ArrowRight")
         self.assert_at(rows[seq - self.state["segments"][0]["start_seq"]])
         # Guards: with a modifier or in the filter no key moves the cursor
@@ -652,11 +658,6 @@ class BackToLiveTest(LogView, DashboardCase):
     CLOCK = True
     VIEWPORT = (WIDTH, HEIGHT)
 
-    @classmethod
-    def setUpClass(cls):
-        super().setUpClass()
-        cls.model = Model(cls.site.recording.debug_dump())     # all of it: nothing evicted
-
     def setUp(self):
         self.open_log()
 
@@ -689,9 +690,8 @@ class BackToLiveTest(LogView, DashboardCase):
             self.browser.unfold_all()
             v = self.view(painted=True)
             last = v["segments"][-1]
-            st = self.model.state_at_seq(last["id"], last["headSeq"])
             cards = dict(v["cards"])
-            self.assertEqual(cards, {u: card_label(st[u]) for u in cards}, f"{how}: cards at the head")
+            self.assertEqual(cards, labels(self.rec, last["id"], last["headSeq"], cards), f"{how}: cards at the head")
             self.assertTrue(v["atEnd"], f"{how}: the Log follows the newest row while live")
             self.assertFalse(v["past"], how)
             self.assertFalse(v["edge"], how)
@@ -761,8 +761,8 @@ class BackToLiveTest(LogView, DashboardCase):
                     self.assertEqual(self.page.evaluate(
                         "document.getElementById('tr-play').offsetWidth"), live["playWidth"])
                     cards = dict(v["cards"])
-                    self.assertEqual(cards, self.model.labels(pos["seg"], pos["seq"], cards), when)
-                    boards = self.model.bb_at(pos["seg"], pos["t"])
+                    self.assertEqual(cards, labels(self.rec, pos["seg"], pos["seq"], cards), when)
+                    boards = self.bb_at(pos["seg"], pos["t"])
                     if boards is None:          # a new tree's first moments: none yet
                         self.assertFalse(any(v["boards"].values()), when)
                     else:
@@ -786,11 +786,6 @@ class AfterATreeSwapTest(LogView, DashboardCase):
     VIEWPORT = (WIDTH, HEIGHT)
     OPEN = 5
 
-    @classmethod
-    def setUpClass(cls):
-        super().setUpClass()
-        cls.model = Model(cls.site.recording.debug_dump())     # all of it: nothing evicted
-
     _STACK = """() => {
       const r = document.getElementById('banner-stack').getBoundingClientRect();
       return { keys: [...document.querySelectorAll('#banner-stack .banner')]
@@ -813,7 +808,7 @@ class AfterATreeSwapTest(LogView, DashboardCase):
         self.assertGreaterEqual(stack["top"], stack["band"], "below the views strip's band")
 
     def test_paused_after_a_swap(self):
-        b, model = self.browser, self.model
+        b = self.browser
         b.view("timeline")                      # the Log
         self.addCleanup(b.resume)
         b.hold()
@@ -823,8 +818,9 @@ class AfterATreeSwapTest(LogView, DashboardCase):
             b.advance(100)
             rows = self.listed()
             last = rows[-1][0]
-            start = next(e["t_start"] for e in model.state["blackboard"] if e["seg"] == last)
-            ok = [(key, model.record(*key)[0] >= start) for key in rows
+            start = segment(self.rec, last).blackboard.t_start
+            ok = [(key, next(segment(self.rec, key[0]).iter_records(key[1], key[1] + 1))[1] >= start)
+                  for key in rows
                   if key[0] == last and start is not None]
             pair = next(((a, b_) for (a, a_ok), (b_, b_ok) in zip(ok, ok[1:])
                          if not a_ok and b_ok and b_ != rows[-1]), None)    # see click()

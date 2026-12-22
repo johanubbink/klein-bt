@@ -1,6 +1,6 @@
 """The dashboard's words (``format.js``, ``words.js``): times, lengths and
 counts by hand from docs/ui-rules.md §7 and §9.5, the sentences about a
-recording from the harness Model.
+recording from the reference Model.
 """
 import math
 from unittest import mock
@@ -8,7 +8,7 @@ from unittest import mock
 from klein import recording
 from klein.recording import Recording
 from klein.streaming import Streamer
-from tests.harness.model import (Model, change_words, fmt_abs, fmt_elapsed, fmt_log, fmt_range, fmt_span,
+from tests.make_vectors.reference import (Model, change_words, fmt_abs, fmt_elapsed, fmt_log, fmt_range, fmt_span,
                                  fmt_wall, transitions)
 from tests.make_vectors.scenarios import (CHUNK_SIZE, STATIC, T0, _failures, _layout, _layouts, _visited_recording,
                                           build_named)
@@ -62,7 +62,7 @@ FORMAT_TABLE = {
 
 def format_vectors():
     """``format.js``: each word by hand; the wall clock in the local zone,
-    and the Log's time as the harness model words it too."""
+    and the Log's time as the reference words it too."""
     cases = [{"name": f"{fn}{arg if isinstance(arg, tuple) else (arg,)}", "call": f"KleinFormat.{fn}",
               "args": list(arg) if isinstance(arg, tuple) else [arg], "expect": want}
              for fn, table in FORMAT_TABLE.items() for arg, want in table]
@@ -236,7 +236,7 @@ def words_vectors():
     and the strips' tooltip, online and offline, at every tree run's tab,
     just off it and over a sweep past both ends, and a Log row's change
     words for every pair of statuses; expected by hand from the
-    harness Model. Then the recorder's and Save's tooltips by hand."""
+    reference Model. Then the recorder's and Save's tooltips by hand."""
     with mock.patch.object(recording, "CHUNK_SIZE", CHUNK_SIZE):
         rec, frames = build_named()
         cases = store_cases("named", frames)

@@ -14,12 +14,12 @@ missing.
 import unittest
 
 from klein import mock_robot
-from tests.harness.model import BB_STREAMING, Model
+from tests.make_vectors.reference import BB_STREAMING, Model
 from tests.harness.probes.browser import SHOTS as SHOTS_ON
 from tests.harness.probes.gateway import GatewayProbe
 from tests.harness.targets import MockTarget, PYTHON, _ready_robot, launch
 from tests.helpers import css_px
-from tests.ui import CARD_EVENT, LINKS, WATCH_MARKS, RenderCase, find_with_path, links
+from tests.ui import CARD_EVENT, LINKS, WATCH_MARKS, RenderCase, find_with_path, links, segment
 
 SHOTS = "render"                    # screenshot group (KLEIN_SHOTS=1)
 
@@ -274,7 +274,7 @@ class BlackboardAndInspectorTest(RenderCase):
         try:
             seg, t = b.page.evaluate("() => { const p = KleinCursor.cursorPos(clock,"
                                      " performance.now(), shownRecording()); return [p.seg, p.t]; }")
-            summaries = b.value_summaries(Model(gw.recording.debug_dump()).bb_at(seg, t) or {})
+            summaries = b.value_summaries(segment(gw.recording, seg).blackboard.at(t) or {})
             resolved = 0
             for node in _nodes(layout):
                 if not node.get("ports"):
@@ -309,7 +309,7 @@ class BlackboardAndInspectorTest(RenderCase):
         key."""
         model = Model(gw.recording.debug_dump())
         roles = links(layout)[0]
-        summaries = b.value_summaries(model.bb_at(seg, t) or {})
+        summaries = b.value_summaries(segment(gw.recording, seg).blackboard.at(t) or {})
         panel = b.blackboard()
         self.assertEqual((panel["title"], panel["count"]),
                          ("Blackboard", str(sum(len(keys) for keys in panel["boards"].values()))))
@@ -464,7 +464,7 @@ class BlackboardAndInspectorTest(RenderCase):
             self.assertEqual(t, fail, "exactly on the failure")
             self.assertTrue(got["facts"]["lead"].startswith("Failure after "), got["facts"])
             node = find_with_path(layout, 11)[0]
-            summaries = b.value_summaries(model.bb_at(seg, t) or {})
+            summaries = b.value_summaries(segment(self.site.recording, seg).blackboard.at(t) or {})
             self.assertEqual(got["ports"], _ports(node, summaries), "what it saw then")
             b.screenshot(SHOTS, "inspector_failed")
         with self.subTest("‹ › step its changes"):

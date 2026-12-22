@@ -1,13 +1,13 @@
 """What a recording's history answers (``recording.js``): tree runs, a node's
 changes, failures and ``ranIn``, and the overview's counts, expected from the
-harness Model.
+reference Model.
 """
 from klein import mock_robot
 from klein.groot2_protocol import decode_transitions
 from klein.layout import parse_layout
 from klein.recording import Recording
 from klein.streaming import Streamer
-from tests.harness.model import Model, children
+from tests.make_vectors.reference import Model, children
 from tests.helpers import layout
 from tests.make_vectors.scenarios import (T0, _failures, _layout, _layouts, _node, _visited_recording,
                                           build_named)
@@ -16,7 +16,7 @@ from tests.make_vectors.window import _paused_at, _window, _window_call
 
 
 # --------------------------------------------------------------------------- #
-# Tree runs and counts, expected from the harness Model
+# Tree runs and counts, expected from the reference Model
 # --------------------------------------------------------------------------- #
 def _tree_run_cases(name, rec):
     return [{"name": f"{name}: treeRuns", "call": "KleinRecording.treeRuns",
@@ -48,7 +48,7 @@ def _node_change_cases():
     restart, a swap, duplicate timestamps), from every cursor seq of every
     segment, for every uid, both ways: the cursor seq just past the next
     (dir 1) or previous (dir -1) record that changed uid's state, or null.
-    Expected from the harness Model (``changes``, its replay of the dump),
+    Expected from the reference Model (``changes``, its replay of the dump),
     and those changes' times checked against ``Model.intervals``."""
     rec, frames = build_named()
     model = Model(rec.debug_dump())
@@ -91,7 +91,7 @@ def _node_change_cases():
 
 def _failure_and_ran_cases(name, rec):
     """``failures`` and ``ranIn`` on the recording saved as ``name``,
-    expected from the harness Model: the failures over every kept segment,
+    expected from the reference Model: the failures over every kept segment,
     and per segment what ran in windows before it, round its records, over
     all of it and of no length."""
     ref = {"$ref": f"{name}_rec"}
@@ -138,7 +138,7 @@ GAP_STEP = (100, [(4, R_), (4, S_)])
 
 def _failure_scenario():
     """``failures`` asked as the recording grows and is evicted, each
-    answer by hand and from the harness Model: the pin walks down from the
+    answer by hand and from the reference Model: the pin walks down from the
     root to the child whose FAILURE came last in the node's own run, and
     stops at a node none of whose children failed. Run 1: both of the
     Parallel's leaves fail, b last: b. Run 2: a fails, b succeeds: a. Run
@@ -200,7 +200,7 @@ def _barista_failure_cases():
 def _failure_cases(name, tree, steps, hand, keep_us):
     """``failures`` on a recording of ``tree`` after each step of records
     (GAP_STEP: time passes, then a few records),
-    as ``hand`` lists their pins and as the harness Model has them."""
+    as ``hand`` lists their pins and as the reference Model has them."""
     uids = sorted(children(tree))
     lay = layout(tree=tree, uids=uids)
     rec, frames, ref = Recording(keep_us=keep_us), [], {"$ref": f"{name}_rec"}

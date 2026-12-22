@@ -5,7 +5,7 @@ Model.
 from unittest import mock
 
 from klein import recording
-from tests.harness.model import Model
+from tests.make_vectors.reference import Model
 from tests.make_vectors.scenarios import CHUNK_SIZE, STATIC, T0, build_named
 from tests.make_vectors.store import store_cases, time_at_seq
 
@@ -284,7 +284,7 @@ def _node_activity_cases():
     """``nodeActivity(rec, pos, uid, t0, t1, maxRecords)``'s facts on
     ``build_named`` (eviction, a restart, a swap, duplicate timestamps), for
     every uid at every other cursor seq of every segment, with a window
-    ending past the cursor: as the harness Model's ``node_facts``, the
+    ending past the cursor: as the reference Model's ``node_facts``, the
     segments of one tree joined. Too many records in the window: no
     counts."""
     rec, frames = build_named()
@@ -313,7 +313,7 @@ def _node_activity_cases():
 
 def inspector_vectors():
     """The selection, the inspector's ports, facts and sections, each a
-    hand table; a node's facts on a recording, against the harness Model."""
+    hand table; a node's facts on a recording, against the reference Model."""
     with mock.patch.object(recording, "CHUNK_SIZE", CHUNK_SIZE):
         activity = _node_activity_cases()
     return {"modules": {"KleinSelection": str(STATIC / "selection.js"),

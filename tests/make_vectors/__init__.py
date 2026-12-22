@@ -3,12 +3,14 @@
 A seeded Python ``Recording`` is streamed through ``klein.streaming``, and the
 vectors feed the frames into a ``KleinRecording.createStore()`` under gjs
 (``tests/js/run.js``) and expect, for each call, what the Python model, the
-harness ``Model`` or a table written out by hand answers. One module per area
+reference ``Model`` or a table written out by hand answers. One module per area
 of the dashboard's DOM-free modules, each with the ``*_vectors()`` that
 ``tests/unit/test_js_model.py`` runs:
 
+- ``reference``: the browser-only logic written out from its rules, read
+  from a debug dump (``Model``), with no import from klein.
 - ``scenarios``: the recordings the others are built on (``build``,
-  ``build_named``), read by the harness ``Model`` through ``debug_dump()``.
+  ``build_named``), read by the reference ``Model`` through ``debug_dump()``.
 - ``store``: frames into a store (``store_cases``), ``recording.js`` and
   ``cursor.js`` against the Python model.
 - ``window``: the Timeline's window and the long strip (``window.js``).

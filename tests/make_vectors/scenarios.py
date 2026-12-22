@@ -1,4 +1,4 @@
-"""The recordings the vectors are built on, and what the harness Model reads
+"""The recordings the vectors are built on, and what the reference Model reads
 of them.
 
 ``build`` is the replay scenario (three segments: a tree swap and a same-tree

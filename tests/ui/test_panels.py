@@ -22,7 +22,7 @@ import unittest
 from pathlib import Path
 
 from klein import mock_robot
-from tests.harness.model import fmt_hms
+from tests.make_vectors.reference import fmt_hms
 from tests.harness.probes.gateway import GatewayProbe
 from tests.harness.probes.page import PARSED_THEME, RECORD_PARSED_THEME, THEME
 from tests.harness.targets import ReplaySite

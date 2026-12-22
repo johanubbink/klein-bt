@@ -4,7 +4,7 @@ Timeline view".
 """
 from klein.recording import Recording
 from klein.streaming import Streamer
-from tests.harness.model import long_strip, strip_window
+from tests.make_vectors.reference import long_strip, strip_window
 from tests.make_vectors.scenarios import T0, _layout
 from tests.make_vectors.store import _arg, _head_pos, store_cases
 
@@ -170,7 +170,7 @@ def _span_cases():
 
 def _strip_cases():
     """``longStrip`` and ``stripWindow``: the bar's long strip, from
-    ``long_strip`` / ``strip_window`` (tests/harness/model.py). A recording
+    ``long_strip`` / ``strip_window`` (``reference.py``). A recording
     1 s long (from 1000 µs) under windows of 100 ms (it fits: exactly 8
     windows, then shorter ones it doesn't), the window at either end and
     between; an opened file always fits; a scrub hands its strip back

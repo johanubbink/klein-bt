@@ -1,15 +1,15 @@
 """The blackboard's changes and each row's marks (``bbChange``, ``keyChange``,
-``KleinView.rowMarks``), expected from the harness Model, not from klein.
+``KleinView.rowMarks``), expected from the reference Model, not from klein.
 """
 from klein.recording import BlackboardTrack, Recording
 from klein.streaming import Streamer
-from tests.harness.model import BB_RECENT, BB_STREAMING, Model
+from tests.make_vectors.reference import BB_RECENT, BB_STREAMING, Model
 from tests.make_vectors.scenarios import STATIC, T0, _layout
 from tests.make_vectors.store import store_cases
 
 
 # --------------------------------------------------------------------------- #
-# bbChange, expected from the harness Model (not from klein)
+# bbChange, expected from the reference Model (not from klein)
 # --------------------------------------------------------------------------- #
 SEC = 1_000_000
 # (seconds after T0, boards): every sample whole, as the gateway polls them.
@@ -35,7 +35,7 @@ def bb_track_cases(name, evict_before=None):
     """``(cases, model, seg)``: the BB_SAMPLES recording streamed into a
     store, then (with ``evict_before``, seconds) evicted up to that time; the
     cases save its segment's track as ``<name>_track``, and ``model`` is the
-    harness Model of its blackboard (the /debug/state entry)."""
+    reference Model of its blackboard (the /debug/state entry)."""
     keep = 10 * SEC
     rec = Recording(keep_us=keep)
     frames = []
@@ -233,7 +233,7 @@ def bb_frame_vectors():
     """BB_FRAMES fed whole into a track by ``addBoards`` and evicted to the
     last BB_RECENT, as the dashboard does without a recording; after each,
     every key's ``bbChange`` and the boards at the newest sample, expected
-    from the harness Model of the same samples in a Python track."""
+    from the reference Model of the same samples in a Python track."""
     cases = [{"name": "frames: a track", "call": "KleinRecording.createTrack", "save": "frames"}]
     track = BlackboardTrack()
     for i, (dt, boards) in enumerate(BB_FRAMES):

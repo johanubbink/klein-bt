@@ -137,7 +137,8 @@ async def _capture(seconds, warm):
     connected = clock.t
     dashboard = _Dashboard(keep)
     handler = asyncio.create_task(gateway.ws_handler(dashboard))
-    await asyncio.sleep(0)          # it sends the backfill and waits
+    while dashboard not in gateway.streamer.clients:
+        await asyncio.sleep(0)      # it sends the backfill, then waits
     await poll(warm + seconds)
     dashboard.closed.set()
     await handler

@@ -296,12 +296,10 @@ class FakeRobot:
 
 class FakeSocket:
     """Just enough of a server connection for ``ws_handler``: ``sent`` holds
-    what the handler sends it, ``frames`` is for a test's stubbed
-    ``streamer.send``, and it stays open until ``closed`` is set."""
+    what the handler sends it, and it stays open until ``closed`` is set."""
 
     def __init__(self):
         self.sent = []
-        self.frames = []
         self.closed = asyncio.Event()
 
     async def send(self, message):

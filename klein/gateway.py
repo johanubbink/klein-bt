@@ -31,6 +31,7 @@ from .streaming import Streamer
 POLL_INTERVAL = 0.1
 BLACKBOARD_POLL_INTERVAL = 0.5
 LAYOUT_RETRY_MAX = 5.0          # seconds
+BACKFILL_SLICE = 0.01           # seconds of a backfill's work between yields to the pollers
 
 
 class LiveBlackboard:
@@ -369,7 +370,7 @@ class KleinGateway:
         print(f"[klein] dashboard connected ({len(self.clients)} active).")
         try:
             if self.streamer is not None:
-                self.streamer.subscribe(websocket)  # synchronous: nothing can overtake it
+                await self._send_backfill(websocket)
             if self.tree is not None:
                 await websocket.send(self._layout_frame())
             snapshot = self._blackboard.snapshot()
@@ -385,6 +386,16 @@ class KleinGateway:
             if self.streamer is not None:
                 self.streamer.unsubscribe(websocket)
             print(f"[klein] dashboard disconnected ({len(self.clients)} active).")
+
+    async def _send_backfill(self, websocket):
+        """Awaited per frame, so a slow dashboard holds back only its own
+        backfill (docs/architecture.md, "Recording")."""
+        resume = time.monotonic() + BACKFILL_SLICE
+        for frame in self.streamer.backfill(websocket):
+            await websocket.send(frame)
+            if time.monotonic() > resume:
+                await asyncio.sleep(0)
+                resume = time.monotonic() + BACKFILL_SLICE
 
     @property
     def exposed(self):

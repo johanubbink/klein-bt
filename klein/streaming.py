@@ -32,19 +32,17 @@ def encode_records(kind, seg, seq0, first_seq, keyframe, ts, uids, statuses):
 def records_frames(segment, first_seq):
     """The records frames for ``segment``'s seqs from ``first_seq`` to its head:
     an append to the chunk ``first_seq`` falls in, unless it starts there, then
-    one chunk start per later chunk."""
-    frames = []
+    one chunk start per later chunk. Each is encoded as it is taken."""
     chunks = segment.chunks
     first = len(chunks)                     # a drain touches the last chunk or two
     while first > 0 and chunks[first - 1].seq0 + len(chunks[first - 1]) > first_seq:
         first -= 1
     for chunk in chunks[first:]:
         lo = max(first_seq, chunk.seq0) - chunk.seq0
-        frames.append(encode_records(
+        yield encode_records(
             RECORDS_CHUNK_START if lo == 0 else RECORDS_APPEND, segment.id, chunk.seq0,
             chunk.seq0 + lo, chunk.keyframe if lo == 0 else b"",
-            chunk.ts[lo:], chunk.uid[lo:], chunk.status[lo:]))
-    return frames
+            chunk.ts[lo:], chunk.uid[lo:], chunk.status[lo:])
 
 
 def _text(frame_type, **fields):
@@ -106,33 +104,35 @@ def blackboard_frames(segment):
     """A segment's retained blackboard history as ``bb`` frames, oldest first."""
     track = segment.blackboard
     if track.t_start is None:
-        return []
+        return
     by_time = {}
     for t, board, key, text in track.changes():
         by_time.setdefault(t, []).append((board, key, text))
     times = sorted(set(by_time) | set(track.boards.values()) | {track.t_start})
-    return [bb_frame(segment, t, by_time.get(t, []),
-                     [b for b, seen in track.boards.items() if seen == t])
-            for t in times]
+    for t in times:
+        yield bb_frame(segment, t, by_time.get(t, []),
+                       [b for b, seen in track.boards.items() if seen == t])
 
 
 def backfill_frames(source, name, recording, session=None):
-    """Everything a newly connected dashboard needs, in stream order."""
-    frames = [rec_frame(source, name, recording, session)]
-    frames += [gap_frame(gap) for gap in recording.gaps]
+    """Everything a newly connected dashboard needs, in stream order, each
+    frame made as it is taken: ``recording`` must hold still meanwhile
+    (``Recording.snapshot``)."""
+    yield rec_frame(source, name, recording, session)
+    for gap in recording.gaps:
+        yield gap_frame(gap)
     previous = None
     for segment in recording.segments:
-        frames.append(segment_frame(segment, previous))
-        frames += blackboard_frames(segment)
-        frames += records_frames(segment, segment.start_seq)
+        yield segment_frame(segment, previous)
+        yield from blackboard_frames(segment)
+        yield from records_frames(segment, segment.start_seq)
         if segment.t_end is not None:
-            frames.append(segment_end_frame(segment))
+            yield segment_end_frame(segment)
         previous = segment
     if recording.head is not None and recording.segments:
-        frames.append(head_frame(recording))
-    frames.append(evict_frame(recording))
-    frames.append(_text("backfill_done"))
-    return frames
+        yield head_frame(recording)
+    yield evict_frame(recording)
+    yield _text("backfill_done")
 
 
 # A stream file: what one dashboard was sent, and when, for static/replay.js.
@@ -163,22 +163,40 @@ class Streamer:
         self.source, self.name = source, name
         self.session = secrets.token_hex(8)
         self.clients = set()
+        self._held = {}             # client -> the live frames its backfill has yet to send
         recording.listener = self._on_change
 
-    def subscribe(self, client):
-        """Send ``client`` the backfill, then add it to the live stream. No
-        await in between, so nothing can be sent to it out of order."""
-        for frame in backfill_frames(self.source, self.name, self.recording, self.session):
-            self.send({client}, frame)
+    def backfill(self, client):
+        """What ``client`` is sent before the live stream, frame by frame: the
+        backfill, then the changes made while it was taken. Taking the last
+        one subscribes it. See docs/architecture.md, "Recording"."""
+        held = self._held[client] = []
+        frames = backfill_frames(self.source, self.name, self.recording.snapshot(), self.session)
+        return self._catch_up(client, frames, held)
+
+    def _catch_up(self, client, frames, held):
+        yield from frames
+        while held:
+            yield held.pop(0)
+        del self._held[client]
         self.clients.add(client)
+
+    def subscribe(self, client):
+        """Send ``client`` the backfill and subscribe it, in one step."""
+        for frame in self.backfill(client):
+            self.send({client}, frame)
 
     def unsubscribe(self, client):
         self.clients.discard(client)
+        self._held.pop(client, None)
 
     def _on_change(self, event, *args):
-        if self.clients:
+        if self.clients or self._held:
             for frame in self._frames(event, *args):
-                self.send(self.clients, frame)
+                if self.clients:
+                    self.send(self.clients, frame)
+                for held in self._held.values():
+                    held.append(frame)
 
     def _frames(self, event, *args):
         recording = self.recording
@@ -186,7 +204,7 @@ class Streamer:
             return [evict_frame(recording)]
         if event == "append":
             segment, first_seq = args
-            return records_frames(segment, first_seq)
+            return list(records_frames(segment, first_seq))
         if event == "head":
             return [head_frame(recording)]
         if event == "segment":

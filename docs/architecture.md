@@ -104,9 +104,16 @@ request order on the wire, arming, overflow and why nothing is lost are in
 
 A `Streamer` (`klein/streaming.py`) is the `Recording`'s listener: each change
 becomes frames for the subscribed dashboards, and a dashboard that connects
-gets a backfill of the whole retained recording first, in the same
-synchronous step that subscribes it
-([protocol.md](protocol.md#streaming-the-recording-klein--dashboard)).
+gets a backfill of the whole retained recording first
+([protocol.md](protocol.md#streaming-the-recording-klein--dashboard)). A busy
+robot's backfill can take a second to encode, longer than the robot's buffer
+lasts, so it never blocks the pollers: it is taken from a `Recording.snapshot()`
+(the full chunks shared, not copied), each frame encoded only as the gateway
+sends it, with a yield to the event loop every `BACKFILL_SLICE`. The changes
+made meanwhile are held for that dashboard and follow its backfill; taking
+the last of them subscribes it. The gateway's other frames (`status`,
+`robot`, …) can arrive inside a backfill: the browser keeps the latest frames
+apart from its mirror.
 
 ### Opening a file
 

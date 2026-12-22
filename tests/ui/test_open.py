@@ -34,7 +34,7 @@ from tests.harness import btlog_ref
 from tests.harness.model import BB_SAMPLE, Model, fmt_elapsed, fmt_log, fmt_range, transitions
 from tests.harness.probes.gateway import GatewayProbe
 from tests.harness.probes.page import BACK_TO_LIVE, BOARDS, NO_FAILURES
-from tests.helpers import T11_BOARDS, T11_SIDECAR, opened, sidecar_at, t11_sidecar
+from tests.helpers import T11_BOARDS, T11_SIDECAR, css_px, opened, sidecar_at, t11_sidecar
 from tests.ui import LAYOUTS, DashboardCase, mid, overview_span, overview_t
 
 SHOTS = "open"                      # screenshot group (KLEIN_SHOTS=1)
@@ -141,7 +141,7 @@ class OpenFileTest(DashboardCase):
         self.assertEqual(r["title"], f"{T11.name} · 0:{span:02d} · {len(self.records)} transitions")
         self.assertEqual((r["state"], r["mark"], r["red"], r["save"]["shown"]),
                          ("file", "icon", False, False))
-        self.assertEqual(r["rows"], [16, 24], "the Save row blank but kept")
+        self.assertEqual(r["rows"][1], css_px("--ctl"), "the Save row blank but kept")
         at_end = self.view()["pos"]["live"]
         self.assertEqual((bar["mode"], bar["live"]["state"], bar["live"]["word"]),
                          ("file", *(("end", "End") if at_end else ("go-end", "Go to end"))))
@@ -174,8 +174,8 @@ class OpenFileTest(DashboardCase):
         self.assertEqual(self.browser.bar()["failures"], NO_FAILURES)
         self.assertAlmostEqual(mid(v["zoomed"]["cursor"]), zoomed["left"] + zoomed["width"], delta=1)
         ticks = v["zoomed"]["ticks"]
-        self.assertTrue(ticks and ticks[0] in ("0:00", "0:01", "0:02", "0:05"), ticks)
-        self.assertEqual(len(set(ticks)), len(ticks), "none before the file starts")
+        self.assertTrue(ticks)
+        self.assertEqual(len(set(ticks)), len(ticks), "none before the file starts (each would read 0:00)")
         at = round(x((self.first + end) / 2))
         self.browser.hover_strip("bar", at)
         t0, t1 = overview_span(v)

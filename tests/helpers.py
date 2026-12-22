@@ -2,12 +2,14 @@
 encoder rather than restating the wire format, in-process gateways with a
 scripted robot link and a fake dashboard socket for them, test layouts and
 random records, the ``.bb.jsonl`` blackboard sidecar (the one for the
-t11 fixture included), and a script of ``scripts/`` as a module.
+t11 fixture included), a script of ``scripts/`` as a module, and the
+dashboard's size tokens.
 """
 import asyncio
 import importlib.util
 import inspect
 import json
+import re
 import struct
 
 import msgpack
@@ -177,6 +179,13 @@ def new_gateway(test, **kwargs):
     gw = KleinGateway("127.0.0.1", 1667, 8080, **kwargs)
     test.addCleanup(gw.link.close)
     return gw
+
+
+def css_px(token):
+    """A size token's px in styles.css (``css_px("--row")``: 22), so a test
+    reads a size where the dashboard defines it."""
+    css = (REPO_ROOT / "klein" / "static" / "css" / "styles.css").read_text()
+    return float(re.search(rf"{token}:\s*([\d.]+)px;", css).group(1))
 
 
 def opened(path):

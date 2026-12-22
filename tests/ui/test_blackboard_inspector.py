@@ -17,6 +17,7 @@ from tests.harness.model import BB_STREAMING, Model
 from tests.harness.probes.browser import SHOTS as SHOTS_ON
 from tests.harness.probes.gateway import GatewayProbe
 from tests.harness.targets import MockTarget, PYTHON, _ready_robot, launch
+from tests.helpers import css_px
 from tests.ui import CARD_EVENT, LINKS, WATCH_MARKS, RenderCase, find_with_path, links
 
 SHOTS = "render"                    # screenshot group (KLEIN_SHOTS=1)
@@ -311,7 +312,7 @@ class BlackboardAndInspectorTest(RenderCase):
             with self.subTest(key=key):
                 b.click_key(board, key)
                 self.assertEqual(b.selection(), {"kind": "key", "board": board, "key": key})
-                self.assertEqual(b.board_row(board, key).bounding_box()["height"], 22,
+                self.assertEqual(b.board_row(board, key).bounding_box()["height"], css_px("--row"),
                                  "a click never expands the row")
                 self.assertEqual(b.blackboard()["selected"], [board, key])
                 got, want = b.inspector(), roles.get((board, key), {})

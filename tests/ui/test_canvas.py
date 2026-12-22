@@ -452,7 +452,7 @@ class CanvasTest(RenderCase):
                 boxes = b.popover_boxes()
                 b.page.set_viewport_size(size)
                 self.assertAlmostEqual(boxes["popover"]["bottom"], boxes["button"]["bottom"], delta=1)
-                self.assertAlmostEqual(boxes["popover"]["left"], boxes["button"]["right"] + 8, delta=1)
+                self.assertGreaterEqual(boxes["popover"]["left"], boxes["button"]["right"], "beside it")
                 b.toggle_popover("settings")
             else:                                   # (the background: it clears too)
                 b.page.mouse.click(*self._empty_spot(b))

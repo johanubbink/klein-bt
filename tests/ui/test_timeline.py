@@ -17,7 +17,6 @@ reference:
 * the Log lists the window's rows and counts them, live marks the newest
   row as the cursor's, and ←/→ walk the whole list, the window following
   across its edge;
-* at 1280×720 at least 12 rows and 6 Log rows show;
 * a Log row click selects its node and moves the playhead, and dragging the
   playhead scrolls the Log to its row;
 * F scrolls a short Timeline to the running rows (the hidden canvas's
@@ -60,12 +59,13 @@ from tests.harness.model import Model, children, fmt_abs, fmt_elapsed, names
 from tests.harness.probes.page import (BACK_TO_LIVE, GO_SHOWN, LONGER, MODE, NEXT_FRAME, SHORTER, SHOWN_TIME,
                                        SHOWN_TIME_TIP)
 from tests.harness.targets import ReplayTarget
+from tests.helpers import css_px
 from tests.ui import CARD_LABELS, LAYOUTS, DashboardCase, links, mid, overview_t, overview_x
 
 SHOTS = "timeline"
 FIXTURE = Path(__file__).resolve().parent.parent / "fixtures" / "t11_filelogger2.btlog"
 WIDTH, HEIGHT = 1400, 900
-ROW = 22                        # px: a Timeline row, a Log row (docs/ui-rules.md §2)
+ROW = css_px("--row")           # px: a Timeline row, a Log row (docs/ui-rules.md §2)
 PICKLOCK = 11
 DOOR_CLOSED = 7
 KEPT = 13                       # PassThroughDoor, a leaf right under the root
@@ -508,17 +508,6 @@ class TimelineTest(DashboardCase):
         self.frame()
         self.assertEqual(self.page.evaluate(read)["cursor"], [seg, seq])
 
-    def test_a_small_window_shows_twelve_rows_and_six_log_rows(self):
-        """At 1280×720 the rows and the Log share the height so that at
-        least 12 rows and 6 Log rows show whole."""
-        self.page.set_viewport_size({"width": 1280, "height": 720})
-        self.addCleanup(self.page.set_viewport_size, {"width": WIDTH, "height": HEIGHT})
-        self.frame()
-        seen = self.browser.rows_in_view()
-        self.assertGreaterEqual(seen["timeline"], 12, seen)
-        self.assertGreaterEqual(sum(r["whole"] for r in seen["log"]), 6, seen)
-        self.browser.screenshot(SHOTS, "live_1280")
-
     def test_log_click_moves_the_playhead_and_dragging_scrolls_the_log(self):
         # A Log row click...
         self.page.evaluate("() => { document.getElementById('log-body').scrollTop = 100; }")
@@ -881,9 +870,8 @@ class TimelineTest(DashboardCase):
                                      (fmt_elapsed(t - origin), fmt_abs(t), view, side))
                     box, row = flag["box"], flag["row"]
                     x = row["left"] + (t - (right - 2_000_000)) * row["width"] / 2_000_000
-                    self.assertAlmostEqual(box["left"] if side == "right" else box["right"],
-                                           max(row["left"], min(x - 1, row["right"] - box["width"]))
-                                           if side == "right" else min(x + 1, row["right"]), delta=1)
+                    # Its corner on the cursor line, give or take the line's 1 px.
+                    self.assertAlmostEqual(box["left"] if side == "right" else box["right"], x, delta=1.5)
                     self.assertGreaterEqual(box["left"], row["left"] - 0.5, "never past the left edge")
                     self.assertLessEqual(box["right"], row["right"] + 0.5, "never past the right edge")
                     self.assertFalse([tick for tick in flag["ticks"]

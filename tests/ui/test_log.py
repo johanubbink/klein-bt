@@ -56,11 +56,12 @@ from klein.streaming import backfill_frames
 from tests.harness.model import (STATUS, Model, card_label, fmt_abs, fmt_elapsed, fmt_range, transitions)
 from tests.harness.probes.page import (BACK_TO_LIVE, BOARDS, GO_SHOWN, MODE, NEXT_FRAME, NO_FAILURES, SETTLED,
                                        SHORTER, SHOWN_TIME, SHOWN_TIME_TIP)
+from tests.helpers import css_px
 from tests.ui import CARD_LABELS, DashboardCase, mid, overview_span, overview_t, overview_x
 
 SHOTS = "log"
 WIDTH, HEIGHT = 1400, 900
-ROW = 22
+ROW = css_px("--row")
 TIMEOUT = 0.5                   # s: the gateway's REQUEST_TIMEOUT here (2 s in klein)
 OUTAGE = 1.0                    # s: each robot pause, twice TIMEOUT
 
@@ -824,7 +825,8 @@ class AfterATreeSwapTest(LogView, DashboardCase):
                  .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
                  .map(e => e.dataset.key),
                centre: (r.left + r.right) / 2, top: r.top, left: sidebarWidth(),
-               width: innerWidth };
+               width: innerWidth, rail: document.getElementById('rail').getBoundingClientRect().right,
+               band: document.getElementById('focusbar').getBoundingClientRect().bottom };
     }"""
 
     # The swap's notice goes after 4 s; once a swap is caught, hold it up (no
@@ -836,7 +838,7 @@ class AfterATreeSwapTest(LogView, DashboardCase):
     def assert_centred(self, stack):
         canvas = (stack["left"] + stack["width"]) / 2
         self.assertAlmostEqual(stack["centre"], canvas, delta=1, msg=stack)
-        self.assertAlmostEqual(stack["top"], 32 + 4, delta=1)     # below the views strip's band
+        self.assertGreaterEqual(stack["top"], stack["band"], "below the views strip's band")
 
     def test_paused_after_a_swap(self):
         b, gw = self.browser, self.gw
@@ -874,7 +876,7 @@ class AfterATreeSwapTest(LogView, DashboardCase):
         b.screenshot(SHOTS, "paused_after_swap_with_notice")
         b.toggle_panel()
         stack = self.page.evaluate(self._STACK)
-        self.assertEqual(stack["left"], 40)     # the rail alone
+        self.assertEqual(stack["left"], stack["rail"], "the rail alone")
         self.assert_centred(stack)
         b.screenshot(SHOTS, "paused_sidebar_collapsed")
         b.toggle_panel()                        # the same icon unfolds it

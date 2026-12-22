@@ -36,11 +36,11 @@ from klein.recording import Recording
 from klein.streaming import Streamer
 from tests.harness.model import Model, fmt_elapsed, fmt_log, fmt_range, fmt_span, names, transitions
 from tests.harness.probes.page import LONGER, NEXT_FAILURE, PREV_FAILURE, SHORTER, SYNTH_RECORDS
-from tests.helpers import layout
+from tests.helpers import css_px, layout
 from tests.ui import LAYOUTS, DashboardCase, mid, overview_x
 
 SHOTS = "eviction"
-ROW = 22
+ROW = css_px("--row")
 T0 = 1_759_300_000_000_000
 KEEP_US = 4_000_000                 # a 4 s window: 1 record per ms seals a chunk per ~1 s
 
@@ -567,7 +567,7 @@ class ManyRecordsTest(_EvictionCase):
         self.page.evaluate("() => KleinWindow.fit()")       # the Log lists the window: make it everything
         self.frame()
         spacer = self.page.evaluate("document.getElementById('log-rows').offsetHeight")
-        self.assertLessEqual(spacer, 10_000_000, "the spacer stays under browser limits")
+        self.assertLessEqual(spacer, 17_895_697, "the spacer stays under Firefox's tallest element")
         self.assertLess(spacer, n * ROW)
         # Bottom: the newest row is the last one in view, flush with the bottom.
         self.page.evaluate("() => { const b = document.getElementById('log-body'); b.scrollTop = b.scrollHeight; }")

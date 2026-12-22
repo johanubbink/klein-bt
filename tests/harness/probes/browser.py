@@ -442,8 +442,14 @@ class BrowserProbe:
         self.page.click(f'#log-rows [data-seq="{seq}"]{where}:not([hidden])', button=button)
 
     def click_log_row_of(self, uid, button="left"):
-        """Click the first Log row of node ``uid`` listed, in view, with the
-        mouse (``button`` ``"right"``: its menu)."""
+        """Click a Log row of node ``uid``, its newest listed scrolled to the
+        middle first, with the mouse (``button`` ``"right"``: its menu)."""
+        self.page.evaluate("""(uid) => {
+          const d = KleinLog.debugRows(), body = document.getElementById('log-body');
+          const uids = d.uids.slice(d.window.first, d.window.first + d.window.count);
+          const row = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--row'));
+          body.scrollTop = uids.lastIndexOf(uid) * row - body.clientHeight / 2; }""", uid)
+        self.next_frame()
         self.page.click(f'#log-rows .log-row[data-uid="{uid}"]:not([hidden])', button=button)
 
     def click_log_row_in_view(self, nth):

@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-22
+
 ### Changed
 - The dashboard loads faster: its files are sent gzipped, kept by the browser until klein serves another build, and fetched all at once; it bundles only the D3 modules it uses.
 - The dashboard uses less CPU while live on big trees, most in the Timeline view.
@@ -13,6 +15,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 - Opening or reloading a dashboard no longer leaves a gap in a fast robot's recording.
+
+### Development
+- `scripts/perf.py` profiles the dashboard and the gateway in one command (`live`, `big`, `connect`, … with `--against REF` for an A/B), and a `/perf` skill sets out the method.
+- The tests are leaner and faster: 305 -> 221 tests, the full run 77 s -> 47 s. Most UI tests play a recorded session on a clock they hold instead of a live robot, and assert what the reader is promised rather than exact pixels or wording.
+- CI opens the demo site in a browser.
+- `scripts/check.py` reports test lines per tier and `tests/run.py` each tier's time against a budget; complexipy is pinned to 9.0.
 
 ## [0.11.1] - 2026-12-21
 
@@ -405,7 +413,8 @@ Initial release.
   and the WebSocket.
 - `klein-bt-mock`: a fake Groot2 publisher for running without a robot.
 
-[Unreleased]: https://github.com/johanubbink/klein-bt/compare/v0.11.1...HEAD
+[Unreleased]: https://github.com/johanubbink/klein-bt/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/johanubbink/klein-bt/compare/v0.11.1...v0.12.0
 [0.11.1]: https://github.com/johanubbink/klein-bt/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/johanubbink/klein-bt/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/johanubbink/klein-bt/compare/v0.9.1...v0.10.0

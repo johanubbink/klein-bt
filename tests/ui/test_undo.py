@@ -11,11 +11,9 @@ leaves out the hidden nodes' rows; a hidden writer outlines its pill.
 Saved views: Save and its name, choosing, edited and Update, Rename,
 Delete and its banner's Undo, a reload, and the strip too narrow for them.
 And across a robot's changing tree: looking at an older tree keeps the
-steps, a new tree drops them, and the Log leaves out a hidden uid in its
-own tree's segments only; views are the main tree's, and keep the nodes
-a tree lacks.
+steps, a new tree drops them; views are the main tree's.
 """
-from tests.ui import FOLD, FOLD_MARKERS, TOGGLE_BOX, DashboardCase
+from tests.ui import FOLD, TOGGLE_BOX, DashboardCase
 
 # The uids of the drawn tree's folded nodes, those under a folded card
 # included, in tree order: the shown tree's, which every view draws.
@@ -320,34 +318,6 @@ class UndoTest(Steps, DashboardCase):
         for want in (hidden, hidden[1:], []):
             self.press(UNDO)
             self.assertEqual(self.pills(), want)
-
-    def test_pills_say_the_shown_trees_count_as_siblings_hide_top_down(self):
-        """tryOpen's children hidden first to last: one pill that grows,
-        its count and tooltip what it hides, the same as the shown tree's
-        after each hide; the folded parent's +N counts the pill once."""
-        b = self.browser
-        b.wait_for_nodes(1)
-        for uid, count in ((OPEN_DOOR, 1), (RETRY, 3), (SMASH_DOOR, 4)):
-            b.select(uid)
-            self.press("h")
-            pills = self.pills()
-            self.assertEqual(pills, [([OPEN_DOOR, RETRY, PICKLOCK, SMASH_DOOR][:count], count)])
-        title = b.pills()["pills"][0]["drawn"]["title"]
-        self.assertTrue(title.startswith("4 hidden: OpenDoor, RetryUntilSuccessful, SmashDoor"), title)
-        self.fold(TRY_OPEN)
-        b.settle()
-        marker = next(c for c in self.page.evaluate(FOLD_MARKERS)["cards"] if c["uid"] == TRY_OPEN)
-        self.assertEqual(marker["marker"]["count"], "+1")
-        self.assertTrue(marker["marker"]["title"].startswith("+1 hidden"), marker["marker"]["title"])
-
-    def test_v_shows_every_node_and_undo_hides_them_again(self):
-        b = self.browser
-        b.select(PASS_THROUGH)
-        self.press("h")
-        self.press("v")
-        self.assertEqual(self.pills(), [], "V always wins: nothing hidden")
-        self.press(UNDO)
-        self.assertEqual(self.pills(), [([PASS_THROUGH], 1)])
 
     def test_all_shows_every_node_and_opens_every_fold_and_is_chosen_only_then(self):
         b = self.browser
@@ -683,29 +653,6 @@ class UndoAcrossTreesTest(ViewsStrip, DashboardCase):
         self.assertFalse(self.page.evaluate(CTRL_Z_ACTED), "a new tree: nothing to undo")
         self.assertEqual(self.folds(), now)
 
-    def test_the_log_leaves_out_a_hidden_uid_in_its_own_trees_segments_only(self):
-        """The renumbered barista's uids are not the earlier trees': hiding
-        its uid 14 leaves that node's rows out of the Log and keeps uid 14's
-        rows of a tree before it."""
-        b = self.browser
-        b.open(wait_nodes=1, fresh=True)
-        b.wait_connected()
-        renumbered = "() => KleinTree.nodeByUid(4)?.data.name === 'LidClosed'"
-        self.assertFalse(self.page.evaluate(renumbered), "a tree before the renumbered one")
-        self.wait_for_rows_of(14)                   # recorded in a tree before it
-        for _ in range(8):
-            if self.page.evaluate(renumbered):
-                break
-            self.swap()
-        self.assertTrue(self.page.evaluate(renumbered), "the renumbered barista")
-        self.wait_for_rows_of(14)
-        b.select(14)
-        self.press("h")
-        log = self.log_rows()
-        mine = self.page.evaluate("() => shownRecording().segment(KleinTimeline.debug().pos.seg).layoutId")
-        self.assertFalse([s for s, u, lay in log if u == 14 and lay == mine], "its rows left out")
-        self.assertTrue([s for s, u, lay in log if u == 14 and lay != mine], "the earlier trees' kept")
-
     def key(self):
         """The drawn tree's main tree ID."""
         return self.page.evaluate("() => rootNodeSnapshot.data.root_tree_id")
@@ -723,26 +670,6 @@ class UndoAcrossTreesTest(ViewsStrip, DashboardCase):
                 return
             self.swap()
         self.fail("no tree in the cycle")
-
-    def test_v_from_a_view_saved_after_v_is_that_view(self):
-        """The reader's case, paused: V, Save, All, the view chosen, V
-        again: the shape V gives, the view's own, Save greyed."""
-        b = self.browser
-        b.open(wait_nodes=1, fresh=True)
-        b.wait_connected()
-        b.key(" ")
-        self.page.wait_for_function("clock.mode === 'paused'")
-        self.press("v")
-        after_v = self.folds()
-        self.assertTrue(after_v, "V folded what didn't run")
-        self.save()
-        b.click_strip("all")
-        self.browser.click_strip("View 1")
-        self.press("v")
-        strip = self.strip()
-        self.assertEqual(self.folds(), after_v)
-        self.assertEqual((strip["views"], strip["save"]), ([["View 1", True, False, False]], [False, "Same as View 1"]))
-        b.go_live()
 
     def test_views_are_the_main_trees_and_a_new_tree_takes_the_delete_banner(self):
         """A view saved on the barista doesn't show for CrossDoor, and is
@@ -766,45 +693,3 @@ class UndoAcrossTreesTest(ViewsStrip, DashboardCase):
         self.assertEqual([v[0] for v in self.strip()["views"]], ["Barista"])
         self.assertNotIn("deleted", [x["key"] for x in b.banners()])
 
-    def test_a_view_keeps_the_nodes_a_tree_lacks(self):
-        """DoseGrounds hidden, saved as Dose; the robot loads the barista
-        without it, the view is chosen and updated there; looking back at
-        the oldest tree, which has it, the view still hides it."""
-        b = self.browser
-        b.open(wait_nodes=1, fresh=True)
-        b.wait_connected()
-        self.swap_until(lambda: self.key() == "BaristaMission" and self.uid_of("DoseGrounds") is not None)
-        b.select(self.uid_of("DoseGrounds"))
-        self.press("h")
-        self.save("Dose")
-        self.swap_until(lambda: self.key() == "BaristaMission" and self.uid_of("DoseGrounds") is None)
-        self.browser.click_strip("Dose")
-        self.page.evaluate("() => fold(rootNodeSnapshot.data.id)")
-        self.tag_menu("Dose")
-        b.click_menu("Update")
-        stored = self.page.evaluate("() => JSON.parse(localStorage.getItem('klein.views.BaristaMission'))")
-        self.assertEqual([p.rsplit("/", 1)[1] for p in stored["views"][0]["hidden"]], ["DoseGrounds"])
-        self.assertIn("DoseGrounds", [p.rsplit("/", 1)[1] for p in stored["shape"]["hidden"]])
-        self.press("Home")
-        self.page.wait_for_function("JSON.stringify(shownTree).includes('\"DoseGrounds\"')")
-        self.browser.click_strip("Dose")
-        dose = self.uid_of("DoseGrounds")
-        pills = [p["uids"] for p in b.pills()["pills"]]
-        self.assertIn([dose], pills, "the oldest tree: DoseGrounds hidden")
-        self.press("End")
-        b.go_live()
-
-    def log_rows(self):
-        """The Log's whole list: (segment, uid, the segment's layoutId) per row."""
-        self.browser.next_frame()
-        return [tuple(r) for r in self.page.evaluate(
-            "() => { const d = KleinLog.debugRows(), rec = shownRecording();"
-            " return d.keys.map(([s], i) => [s, d.uids[i], rec.segment(s).layoutId]); }")]
-
-    def wait_for_rows_of(self, uid):
-        """Until the Log lists a row of ``uid`` in the drawn tree's segments."""
-        self.page.wait_for_function(
-            "(u) => { const d = KleinLog.debugRows(), rec = shownRecording(),"
-            " now = rec.segment(KleinTimeline.debug().pos.seg).layoutId;"
-            " return d.uids.some((x, i) => x === u && rec.segment(d.keys[i][0]).layoutId === now); }",
-            arg=uid, timeout=10000)

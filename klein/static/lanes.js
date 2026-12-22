@@ -2,7 +2,7 @@
 // row's track), the inspector's 24 px strips over the same window, and the
 // overview strip's activity curve. Each shape carries data-shape and,
 // coloured by a status, data-status, for the tests.
-// Pure: no DOM. Checked by gjs vectors (tests/unit/test_timeline_model.py,
+// Pure: no DOM. Checked by gjs vectors (tests/make_vectors/timeline.py,
 // lane_shape_vectors).
 
 import * as R from "./recording.js";

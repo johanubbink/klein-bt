@@ -1,15 +1,18 @@
 """Unit tests for klein.groot2_protocol — the shared wire-protocol constants,
-the NodeStatus decode rule and the node-category vocabulary."""
+the NodeStatus decode rule, the STATUS and blackboard replies decoded, and
+the node-category vocabulary."""
+import json
 import re
 import struct
 import unittest
 from pathlib import Path
 
+import msgpack
+
 from klein import gateway, streaming
 
 from klein.groot2_protocol import (
     BUILTIN_CATEGORIES,
-    CATEGORY_UNDEFINED,
     HEADER_FORMAT,
     IDLE_TRANSITION,
     NODE_CATEGORIES,
@@ -32,7 +35,10 @@ from klein.groot2_protocol import (
     decode_transitions,
     decode_tree_uuid,
     encode_transition,
+    parse_blackboard,
+    parse_status,
 )
+from tests.helpers import status_record
 
 
 class ConstantsTest(unittest.TestCase):
@@ -103,14 +109,86 @@ class DecodeStatusTest(unittest.TestCase):
         for value, expected in cases:
             with self.subTest(value=value):
                 self.assertEqual(decode_status(value), expected)
+        # A STATUS reply's buffer: (uid, status) records.
+        buffers = [
+            ("structured", status_record(1, 1) + status_record(2, 12) + status_record(3, 0), {
+                1: {"status": "RUNNING", "from": None},
+                2: {"status": "IDLE", "from": "SUCCESS"},
+                3: {"status": "IDLE", "from": None},
+            }),
+            # one valid record + a stray byte
+            ("trailing partial", status_record(1, 1) + b"\x99", {1: {"status": "RUNNING", "from": None}}),
+            ("unknown int", status_record(9, 7), {9: {"status": "UNKNOWN", "from": None}}),
+            ("empty", b"", {}),
+        ]
+        for label, buf, expected in buffers:
+            with self.subTest(label):
+                self.assertEqual(parse_status(buf), expected)
+
+
+class BlackboardTest(unittest.TestCase):
+    """Decoding the robot's msgpack blackboards into what the browser can parse."""
+
+    def test_decoded_values_and_the_boards_asked_for(self):
+        cases = [
+            # The publisher replies msgpack nil when no requested name matched.
+            ("nil payload", None, {}),
+            ("private keys filtered",
+             {"MainTree": {"speed": 1, "_debug_internal": "x", "_scratch": 4}},
+             {"MainTree": {"speed": 1}}),
+            ("value types survive", {"MainTree": {
+                "flag": 1,                                   # BT.CPP stores bools as ints
+                "name": "gripper",
+                "speed": 0.25,
+                "vec": [1.1, 2.2],
+                "pos": {"__type": "Position2D", "x": 1.0},
+                "unset": None,                               # declared but never written
+            }}, {"MainTree": {"flag": 1, "name": "gripper", "speed": 0.25, "vec": [1.1, 2.2],
+                              "pos": {"__type": "Position2D", "x": 1.0}, "unset": None}}),
+            # A subtree whose only port is remapped to its parent holds nothing
+            # locally and the publisher sends nil; the dashboard still lists it.
+            ("nil board is empty, not dropped", {"MainTree": {"a": 1}, "DoorClosed::7": None},
+             {"MainTree": {"a": 1}, "DoorClosed::7": {}}),
+            ("unexpected board shape", {"Good": {"a": 1}, "Bad": "not a board"},
+             {"Good": {"a": 1}, "Bad": {}}),
+            ("integer keys stringified", {"MainTree": {1: "one"}}, {"MainTree": {"1": "one"}}),
+            # NaN/Infinity would serialize to bare NaN/Infinity, which
+            # JSON.parse rejects (killing the dashboard's message stream);
+            # bytes are not JSON at all.
+            ("non-JSON values as strings", {"MainTree": {
+                "nan": float("nan"), "inf": float("inf"), "blob": b"\xff\xfe",
+                "nested": [float("-inf"), {"deep": float("nan")}]}},
+             {"MainTree": {"nan": "nan", "inf": "inf", "blob": "\ufffd\ufffd",
+                           "nested": ["-inf", {"deep": "nan"}]}}),
+        ]
+        for label, payload, expected in cases:
+            with self.subTest(label):
+                board = parse_blackboard(msgpack.packb(payload, use_bin_type=True))
+                self.assertEqual(board, expected)
+                json.loads(json.dumps(board, allow_nan=False))      # browser-parseable
+        selections = [
+            # The robot walks an unordered map, so it may answer in any order;
+            # the dashboard should still list the root tree first.
+            ("requested order", {"DoorClosed::7": {"a": 1}, "MainTree": {"b": 2}},
+             ["MainTree", "DoorClosed::7"], ["MainTree", "DoorClosed::7"]),
+            # Some publishers attach the root board under "ROOT", duplicating the
+            # board listed under the tree ID. A board klein never asked for
+            # matches no node in the layout, so there is nowhere to put it.
+            ("unrequested dropped", {"ROOT": {"b": 2}, "MainTree": {"b": 2}},
+             ["MainTree", "Absent"], ["MainTree"]),
+            ("nothing requested keeps all", {"Surprise": {"a": 1}, "MainTree": {"b": 2}},
+             None, ["Surprise", "MainTree"]),
+        ]
+        for label, payload, order, expected in selections:
+            with self.subTest(label):
+                parsed = parse_blackboard(msgpack.packb(payload), order)
+                self.assertEqual(list(parsed), expected)
 
 
 class TransitionRecordTest(unittest.TestCase):
-    def test_layout_matches_the_publishers_memcpys(self):
+    def test_layout_round_trip_and_a_trailing_partial_record(self):
         record = encode_transition(0x0102030405, 0x0A0B, NodeStatus.FAILURE)
-        self.assertEqual(record, bytes([5, 4, 3, 2, 1, 0, 0x0B, 0x0A, 3]))
-
-    def test_round_trips_and_ignores_a_trailing_partial_record(self):
+        self.assertEqual(record, bytes([5, 4, 3, 2, 1, 0, 0x0B, 0x0A, 3]))   # the publisher's memcpys
         records = [(0, 1, 1), (2**48 - 1, 65535, 2), (123456, 9, 0)]   # incl. a 48-bit timestamp
         payload = b"".join(encode_transition(*r) for r in records)
         self.assertEqual(decode_transitions(payload), records)
@@ -128,7 +206,7 @@ class ReplyHeaderTest(unittest.TestCase):
         return (struct.pack(HEADER_FORMAT, PROTOCOL_ID, REQ_STATUS, 7)
                 + (self.UUID if uuid is None else uuid))
 
-    def test_round_trips_the_uuid(self):
+    def test_round_trips_the_uuid_and_a_frame_with_none_is_none(self):
         self.assertEqual(decode_tree_uuid(self.header()), self.UUID)
         other = b"\xaa" * 16
         self.assertEqual(decode_tree_uuid(self.header(other)), other)
@@ -137,8 +215,6 @@ class ReplyHeaderTest(unittest.TestCase):
         decoded = decode_tree_uuid(memoryview(self.header()))
         self.assertIsInstance(decoded, bytes)
         self.assertEqual(decoded, self.UUID)
-
-    def test_frames_with_no_uuid_decode_to_none(self):
         # An error reply's frame 0 is b"error", and a truncated header has
         # nothing to read. Neither is a tree change; both must say so.
         for frame in (None, b"", b"error", self.header()[:REPLY_HEADER_SIZE - 1]):
@@ -148,16 +224,6 @@ class ReplyHeaderTest(unittest.TestCase):
 
 class NodeCategoryTest(unittest.TestCase):
     """The category vocabulary and the builtin fallback table."""
-
-    def test_vocabulary_matches_btcpp_spelling(self):
-        # toStr<NodeType>() in basic_types.cpp — these are the <TreeNodesModel>
-        # element tags, so a typo here silently stops matching real robots.
-        self.assertEqual(
-            NODE_CATEGORIES,
-            frozenset({"Action", "Condition", "Control", "Decorator", "SubTree"}),
-        )
-        self.assertEqual(CATEGORY_UNDEFINED, "Undefined")
-        self.assertNotIn(CATEGORY_UNDEFINED, NODE_CATEGORIES)
 
     def test_builtin_table(self):
         self.assertTrue(set(BUILTIN_CATEGORIES.values()) <= NODE_CATEGORIES)

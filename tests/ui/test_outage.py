@@ -16,7 +16,7 @@ from tests.harness.oracles import state_matches
 from tests.harness.probes.gateway import GatewayProbe
 from tests.harness.probes.page import MODE
 from tests.harness.targets import MockTarget
-from tests.ui import FOLD_MARKERS, RUNNING_PATH, RenderCase, running_path
+from tests.ui import FOLD_MARKERS, RUNNING_PATH, RenderCase
 
 SHOTS = "render"                    # screenshot group (KLEIN_SHOTS=1)
 
@@ -37,6 +37,15 @@ _SPIN = """async () => {
            fade: getComputedStyle(document.querySelector('#canvas .node-rect')).transitionDuration };
 }"""
 
+# Records how many robot frames had come when the page went online again.
+_ONLINE_AFTER_ROBOT_FRAMES = """() => {
+  window.__robotFramesBefore = __kleinProbe.types.robot || 0;
+  window.__onlineAt = null;
+  new MutationObserver(() => {
+    if (window.__onlineAt === null && !document.body.classList.contains('telemetry-stale'))
+      window.__onlineAt = __kleinProbe.types.robot || 0;
+  }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+}"""
 _TRANSFORM = "() => document.querySelector('#canvas g.draw-group').getAttribute('transform')"
 # Whether each card on the canvas carries the mark a test put on it.
 _KEPT_CARDS = "() => [...document.querySelectorAll('#canvas g.node')].map(g => g.__kept === true)"
@@ -51,10 +60,11 @@ class OutageTest(RenderCase):
 
     # -- tick, outage ---------------------------------------------------- #
     def assert_running_path(self, what):
-        """The lit edges and stubs are the running path (``running_path``) of
-        the state, layout and folds painted, read in one task."""
+        """The lit edges and stubs are the running path (``runningPath``, its
+        rule pinned by the canvas vectors) of the state, layout and folds
+        painted, read in one task."""
         got = self.browser.page.evaluate(RUNNING_PATH)
-        edges, stubs = running_path(got["layout"], got["displayed"], set(got["folded"]))
+        edges, stubs = set(got["path"]["edges"]), set(got["path"]["stubs"])
         self.assertEqual((set(got["edges"]), set(got["stubs"])), (edges, stubs), what)
         return edges, stubs
 
@@ -230,8 +240,14 @@ class OutageTest(RenderCase):
             with self._requests(b) as (sockets, pings):
                 self._stop_until_pinged(b, gw, pings)
                 self.assertEqual(sockets, [], "a WebSocket while klein is down")
+                # With klein gone the robot is unknown: back, the page is
+                # online only once klein's robot frame says so.
+                b.page.evaluate(_ONLINE_AFTER_ROBOT_FRAMES)
                 gw.restart()
                 b.wait_connected(timeout=5)
+                self.assertGreater(b.page.evaluate("window.__onlineAt"),
+                                   b.page.evaluate("window.__robotFramesBefore"),
+                                   "online again before klein's robot frame")
                 self.assertEqual(len(sockets), 1, sockets)
                 self.assertTrue(b.page.evaluate("window.__sameDocument === true"),
                                 "the page reloaded for the same dashboard")

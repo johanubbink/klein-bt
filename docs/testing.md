@@ -6,7 +6,7 @@ klein's tests are stdlib `unittest`, in one directory per tier:
 | --- | --- | --- | --- |
 | `tests/unit/` | in-process: the protocol, gateway logic (a stubbed robot), the recording model, `.btlog` files, streaming, the mock (each request through `handle`), the harness's own oracles, the demo site `scripts/make_demo.py` writes (two builds the same bytes, every file its page loads), and the dashboard's JS models under gjs | pyzmq; gjs for the JS models | CI, ~3 s |
 | `tests/smoke/` | one end-to-end run: the mock and `klein-bt` as processes, from the page and live frames to a downloaded `.btlog` | — | CI, ~2 s |
-| `tests/integration/` | real processes against ground truth: what the gateway records from the mock and from BT.CPP's real `t11`, the wire tap, the mock target | g++ and a BehaviorTree.CPP build for t11 | locally |
+| `tests/integration/` | real processes against ground truth: what the gateway records from the mock and from BT.CPP's real `t11` | g++ and a BehaviorTree.CPP build for t11 | locally |
 | `tests/ui/` | the dashboard in a real browser: cards, the rail and its views, settings, the sidebar and the Timeline view's splitters, camera, Log, Timeline, eviction, Save, opening a file, and the demo site played from a static server under a sub-path | Playwright + Chrome (or Playwright's Chromium) | locally |
 
 ```bash
@@ -169,7 +169,7 @@ copy of each read, for tests that combine it with another in one JS task.
 
 <!-- gen:probes -->
 - `decode_message(direction, frames)`: One ZMTP message (all frames up to MORE=0) as a Groot2 record dict.
-- **`WireTap(upstream_port)`**: A transparent TCP proxy in front of a robot that logs every Groot2 message. Methods: `start`, `stop`, `messages`, `requests`, `request_sequence`, `transitions`, `wait_for`.
+- **`WireTap(upstream_port)`**: A transparent TCP proxy in front of a robot that logs every Groot2 message. Methods: `start`, `stop`, `messages`, `requests`, `request_sequence`, `wait_for`.
 - **`GatewayProbe(robot_port, debug=False, extra_args=(), poll_interval=None, static_dir=None, profiler=None, profile_path=None, asyncio_debug=False, checkout=None)`**: klein's gateway as a subprocess (`python -m klein.cli`) on a free port. Methods: `url`, `start`, `restart`, `stop`, `fetch`, `debug_state`, `require_debug_state`, `watch`.
 - **`DashboardSocket(url)`**: A WebSocket to the gateway, collecting frames on a background thread. Methods: `of_type`, `wait_for`.
 - `label_to_state(label)`: A card cap's words as `{"status", "from"}`: "Running" is RUNNING, "was Success" is IDLE-from-SUCCESS.
@@ -273,8 +273,6 @@ that uses it pass silently.
 - `transitions_match(klein_records, truth_records, max_offset_us=50, from_time=None)`: klein's recorded transitions equal the target's ground truth.
 - `state_matches(observed, reference, allow_was_vs_idle=True)`: Node-by-node equality of two `{uid: {"status", "from"}}` states.
 - `state_in_frames(observed, frames)`: `observed` equals (strictly, as `state_matches` without the was-vs-IDLE allowance) at least one of `frames`: status snapshots around the moment it was read, e.g.
-- `btlog_equivalent(a_bytes, b_bytes)`: Two `.btlog` files describe the same run.
-- `request_sequence_matches(seq, pattern)`: The whole request sequence, e.g.
 <!-- /gen:oracles -->
 
 `btlog_ref.py` is an independent `.btlog` reader/writer/replayer written from

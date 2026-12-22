@@ -136,6 +136,18 @@ def _view_cases():
         _get("views: the folds kept", "$st10.shape.folded", ["n2", "n3", "n5", "n8"]),
         _case("views: Save after a delete: View 1 again", "Focus.save", "$st10", BASE, save="st11"),
         _get("views: named", "$st11.views.0.name", "View 1"),
+        # V, Save, All, the view chosen, then V again: V's shape is the view's.
+        _case("views: V", "Focus.whatRan", "$b0", BASE, [1, 2, 7], save="r0"),
+        _get("views: V folds what didn't run", "$r0.folded", ["n3", "n5", "n8"]),
+        _case("views: V, then the state", "Focus.withShape", {"views": [], "active": None, "shape": None},
+              "$r0", save="rs0"),
+        _case("views: V, Save", "Focus.save", "$rs0", BASE, save="rs1"),
+        _case("views: V, Save, All", "Focus.all", "$r0", BASE, save="r1"),
+        _case("views: All chosen after V", "Focus.withShape", "$rs1", "$r1", None, save="rs2"),
+        _case("views: the V view chosen", "Focus.choose", "$rs2", BASE, 0, FIRST, save="rs3"),
+        _get("views: the V view's shape", "$rs3.shape", save="r2"),
+        _case("views: V on the V view changes nothing", "Focus.whatRan", "$r2", BASE, [1, 2, 7], same="r2"),
+        _case("views: V on the V view: Save greyed", "Focus.sameAs", "$rs3", BASE, FIRST, expect="View 1"),
         *_variant_cases(),
     ]
 

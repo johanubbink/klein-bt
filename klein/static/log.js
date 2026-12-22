@@ -110,13 +110,6 @@ function makeRow() {
     return el;
 }
 
-// Why the recording starts again at a segment's first row after another:
-// a new tree, or the same one picked up again; null on any other row.
-function boundary(row, prev) {
-    if (prev === null || prev.seg === row.seg) return null;
-    return R.sameTree(rec.segment(row.seg), rec.segment(prev.seg)) ? "resumed" : "new tree";
-}
-
 function fillChange(cell, row, note) {
     const words = changeWords(row.from, row.to);
     const key = `${words}|${note}`;
@@ -147,7 +140,7 @@ function fillRow(el, index, row, prev, { cursor, base, shift, tree }) {
     }
     setText(c.node, row.name);
     c.node.title = `${row.name} · ${row.subtree} · #${row.uid}`;
-    const note = boundary(row, prev);
+    const note = V.rowBoundary(rec, row, prev);
     fillChange(c.change, row, note);
     el.classList.toggle("seg-start", note !== null);
     el.toggleAttribute("data-cursor", cursor !== null && row.seg === cursor.seg && row.seq === cursor.seq);

@@ -6,7 +6,7 @@ import contextlib
 import functools
 import unittest
 
-from tests.harness.model import fuzzy_score, long_strip
+from tests.harness.model import long_strip
 from tests.harness.probes.browser import BrowserProbe
 from tests.harness.probes.gateway import GatewayProbe
 from tests.harness.targets import MockTarget
@@ -96,9 +96,10 @@ FOLD_MARKERS = """() => {
       marker: folded ? { box: box(t), count: t.querySelector('.fold-count').textContent,
         ring: ring[getComputedStyle(pill).stroke] || getComputedStyle(pill).stroke,
         width: getComputedStyle(pill).strokeWidth, moves: getComputedStyle(pill).animationName,
-        title: t.querySelector('title').textContent } : null };
+        title: t.querySelector('title').textContent,
+        summary: KleinView.foldSummary(g.__data__.data, kleinDebug().displayed) } : null };
   });
-  return { cards, displayed: kleinDebug().displayed, layout: rootNodeSnapshot.data };
+  return { cards };
 }"""
 
 # The screen boxes of a uid's card and of its open fold toggle's "−" knob.
@@ -121,11 +122,8 @@ RUNNING_PATH = """() => {
   (function walk(n) { if (n._children) folded.push(n.data.id);
     for (const c of n.children || n._children || []) walk(c); })(rootNodeSnapshot);
   return { edges: lit('#canvas path.link'), stubs: lit('#canvas .fold-toggle .fold-stub'),
-           displayed: kleinDebug().displayed, layout: rootNodeSnapshot.data, folded };
+           path: KleinView.runningPath(rootNodeSnapshot.data, kleinDebug().displayed, folded) };
 }"""
-
-FOLD_ORDER = ("FAILURE", "RUNNING", "SUCCESS", "SKIPPED")    # a fold's ring: most urgent first
-
 
 def overview_span(v, where="bar"):
     """The times at the left and right ends of an overview strip, the bar's
@@ -179,112 +177,10 @@ def links(layout, folded=()):
     return roles, keys
 
 
-def fold_summary(layout, displayed, uid):
-    """What the fold toggle on ``uid``'s card says when it is folded, from a
-    layout (``rootNodeSnapshot.data``) and a displayed state (``kleinDebug``'s
-    ``displayed``, keyed by str uid): ``count`` (every node it hides, nested
-    folds included), ``worst`` (the most urgent hidden status in
-    ``FOLD_ORDER``, else IDLE: a "was X" and a node with no entry are IDLE),
-    ``running`` (the running frontier among the hidden nodes, in tree order)
-    and the tooltip ``title`` (``+count hidden``, then that frontier and the
-    failed nodes, four names then "+k more")."""
-    def find(node):
-        if node["uid"] == uid:
-            return node
-        return next(filter(None, map(find, node["children"])), None)
-
-    seen, running, failed = set(), [], []
-
-    def walk(node):                         # whether node or one below it runs
-        status = (displayed.get(str(node["uid"])) or {}).get("status", "IDLE")
-        seen.add(status)
-        if status == "FAILURE":
-            failed.append(node["name"])
-        below = any([walk(child) for child in node["children"]])
-        if status == "RUNNING" and not below:
-            running.append(node["name"])
-        return below or status == "RUNNING"
-
-    def size(node):
-        return sum(1 + size(c) for c in node["children"])
-
-    for child in find(layout)["children"]:
-        walk(child)
-
-    def names(xs):
-        return ", ".join(xs[:4]) + (f" +{len(xs) - 4} more" if len(xs) > 4 else "")
-
-    count = size(find(layout))
-    parts = [f"+{count} hidden"]
-    parts += [f"{what}: {names(xs)}" for what, xs in (("running", running), ("failed", failed)) if xs]
-    return {"count": count, "running": running, "title": " · ".join(parts),
-            "worst": next((s for s in FOLD_ORDER if s in seen), "IDLE")}
-
-
-def search_ranking(layout, query):
-    """The uids the Tree view's search lists for a one-word ``query``, in
-    its order (search.js): by score, best first, ties
-    in tree order; a node scores by its name, else 0.85 of its type's."""
-    found = []
-
-    def walk(node):
-        score = fuzzy_score(query, node["name"])
-        if score is None and node.get("type") and node["type"] != node["name"]:
-            by_type = fuzzy_score(query, node["type"])
-            score = None if by_type is None else by_type * 0.85
-        if score is not None and node.get("uid") is not None:
-            found.append((-score, len(found), node["uid"]))
-        for child in node["children"]:
-            walk(child)
-    walk(layout)
-    return [uid for *_, uid in sorted(found)]
-
-
-def running_path(layout, displayed, folded):
-    """The running path as docs/ui-rules.md §3 ("Edge") draws it, from a
-    layout, a displayed state (keyed by str uid) and the folded ids:
-    ``(edges, stubs)``, the ids of the cards shown whose edge in is lit (the
-    node is Running; the root has no edge) and of the folds shown hiding a
-    Running node."""
-    def running(node):
-        return (displayed.get(str(node["uid"])) or {}).get("status") == "RUNNING"
-
-    def runs_below(node):
-        return any(running(c) or runs_below(c) for c in node["children"])
-
-    edges, stubs = set(), set()
-
-    def walk(node, root):
-        if not root and running(node):
-            edges.add(node["id"])
-        if node["id"] in folded:
-            if runs_below(node):
-                stubs.add(node["id"])
-            return
-        for child in node["children"]:
-            walk(child, False)
-
-    walk(layout, True)
-    return edges, stubs
-
-
-def opened_folds(layout):
-    """What a new tree shows of ``layout``, every SubTree card folded:
-    ``(cards, folds)``, the uids with a card and ``{uid: nodes it hides}``
-    of the folded ones (the outermost SubTree cards)."""
-    return _cards(layout, lambda node: not node.get("is_subtree_root"))
-
-
-def ran_folds(layout, ran):
-    """What V leaves of ``layout`` for the ``ran`` uids, as ``opened_folds``
-    (docs/ui-rules.md §6): a node that ran, or with one below it that ran,
-    is open; every other node with children is folded."""
-    def opened(node):
-        return node["uid"] in ran or any(opened(c) for c in node["children"])
-    return _cards(layout, opened)
-
-
-def _cards(layout, is_open):
+def folded_view(layout, folded):
+    """What the canvas shows of ``layout`` with the ``folded`` uids folded
+    (the outermost of them hide the rest): ``(cards, folds)``, the uids
+    with a card and ``{uid: how many nodes it hides}``."""
     cards, folds = set(), {}
 
     def size(node):
@@ -292,7 +188,7 @@ def _cards(layout, is_open):
 
     def walk(node):
         cards.add(node["uid"])
-        if node["children"] and not is_open(node):
+        if node["children"] and node["uid"] in folded:
             folds[node["uid"]] = size(node)
             return
         for child in node["children"]:

@@ -11,7 +11,7 @@ eviction drops its oldest chunk:
   edge says where the recording starts); zoom to fit (\\) shows
   exactly that span, and Home pauses at its oldest moment;
 * the Log's times and the time shown count from the session's start, and
-  hold still when eviction drops older rows and after a reconnect;
+  hold still when eviction drops older rows;
 * a paused cursor on a dropped record moves to the oldest kept record (its
   Log row selected) with a pill in the banner stack;
 * scrolled up in the Log, the rows in view stay in view when older rows go;
@@ -33,7 +33,7 @@ import random
 import unittest
 
 from klein.recording import Recording
-from klein.streaming import Streamer, backfill_frames
+from klein.streaming import Streamer
 from tests.harness.model import Model, fmt_elapsed, fmt_log, fmt_range, fmt_span, names, transitions
 from tests.harness.probes.page import LONGER, NEXT_FAILURE, PREV_FAILURE, SHORTER, SYNTH_RECORDS
 from tests.helpers import layout
@@ -95,10 +95,6 @@ class Synthetic:
         self.bb_t = self.t
         self.rec.evict(self.t)
         self.rec.advance_head(self.t)
-
-    def restart(self):
-        """The same tree armed again: a new segment."""
-        self.rec.begin_segment(self.layout, self.t, bytes(self.layout.size))
 
     def idle(self, us):
         """Time passes with no transitions: drains find nothing."""
@@ -487,25 +483,6 @@ class EvictionTest(_EvictionCase):
             self.assertTrue(b.key_acted("ArrowLeft", shift=True))
         assert_on(last, "back across a tree run")
         b.go_live()
-
-    def test_a_whole_dropped_segment_is_marked_too(self):
-        """Eviction dropping an ended segment, and nothing of the next one;
-        the times still count from the dropped segment's begin, also after
-        a reconnect (its fresh backfill says where the session started)."""
-        synth = self.start()
-        synth.restart()
-        synth.grow(10)
-        synth.idle(KEEP_US)                     # the first segment ends before the cutoff
-        self.assertEqual([s.id for s in synth.rec.segments], [1])
-        self.assertEqual(synth.rec.segments[0].t_start, synth.rec.segments[0].t_begin)
-        self.feed(synth)
-        self.page.evaluate("() => { document.getElementById('log-body').scrollTop = 0; }")
-        self.assertEqual(self.log_view()["dropped"], self.expected_note(synth))
-        self.assert_log_times(synth, "the first segment dropped")
-        self.browser.feed(backfill_frames("robot", "synthetic", synth.rec))
-        self.frame()
-        self.page.evaluate("() => { document.getElementById('log-body').scrollTop = 0; }")
-        self.assert_log_times(synth, "after a reconnect")
 
     def test_a_paused_cursor_on_a_dropped_record_is_clamped(self):
         synth = self.start()

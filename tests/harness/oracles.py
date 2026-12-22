@@ -5,9 +5,7 @@ carrying a human-readable ``detail`` — what was compared when it passed, the
 first mismatch when it did not — so a test can do
 ``self.assertTrue(r, r.detail)`` and a failure explains itself.
 """
-import re
 
-from tests.harness import btlog_ref
 
 # klein's times are the ``r start`` reply plus the robot's own offsets, so
 # klein - truth is one clock-read difference: constant. A real t11 shows 0-1 µs
@@ -125,41 +123,3 @@ def state_in_frames(observed, frames):
             return OracleResult(True, f"matches frame {i + 1} of {len(frames)}")
     return _fail(f"matches none of {len(frames)} frames: "
                  + " | ".join(r.detail for r in results))
-
-
-def btlog_equivalent(a_bytes, b_bytes):
-    """Two ``.btlog`` files describe the same run.
-
-    Header (version, first timestamp) and XML equal, and replaying each file
-    gives the identical STATUS-encoded state at every record time of either —
-    so records reordered within one µs are equivalent, but a changed uid,
-    status or time is not.
-    """
-    a, b = btlog_ref.parse(a_bytes), btlog_ref.parse(b_bytes)
-    if (a.version, a.first_timestamp_us) != (b.version, b.first_timestamp_us):
-        return _fail(f"header differs: (version, first timestamp) "
-                     f"{(a.version, a.first_timestamp_us)} != {(b.version, b.first_timestamp_us)}")
-    if a.xml != b.xml:
-        return _fail("XML differs")
-    uids = btlog_ref.tree_uids(a.xml)
-    sa = btlog_ref.states_at_record_times(a.records, uids)
-    sb = btlog_ref.states_at_record_times(b.records, uids)
-    times = sorted(set(sa) | set(sb))
-    state_a = state_b = btlog_ref.replay([], uids)
-    for t in times:
-        state_a, state_b = sa.get(t, state_a), sb.get(t, state_b)
-        if state_a != state_b:
-            diff = {u: (state_a[u], state_b[u]) for u in uids if state_a[u] != state_b[u]}
-            return _fail(f"replayed state differs at +{t} us: {{uid: (a, b)}} = {diff}")
-    return OracleResult(True, f"{len(a.records)} vs {len(b.records)} records; state equal "
-                              f"at all {len(times)} record times")
-
-
-def request_sequence_matches(seq, pattern):
-    """The whole request sequence, e.g. ``"TSSSS"`` from
-    ``WireTap.request_sequence()``, matches a regex over request letters, e.g.
-    ``r"T(S)+"`` or ``r"TrS(St)+"``."""
-    shown = seq if len(seq) <= 120 else f"{seq[:60]}…{seq[-60:]} ({len(seq)} requests)"
-    if re.fullmatch(pattern, seq):
-        return OracleResult(True, f"{shown!r} matches {pattern!r}")
-    return _fail(f"{shown!r} does not match {pattern!r}")

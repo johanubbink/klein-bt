@@ -235,20 +235,32 @@ class PanelsTest(_PanelsCase):
     """The sidebar and the two splitters, each in a subTest of the same
     checks: dragged to every size, and the banner over what they leave."""
 
-    def test_dragging_resizes_within_the_clamps(self):
+    def test_dragging_resizes_within_the_clamps_under_the_banners(self):
+        """Each panel drags within its clamps; at every size the banner lies
+        above the bar, centred over the view right of the side panel: the
+        sidebar in the Tree view, the rail alone in the Timeline view."""
         b = self.browser
         for panel, p in PANELS.items():
             with self.subTest(panel):
                 self.fresh()
                 b.view(p["view"])
-                self.assert_size(panel, p["default"], "the default")
-                for size in p["sizes"]:
-                    self.drag_to(panel, size)
-                    self.assert_size(panel, size)
-                self.drag_to(panel, p["under"])             # below the minimum
-                self.assert_size(panel, p["min"])
-                self.drag_to(panel, p["over"])              # past the maximum
-                self.assert_size(panel, p["max"])
+                b.page.evaluate("() => showBanner('test', 'A banner over the canvas')")
+                b.page.wait_for_function("document.querySelector('#banner-stack .banner')"
+                                         ".getAnimations().length === 0")     # its slide in
+                try:
+                    self.assert_size(panel, p["default"], "the default")
+                    for size in p["sizes"]:
+                        self.drag_to(panel, size)
+                        self.assert_size(panel, size)
+                        self.assert_banner(panel, size)
+                    self.drag_to(panel, p["under"])             # below the minimum
+                    self.assert_size(panel, p["min"])
+                    self.assert_banner(panel, p["min"])
+                    self.drag_to(panel, p["over"])              # past the maximum
+                    self.assert_size(panel, p["max"])
+                    self.assert_banner(panel, p["max"])
+                finally:
+                    b.page.evaluate("() => hideBanner('test')")
                 # A smaller window clamps it again, and the window's own size
                 # gives the chosen size back.
                 w, h = p["small"]
@@ -268,38 +280,25 @@ class PanelsTest(_PanelsCase):
                 b.page.evaluate(_PRESS_R)
                 self.settle()
                 b.screenshot(SHOTS, f"{panel}_at_max")
-
-    def test_banners_stay_over_the_visible_canvas(self):
-        """At every panel size the banner lies above the bar, centred over
-        the view right of the side panel: the sidebar in the Tree view, the
-        rail alone in the Timeline view."""
-        b = self.browser
-        for panel, p in PANELS.items():
-            with self.subTest(panel):
-                self.fresh()
-                b.view(p["view"])
                 b.page.evaluate("() => showBanner('test', 'A banner over the canvas')")
-                b.page.wait_for_function("document.querySelector('#banner-stack .banner')"
-                                         ".getAnimations().length === 0")     # its slide in
                 try:
-                    for size in (p["min"], *p["sizes"][:2], p["max"], None):
-                        if size is None:
-                            self.toggle(panel)
-                        else:
-                            self.drag_to(panel, size)
-                        g = self.geometry()
-                        where = f"{panel} at {size or 'collapsed'}"
-                        box = g["banner"]
-                        self.assertIsNotNone(box, where)
-                        self.assertGreater(box["height"], 0, where)
-                        self.assertGreaterEqual(box["top"], 0, where)
-                        self.assertLessEqual(box["bottom"], g["barTop"],
-                                             f"banner under the bar, {where}")
-                        side = g["left"] if panel == "sidebar" else g["rail"]
-                        self.assertAlmostEqual((box["left"] + box["right"]) / 2,
-                                               (side + g["width"]) / 2, delta=1, msg=where)
+                    self.toggle(panel)
+                    self.assert_banner(panel, None)
                 finally:
                     b.page.evaluate("() => hideBanner('test')")
+
+    def assert_banner(self, panel, size):
+        """The banner shown, under the bar, centred over the space left."""
+        g = self.geometry()
+        where = f"{panel} at {size or 'collapsed'}"
+        box = g["banner"]
+        self.assertIsNotNone(box, where)
+        self.assertGreater(box["height"], 0, where)
+        self.assertGreaterEqual(box["top"], 0, where)
+        self.assertLessEqual(box["bottom"], g["barTop"], f"banner under the bar, {where}")
+        side = g["left"] if panel == "sidebar" else g["rail"]
+        self.assertAlmostEqual((box["left"] + box["right"]) / 2,
+                               (side + g["width"]) / 2, delta=1, msg=where)
 
 
 class PanelStorageTest(_PanelsCase):
@@ -388,16 +387,8 @@ class PanelStorageTest(_PanelsCase):
         self.assert_size("top", 400, "after a reload")
         b.page.dblclick("#split-side")
         self.assert_size("side", PANELS["side"]["double"], "halved")
-        b.select(PICKLOCK)
+        b.select(PICKLOCK)            # docked (where: OpenFileTest's inspector test)
         b.next_frame()
-        docked = b.page.evaluate("""() => ({ insp: document.getElementById('inspector').getBoundingClientRect().toJSON(),
-          pane: document.getElementById('tl-map-pane').getBoundingClientRect().toJSON(),
-          map: document.getElementById('tl-map').getBoundingClientRect().toJSON(),
-          find: document.getElementById('find').getBoundingClientRect().toJSON() })""")
-        self.assertAlmostEqual(docked["insp"]["right"], docked["pane"]["right"], delta=1)
-        self.assertAlmostEqual(docked["insp"]["bottom"], docked["pane"]["bottom"], delta=1, msg="down to the Timeline")
-        self.assertGreaterEqual(docked["insp"]["top"], docked["find"]["bottom"], "under the search")
-        self.assertAlmostEqual(docked["map"]["right"], docked["insp"]["left"], delta=1, msg="the map beside it")
         b.screenshot(SHOTS, "timeline_docked")
         self.assertTrue(b.page.is_visible("#focusbar"))
         self.toggle("top")
@@ -773,52 +764,6 @@ class RecorderTest(_PanelsCase):
         self.assertEqual((r["save"]["disabled"], r["save"]["hidden"]), (False, False))
         # Save's tooltip keeps the length and the size.
         self.assertRegex(r["save"]["title"], r"^Save recording · \d+:\d\d · 1 tree run · \d+ kB$")
-
-    def test_recorder_wording(self):
-        """``KleinRecorder.summary`` on hand-made mirrors: lengths, counts,
-        sizes, caps; offline, off and an opened file."""
-        cases = """() => {
-          const seg = (startSeq, headSeq, bbStart) => ({startSeq, headSeq, bb: {tStart: bbStart}});
-          const rec = (o) => Object.assign({segments: [seg(0, 4800, 1e6)], head: 601e6,
-                                            tMin: 1e6, bytes: [60000, 40000], capped: []}, o);
-          const s = (r, support = "on", online = true) => KleinRecorder.summary(r, support, online);
-          return [
-            s(rec({})),
-            s(rec({tMin: 601e6 - 14 * 60e6})),                       // a slow tree keeps more
-            s(rec({segments: [seg(0, 1000000, 1e6), seg(0, 2500000, 2e6)],
-                   bytes: [180e6, 64e6], capped: ["blackboard"], head: 601e6, tMin: 1e6})),
-            s(rec({capped: ["transitions", "blackboard"], tMin: 421e6,
-                   segments: [seg(10, 20, 541e6)]})),
-            s(rec({head: 3600e6 + 3.9e8, tMin: 0})),
-            s(rec({bytes: null})),
-            s(rec({bytes: [300, 100]})), s(rec({bytes: [400, 100]})),
-            s(rec({}), "off"), s(rec({}), "unsupported"), s(undefined, null),
-            s(rec({segments: [], head: null, tMin: null})),
-            s(rec({}), "on", false),
-            s(rec({source: "file", name: "t11.btlog"}), "file", false),
-          ];
-        }"""
-        on = lambda text, note="": {"state": "on", "text": text, "note": note}
-        off = lambda text: {"state": "off", "text": text, "note": ""}
-        self.assertEqual(self.browser.page.evaluate(cases), [
-            on("Recording · 10:00 · 4800 transitions · 100 kB"),
-            on("Recording · 14:00 · 4800 transitions · 100 kB"),
-            on("Recording · 10:00 · 3.5M transitions · 244 MB",
-               note="blackboard history: last 10 min (size limit)"),
-            on("Recording · 3:00 · 10 transitions · 100 kB",
-               note="transitions: last 3 min (size limit) · "
-                    "blackboard history: last 1 min (size limit)"),
-            on("Recording · 1:06:30 · 4800 transitions · 100 kB"),
-            on("Recording · 10:00 · 4800 transitions"),
-            on("Recording · 10:00 · 4800 transitions · <1 kB"),
-            on("Recording · 10:00 · 4800 transitions · 1 kB"),
-            off("Recording off (--record-buffer 0)"),
-            off("Recording needs BehaviorTree.CPP ≥ 4.3.3"),
-            on("Recording · waiting for the robot"),
-            on("Recording · waiting for the robot"),
-            {"state": "offline", "text": "Not recording · 10:00", "note": ""},
-            {"state": "file", "text": "t11.btlog · 10:00 · 4800 transitions", "note": ""},
-        ])
 
     def fits(self):
         """Per view, live and paused: the page's scroll width, the window's,

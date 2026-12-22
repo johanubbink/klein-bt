@@ -4,8 +4,8 @@ A seeded Python ``Recording`` is streamed through ``klein.streaming``, and the
 vectors feed the frames into a ``KleinRecording.createStore()`` under gjs
 (``tests/js/run.js``) and expect, for each call, what the Python model, the
 harness ``Model`` or a table written out by hand answers. One module per area
-of the dashboard's DOM-free modules, each with the ``*_vectors()`` its test
-runs:
+of the dashboard's DOM-free modules, each with the ``*_vectors()`` that
+``tests/unit/test_js_model.py`` runs:
 
 - ``scenarios``: the recordings the others are built on (``build``,
   ``build_named``) and their ``dump`` for the harness ``Model``.
@@ -20,6 +20,9 @@ runs:
   and read by ``replay.js``.
 - ``views``: saved views (``focus.js``), name paths (``namepath.js``) and
   what of the views strip gives way (``view.js``), hand tables.
+- ``rows``: the Log's rows (``view.js``) against the Python records.
+- ``timeline``: the Timeline's helpers and lanes against references
+  written out there.
 - ``canvas``, ``inspector``, ``keys``, ``search``, ``words``: hand tables for
   ``view.js``, ``selection.js``, ``facts.js``, ``keys.js``, ``search.js``,
   ``format.js`` and ``words.js``.

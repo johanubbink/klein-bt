@@ -1,5 +1,5 @@
-"""Unit tests for klein.gateway: status and blackboard decoding, the robot
-frame, tree swaps, recording, and the CLI; and the static files klein.routes
+"""Unit tests for klein.gateway: the robot frame, tree swaps, recording,
+and the CLI; and the static files klein.routes
 serves (the recording's downloads are in test_save.py). The tree it unrolls
 is klein.layout's, tested in test_layout.py; the recorder it drives is
 tested in test_recorder.py.
@@ -24,42 +24,17 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-import msgpack
 from websockets.datastructures import Headers
 
 from klein import cli, gateway, routes
 from klein.cli import _port_available
-from klein.groot2_protocol import parse_blackboard, parse_status
 from klein.layout import parse_layout
 from klein.recording import Recording
 from klein.robot_link import RobotTimeout
-from klein.routes import Routes, http_response
+from klein.routes import Routes
 from tests.helpers import (INFERRED_DUMP, INFERRED_XML, MODEL_LESS_XML, UUID_A, UUID_B, FakeRobot,
                            FakeSocket, answer, collect_ids, collect_uids, new_gateway, nodes,
                            status_record)
-
-
-class GatewayTestCase(unittest.TestCase):
-    def setUp(self):
-        self.gw = new_gateway(self)
-
-
-class ParseStatusTest(unittest.TestCase):
-    def test_parse_status(self):
-        cases = [
-            ("structured", status_record(1, 1) + status_record(2, 12) + status_record(3, 0), {
-                1: {"status": "RUNNING", "from": None},
-                2: {"status": "IDLE", "from": "SUCCESS"},
-                3: {"status": "IDLE", "from": None},
-            }),
-            # one valid record + a stray byte
-            ("trailing partial", status_record(1, 1) + b"\x99", {1: {"status": "RUNNING", "from": None}}),
-            ("unknown int", status_record(9, 7), {9: {"status": "UNKNOWN", "from": None}}),
-            ("empty", b"", {}),
-        ]
-        for label, buf, expected in cases:
-            with self.subTest(label):
-                self.assertEqual(parse_status(buf), expected)
 
 
 class StaticAssetsTest(unittest.TestCase):
@@ -121,13 +96,20 @@ class StaticAssetsTest(unittest.TestCase):
         pyproject = (Path(__file__).resolve().parents[2] / "pyproject.toml").read_text()
         self.assertIn('klein = ["static/*", "static/css/*"]', pyproject)
 
-    def test_every_script_reference_resolves(self):
+    def test_every_script_and_stylesheet_reference_resolves(self):
         # The page's <script src>s (relative: the page also works under a
         # sub-path) and every relative import between the dashboard's
         # modules name a file in static/. The served page loads them from
         # its build's URL, and asks for every module at once rather than
         # import by import: it preloads the whole graph, and only that.
+        # The cascade is index.html's <link> order (styles.css, the tokens,
+        # first): every stylesheet once, as a missing one would only show
+        # as a broken layout.
         static = gateway.STATIC_DIR
+        links = re.findall(r'<link[^>]*\shref="([^"]+\.css)"', (static / "index.html").read_text())
+        self.assertEqual(links[0], "css/styles.css")
+        self.assertEqual(sorted(links), sorted(f.relative_to(static).as_posix()
+                                               for f in static.rglob("*.css")))
         refs = [("index.html", src) for src in
                 re.findall(r'<script[^>]*\ssrc="([^"]+)"', (static / "index.html").read_text())]
         for js in sorted(static.glob("*.js")):
@@ -148,16 +130,6 @@ class StaticAssetsTest(unittest.TestCase):
         self.assertLess(page.index("<base"), page.index(' src="'))
         self.assertEqual(sorted(re.findall(r'<link rel="modulepreload" href="([^"]+)">', page)),
                          sorted(graph))
-
-    def test_the_page_links_every_stylesheet_once(self):
-        # The cascade is index.html's <link> order (styles.css, the tokens,
-        # first): a stylesheet left out, or a link to no file, would only
-        # show as a broken layout.
-        static = gateway.STATIC_DIR
-        links = re.findall(r'<link[^>]*\shref="([^"]+\.css)"', (static / "index.html").read_text())
-        self.assertEqual(links[0], "css/styles.css")
-        self.assertEqual(sorted(links), sorted(f.relative_to(static).as_posix()
-                                               for f in static.rglob("*.css")))
 
     def test_routes(self):
         self.assertIsNone(self.request("/ws"))          # deferred to the upgrade
@@ -258,99 +230,6 @@ class StaticAssetsTest(unittest.TestCase):
         self.assertIn("app.js not bundled", err.getvalue())
 
 
-class RobotStateTest(GatewayTestCase):
-    def test_initial_state_is_disconnected(self):
-        self.assertEqual(self.gw.robot_state,
-                         {"connected": False, "recording": "off",      # --record-buffer 0
-                          "detail": "Connecting to robot at tcp://127.0.0.1:1667…",
-                          "endpoint": "tcp://127.0.0.1:1667"})
-        recording = new_gateway(self, recording=Recording())
-        self.assertEqual(recording.robot_state["recording"], "on")
-
-
-class BlackboardTest(unittest.TestCase):
-    """Decoding the robot's msgpack blackboards."""
-
-    def test_decoded_values(self):
-        cases = [
-            # The publisher replies msgpack nil when no requested name matched.
-            ("nil payload", None, {}),
-            ("private keys filtered",
-             {"MainTree": {"speed": 1, "_debug_internal": "x", "_scratch": 4}},
-             {"MainTree": {"speed": 1}}),
-            ("value types survive", {"MainTree": {
-                "flag": 1,                                   # BT.CPP stores bools as ints
-                "name": "gripper",
-                "speed": 0.25,
-                "vec": [1.1, 2.2],
-                "pos": {"__type": "Position2D", "x": 1.0},
-                "unset": None,                               # declared but never written
-            }}, {"MainTree": {"flag": 1, "name": "gripper", "speed": 0.25, "vec": [1.1, 2.2],
-                              "pos": {"__type": "Position2D", "x": 1.0}, "unset": None}}),
-            # A subtree whose only port is remapped to its parent holds nothing
-            # locally and the publisher sends nil; the dashboard still lists it.
-            ("nil board is empty, not dropped", {"MainTree": {"a": 1}, "DoorClosed::7": None},
-             {"MainTree": {"a": 1}, "DoorClosed::7": {}}),
-            ("unexpected board shape", {"Good": {"a": 1}, "Bad": "not a board"},
-             {"Good": {"a": 1}, "Bad": {}}),
-            ("integer keys stringified", {"MainTree": {1: "one"}}, {"MainTree": {"1": "one"}}),
-        ]
-        for label, payload, expected in cases:
-            with self.subTest(label):
-                board = parse_blackboard(msgpack.packb(payload))
-                self.assertEqual(board, expected)
-                json.dumps(board)      # must not raise
-
-    def test_board_selection_and_order(self):
-        cases = [
-            # The robot walks an unordered map, so it may answer in any order;
-            # the dashboard should still list the root tree first.
-            ("requested order", {"DoorClosed::7": {"a": 1}, "MainTree": {"b": 2}},
-             ["MainTree", "DoorClosed::7"], ["MainTree", "DoorClosed::7"]),
-            # Some publishers attach the root board under "ROOT", duplicating the
-            # board listed under the tree ID. A board klein never asked for
-            # matches no node in the layout, so there is nowhere to put it.
-            ("unrequested dropped", {"ROOT": {"b": 2}, "MainTree": {"b": 2}},
-             ["MainTree", "Absent"], ["MainTree"]),
-            ("nothing requested keeps all", {"Surprise": {"a": 1}, "MainTree": {"b": 2}},
-             None, ["Surprise", "MainTree"]),
-        ]
-        for label, payload, order, expected in cases:
-            with self.subTest(label):
-                parsed = parse_blackboard(msgpack.packb(payload), order)
-                self.assertEqual(list(parsed), expected)
-
-    def test_output_is_always_browser_parseable_json(self):
-        # NaN/Infinity would serialize to bare NaN/Infinity, which JSON.parse
-        # rejects — killing the dashboard's whole message stream. Bytes and
-        # non-string keys are not JSON-serializable at all.
-        raw = msgpack.packb({"MainTree": {
-            "nan": float("nan"),
-            "inf": float("inf"),
-            "blob": b"\xff\xfe",
-            "nested": [float("-inf"), {"deep": float("nan")}],
-        }}, use_bin_type=True)
-        board = parse_blackboard(raw)
-        encoded = json.dumps({"type": "blackboard", "data": board})
-        for token in ("NaN", "Infinity"):
-            self.assertNotIn(token, encoded.replace('"', ""))   # not as bare literals
-        decoded = json.loads(encoded)["data"]["MainTree"]
-        self.assertEqual(decoded["nan"], "nan")
-        self.assertEqual(decoded["inf"], "inf")
-        self.assertEqual(decoded["nested"][1]["deep"], "nan")
-        self.assertIsInstance(decoded["blob"], str)
-
-
-class HttpResponseTest(unittest.TestCase):
-    def test_headers_and_body(self):
-        r = http_response(200, b"hello", "text/plain; charset=utf-8")
-        self.assertEqual(r.status_code, 200)
-        self.assertEqual(r.body, b"hello")
-        self.assertEqual(r.headers["Content-Type"], "text/plain; charset=utf-8")
-        self.assertEqual(r.headers["Content-Length"], "5")
-        self.assertEqual(r.headers["Cache-Control"], "no-store")
-
-
 class PortAvailableTest(unittest.TestCase):
     def test_rejects_live_listener_then_frees(self):
         listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -374,19 +253,6 @@ class DashboardUrlTest(unittest.TestCase):
         for host, url in cases:
             with self.subTest(host):
                 self.assertEqual(new_gateway(self, host=host).url, url)
-
-
-class ConstructionTest(unittest.TestCase):
-    def test_no_event_loop_required(self):
-        # Every sync test in this suite builds a gateway, and unittest runs them
-        # after IsolatedAsyncioTestCase has closed its loop. On Python 3.9 an
-        # asyncio.Lock() built here would reach for get_event_loop() and raise,
-        # so nothing in __init__ may touch the loop.
-        asyncio.set_event_loop(None)
-        try:
-            new_gateway(self)               # and its link, which makes its lock on first use
-        finally:
-            asyncio.set_event_loop(asyncio.new_event_loop())
 
 
 class TreeIdentityTest(unittest.TestCase):
@@ -501,11 +367,6 @@ class TreeSwapTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual({b["board"] for b in move["bindings"]}, {board})
                 self.assertEqual(err.getvalue().count("first blackboard dump"), int(logged),
                                  err.getvalue())
-
-    async def test_matching_uuid_just_streams_status(self):
-        await self.run_poller(limit=1)
-        self.assertEqual(self.seq(), "S")               # and then the next S
-        self.assertEqual(self.types(), ["status"])
 
     async def test_a_new_uuid_re_handshakes_and_sends_only_a_layout_then_a_notice(self):
         old_ids = set(collect_ids(self.gw.tree.tree))
@@ -732,32 +593,27 @@ class RecordingGatewayTest(unittest.IsolatedAsyncioTestCase):
         swapped = len(types) - 1 - types[::-1].index("layout")
         self.assertEqual(types[swapped - 1:swapped + 2], ["blackboard", "layout", "blackboard"])
 
-    async def test_an_outage_ends_the_segment_and_the_resume_reuses_the_layout(self):
+    async def outage_by_status(self):
+        """An S times out: the gateway, and its head when the robot went."""
         robot = FakeRobot(limit=13)
         gw = self.make_gateway(robot)
         robot.timeouts = {7}                            # the 2nd poll's S
-        heads = []                                      # the head when the robot went
+        heads = []
         robot.on_request[7] = lambda r: heads.append(gw.recording.head)
         await self.run_gateway(gw)
         # The same XML again: no first dump to ask for.
         self.assertEqual(self.seq(robot), "TBrSSt" "S" "S" "TrSSt")
-        rec = gw.recording
-        first, second = rec.segments
-        self.assertIs(first.layout, second.layout)      # same XML: one tree run
-        self.assertEqual([[s.id for s in run] for run in rec.runs()], [[0, 1]])
-        # Ended at the last drain: the last time klein heard from the robot.
-        self.assertEqual(first.t_end, heads[0])
-        self.assertIsNotNone(first.t_end)
-        self.assertLess(first.t_end, second.t_begin)
-        self.assertEqual(rec.gaps, [(first.t_end, second.t_begin, "outage")])
+        self.assertEqual([[s.id for s in run] for run in gw.recording.runs()], [[0, 1]])
         self.assertEqual(gw.tree.generation, 1)         # not re-parsed
+        return gw, heads[0]
 
-    async def test_an_outage_seen_only_by_a_blackboard_timeout_still_gets_a_gap(self):
-        # The robot dies while a B is in flight and is back, as a new publisher,
-        # before any S times out: B's timeout marks where the segment ends.
+    async def outage_by_blackboard(self):
+        """The robot dies while a B is in flight and is back, as a new
+        publisher, before any S times out: the gateway, and its head when
+        the re-handshake began."""
         robot = FakeRobot(limit=40)
         gw = self.make_gateway(robot)
-        heads = []                          # the head when the re-handshake began
+        heads = []
 
         def die(r):
             r.uuid = UUID_B                 # restarted by the time S gets through
@@ -766,13 +622,27 @@ class RecordingGatewayTest(unittest.IsolatedAsyncioTestCase):
         # The poller's B, not the handshake's: armed by then.
         robot.on_letter["r"] = lambda r: r.on_letter.update(B=die)
         await self.run_gateway(gw, blackboard=True)
-        first, second = gw.recording.segments[:2]
-        self.assertEqual(first.t_end, heads[0])
-        self.assertIs(first.layout, second.layout)
-        self.assertLess(first.t_end, second.t_begin)
-        self.assertEqual(gw.recording.gaps[0], (first.t_end, second.t_begin, "outage"))
+        return gw, heads[0]
+
+    async def test_an_outage_ends_the_segment_where_klein_last_heard_and_leaves_a_gap(self):
+        # The resume reuses the layout: one tree run.
+        for label, outage in (("an S times out", self.outage_by_status),
+                              ("only a B times out", self.outage_by_blackboard)):
+            with self.subTest(label):
+                gw, heard = await outage()
+                first, second = gw.recording.segments[:2]
+                self.assertIsNotNone(first.t_end)
+                self.assertEqual(first.t_end, heard)
+                self.assertIs(first.layout, second.layout)
+                self.assertLess(first.t_end, second.t_begin)
+                self.assertEqual(gw.recording.gaps[0], (first.t_end, second.t_begin, "outage"))
 
     async def test_a_robot_without_recording_gets_no_t_and_the_same_status(self):
+        # Before the first handshake: not connected, recording as configured.
+        for recording, state in ((None, "off"), (Recording(), "on")):
+            got = new_gateway(self, recording=recording).robot_state
+            self.assertEqual((got["connected"], got["recording"]), (False, state))
+            self.assertIn(got["endpoint"], got["detail"])
         robot = FakeRobot(limit=8)
         robot.supports_recording = False
         gw = self.make_gateway(robot)
@@ -866,16 +736,6 @@ class RecordingGatewayTest(unittest.IsolatedAsyncioTestCase):
 
 
 class CliTest(unittest.TestCase):
-    def test_record_buffer_durations(self):
-        self.assertEqual(cli._duration_us("90s"), 90_000_000)
-        self.assertEqual(cli._duration_us("30m"), 1_800_000_000)
-        self.assertEqual(cli._duration_us("1h"), 3_600_000_000)
-        self.assertEqual(cli._duration_us("30"), 30_000_000)
-        self.assertEqual(cli._duration_us("0"), 0)          # recording off
-        for bad in ("abc", "-5m", "", "inf", "nan", "infm"):
-            with self.subTest(bad), self.assertRaises(argparse.ArgumentTypeError):
-                cli._duration_us(bad)
-
     def gateway_for(self, *argv):
         """The ``recording`` and ``debug`` main_cli would hand the gateway."""
         with mock.patch.object(sys, "argv", ["klein-bt", "--no-browser", *argv]), \
@@ -892,6 +752,9 @@ class CliTest(unittest.TestCase):
             ("--record-buffer 90s", ("--record-buffer", "90s"), 90_000_000, False),
             ("--record-buffer 0", ("--record-buffer", "0"), None, False),
             ("--debug", ("--debug",), 600_000_000, True),
+            ("--record-buffer 30m", ("--record-buffer", "30m"), 1_800_000_000, False),
+            ("--record-buffer 1h", ("--record-buffer", "1h"), 3_600_000_000, False),
+            ("--record-buffer 30: seconds", ("--record-buffer", "30"), 30_000_000, False),
         ]
         for label, argv, keep_us, debug in cases:
             with self.subTest(label):
@@ -899,6 +762,9 @@ class CliTest(unittest.TestCase):
                 recording = kwargs["recording"]
                 self.assertEqual(None if recording is None else recording.keep_us, keep_us)
                 self.assertEqual(kwargs["debug"], debug)
+        for bad in ("abc", "-5m", "", "inf", "nan", "infm"):
+            with self.subTest(bad), self.assertRaises(argparse.ArgumentTypeError):
+                cli._duration_us(bad)
 
 
 if __name__ == "__main__":

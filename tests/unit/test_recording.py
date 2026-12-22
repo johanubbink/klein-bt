@@ -51,7 +51,7 @@ def evict_or_fail(test, rec, now):
 
 
 class StateEncodingTest(unittest.TestCase):
-    def test_apply_transition_matches_the_reference_rule(self):
+    def test_apply_transition_matches_the_reference_rule_and_arming_changes_nothing(self):
         with self.subTest("random"):
             # On what a robot sends: never an IDLE to a node that is already idle.
             rng = random.Random(1)
@@ -77,8 +77,6 @@ class StateEncodingTest(unittest.TestCase):
                 seen.add(state[uid])
             self.assertIn(13, seen)         # PickLock's retries: IDLE after FAILURE
             self.assertEqual(decode_state(state, uids), btlog_ref.decode(ref))
-
-    def test_arming_replays_the_overlap_without_changing_the_state(self):
         # Arming replays records the baseline already holds (see apply_transition).
         for value in (0, 10, 11, 12, 13, 14):
             with self.subTest(f"idle on {value}"):
@@ -109,7 +107,7 @@ class StateEncodingTest(unittest.TestCase):
 
 
 class DiffTest(unittest.TestCase):
-    def test_applying_the_diff_gives_the_target(self):
+    def test_applying_the_diff_gives_the_target_and_equivalent_matches_a_plain_0_to_idle(self):
         with self.subTest("random"):
             rng = random.Random(2)
             for _ in range(2000):
@@ -136,8 +134,6 @@ class DiffTest(unittest.TestCase):
         for label, current, target, expected in cases:
             with self.subTest(label):
                 self.assertEqual(diff_to_transitions(bytes(current), bytes(target)), expected)
-
-    def test_equivalent_matches_a_plain_0_to_any_idle_value_only(self):
         cases = [
             ("same bytes", [1, 13, 0], [1, 13, 0], True),
             ("plain 0 vs idle", [0], [12], True),
@@ -465,7 +461,7 @@ class SegmentsTest(unittest.TestCase):
             self.assertEqual((rec.t_origin, rec.t_min), (0, 20), "eviction never moves the start")
             self.assertEqual(b.state_at(1100), bytes([0, 1]))
 
-    def test_begin_end_and_gaps(self):
+    def test_segments_begin_end_leave_gaps_and_group_into_runs_by_layout(self):
         rec = Recording()
         layout = object()
         a = rec.begin_segment(layout, 100, bytes(2))
@@ -478,8 +474,6 @@ class SegmentsTest(unittest.TestCase):
         self.assertEqual(rec.gaps, [(300, 400, "outage")])
         self.assertEqual([s.id for s in rec.segments], [0, 1, 2])
         self.assertIs(a.layout, c.layout)
-
-    def test_runs_group_segments_by_layout(self):
         rec = Recording(keep_us=10_000)
         tree_a, tree_b = object(), object()
         a1 = rec.begin_segment(tree_a, 0, bytes(2))

@@ -188,6 +188,14 @@ function timelineWindow(rec, seg, t0, t1, maxRecords) {
     return { count, tooMany, per, runs, bands, edge };
 }
 
+// Why the recording starts again at a Log row, the first of a segment after
+// another's (`prev`, the row listed above it): a new tree, or the same one
+// picked up again; null on any other row.
+function rowBoundary(rec, row, prev) {
+    if (prev === null || prev.seg === row.seg) return null;
+    return R.sameTree(rec.segment(row.seg), rec.segment(prev.seg)) ? "resumed" : "new tree";
+}
+
 // The index the Log keeps at its top once its rows are listed again, or null
 // when that row is gone: the Log then shows its top, as eviction goes oldest
 // first, so a dropped row took every row above it.
@@ -473,7 +481,7 @@ function flagPlace(x, w, width) {
 }
 
 export {
-    frame, panel, boardsAt, portValues, rowMarks, marksAgeOut, timelineWindow, anchorAfter, windowRows,
+    frame, panel, boardsAt, portValues, rowMarks, marksAgeOut, timelineWindow, anchorAfter, windowRows, rowBoundary,
     splitSize, SPLITS,
     cardGeometry, foldCount, columnLefts, defaultFolds, runningPath, shortfall, CARD, COLUMN,
     foldsToRan, matchesBelow, failureAt, failureStep, foldWorst, foldSummary, keyLevels, flagPlace,

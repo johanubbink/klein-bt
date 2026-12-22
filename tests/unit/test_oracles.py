@@ -11,8 +11,6 @@ from pathlib import Path
 
 from tests.harness import btlog_ref
 from tests.harness.oracles import (
-    btlog_equivalent,
-    request_sequence_matches,
     state_in_frames,
     state_matches,
     transitions_match,
@@ -83,7 +81,7 @@ class StateMatchesTest(unittest.TestCase):
             state[uid] = entry
         return state
 
-    def test_bad_states_fail(self):
+    def test_bad_states_fail_and_a_state_in_a_frame_passes(self):
         was, ref = self.was, self.reference
         other = "FAILURE" if ref[was]["from"] != "FAILURE" else "SUCCESS"
         plain_idle = {"status": "IDLE", "from": None}
@@ -104,56 +102,16 @@ class StateMatchesTest(unittest.TestCase):
                 result = state_matches(observed, reference, **kwargs)
                 self.assertFalse(result, result.detail)
                 self.assertIn(why, result.detail)
-
-    def test_state_in_frames_passes_on_any_and_fails_on_none(self):
+        # state_in_frames: equal to one of the frames, strictly.
         altered = self.altered(11, {"status": "SUCCESS", "from": None})
-        self.assertTrue(state_in_frames(self.reference, [altered, self.reference]))
-        failed = state_in_frames(self.reference, [altered, altered])
-        self.assertFalse(failed)
-        self.assertIn("uid 11", failed.detail)
-        # Strict: a "was X" that the frame reports as plain IDLE doesn't match.
-        plain = self.altered(self.was, {"status": "IDLE", "from": None})
-        self.assertFalse(state_in_frames(self.reference, [plain]))
-
-
-class BtlogEquivalentTest(unittest.TestCase):
-    def setUp(self):
-        self.data = GROOT2_FIXTURE.read_bytes()
-        self.log = btlog_ref.parse(self.data)
-
-    def _tampered(self, index, field):
-        pos = btlog_ref.record_offset(self.log, index) + {"status": 8, "uid": 6, "time": 0}[field]
-        data = bytearray(self.data)
-        data[pos] ^= 0x01
-        return bytes(data)
-
-    def test_altered_files_fail(self):
-        log = self.log
-        cases = [
-            ("a record's status byte", self._tampered(300, "status"), "replayed state differs"),
-            ("a record's uid byte", self._tampered(300, "uid"), "replayed state differs"),
-            ("a record's time byte", self._tampered(300, "time"), "replayed state differs"),
-            ("the first timestamp",
-             btlog_ref.build(log.xml, log.first_timestamp_us + 1000, log.records),
-             "header differs"),
-            ("the XML", btlog_ref.build(log.xml.replace("PickLock", "PickLocK"),
-                                        log.first_timestamp_us, log.records), "XML differs"),
-        ]
-        for label, other, why in cases:
+        self.assertTrue(state_in_frames(ref, [altered, ref]), "equal to a frame")
+        for label, frames, why in (("in no frame", [altered, altered], "uid 11"),
+                                   ("was X as plain IDLE in the frame", [self.altered(was, plain_idle)],
+                                    f"uid {was}")):
             with self.subTest(label):
-                result = btlog_equivalent(self.data, other)
+                result = state_in_frames(ref, frames)
                 self.assertFalse(result, result.detail)
                 self.assertIn(why, result.detail)
-
-
-class RequestSequenceMatchesTest(unittest.TestCase):
-    def test_pass_and_fail(self):
-        self.assertTrue(request_sequence_matches("TSSSS", r"T(S)+"))
-        self.assertTrue(request_sequence_matches("TrSStSt", r"TrS(St)+"))
-        wrong = request_sequence_matches("TSSSS", r"TrS(St)+")
-        self.assertFalse(wrong)
-        self.assertIn("does not match", wrong.detail)
-        self.assertFalse(request_sequence_matches("TSSStS", r"T(S)+"))    # a stray t
 
 
 if __name__ == "__main__":

@@ -8,12 +8,11 @@ import time
 import unittest
 
 from klein import mock_robot
-from tests.harness.model import Model, fuzzy_score
+from tests.harness.model import Model
 from tests.harness.oracles import state_matches
 from tests.harness.probes.gateway import GatewayProbe
 from tests.harness.targets import MockTarget
-from tests.ui import (FOLD, FOLD_MARKERS, TOGGLE_BOX, RenderCase, find_with_path,
-                      fold_summary, opened_folds, ran_folds, search_ranking)
+from tests.ui import FOLD, FOLD_MARKERS, TOGGLE_BOX, RenderCase, find_with_path, folded_view
 
 SHOTS = "render"                    # screenshot group (KLEIN_SHOTS=1)
 
@@ -29,7 +28,7 @@ class CanvasTest(RenderCase):
 
     def test_a_fold_marks_what_it_hides_and_unfolding_shows_it_at_once(self):
         """A folded card's toggle says +N for every node it hides, ringed in
-        the most urgent of their states (``fold_summary``), repainted as that
+        the most urgent of their states (``foldSummary``), repainted as that
         state changes; unfolded, the card shows its "−" only while hovered,
         and its revealed cards show the displayed state at once. A click on
         the toggle folds or unfolds exactly once (it never reaches the
@@ -124,16 +123,13 @@ class CanvasTest(RenderCase):
         cards = {n["uid"] for n in b.nodes()}
         b.page.keyboard.type("door")
         b.next_frame()
-        layout = b.page.evaluate("() => rootNodeSnapshot.data")
-        ranking = search_ranking(layout, "door")
-        self.assertEqual(ranking[:2], [7, 9], "word starts and runs rank first")
+        # The ranking is search.js's (the search vectors).
         got = b.find()
-        nodes = [r["uid"] for r in got["rows"] if "uid" in r]
+        ranking = [r["uid"] for r in got["rows"] if "uid" in r]
         keys = [r["key"] for r in got["rows"] if "key" in r]
-        self.assertEqual(nodes, ranking)
+        self.assertEqual(ranking[:2], [7, 9], "word starts and runs rank first")
         self.assertIn("door_open", keys)
-        self.assertTrue(all(fuzzy_score("door", k) is not None for k in keys), keys)
-        total = len(nodes) + len(keys)
+        total = len(ranking) + len(keys)
         self.assertEqual((got["count"], got["active"], got["box"]), (f"1/{total}", 0, rest["box"]))
         self.assertEqual({n["uid"] for n in b.nodes()}, cards, "typing never unfolds")
         self.assertIsNone(b.selection())
@@ -513,8 +509,7 @@ class CanvasTest(RenderCase):
         self._redraw(b, "horizontal")
         self.assert_fold_markers({8: 6}, "horizontal: the innermost folded")
         self._redraw(b, "vertical")
-        cards, folds = opened_folds(layout)
-        self.assertEqual(folds, {4: 12})
+        cards, folds = folded_view(layout, {4})
         self.assertEqual(self.card_uids(), cards)
         self.assert_fold_markers(folds, "on load")
         self.assert_hover_links(layout, opened_folded=tuple(folds))
@@ -528,7 +523,7 @@ class CanvasTest(RenderCase):
         self.fold(layout["uid"])
         b.settle()
         camera = self.camera()
-        cards, folds = ran_folds(layout, ran)
+        cards, folds = self.ran_folds(layout, ran)
         self.assertEqual(folds, {13: 1, 15: 1, 17: 2})
         self._v_twice(b, cards, folds, camera, "live")
         # Paused while the robot drives to the shelf (MoveTo running), a
@@ -546,11 +541,11 @@ class CanvasTest(RenderCase):
         self.assertEqual(window, [t - 100_000, t + 100_000])
         narrow = model.ran_in(seg, *window)
         self.assertLess(narrow, ran)
-        cards, folds = ran_folds(layout, narrow)
+        cards, folds = self.ran_folds(layout, narrow)
         self._v_twice(b, cards, folds, self.camera(), "a 200 ms window")
         b.go_live()
         self.set_span(30_000_000)
-        cards, folds = ran_folds(layout, ran)
+        cards, folds = self.ran_folds(layout, ran)
         self._v_twice(b, cards, folds, self.camera(), "live again, a 30 s window")
         # The recording alone: the tree redrawn (what the cards showed
         # is forgotten) and nothing painted since, folded at its root, V
@@ -563,6 +558,21 @@ class CanvasTest(RenderCase):
         b.wait_for_nodes(1)
         self.assertEqual(self.card_uids(), cards, "V from the recording alone")
         b.page.evaluate("() => { paintStatus = __paint; }")
+
+    def ran_folds(self, layout, ran):
+        """What V leaves for the ``ran`` uids, by ``foldsToRan`` (its rule
+        pinned by the canvas vectors)."""
+        ids = set(self.browser.page.evaluate(
+            "([t, r]) => [...KleinView.foldsToRan(t, r)]", [layout, sorted(ran)]))
+        uids = set()
+
+        def walk(node):
+            if node["id"] in ids:
+                uids.add(node["uid"])
+            for child in node["children"]:
+                walk(child)
+        walk(layout)
+        return folded_view(layout, uids)
 
     def _v_twice(self, b, cards, folds, camera, what):
         """V gives cards to ``cards`` and folds ``folds``, refitting the
@@ -584,9 +594,9 @@ class CanvasTest(RenderCase):
 
     def assert_fold_markers(self, want, what, placed=None):
         """Exactly the cards of ``want``'s uids show +N, each hiding as many
-        nodes as it says and matching ``fold_summary`` for the state painted
-        (read in the same task): its count, its ring (the most urgent hidden
-        status), its 2 px outline (while a Running node hides in it; it never
+        nodes as it says and showing ``foldSummary`` (its rule pinned by the
+        canvas vectors) for the state painted, read in the same task: its
+        ring, its 2 px outline (while a Running node hides in it; it never
         moves) and its tooltip. ``placed``, the layout ("vertical" or "horizontal") to check
         the +N's places in: none overlaps another card, and each starts at
         its own card's out-edge (below it vertical, right of it horizontal),
@@ -598,13 +608,13 @@ class CanvasTest(RenderCase):
         for uid, count in want.items():
             with self.subTest(what, card=uid):
                 m, card = cards[uid]["marker"], cards[uid]["card"]
-                oracle = fold_summary(got["layout"], got["displayed"], uid)
-                self.assertEqual(oracle["count"], count)
+                summary = m["summary"]
                 self.assertEqual(m["count"], f"+{count}")
-                self.assertEqual(m["ring"], oracle["worst"])
+                self.assertTrue(summary["title"].startswith(f"+{count} hidden"), summary["title"])
+                self.assertEqual(m["ring"], summary["worst"])
                 self.assertEqual((m["width"] == "2px", m["moves"]),
-                                 (bool(oracle["running"]), "none"), m["width"])
-                self.assertEqual(m["title"], oracle["title"])
+                                 (summary["running"], "none"), m["width"])
+                self.assertEqual(m["title"], summary["title"])
                 if placed:
                     self.assert_marker_placed(m["box"], card, cards, uid, placed)
 

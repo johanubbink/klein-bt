@@ -6,7 +6,7 @@ from unittest import mock
 
 from klein import recording
 from tests.harness.model import Model
-from tests.make_vectors.scenarios import CHUNK_SIZE, STATIC, T0, build_named, dump
+from tests.make_vectors.scenarios import CHUNK_SIZE, STATIC, T0, build_named
 from tests.make_vectors.store import store_cases, time_at_seq
 
 # renderers.js's tooltip for a value it can't show (null: unset, or no JSON converter).
@@ -288,7 +288,7 @@ def _node_activity_cases():
     segments of one tree joined. Too many records in the window: no
     counts."""
     rec, frames = build_named()
-    model = Model(dump(rec))
+    model = Model(rec.debug_dump())
     cases = store_cases("facts", frames)
     for s in rec.segments:
         seg, _records = model.segments[s.id]

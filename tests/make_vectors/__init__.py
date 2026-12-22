@@ -8,7 +8,7 @@ of the dashboard's DOM-free modules, each with the ``*_vectors()`` that
 ``tests/unit/test_js_model.py`` runs:
 
 - ``scenarios``: the recordings the others are built on (``build``,
-  ``build_named``) and their ``dump`` for the harness ``Model``.
+  ``build_named``), read by the harness ``Model`` through ``debug_dump()``.
 - ``store``: frames into a store (``store_cases``), ``recording.js`` and
   ``cursor.js`` against the Python model.
 - ``window``: the Timeline's window and the long strip (``window.js``).

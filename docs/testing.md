@@ -247,7 +247,7 @@ and later changes don't break them for nothing:
 
 ### The debug dump — `model.py`
 
-`Model(dump)` reads a gateway's `GET /debug/state` independently: each
+`Model(dump)` reads a recording's debug dump (`GET /debug/state`) independently: each
 segment's records, `state_at_seq`, `seq_at(t)`, the cards' `labels`,
 `bb_at(seg, t)`, a node's `intervals` and `changes` (where `[` and `]` stop), the tree `runs`, the transitions in
 a span (`count_in`), and (given each segment's layout) the Log's `rows`

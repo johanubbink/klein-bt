@@ -37,7 +37,7 @@ from klein.recording import Recording
 from tests.harness.model import Model, name_filter
 from tests.helpers import css_px
 from tests.make_vectors.blackboard import BB_KEYS, bb_times, bb_track_cases
-from tests.make_vectors.scenarios import CHUNK_SIZE, STATIC, build_named, dump
+from tests.make_vectors.scenarios import CHUNK_SIZE, STATIC, build_named
 from tests.make_vectors.store import intervals, store_cases
 
 RUNNING, SUCCESS, FAILURE, SKIPPED = 1, 2, 3, 4
@@ -294,7 +294,7 @@ def window(rec, seg, t0, t1, most):
     seg's layout and the window holds at most ``most`` (the root's bars
     also as runs, with their segment), else as a band; the gaps it
     overlaps; the recording's start when inside it."""
-    model = Model(dump(rec))
+    model = Model(rec.debug_dump())
     count = model.count_in(t0, t1)
     per, runs, bands = {}, [], []
     for i, s in enumerate(rec.segments):
@@ -324,7 +324,7 @@ def window_cases(rec):
     """``timelineWindow`` over a table of windows, from the side of each
     tree (the cursor's segment saved as ``seg<id>``)."""
     s0, s1, s2, s3 = rec.segments
-    t_min, head = rec.t_min, Model(dump(rec)).head_time()
+    t_min, head = rec.t_min, Model(rec.debug_dump()).head_time()
     windows = {
         "everything": (t_min - 1000, head + 1000),
         "the evicted start": (s0.t_begin, t_min - 1),
@@ -345,7 +345,7 @@ def window_cases(rec):
                           "args": [{"$ref": "s_rec"}, {"$ref": f"seg{s.id}"}, t0, t1, MAX_RECORDS],
                           "expect": window(rec, s, t0, t1, MAX_RECORDS)})
     t0, t1 = windows["everything"]
-    count = Model(dump(rec)).count_in(t0, t1)
+    count = Model(rec.debug_dump()).count_in(t0, t1)
     for most in (count - 1, count):
         cases.append({"name": f"timelineWindow everything, at most {most}",
                       "call": "KleinView.timelineWindow",

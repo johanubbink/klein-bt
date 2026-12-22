@@ -11,7 +11,7 @@ from klein.streaming import Streamer
 from tests.harness.model import (Model, change_words, fmt_abs, fmt_elapsed, fmt_log, fmt_range, fmt_span,
                                  fmt_wall, transitions)
 from tests.make_vectors.scenarios import (CHUNK_SIZE, STATIC, T0, _failures, _layout, _layouts, _visited_recording,
-                                          build_named, dump)
+                                          build_named)
 from tests.make_vectors.store import store_cases
 
 
@@ -250,7 +250,7 @@ def words_vectors():
              "expect": None},
             {"name": "named: evictedNote", "call": "KleinWords.evictedNote", "args": [ref],
              "expect": f"Older than the kept {kept}: moved to the oldest kept transition"}]
-        model = Model(dump(rec), _layouts(rec))
+        model = Model(rec.debug_dump(), _layouts(rec))
         fails = _failures(model)
         tabs = [next(x for x in rec.segments if x.id == run[0]).t_begin for run in model.runs()[1:]]
         reach = 50

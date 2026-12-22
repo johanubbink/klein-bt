@@ -183,8 +183,8 @@ copy of each read, for tests that combine it with another in one JS task.
 `tests/ui/__init__.py`'s **`DashboardCase`** is the UI tests' base: class
 options `ROBOT` and `GATEWAY`, or `REPLAY` (a mock session captured in-process,
 played by a static site: `ReplaySite`), `CLOCK` (Playwright's fake clock),
-`VIEWPORT` and `OPEN`, started in `setUpClass` with class cleanups, so a failing set-up leaks no process; every test fails on an
-uncaught page error. Its helpers (hover links, card labels, folds, the
+`VIEWPORT` and `OPEN`, started in `setUpClass` with class cleanups, so a
+failing set-up leaks no process; every test fails on an uncaught page error. Its helpers (hover links, card labels, folds, the
 running path) check the page against independent readings of the layout and
 docs/ui-rules.md.
 
@@ -244,6 +244,11 @@ and later changes don't break them for nothing:
    no screenshot comparisons; `KLEIN_SHOTS` is for human eyes.
 6. **Every new test fails without the change**; the reviewer checks it by
    mutation.
+7. **Run the page's clock, don't wait on it:** a test that needs a recording
+   plays one (`REPLAY`, `CLOCK`) and steps time (`advance`, `run_until`);
+   sleeps and deadlines are for the live connection (connecting, outages,
+   Save), which keeps the real clock. A held clock paints nothing until
+   advanced, so "nothing changed" means something only across an `advance`.
 
 ### The debug dump — `model.py`
 

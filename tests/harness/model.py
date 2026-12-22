@@ -317,7 +317,7 @@ class Model:
         """The newest moment live shows: the head, or the newest sample of the
         newest segment's blackboard (its start, a board first seen or a
         change), whichever is later. The overview and the Timeline end there.
-        ``newest``: as it was when that segment, ended, was the newest."""
+        ``newest``: an ended segment, as it was while it was the newest."""
         head = self.state["head"]
         if newest is None:
             newest = max(self.segments)

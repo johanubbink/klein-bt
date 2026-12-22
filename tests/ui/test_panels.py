@@ -765,6 +765,7 @@ class RecorderTest(_PanelsCase):
     for the file: on the live mock)."""
 
     REPLAY = None
+    CLOCK = False                   # a live page keeps the real clock
     GATEWAY = {"poll_interval": 0.05}
 
     def test_the_recorder_shows_the_kept_recording(self):

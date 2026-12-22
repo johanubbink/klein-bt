@@ -37,7 +37,7 @@ from klein import mock_robot                                        # noqa: E402
 from klein.gateway import BLACKBOARD_POLL_INTERVAL, POLL_INTERVAL, KleinGateway  # noqa: E402
 from klein.groot2_protocol import HEADER_FORMAT, PROTOCOL_ID, decode_tree_uuid  # noqa: E402
 from klein.recording import Recording                               # noqa: E402
-from klein.robot_link import Reply, RobotTimeout                                  # noqa: E402
+from klein.robot_link import Reply, RobotTimeout                     # noqa: E402
 from klein.routes import STATIC_DIR                                 # noqa: E402
 from klein.streaming import encode_stream                           # noqa: E402
 

@@ -706,7 +706,6 @@ Object.assign(window, {
     svg: KleinCamera.svg, zoomBehavior: KleinCamera.zoomBehavior,
     visibleViewport: KleinCamera.viewport, runningFrontier: KleinTree.runningFrontier,
     bbGroupEls: KleinBlackboard.bbGroupEls, bbGroupOpen: KleinBlackboard.bbGroupOpen,
-    renderBlackboards: KleinBlackboard.render, resetBlackboards: KleinBlackboard.reset,
 });
 Object.defineProperties(window, {
     clock: { get: () => clock },

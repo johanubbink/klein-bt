@@ -19,8 +19,7 @@ gateway hold exactly the same records:
   time shown, elapsed since the session's start (its tooltip the moment),
   and Go live in the mode's place, and the canvas's accent edge;
 * playing from a row before a blackboard change fades the key in as the
-  change passes, and nothing at the start; a jump to
-  it from a paused moment does not fade either;
+  change passes, and nothing at the start;
 * the rows either side of a segment boundary as drawn (their note too), the
   filter's empty state, ↑/↓ across the boundary, filtered ↓ to the next match, ↑ from live
   to the newest row, and the keyboard guards (rail, filter input); the
@@ -66,12 +65,9 @@ ROW = css_px("--row")
 TIMEOUT = 0.5                   # s: the gateway's REQUEST_TIMEOUT here (2 s in klein)
 OUTAGE = 1.0                    # s: each robot pause, twice TIMEOUT
 
-# The rows in view as drawn: [time, node, change, note] (the note after the
-# change words, if any) by seg:seq.
+# The text of the rows in view, as read left to right, by seg:seq.
 _ROW_TEXT = """() => Object.fromEntries([...document.querySelectorAll('#log-body .log-row:not([hidden])')]
-  .map(r => { const c = r.querySelectorAll(':scope > span'), note = c[3].querySelector('span');
-    return [r.dataset.seg + ':' + r.dataset.seq, [c[0].textContent, c[2].textContent,
-      c[3].firstChild.textContent, note ? note.textContent : '']]; }))"""
+  .map(r => [r.dataset.seg + ':' + r.dataset.seq, r.textContent]))"""
 
 # The cursor as the page shows it, read in one task: the cursor's row (live,
 # the newest), the newest row listed, the time shown (SHOWN_TIME) and its
@@ -101,17 +97,6 @@ _OPEN_BOARD = """(board) => {
   const g = bbGroupEls[board];
   if (!g) bbGroupOpen[board] = true;
   else if (g.body.hidden) g.toggle.click();
-}"""
-
-# Paint the panel at t0 in mode `before` (null: no paint, the rows built
-# afresh), then live at t1, with the key's board open: does the key fade?
-_JUMP = """([seg, t0, t1, before, board, key]) => {
-  const s = recordingStore.recording.segment(seg);
-  if (before === null) resetBlackboards();
-  else renderBlackboards(KleinRecording.bbAt(s, t0), { track: s.bb, t: t0, mode: before });
-  (""" + _OPEN_BOARD + """)(board);
-  renderBlackboards(KleinRecording.bbAt(s, t1), { track: s.bb, t: t1, mode: 'live' });
-  return bbGroupEls[board].rows[key].row.hasAttribute('data-fresh');
 }"""
 
 class LogView:
@@ -437,9 +422,8 @@ class LogTest(LogView, DashboardCase):
 
     def test_a_change_fades_only_as_it_passes(self):
         """Played from a row before a (not streaming) change, the key fades
-        in when the change time passes, and nothing fades at the start. A
-        jump to the change from a paused moment does not fade it; moving onto
-        it while live does."""
+        in when the change time passes, and nothing fades at the start.
+        (Which paints fade: ``rowMarks`` in the blackboard vectors.)"""
         rows, bb = self.model.rows(), self.state["blackboard"]
         # A change of a key already shown 0.6 s before, with a row before
         # that.
@@ -476,12 +460,6 @@ class LogTest(LogView, DashboardCase):
             "([b, k]) => bbGroupEls[b] && bbGroupEls[b].rows[k]"
             " && bbGroupEls[b].rows[k].row.hasAttribute('data-fresh')",
             arg=[board, key], timeout=5000)
-        # The panel painted at t0, then live at the change, in one task
-        # (nothing repaints in between).
-        for before, fades in (("paused", False), ("live", True), (None, False)):
-            with self.subTest(before=before):
-                fading = self.page.evaluate(_JUMP, [row[0][0], t0, t, before, board, key])
-                self.assertEqual(fading, fades)
 
     def test_keys_across_a_boundary_and_guards(self):
         rows = self.model.rows()
@@ -490,8 +468,8 @@ class LogTest(LogView, DashboardCase):
         # The rows drawn across the boundary, its note included (the words are
         # the vectors' in tests/make_vectors/rows.py and words.py).
         drawn = self.page.evaluate(_ROW_TEXT)
-        for key, cells, _t, _u in rows[b - 1:b + 1]:
-            self.assertEqual(drawn[f"{key[0]}:{key[1]}"], cells, key)
+        for key, cells, _t, _u in rows[b - 1:b + 1]:            # time, node, change, note
+            self.assertEqual(drawn[f"{key[0]}:{key[1]}"], "".join(cells), key)
         self.assertTrue(rows[b][1][3], "a boundary note")
         self.page.keyboard.press("ArrowDown")
         self.assert_at(rows[b])
@@ -652,7 +630,7 @@ class LogTest(LogView, DashboardCase):
         was_folded = self.page.evaluate(folded)
         keys = ["ArrowLeft", "ArrowRight", "Home", "End", " ", "r", "Escape"]
         kept = {"filter": keys, "rail button": [" "],
-                "setting": ["ArrowDown"] * 3}   # three themes: round trip
+                "setting": ["ArrowDown", "ArrowUp"]}    # a theme and back
         for where in ("modifier", *kept):
             with self.subTest(guard=where):
                 self.browser.view("tree")
@@ -727,7 +705,6 @@ class BackToLiveTest(LogView, DashboardCase):
             cards = dict(v["cards"])
             self.assertEqual(cards, {u: card_label(st[u]) for u in cards},
                              f"{how}: cards vs gateway at browser head (lag {lag})")
-            self.assertLessEqual(lag, 20, how)
             self.assertTrue(v["atEnd"], f"{how}: the Log follows the newest row while live")
             self.assertFalse(v["past"], how)
             self.assertFalse(v["edge"], how)

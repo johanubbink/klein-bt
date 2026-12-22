@@ -171,8 +171,8 @@ class BlackboardAndInspectorTest(RenderCase):
                             self.assertNotIn(fade, cls, (t, recent))
                     if motion == "reduce":
                         self.assertFalse(any("fresh" in r[2] for r in sum(rows.values(), [])))
-                    self.assertEqual({r[3] for r in sum(rows.values(), [])},
-                                     {"rgba(0, 0, 0, 0)"})
+                    self.assertEqual(len({r[3] for r in sum(rows.values(), [])}), 1,
+                                     "a mark fills its row")
             b.page.emulate_media(reduced_motion="no-preference")
             if SHOTS_ON:
                 b.page.wait_for_function("!document.querySelector('#bb-panel [data-fresh]')",

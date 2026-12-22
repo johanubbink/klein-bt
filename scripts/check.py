@@ -300,12 +300,17 @@ def size_report(files, read):
             add(f"code {lang}", code)
         elif path.startswith("tests/") and lang in ("py", "js"):
             add("tests", lines)
-            add(f"tests {path.split('/')[1] if path.count('/') > 1 else 'top'}", lines)
+            add(_test_tier(path), lines)
         elif path.endswith(".md") and path.startswith(DOCS):
             add("docs lines", lines)
         if path.startswith("klein/static/"):
             add("static bytes, no D3", len(text.encode()))
     return _shares(out)
+
+
+def _test_tier(path):
+    parts = path.split("/")
+    return f"tests {parts[1] if len(parts) > 2 else 'top'}"
 
 
 def _shares(out):

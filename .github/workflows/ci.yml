@@ -66,7 +66,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install the check tools
-        run: python -m pip install --upgrade pip ruff complexipy lizard .
+        run: python -m pip install --upgrade pip ruff 'complexipy==9.0.*' lizard .
       - name: Lint, complexity and docs
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then

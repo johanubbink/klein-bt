@@ -241,9 +241,18 @@ class BrowserProbe:
         """Stop the page's clock (``clock=True``) up to 0.1 s on from now: no
         timer, frame or playback moves on but by ``advance``, until
         ``resume``. (On from the time read, which runs on until the pause
-        arrives: Playwright refuses a time in the past, and stays paused.)"""
+        arrives: Playwright refuses a time in the past, so a slow machine that
+        lets it pass reads the time again.)"""
+        from playwright.sync_api import Error as PlaywrightError
         self.held = True
-        self.page.clock.pause_at(self.page.evaluate("Date.now()") / 1000 + HOLD_AHEAD)
+        for _ in range(4):
+            try:
+                self.page.clock.pause_at(self.page.evaluate("Date.now()") / 1000 + HOLD_AHEAD)
+                return
+            except PlaywrightError as e:
+                if "to the past" not in str(e):
+                    raise
+        raise AssertionError("the page's clock ran past every hold")
 
     def advance(self, ms):
         """Run the held clock on by ``ms``, firing every timer and frame due."""

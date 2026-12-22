@@ -102,6 +102,16 @@ class _Dashboard:
         raise StopAsyncIteration
 
 
+def _publisher(clock, tree, switch_every, replay):
+    """The mock robot on ``clock``, started: ``tree`` swapped every
+    ``switch_every`` polls, or a ``.btlog``'s bytes to ``replay``."""
+    robot = {"say": lambda _text: None, "clock": clock, "wall_clock": lambda: ROBOT_EPOCH + clock.t}
+    publisher = (mock_robot.ScriptedPublisher(tree, switch_every, **robot) if replay is None
+                 else mock_robot.ReplayPublisher(replay, **robot))
+    publisher.start()
+    return publisher
+
+
 async def _capture(seconds, warm, tree=mock_robot.BARISTA, switch_every=0, replay=None,
                    recording=None, outages=()):
     clock = _Clock()
@@ -117,10 +127,7 @@ async def _capture(seconds, warm, tree=mock_robot.BARISTA, switch_every=0, repla
                 frame = json.dumps({**message, "detail": DEMO_DETAIL, "endpoint": "demo"})
         frames.append((clock.t - connected, frame))
 
-    robot = {"say": lambda _text: None, "clock": clock, "wall_clock": lambda: ROBOT_EPOCH + clock.t}
-    publisher = (mock_robot.ScriptedPublisher(tree, switch_every, **robot) if replay is None
-                 else mock_robot.ReplayPublisher(replay, **robot))
-    publisher.start()
+    publisher = _publisher(clock, tree, switch_every, replay)
     gateway = KleinGateway("127.0.0.1", 1667, 8080,
                            recording=Recording() if recording is None else recording,
                            link=_MockLink(publisher, clock, outages), clock=clock,

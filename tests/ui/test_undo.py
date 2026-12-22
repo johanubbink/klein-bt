@@ -87,6 +87,7 @@ class UndoTest(Steps, DashboardCase):
     and every fold open (All: a step it never undoes), nothing selected."""
 
     REPLAY = SESSION
+    CLOCK = True
 
     def setUp(self):
         self.browser.go_live()
@@ -454,6 +455,7 @@ class ViewsTest(ViewsStrip, DashboardCase):
     Tree view."""
 
     REPLAY = SESSION
+    CLOCK = True
     OPEN = None
 
     def setUp(self):

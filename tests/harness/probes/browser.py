@@ -257,8 +257,10 @@ class BrowserProbe:
     def run_until(self, js, ms=30_000, step=100):
         """Run the page's clock (``clock=True``) on ``step`` ms at a time, as
         fast as the page keeps up, until ``js`` holds (within ``ms`` of page
-        time); then let it run again."""
-        self.hold()
+        time); then let it run again, unless it was held."""
+        held = self.held
+        if not held:
+            self.hold()
         try:
             for _ in range(ms // step):
                 if self.page.evaluate(js):
@@ -266,7 +268,16 @@ class BrowserProbe:
                 self.advance(step)
             raise AssertionError(f"not within {ms} ms: {js}")
         finally:
-            self.resume()
+            if not held:
+                self.resume()
+
+    def _wait(self, js, timeout):
+        """Until ``js`` holds: on the page's clock run on fast (``clock=True``:
+        transitions end without the wait), else polled."""
+        if self.clock:
+            self.run_until(js, int(timeout * 1000), 50)
+        else:
+            self.page.wait_for_function(js, timeout=timeout * 1000)
 
     def go_live(self):
         """Back to live (what "Go live" and Esc do), unless already live."""
@@ -301,11 +312,9 @@ class BrowserProbe:
         from an element when its last one ends; the enter ones run 250 ms).
         ``unfold``: and no fold left, opening each one it finds on the way
         (a tree drawn while it waits, a swap say, opens folded)."""
-        self.page.wait_for_function(
-            (f"({UNFOLD_ALL})() === 0 && " if unfold else "")
-            + f"document.querySelectorAll('#canvas g.node').length >= {int(count)}"
-            f" && {CARDS_SETTLED}",
-            timeout=timeout * 1000)
+        self._wait((f"({UNFOLD_ALL})() === 0 && " if unfold else "")
+                   + f"document.querySelectorAll('#canvas g.node').length >= {int(count)}"
+                   f" && {CARDS_SETTLED}", timeout)
 
     def wait_connected(self, timeout=10.0):
         """Wait until the bar says Live: klein and the robot reachable."""
@@ -1073,9 +1082,7 @@ class BrowserProbe:
         """Wait until at least one card is drawn and no card, link or camera
         transition is left (``SETTLED``; cheaper than ``wait_settled``'s two
         reads 150 ms apart)."""
-        self.page.wait_for_function(
-            f"document.querySelectorAll('#canvas g.node').length >= 1 && {SETTLED}",
-            timeout=timeout * 1000)
+        self._wait(f"document.querySelectorAll('#canvas g.node').length >= 1 && {SETTLED}", timeout)
 
     def wait_settled(self, timeout=5.0):
         """Wait until the camera stops moving: the canvas group's transform is

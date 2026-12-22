@@ -25,6 +25,7 @@ class CanvasTest(RenderCase):
     selection, the wheel and the zoom buttons, and V. On played sessions."""
 
     REPLAY = {"seconds": 120, "warm": 7.6, "tree": mock_robot.CROSSDOOR}
+    CLOCK = True
 
     def test_a_fold_marks_what_it_hides_and_unfolding_shows_it_at_once(self):
         """A folded card's toggle says +N for every node it hides, ringed in

@@ -127,6 +127,7 @@ class _PanelsCase(DashboardCase):
 
     # It opens with PickLock running for about 4 s: F has a frontier at once.
     REPLAY = {"seconds": 60, "warm": 7.6, "tree": mock_robot.CROSSDOOR}
+    CLOCK = True
     VIEWPORT = (WIDTH, HEIGHT)
     OPEN = None
 

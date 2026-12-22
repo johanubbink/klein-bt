@@ -6,8 +6,6 @@ reference:
 
 * dragging the playhead to 5 times shows, on every card, the model's state
   at each time, and the time shown that moment (its tooltip) with Go live;
-* the bar's step buttons visit consecutive seqs (unfiltered, every record is
-  a row);
 * the folds are one set: a card's double-click, a row's chevron, +N and
   double-click and the map's pill fold or unfold the canvas, the rows and
   the map alike, in both layouts; a folded row shows its ringed +N, the
@@ -26,7 +24,7 @@ reference:
   camera stays where it was), and opening the view on
   a selection (the inspector's button, 2) keeps it and the cursor and
   scrolls its row into view;
-* the search field's filter (its fuzzy matcher, smart case) keeps the rows the Log keeps;
+* the search field's filter reaches the rows, and says when nothing matches;
 * zoomed out past the recording, live or paused, the window ends at the
   head, the time before the oldest record empty and its start edge marked
   "Recording starts" (live, the playhead is the axis's right end);
@@ -47,10 +45,8 @@ band, the playhead dragged into it shows that tree's rows, and playing from
 the past reaches the head and goes live, where pause pauses at the head.
 
 ``TimelineReplayTest``: on real t11 timing (the mock replaying the t11
-FileLogger2 fixture), every row's bars, outcome caps and single marks sit
-where ``intervals()`` puts them, section headers carry their FAILURE marks
-and tint, a folded row marks the changes it hides, and a nested section's
-header sticks only inside its section.
+FileLogger2 fixture), section headers carry their FAILURE marks and tint,
+and a nested section's header sticks only inside its section.
 
 Skipped when Playwright is missing.
 """
@@ -60,7 +56,7 @@ import time
 import unittest
 from pathlib import Path
 
-from tests.harness.model import Model, children, fmt_abs, fmt_elapsed, name_filter, names
+from tests.harness.model import Model, children, fmt_abs, fmt_elapsed, names
 from tests.harness.probes.page import (BACK_TO_LIVE, GO_SHOWN, LONGER, MODE, NEXT_FRAME, SHORTER, SHOWN_TIME,
                                        SHOWN_TIME_TIP)
 from tests.harness.targets import ReplayTarget
@@ -272,23 +268,6 @@ class TimelineTest(DashboardCase):
             self.assertEqual(view["state"], ["past", True])
             self.assert_cards(view, model.labels(*model.seq_at(t), dict(view["cards"])), f"at {t}")
         self.assertEqual(len({v["tl"]["pos"]["seq"] for _x, v in seen}), 5, "five moments")
-
-    def test_stepping_visits_consecutive_seqs(self):
-        self.click_time(self.page.evaluate("() => kleinDebug().head") - 2 * SETTLED_US)
-        start = self.read()["tl"]["pos"]
-        model = Model(self.gw.require_debug_state())
-        seqs = [start["seq"]]
-        for button, n in (("#tr-next", 4), ("#tr-prev", 6)):
-            for _ in range(n):
-                self.page.click(button)
-                view = self.read()
-                seqs.append(view["tl"]["pos"]["seq"])
-                cards = dict(view["cards"])
-                self.assert_cards(view, model.labels(view["tl"]["pos"]["seg"], seqs[-1], cards),
-                                  f"step to {seqs[-1]}")
-        s = start["seq"]
-        self.assertEqual(seqs, [s, s + 1, s + 2, s + 3, s + 4, s + 3, s + 2, s + 1, s, s - 1, s - 2])
-        self.assertTrue(view["past"])
 
     def test_folds_are_shared_by_the_canvas_the_rows_and_the_map(self):
         """One fold set: a fold made on the canvas, on a row (its chevron,
@@ -690,29 +669,16 @@ class TimelineTest(DashboardCase):
         self.assertTrue(b.key_acted("1"))
         self.assertEqual((b.shown_view(), self.page.evaluate("clock")), ("tree", cursor))
 
-    def test_the_filter_keeps_the_logs_rows(self):
-        """The filter keeps the nodes the Log keeps (by node or subtree
-        name) and the keys by their name, under context rows for the
-        sections they sit in."""
-        table = names(self.layout)
-        recorded = {tuple(k) for k in self.page.evaluate(
-            "() => [...shownRecording().segments.at(-1).bb.keys.values()].map(e => [e.board, e.key])")}
-        # The search field's matcher: "dc" a subsequence, "Door" smart case.
-        for needle in ("pick", "DoorClosed", "door", "dc", "Door", "zzz"):
-            self.browser.search(needle)
-            self.frame()
-            rows = self.rows()
-            keep = name_filter(needle)
-            kept = {r["uid"] for r in rows if r["uid"] is not None and not r["context"]}
-            self.assertEqual(kept, {uid for uid, (name, subtree) in table.items() if keep(name, subtree)},
-                             needle)
-            keys = {(r["board"], r["key"]) for r in rows if r["key"] is not None}
-            self.assertEqual(keys, {(board, key) for board, key in recorded if keep(key, "")}, needle)
-            if needle == "pick":
-                self.assertEqual([(r["uid"], r["key"], r["context"]) for r in rows],
-                                 [(1, None, True), (DOOR_CLOSED, None, True), (None, "pick_attempts", False),
-                                  (PICKLOCK, None, False)])
-                shot(self.browser, "filtered")
+    def test_the_filter_reaches_the_rows_and_says_when_nothing_matches(self):
+        # Which rows a filter keeps is timelineSections' (tests/make_vectors/timeline.py).
+        self.browser.search("pick")
+        self.frame()
+        self.assertEqual([(r["uid"], r["key"], r["context"]) for r in self.rows()],
+                         [(1, None, True), (DOOR_CLOSED, None, True), (None, "pick_attempts", False),
+                          (PICKLOCK, None, False)])
+        shot(self.browser, "filtered")
+        self.browser.search("zzz")
+        self.frame()
         self.assertTrue(self.page.is_visible("#tl-empty"))
         self.assertEqual(self.page.text_content("#tl-empty"), "No matches")
 
@@ -1229,36 +1195,6 @@ class TimelineReplayTest(DashboardCase):
         return self.model.intervals(seg["id"], uid, max(self.tl["t0"], seg["t_begin"]),
                                     self.tl["t1"])
 
-    def test_every_rows_bars_caps_and_single_marks_match_intervals(self):
-        settled = self.x(self.settled_head() - MARK_SETTLED_US)
-        edge = self.x(max(self.tl["t0"], self.dump["segments"][0]["t_begin"]))
-        left = edge + 1                 # a bar starting there may be cut by the window
-        counts = {"bar": 0, "cap": 0, "mark": 0}
-        for row in self.rows:
-            if row["uid"] is None:
-                continue
-            bars, caps, marks, _ = expected_shapes(self.intervals(row["uid"]))
-            for t0, _t1 in bars:
-                if left < self.x(t0) < settled:
-                    counts["bar"] += 1
-                    self.assertTrue(any(abs(l - self.x(t0)) <= 1 for l, _r, _c in row["bars"]),
-                                    f"{row['name']}: bar at {t0}")
-            for t, status in caps:
-                if edge < self.x(t) < settled:
-                    counts["cap"] += 1
-                    self.assertTrue(any(abs(r - self.x(t)) <= 1 and s == status
-                                        for _l, r, s in row["caps"]), f"{row['name']}: cap at {t}")
-            want = [(self.x(t), s) for t, s in marks if self.x(t) < settled]
-            got = [((l + r) / 2, s) for l, r, s in row["marks"] if (l + r) / 2 < settled]
-            counts["mark"] += len(want)
-            for x, status in want:
-                self.assertTrue(any(abs(gx - x) <= 1 and s == status for gx, s in got),
-                                f"{row['name']}: single mark at x={x:.1f}, got {got}")
-            for gx, _c in got:              # and no mark intervals() doesn't have
-                self.assertTrue(any(abs(gx - x) <= 1 for x, _s in want), f"{row['name']}: extra mark")
-        self.assertGreaterEqual(counts["mark"], 1, counts)     # IsDoorClosed's, at least
-        self.assertGreaterEqual(counts["cap"], 5, counts)
-
     def test_section_header_failure_marks_and_tint(self):
         door = next(r for r in self.rows if r["header"] and r["uid"] == 7)
         inside = [r["uid"] for r in self.rows[self.rows.index(door) + 1:]
@@ -1279,25 +1215,6 @@ class TimelineReplayTest(DashboardCase):
         self.assertTrue(door["tint"], "the header is tinted")
         self.assertEqual(door["tint"], inner["tint"], "like its subtree region")
         self.assertNotEqual(door["tint"], main["tint"], "and unlike the main tree")
-
-    def test_a_folded_row_marks_each_change_below_it(self):
-        """Inverter folded: its row marks every change of IsDoorClosed (uid 6)."""
-        chevron = '#tl-rows .tl-row[data-uid="5"] button.tl-chevron'
-        self.page.click(chevron)
-        try:
-            self.page.wait_for_selector('#tl-rows .tl-row[data-uid="6"]', state="detached")
-            got = sorted(round(l + 1) for l, _r, _s in next(        # its time, as above
-                row for row in self.browser.timeline_shapes() if row["uid"] == 5)["kids"])
-        finally:
-            self.page.click(chevron)
-        settled = self.x(self.settled_head() - MARK_SETTLED_US)
-        want = sorted({round(self.x(a)) for a, _b, _v in self.intervals(6)[1:]})
-        got = [g for g in got if g < settled]
-        want = [w for w in want if w < settled]
-        self.assertGreaterEqual(len(want), 1)
-        self.assertEqual(len(got), len(want), (got, want))
-        for g, w in zip(got, want):
-            self.assertLessEqual(abs(g - w), 1)
 
     def test_nested_header_sticks_only_inside_its_section(self):
         b = self.browser

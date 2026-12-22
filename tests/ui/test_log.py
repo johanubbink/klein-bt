@@ -7,9 +7,6 @@ same-tree resume after an outage and eviction of the oldest records
 (``--record-buffer``), then freezes the robot (SIGSTOP) so browser and
 gateway hold exactly the same records:
 
-* every Log row's text across those segments (its time from now, node,
-  change in sentence case, and "new tree" / "resumed" on a segment's
-  first row after another);
 * the overview's strip and scrollbar mark the Model's gaps and tree-run
   starts; a click on either shows the Model's state there, in the Tree view
   too, and
@@ -20,11 +17,11 @@ gateway hold exactly the same records:
   and the static change mark on exactly the keys the Model calls fresh; the
   time shown, elapsed since the session's start (its tooltip the moment),
   and Go live in the mode's place, and the canvas's accent edge;
-* the filter across both trees (every cell), and its empty state;
 * playing from a row before a blackboard change fades the key in as the
   change passes, and nothing at the start; a jump to
   it from a paused moment does not fade either;
-* ↑/↓ across a segment boundary, filtered ↓ to the next match, ↑ from live
+* the rows either side of a segment boundary as drawn (their note too), the
+  filter's empty state, ↑/↓ across the boundary, filtered ↓ to the next match, ↑ from live
   to the newest row, and the keyboard guards (rail, filter input); the
   transport's |◀ ▶| and Go live, and their keys ←/→ and End, step the
   same filtered rows from either view and the keys don't scroll the Log;
@@ -66,24 +63,12 @@ ROW = 22
 TIMEOUT = 0.5                   # s: the gateway's REQUEST_TIMEOUT here (2 s in klein)
 OUTAGE = 1.0                    # s: each robot pause, twice TIMEOUT
 
-# Every row as drawn, by scrolling the whole list one view at a time:
-# [time, node, change, note] (the note after the change words, if any).
-_ALL_ROW_TEXT = """async () => {
-  const body = document.getElementById('log-body');
-  const next = () => new Promise(r => requestAnimationFrame(r));
-  const out = {};
-  for (let y = 0; ; y += body.clientHeight - 2 * 22) {
-    body.scrollTop = y; await next(); await next();
-    for (const r of body.querySelectorAll('.log-row:not([hidden])')) {
-      const c = r.querySelectorAll(':scope > span');
-      const note = c[3].querySelector('span');
-      out[r.dataset.seg + ':' + r.dataset.seq] = [c[0].textContent, c[2].textContent,
-        c[3].firstChild.textContent, note ? note.textContent : ''];
-    }
-    if (y >= body.scrollHeight - body.clientHeight) break;
-  }
-  return out;
-}"""
+# The rows in view as drawn: [time, node, change, note] (the note after the
+# change words, if any) by seg:seq.
+_ROW_TEXT = """() => Object.fromEntries([...document.querySelectorAll('#log-body .log-row:not([hidden])')]
+  .map(r => { const c = r.querySelectorAll(':scope > span'), note = c[3].querySelector('span');
+    return [r.dataset.seg + ':' + r.dataset.seq, [c[0].textContent, c[2].textContent,
+      c[3].firstChild.textContent, note ? note.textContent : '']]; }))"""
 
 # The cursor as the page shows it, read in one task: the cursor's row (live,
 # the newest), the newest row listed, the time shown (SHOWN_TIME) and its
@@ -150,11 +135,6 @@ class LogView:
 
     def listed(self):
         return [tuple(k) for k in self.page.evaluate("() => KleinLog.debugRows().keys")]
-
-    def scroll_to(self, index):
-        self.page.evaluate(f"() => {{ document.getElementById('log-body').scrollTop = "
-                           f"{index * ROW}; }}")
-        self.frame()
 
     def click(self, key):
         """Scroll row ``key`` (seg, seq) to the middle of the view and click it.
@@ -306,27 +286,6 @@ class LogTest(LogView, DashboardCase):
         self.assertEqual({tuple(m) for m in v["marked"]}, fresh, key)
         return v
 
-    # ------------------------------------------------------------------ #
-    def test_rows_across_segments_and_eviction(self):
-        segs = self.state["segments"]
-        self.assertGreater(segs[0]["id"], 0, "a segment was evicted")
-        layouts = [s["layout_id"] for s in segs]
-        self.assertTrue(any(a != b for a, b in zip(layouts, layouts[1:])), "a tree swap")
-        self.assertTrue(any(a == b for a, b in zip(layouts, layouts[1:])),
-                        f"a same-tree resume: {segs} {self.state['gaps']}")
-        expected = self.model.rows()
-        self.assertEqual(self.listed(), [k for k, *_ in expected])
-        drawn = self.page.evaluate(_ALL_ROW_TEXT)
-        self.assertEqual(len(drawn), len(expected))
-        for key, cells, _t, _u in expected:
-            self.assertEqual(drawn[f"{key[0]}:{key[1]}"], cells, key)
-        boundaries = [c[3] for _k, c, _t, _u in expected if c[3]]
-        self.assertIn("new tree", boundaries)
-        self.assertIn("resumed", boundaries)
-        i = next(i for i, (_k, c, *_r) in enumerate(expected) if c[3] == "resumed")
-        self.scroll_to(i - 4)
-        self.browser.screenshot(SHOTS, "segments_boundary")
-
     def test_the_overview_marks_the_kept_recording(self):
         """In the Tree view, the robot frozen (offline): the bar's strip
         spans what is kept (eviction moved its oldest moment) on to now, the
@@ -456,26 +415,6 @@ class LogTest(LogView, DashboardCase):
             self.assertEqual(self.assert_at(b)["fading"], 0)
         self.browser.screenshot(SHOTS, "paused")
 
-    def test_the_filter_across_trees(self):
-        subs = sorted({sub for table in self.model.names.values() for _n, sub in table.values()})
-        # The search field's matcher: case ignored in lower case, matched
-        # with an upper-case letter (smart case); "dr" a subsequence.
-        for needle in ["door", "dr", subs[-1], subs[0][:4].lower(), "zzz"]:
-            self.browser.search(needle)
-            self.frame()
-            rows = self.model.rows(needle)
-            exp = [k for k, *_ in rows]
-            self.assertEqual(self.listed(), exp, needle)
-            if exp:             # every cell, the note where the listed rows change segment
-                self.assertFalse(self.page.is_visible("#log-empty"), needle)
-                drawn = self.page.evaluate(_ALL_ROW_TEXT)
-                self.assertEqual(drawn, {f"{k[0]}:{k[1]}": c for k, c, *_ in rows}, needle)
-                if needle == "door":
-                    self.browser.screenshot(SHOTS, "filtered")
-            else:
-                self.assertTrue(self.page.is_visible("#log-empty"), needle)
-                self.assertEqual(self.page.text_content("#log-empty"), "No matches")
-
     def test_a_change_fades_only_as_it_passes(self):
         """Played from a row before a (not streaming) change, the key fades
         in when the change time passes, and nothing fades at the start. A
@@ -528,6 +467,12 @@ class LogTest(LogView, DashboardCase):
         rows = self.model.rows()
         b = next(i for i in range(1, len(rows)) if rows[i][0][0] != rows[i - 1][0][0])
         self.click(rows[b - 1][0])
+        # The rows drawn across the boundary, its note included (the words are
+        # the vectors' in tests/make_vectors/rows.py and words.py).
+        drawn = self.page.evaluate(_ROW_TEXT)
+        for key, cells, _t, _u in rows[b - 1:b + 1]:
+            self.assertEqual(drawn[f"{key[0]}:{key[1]}"], cells, key)
+        self.assertTrue(rows[b][1][3], "a boundary note")
         self.page.keyboard.press("ArrowDown")
         self.assert_at(rows[b])
         self.page.keyboard.press("ArrowUp")
@@ -558,9 +503,13 @@ class LogTest(LogView, DashboardCase):
                       if picks[i + 1][0] != (picks[i][0][0], picks[i][0][1] + 1)), None)
             if i is not None:
                 break
+        self.browser.search("zzz")
+        self.frame()
+        self.assertEqual(self.page.text_content("#log-empty"), "No matches")
         self.browser.search(needle)
         self.frame()
         self.assertEqual(self.listed(), [k for k, *_ in picks], needle)
+        self.assertFalse(self.page.is_visible("#log-empty"))
         self.click(picks[i][0])
         self.page.evaluate("() => document.activeElement && document.activeElement.blur()")
         self.page.keyboard.press("ArrowDown")

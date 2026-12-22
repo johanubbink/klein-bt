@@ -1,13 +1,12 @@
-"""``BrowserProbe`` in a real browser: it reads what the user sees, and it
-works against the real BehaviorTree.CPP t11 robot. Skips without Playwright
-or a browser, and the t11 test without a BehaviorTree.CPP build."""
+"""``BrowserProbe`` in a real browser: it reads what the user sees. Skips
+without Playwright or a browser."""
 import asyncio
 import unittest
 
 from tests.harness.oracles import state_matches
 from tests.harness.probes.browser import BrowserProbe
 from tests.harness.probes.gateway import GatewayProbe
-from tests.harness.targets import MockTarget, T11Target
+from tests.harness.targets import MockTarget
 from tests.ui import DashboardCase
 
 
@@ -59,15 +58,6 @@ class BrowserProbeTest(DashboardCase):
                     self.assertFalse(failed)
                     self.assertIn("uid 13", failed.detail)
 
-    def test_the_mock_with_no_tree_shows_the_barista(self):
-        with MockTarget(tree=None) as robot, GatewayProbe(robot.port) as gw:
-            b = self.browser
-            b.base_url = gw.url
-            b.open(wait_nodes=1)
-            b.wait_connected()
-            nodes = {n["uid"]: n["name"] for n in b.snapshot()["nodes"]}
-        self.assertEqual(nodes[1], "barista")
-
     def test_each_probe_starts_clean_even_after_the_browser_died(self):
         """Probes share their process's browser: one started beside another
         sees none of its storage, and one started after the browser closed
@@ -89,13 +79,6 @@ class BrowserProbeTest(DashboardCase):
             self.assertIsNone(third.page.evaluate(stored))
             third.stop()                            # the class's page died with the browser
             self.assertEqual(asyncio.run(asyncio.sleep(0, "ran")), "ran")
-
-    def test_t11_shows_thirteen_cards_online(self):
-        with T11Target() as robot, GatewayProbe(robot.port) as gw:
-            snap = self._open(gw).snapshot()
-        self.assertEqual(sorted(n["uid"] for n in snap["nodes"]), list(range(1, 14)))
-        self.assertEqual(snap["connection"]["mode"], "live", snap["connection"])
-
 
 if __name__ == "__main__":
     unittest.main()

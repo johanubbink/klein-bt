@@ -18,9 +18,7 @@ independent reader, and against Python's ``state_at`` on the same file:
   pause); the mode stays File throughout and nothing in the bar moves;
 * the Timeline's window, longer than the file, ends at the file's end, its
   start edge marked "Recording starts"; the inspector opens in the right
-  column under the tree map and leaves the Timeline as it was;
-* hovering every key row and card links exactly what the layout's bindings
-  name.
+  column under the tree map and leaves the Timeline as it was.
 
 A file opened without its sidecar is checked in ``test_save_ui``. Skipped when
 Playwright is missing.
@@ -294,11 +292,6 @@ class OpenFileTest(DashboardCase):
         self.assertTrue(self.page.is_disabled("#tr-play"))
         self.assertFalse(self.browser.key_acted(" "), "Space at the end: nothing to do")
         self.assertTrue(self.view()["pos"]["live"])
-
-    def test_hovering_links_keys_and_cards(self):
-        layout = self.segment.layout.tree
-        self.browser.view("tree")           # the cards and the Blackboard panel
-        self.assert_hover_links(layout)     # folded: test_blackboard_inspector's live one
 
     def test_opening_the_inspector_keeps_the_timeline(self):
         # The inspector docks at the map pane's right edge, under the search

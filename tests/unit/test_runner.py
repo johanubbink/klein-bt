@@ -1,5 +1,5 @@
-"""tests/run.py's own decisions: how many classes run side by side, and
-which tests a change runs (``--changed``)."""
+"""tests/run.py's own decisions: how many classes run side by side, which
+tests a change runs (``--changed``) and how long each tier took."""
 import unittest
 
 from tests import run
@@ -48,6 +48,22 @@ class RunnerTest(unittest.TestCase):
         for name, paths, names in cases:
             with self.subTest(name):
                 self.assertEqual(run.tests_for(paths, exists=lambda p: p != gone), names)
+
+    def test_a_tiers_time_is_its_share_of_the_jobs(self):
+        alone = sorted(run.ALONE)[0]
+        cases = [
+            ("unit and smoke are the fast tier, its classes split over the jobs",
+             [("tests.unit.test_a.A", 3), ("tests.unit.test_b.B", 3), ("tests.smoke.test_c.C", 2)],
+             2, {"fast": 4}),
+            ("never less than its longest class", [("tests.ui.test_a.A", 10), ("tests.ui.test_b.B", 2)],
+             4, {"ui": 10}),
+            ("an ALONE class counts whole", [(alone, 5), ("tests.integration.test_a.A", 4)],
+             4, {"integration": 6}),
+        ]
+        for name, classes, jobs, times in cases:
+            with self.subTest(name):
+                results = [{"name": n, "time": t} for n, t in classes]
+                self.assertEqual(run.tier_times(results, jobs), times)
 
 
 if __name__ == "__main__":

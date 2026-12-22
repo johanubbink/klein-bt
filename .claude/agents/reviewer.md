@@ -55,8 +55,9 @@ Read every changed hunk, with enough context to judge it. In order:
    lowest tier that sees the behaviour, is it worth its seconds? Remove or
    merge a test that restates the code or guards nothing, and say so; where
    a test is awkward because the logic sits in a DOM module, move the logic
-   rather than keep the test. Flag UI
-   tests or probes that couple to markup or styling (classes, structural
+   rather than keep the test. Ask of each new UI test why a lower tier
+   can't see the behaviour, and of each exact value asserted which rule
+   makes it exact. Flag UI tests or probes that couple to markup or styling (classes, structural
    selectors, exact pixels, copy text where a data hook would do) or that
    query the DOM outside `tests/harness/probes/`; the fix is a `data-*`
    hook plus a probe method (`docs/testing.md`, "Writing UI tests").

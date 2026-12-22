@@ -87,8 +87,9 @@ python scripts/check.py --diff main   # ruff, the complexity ratchet vs main, co
 - **Colour literals**: a hex, `rgb(a)(` or `hsl(a)(` colour in
   `klein/static/` belongs only in the theme blocks of `css/styles.css`
   (`docs/ui-rules.md` §2); one anywhere else fails, with or without `--diff`.
-- **Size**: lines per category, comment share and bytes served; with
-  `--diff` the net change, with a warning over `SIZE_BUDGETS` (CLAUDE.md, "Size").
+- **Size**: lines per category and test tier, test lines per source line,
+  comment share and bytes served; with `--diff` the net change, with a
+  warning over `SIZE_BUDGETS` (CLAUDE.md, "Size").
 - CI runs the ratchet against a PR's base branch, and the plain check on
   pushes to main.
 

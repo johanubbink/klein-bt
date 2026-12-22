@@ -373,14 +373,12 @@ A gateway streams one recording: the robot's, or an opened file's.
 retained recording as the same messages the live stream uses: `rec`, every
 `gap`, then per segment `segment`, its `bb` history, one chunk-start records
 frame per retained chunk, and `segment_end` if it ended; then `head` (once
-there is one), one `evict` (the current extent) and `backfill_done`. Only
-after that is the dashboard subscribed to **incremental** frames, each sent
-as the recording changes. Backfill and subscription happen in one
-synchronous step (no `await`; the frames are written with
-`websockets.broadcast`), so no incremental frame can come before or inside
-the backfill. A reconnect gets a fresh backfill; the browser drops its old
-copy on every reconnect, so a gateway started with `--record-buffer 0` leaves
-none behind. The `rec` frame's `session` tells a reconnect to the same
+there is one), one `evict` (the current extent) and `backfill_done`. Then
+come the **incremental** frames, every change to the recording since the
+backfill was taken: none comes before or inside the backfill, and none is
+missed or repeated. A reconnect gets a fresh backfill; the browser drops its
+old copy on every reconnect, so a gateway started with `--record-buffer 0`
+leaves none behind. The `rec` frame's `session` tells a reconnect to the same
 gateway from a restarted one, whose segment ids and seqs start over.
 
 While arming, the `robot` frame (which carries `recording`) is published

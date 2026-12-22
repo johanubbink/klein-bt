@@ -10,13 +10,14 @@ against the same scenario through the vectors tests/make_vectors/ builds
 import asyncio
 import contextlib
 import io
+import itertools
 import json
 import random
 import struct
 import unittest
 from unittest import mock
 
-from klein import gateway, recording
+from klein import gateway, recording, streaming
 from klein.recording import BlackboardTrack, Recording
 from klein.streaming import Streamer, encode_records
 from tests.make_vectors import scenarios
@@ -95,12 +96,12 @@ class Mirror:
                 track.t_start = msg["t"]
             for board in msg["boards"]:
                 track._boards.setdefault(board, msg["t"])
-            for board, key, value in msg["changes"]:
-                track._ts.setdefault((board, key), []).append(msg["t"])
-                track._values.setdefault((board, key), []).append(json.dumps(value))
-            for board, key in msg["removed"]:
-                track._ts.setdefault((board, key), []).append(msg["t"])
-                track._values.setdefault((board, key), []).append(None)
+            changes = [(b, k, json.dumps(v)) for b, k, v in msg["changes"]]
+            for board, key, text in changes + [(b, k, None) for b, k in msg["removed"]]:
+                times = track._ts.setdefault((board, key), [])
+                assert not times or times[-1] < msg["t"], ("bb repeated", board, key, msg["t"])
+                times.append(msg["t"])
+                track._values.setdefault((board, key), []).append(text)
         elif kind == "evict":
             kept = {s[0]: s for s in msg["segments"]}
             self.segments = {i: s for i, s in self.segments.items() if i in kept}
@@ -303,6 +304,71 @@ class MirrorTest(MirrorChecks, unittest.TestCase):
             self.assertEqual(len(set(sessions)), 1)
             self.assertNotEqual(json.loads(frames["restarted"][0])["session"], sessions[0])
 
+    def test_a_backfill_sent_while_the_recording_changes_mirrors_it(self):
+        """The gateway sends a backfill a few frames at a time, and the
+        recording changes in between: the client must end up where one that
+        watched from the start is, whatever the backfill was in the middle of."""
+        a, b = tiny_layout(1, [1, 2, 3]), tiny_layout(2, [1, 2])
+        changes = [
+            lambda rec: (rec.add_gap(69, 70, "outage"),                 # before its gaps are taken
+                         rec.append([(71, 1, 1)])),                     # the partial chunk
+            lambda rec: rec.append([(72, 2, 1), (73, 2, 2)]),           # fills it, and one more
+            lambda rec: rec.add_blackboard(74, {"B": {"k": 2}}),
+            lambda rec: (rec.advance_head(75), rec.evict(1_005)),       # segment 0's first chunk
+            lambda rec: (rec.add_gap(75, 80, "overflow"), rec.append([(80, 3, 1)])),
+            lambda rec: rec.begin_segment(b, 90, bytearray(3)),         # ends segment 1: a swap
+            lambda rec: (rec.append([(91, 1, 1), (92, 2, 1)]), rec.advance_head(92)),
+            lambda rec: rec.add_blackboard(92, {"C": {"x": 1}}),
+            lambda rec: rec.evict(1_060),                               # all of segment 0
+            lambda rec: rec.add_blackboard(93, {"C": {}}),              # a removal
+        ]
+        for k in (1, 2, 3, 4):
+            with self.subTest(frames_per_step=k), \
+                 mock.patch.object(recording, "CHUNK_SIZE", 4):
+                rec = Recording(keep_us=1_000)
+                send, frames = capture()
+                streamer = Streamer(rec, send)
+                streamer.subscribe("live")
+                rec.begin_segment(a, 0, bytearray(4))
+                rec.append([(t, 1 + t % 3, t % 4) for t in range(1, 41)])
+                rec.add_blackboard(5, {"B": {"k": 1}})
+                rec.add_blackboard(10, {"B": {"k": 3}})
+                rec.add_blackboard(15, {"B": {"k": 1}})
+                rec.begin_segment(a, 50, bytearray(4))
+                rec.append([(t, 1 + t % 3, t % 4) for t in range(51, 69)])
+                rec.add_blackboard(55, {"B": {"k": 1, "j": [1]}})
+                rec.advance_head(70)
+                late = streamer.backfill("late")
+                inside = 0
+                for change in changes:
+                    frames.setdefault("late", []).extend(itertools.islice(late, k))
+                    inside += "late" not in streamer.clients
+                    change(rec)
+                frames["late"].extend(late)
+                self.assertEqual(inside, len(changes))
+                self.assertIn("late", streamer.clients)
+                for client in ("live", "late"):
+                    self.assertMirrors(Mirror(frames[client]), rec)
+
+    def test_a_backfill_encodes_a_chunk_only_when_it_is_sent(self):
+        """Encoding every chunk up front blocked the gateway's event loop for
+        as long as the whole backfill took (0.4 s for a busy robot's 3 min),
+        long enough for the robot's buffer to overflow."""
+        with mock.patch.object(recording, "CHUNK_SIZE", 4):
+            rec = Recording()
+            rec.begin_segment(tiny_layout(1, [1, 2, 3]), 0, bytearray(4))
+            rec.append([(t, 1, 1 + t % 2) for t in range(1, 41)])
+            streamer = Streamer(rec, capture()[0])
+            with mock.patch.object(streaming, "encode_records",
+                                   wraps=streaming.encode_records) as encode:
+                frames = streamer.backfill("c")
+                encoded = [encode.call_count]
+                for _frame in frames:
+                    encoded.append(encode.call_count)
+        self.assertEqual(encoded[0], 0)
+        self.assertEqual(encoded[-1], 10)
+        self.assertEqual(max(b - a for a, b in zip(encoded, encoded[1:])), 1)
+
 
 class BackfillOrderTest(MirrorChecks, unittest.IsolatedAsyncioTestCase):
     async def test_clients_joining_while_drains_arrive_mirror_the_recording(self):
@@ -316,7 +382,8 @@ class BackfillOrderTest(MirrorChecks, unittest.IsolatedAsyncioTestCase):
         patch = mock.patch.object(gateway, "POLL_INTERVAL", 0)
         patch.start()
         self.addCleanup(patch.stop)
-        gw.streamer.send = lambda clients, frame: [c.frames.append(frame) for c in clients]
+        # Live frames land beside the ones ws_handler sends itself.
+        gw.streamer.send = lambda clients, frame: [c.sent.append(frame) for c in clients]
         rng = random.Random(3)
         sockets = []
 
@@ -345,17 +412,37 @@ class BackfillOrderTest(MirrorChecks, unittest.IsolatedAsyncioTestCase):
         self.assertGreater(rec.segments[0].head_seq, 100)
         self.assertGreater(len(rec.segments[0].chunks), 3)
         self.assertEqual(gw.streamer.clients, set())
-        joined_at = set()
+        joined_at, held = set(), 0
         for sock in sockets:
-            mirror = Mirror(sock.frames)
+            mirror = Mirror(sock.sent)
             self.assertEqual(mirror.types[0], "rec")
             self.assertEqual(mirror.types.count("backfill_done"), 1)
             self.assertEqual(mirror.types.count("rec"), 1)
             self.assertMirrors(mirror, rec)
             # How many chunks its backfill carried: it differs per joining moment.
-            joined_at.add(sum(1 for t in mirror.types[:mirror.types.index("backfill_done")]
-                              if t == ("records", 1)))
+            done = mirror.types.index("backfill_done")
+            joined_at.add(sum(1 for t in mirror.types[:done] if t == ("records", 1)))
+            # The frames held during its backfill come before what ws_handler sends next.
+            held += next(i for i, t in enumerate(mirror.types)
+                         if i > done and t in ("layout", "blackboard", "robot")) - done - 1
         self.assertGreater(len(joined_at), 3, "clients should join at different moments")
+        self.assertGreater(held, 0, "changes should land during a backfill")
+
+    async def test_a_dashboard_closed_during_its_backfill_is_dropped(self):
+        class ClosingSocket(FakeSocket):
+            async def send(self, message):
+                if len(self.sent) == 3:
+                    raise gateway.websockets.ConnectionClosed(None, None)
+                await super().send(message)
+
+        gw = new_gateway(self, recording=Recording())
+        rec = gw.recording
+        rec.begin_segment(tiny_layout(1, [1, 2]), 0, bytearray(3))
+        rec.append([(t, 1, 1 + t % 2) for t in range(1, 3000)])
+        with contextlib.redirect_stdout(io.StringIO()):
+            await gw.ws_handler(ClosingSocket())
+        rec.append([(3000, 2, 1)])
+        self.assertEqual((gw.clients, gw.streamer.clients, gw.streamer._held), (set(), set(), {}))
 
 
 if __name__ == "__main__":

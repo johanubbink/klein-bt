@@ -420,6 +420,16 @@ class Recording:
             self._notify("bb", segment, t, changes, new_boards)
         return changes
 
+    def snapshot(self):
+        """A copy that later changes leave as it is, with no listener; its
+        segments are ``Segment.snapshot``s."""
+        copy = object.__new__(Recording)
+        copy.__dict__.update(self.__dict__)
+        copy.segments = [segment.snapshot() for segment in self.segments]
+        copy.gaps = list(self.gaps)
+        copy.listener = None
+        return copy
+
     def bytes_used(self):
         return (sum(s.transition_bytes for s in self.segments),
                 sum(s.blackboard.nbytes for s in self.segments))

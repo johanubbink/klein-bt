@@ -10,7 +10,7 @@ import unittest
 from tests.harness.model import long_strip
 from tests.harness.probes.browser import BrowserProbe
 from tests.harness.probes.gateway import GatewayProbe
-from tests.harness.targets import MockTarget
+from tests.harness.targets import MockTarget, ReplaySite
 
 # Save's tooltip: the length kept, then the size (docs/ui-rules.md §7.9).
 SAVE_TITLE = re.compile(r"\d+:\d\d\b.* \d+ kB\b")
@@ -210,6 +210,11 @@ class DashboardCase(unittest.TestCase):
     * ``GATEWAY``: ``GatewayProbe`` options, against the robot (or a port
       nothing answers on), or ``None`` for no gateway; ``make_gateway`` builds
       it, for a class that needs another one;
+    * ``REPLAY``: in place of both, ``ReplaySite(**REPLAY)`` (``cls.site``):
+      the page plays a session of the mock captured in-process, or given
+      frames, with no robot and no klein;
+    * ``CLOCK``: the page runs on Playwright's fake clock
+      (``BrowserProbe.hold``, ``advance``);
     * ``VIEWPORT``, and ``OPEN``: how many cards to wait for on opening the
       dashboard fresh with every fold opened (``BrowserProbe.open(fresh=True,
       unfold=True)``: a tree opens with its SubTree cards folded), or
@@ -222,21 +227,28 @@ class DashboardCase(unittest.TestCase):
     ROBOT = {}
     ROBOT_CLASS = MockTarget
     GATEWAY = {}
+    REPLAY = None
+    CLOCK = False
     VIEWPORT = (1400, 900)
     OPEN = 13
 
     @classmethod
     def setUpClass(cls):
-        cls.robot = cls.gw = None
-        if cls.ROBOT is not None:
+        cls.robot = cls.gw = cls.site = None
+        if cls.REPLAY is not None:
+            cls.site = ReplaySite(**cls.REPLAY)
+            cls.addClassCleanup(cls.site.stop)
+            cls.site.start()
+        elif cls.ROBOT is not None:
             cls.robot = cls.ROBOT_CLASS(**cls.ROBOT)
             cls.addClassCleanup(cls.robot.stop)
             cls.robot.start()
-        if cls.GATEWAY is not None:
+        if cls.GATEWAY is not None and cls.site is None:
             cls.gw = cls.make_gateway(cls.robot.port if cls.robot else 1)
             cls.addClassCleanup(cls.gw.stop)
             cls.gw.start()
-        cls.browser = BrowserProbe(cls.gw.url if cls.gw else "", viewport=cls.VIEWPORT)
+        url = cls.site.url if cls.site else cls.gw.url if cls.gw else ""
+        cls.browser = BrowserProbe(url, viewport=cls.VIEWPORT, clock=cls.CLOCK)
         cls.addClassCleanup(cls.browser.stop)
         cls.browser.start()
         cls.page = cls.browser.page

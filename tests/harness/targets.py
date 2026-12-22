@@ -17,6 +17,8 @@ the ``with`` block, so ``ground_truth()`` can be read after it. ``Process`` is
 the base the targets share with ``probes.gateway.GatewayProbe``.
 """
 import atexit
+import functools
+import http.server
 import os
 import shutil
 import signal
@@ -25,6 +27,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 import weakref
@@ -32,6 +35,7 @@ from pathlib import Path
 
 import zmq
 
+from klein.recording import Recording
 from tests.harness import btlog_ref
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -407,3 +411,51 @@ class T11Target(Target):
         if self.proc is not None:
             time.sleep(self.FLUSH_WAIT)
         return btlog_ref.absolute(btlog_ref.parse(self.btlog_bytes()))
+
+
+class _Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+class ReplaySite:
+    """No robot and no klein: the dashboard as a static site, served from a
+    thread under ``path``, playing a session of the mock captured in this
+    process (``scripts/make_demo.py``'s ``capture``: ``seconds`` after
+    ``warm``, the ``scenario`` as it takes it), or the ``frames`` given, all
+    at once. ``recording`` is the gateway's own ``Recording`` as the capture
+    left it (``keep_us`` long), what the page's copy is checked against.
+    ``seconds=0``: the page gets the backfill alone, and nothing after."""
+
+    def __init__(self, seconds=0.0, warm=10.0, keep_us=600_000_000, path="", frames=None,
+                 **scenario):
+        self.seconds, self.warm, self.scenario, self.path = seconds, warm, scenario, path
+        self.frames = frames
+        self.recording = Recording(keep_us=keep_us)
+        self.url = self._server = None
+
+    def start(self):
+        from tests.helpers import load_script       # it imports this module
+        make_demo = load_script("make_demo")
+        root = scratch_dir(self, "klein-site-")
+        frames = ([(0, f) for f in self.frames] if self.frames is not None else
+                  make_demo.capture(self.seconds, self.warm, recording=self.recording,
+                                    **self.scenario))
+        make_demo.write_site(root / self.path, frames)
+        self._server = http.server.ThreadingHTTPServer(
+            ("127.0.0.1", 0), functools.partial(_Quiet, directory=str(root)))
+        threading.Thread(target=self._server.serve_forever, daemon=True).start()
+        self.url = f"http://127.0.0.1:{self._server.server_port}" + (f"/{self.path}" if self.path else "")
+        return self
+
+    def stop(self):
+        if self._server is not None:
+            self._server.shutdown()
+            self._server.server_close()
+            self._server = None
+
+    def __enter__(self):
+        return self.start()
+
+    def __exit__(self, *exc):
+        self.stop()

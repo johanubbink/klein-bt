@@ -29,6 +29,8 @@ COLOR_SCHEME = os.environ.get("KLEIN_COLOR_SCHEME", "dark")
 # each load where the page has no layout stored (``layout=None``: the
 # dashboard's own default, horizontal).
 LAYOUT = "vertical"
+FRAME_MS = 16                   # a frame, on a held clock
+HOLD_AHEAD = 0.1                # s: how far on from the time read the clock holds
 _STORE_LAYOUT = ("(l) => { try { if (localStorage.getItem('klein.layout') === null)"
                  " localStorage.setItem('klein.layout', l); } catch (e) {} }")
 
@@ -136,10 +138,12 @@ class BrowserProbe:
     colour scheme), closed by ``stop()``.
     """
 
-    def __init__(self, base_url, viewport=(1400, 900), layout=LAYOUT):
+    def __init__(self, base_url, viewport=(1400, 900), layout=LAYOUT, clock=False):
         self.base_url = base_url
         self.viewport = {"width": viewport[0], "height": viewport[1]}
         self.layout = layout
+        self.clock = clock                  # the page's time is Playwright's fake clock
+        self.held = False
         self.browser = self.page = None
         self.console = []                   # console messages + page errors
 
@@ -153,6 +157,8 @@ class BrowserProbe:
         console and errors kept, its ``layout`` stored before each load
         where none is (``LAYOUT``); ``init_script`` runs before the page's own."""
         self.page = self.browser.new_page(viewport=self.viewport, color_scheme=color_scheme)
+        if self.clock:
+            self.page.clock.install()       # it runs on until held
         self.page.add_init_script(_CAPTURE_WS)
         if self.layout:
             self.page.add_init_script(f"({_STORE_LAYOUT})({json.dumps(self.layout)})")
@@ -167,7 +173,8 @@ class BrowserProbe:
         before the page's own (storage that throws, say); ``layout=None``
         stores no layout, so the page starts in the dashboard's default.
         End it with ``close()``."""
-        other = BrowserProbe(self.base_url, (self.viewport["width"], self.viewport["height"]), layout)
+        other = BrowserProbe(self.base_url, (self.viewport["width"], self.viewport["height"]), layout,
+                             self.clock)
         other.browser = self.browser
         other._new_page(color_scheme, init_script)
         return other
@@ -223,8 +230,29 @@ class BrowserProbe:
         self.wait_for_nodes(1, unfold=True)
 
     def next_frame(self):
-        """Wait until the page has painted its next frame."""
-        self.page.evaluate(NEXT_FRAME)
+        """Wait until the page has painted its next frame (the clock held: run
+        it on by two frames)."""
+        if self.held:
+            self.advance(2 * FRAME_MS)
+        else:
+            self.page.evaluate(NEXT_FRAME)
+
+    def hold(self):
+        """Stop the page's clock (``clock=True``) up to 0.1 s on from now: no
+        timer, frame or playback moves on but by ``advance``, until
+        ``resume``. (On from the time read, which runs on until the pause
+        arrives: Playwright refuses a time in the past, and stays paused.)"""
+        self.held = True
+        self.page.clock.pause_at(self.page.evaluate("Date.now()") / 1000 + HOLD_AHEAD)
+
+    def advance(self, ms):
+        """Run the held clock on by ``ms``, firing every timer and frame due."""
+        self.page.clock.run_for(ms)
+
+    def resume(self):
+        """Let the page's clock run again."""
+        self.page.clock.resume()
+        self.held = False
 
     def go_live(self):
         """Back to live (what "Go live" and Esc do), unless already live."""

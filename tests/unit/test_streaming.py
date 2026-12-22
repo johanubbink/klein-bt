@@ -353,7 +353,9 @@ class MirrorTest(MirrorChecks, unittest.TestCase):
     def test_a_backfill_encodes_a_chunk_only_when_it_is_sent(self):
         """Encoding every chunk up front blocked the gateway's event loop for
         as long as the whole backfill took (0.4 s for a busy robot's 3 min),
-        long enough for the robot's buffer to overflow."""
+        long enough for the robot's buffer to overflow. The calls to
+        ``encode_records`` are counted: the one observable of it short of
+        timing the loop."""
         with mock.patch.object(recording, "CHUNK_SIZE", 4):
             rec = Recording()
             rec.begin_segment(tiny_layout(1, [1, 2, 3]), 0, bytearray(4))
@@ -366,7 +368,7 @@ class MirrorTest(MirrorChecks, unittest.TestCase):
                 for _frame in frames:
                     encoded.append(encode.call_count)
         self.assertEqual(encoded[0], 0)
-        self.assertEqual(encoded[-1], 10)
+        self.assertEqual(encoded[-1], len(rec.segments[0].chunks))
         self.assertEqual(max(b - a for a, b in zip(encoded, encoded[1:])), 1)
 
 

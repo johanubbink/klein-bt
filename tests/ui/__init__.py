@@ -4,12 +4,16 @@
 ``test_outage``)."""
 import contextlib
 import functools
+import re
 import unittest
 
 from tests.harness.model import long_strip
 from tests.harness.probes.browser import BrowserProbe
 from tests.harness.probes.gateway import GatewayProbe
 from tests.harness.targets import MockTarget
+
+# Save's tooltip: the length kept, then the size (docs/ui-rules.md §7.9).
+SAVE_TITLE = re.compile(r"\d+:\d\d\b.* \d+ kB\b")
 
 # The layouts of the shown recording's segments, {str(id): layout}, as the
 # harness Model takes them (for failures).
@@ -332,12 +336,13 @@ class DashboardCase(unittest.TestCase):
                 self.assertAlmostEqual(mid(v["zoomed"]["cursor"]), zoomed["left"] + zoomed["width"],
                                        delta=1, msg=f"{what}: live")
 
-    def assert_timeline_starts(self, note, what="", at_head=True):
+    def assert_timeline_starts(self, kept=None, what="", at_head=True):
         """The Timeline, its window longer than the recording, as drawn
         (``TIMELINE_START``): the window ends at the newest moment (unless
         not ``at_head``: paused, it holds still) and starts before the
-        oldest, the start edge sits at the oldest (±1 px) with ``note`` as
-        its title, and so does its mark on the ruler, live the playhead is
+        oldest, the start edge sits at the oldest (±1 px) and so does its
+        mark on the ruler, both with one title, naming the ``kept`` span
+        when older history was dropped (the words: words.js), live the playhead is
         the axis's right end (±1 px), and nothing (an axis label, the edge)
         widens the Timeline. Returns the view."""
         v = self.page.wait_for_function(TIMELINE_START, polling="raf", timeout=10000).json_value()
@@ -350,7 +355,10 @@ class DashboardCase(unittest.TestCase):
         self.assertAlmostEqual(v["edge"], tl["left"] + (v["tMin"] - tl["t0"]) * tl["width"] / tl["span"],
                                delta=1, msg=what)
         self.assertAlmostEqual(v["mark"], v["edge"], delta=1, msg=what)
-        self.assertEqual((v["markTitle"], v["title"]), (note, note), what)
+        self.assertTrue(v["title"], what)
+        self.assertEqual(v["markTitle"], v["title"], what)
+        if kept is not None:
+            self.assertIn(kept, v["title"], what)
         if tl["pos"]["live"]:
             self.assertAlmostEqual(v["playhead"], tl["left"] + tl["width"], delta=1, msg=what)
         return v

@@ -15,6 +15,7 @@ from tests.harness.oracles import state_in_frames, state_matches
 from tests.harness.probes.gateway import GatewayProbe
 from tests.harness.probes.page import NO_FAILURES
 from tests.harness.targets import MockTarget, PYTHON, _ready_robot, launch
+from tests.make_vectors.words import OFF_TEXT, UNSUPPORTED_TEXT
 from tests.ui import WATCH_MARKS, RenderCase
 
 SHOTS = "render"                    # screenshot group (KLEIN_SHOTS=1)
@@ -143,9 +144,8 @@ class RenderTest(RenderCase):
         same, the bar says Live and now with its transport off, and there is
         no Go live and no zoom."""
         for name, robot_cls, args, reason in (
-                ("record_buffer_0", MockTarget, ["--record-buffer", "0"],
-                 "Recording off (--record-buffer 0)"),
-                ("cannot_record", NoRecordingMock, [], "Recording needs BehaviorTree.CPP ≥ 4.3.3")):
+                ("record_buffer_0", MockTarget, ["--record-buffer", "0"], OFF_TEXT),
+                ("cannot_record", NoRecordingMock, [], UNSUPPORTED_TEXT)):
             with self.subTest(name):
                 with robot_cls() as robot, \
                      GatewayProbe(robot.port, extra_args=args, poll_interval=0.05) as gw:
@@ -187,24 +187,27 @@ class RenderTest(RenderCase):
         with MockTarget(switch_every=20) as robot, \
              GatewayProbe(robot.port, poll_interval=0.05) as gw:
             b = self._open(gw, "recording")
-            # Count redraws: a swap sends both a `segment` and a `layout` frame.
+            # Count the cards entering: a swap sends both a `segment` and a
+            # `layout` frame, and a tree drawn twice enters its cards twice.
             # The tree shown is read in the same task, so no swap falls between.
-            first = b.page.evaluate("() => { const draw = showTree; window.__drawn = [];"
-                                    " window.showTree = (tree) => { __drawn.push(tree.id);"
-                                    " draw(tree); }; return rootNodeSnapshot.data.id.split(':')[0]; }")
+            first = b.page.evaluate("""() => { window.__entered = [];
+              new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n =>
+                n.matches?.('g.node') && __entered.push(n.__data__.data.id))))
+                .observe(document.getElementById('canvas'), { childList: true, subtree: true });
+              return rootNodeSnapshot.data.id.split(':')[0]; }""")
             b.page.wait_for_function(
                 "[...document.querySelectorAll('#canvas g.node')].every("
                 f"g => !g.__data__.data.id.startsWith('{first}:'))", timeout=10000)
             b.wait_for_nodes(1)                     # the new cards' enter transitions
+            entered = b.page.evaluate("() => __entered")
             b.unfold_all()                          # it opens with its subtree folded
             nodes = b.nodes()
             generations = {n["id"].split(":")[0] for n in nodes}
             debug = b.klein_debug()
             last = debug["segments"][-1]
             self.assertEqual(generations, {str(last["layoutId"])}, "old cards remain")
-            drawn = b.page.evaluate("() => __drawn")
-            self.assertTrue(drawn)
-            self.assertEqual(len(drawn), len(set(drawn)), f"a tree was drawn twice: {drawn}")
+            self.assertTrue(entered)
+            self.assertEqual(len(entered), len(set(entered)), f"a tree was drawn twice: {entered}")
             self.assertEqual(sorted(n["uid"] for n in nodes if n["uid"] is not None),
                              sorted(int(u) for u in debug["stateAtHead"]))
             snap = b.snapshot(painted=True)
@@ -224,8 +227,7 @@ class RenderTest(RenderCase):
                             " svg.call(zoomBehavior.transform,"
                             " d3.zoomIdentity.translate(30, 40).scale(0.5)); }")
             self.assertTrue(b.page.evaluate("() => document.querySelectorAll('.bb-group').length"))
-            transform = b.page.evaluate(
-                "() => document.querySelector('#canvas g.draw-group').getAttribute('transform')")
+            camera = b.camera()
             robot.restart()
             b.page.wait_for_function(
                 f"window.kleinDebug().segments.length > {segments}"
@@ -239,9 +241,7 @@ class RenderTest(RenderCase):
             boards = b.page.evaluate(
                 "() => [...document.querySelectorAll('.bb-group')].map(g => g.__kept === true)")
             self.assertTrue(boards and all(boards), "a same-tree restart reset the blackboards")
-            self.assertEqual(transform, b.page.evaluate(
-                "() => document.querySelector('#canvas g.draw-group').getAttribute('transform')"),
-                "a same-tree restart reset the camera")
+            self.assertEqual(b.camera(), camera, "a same-tree restart reset the camera")
             snap = b.snapshot()
             painted = state_matches(snap["state"], snap["displayed"], allow_was_vs_idle=False)
             self.assertTrue(painted, painted.detail)

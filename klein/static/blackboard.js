@@ -390,6 +390,6 @@ function connect(h) {
     hooks = { ...hooks, ...h };
 }
 
-export { show, render, reset, linkCardRows, cardsMoved, paintSelection, keyInfo, previewKey,
+export { show, render, linkCardRows, cardsMoved, paintSelection, keyInfo, previewKey,
          paintSearch, revealKey, connect,
          bbGroupEls, bbGroupOpen };

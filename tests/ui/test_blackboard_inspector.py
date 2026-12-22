@@ -17,6 +17,7 @@ from tests.harness.model import BB_STREAMING, Model
 from tests.harness.probes.browser import SHOTS as SHOTS_ON
 from tests.harness.probes.gateway import GatewayProbe
 from tests.harness.targets import MockTarget, PYTHON, _ready_robot, launch
+from tests.helpers import css_px
 from tests.ui import CARD_EVENT, LINKS, WATCH_MARKS, RenderCase, find_with_path, links
 
 SHOTS = "render"                    # screenshot group (KLEIN_SHOTS=1)
@@ -170,8 +171,8 @@ class BlackboardAndInspectorTest(RenderCase):
                             self.assertNotIn(fade, cls, (t, recent))
                     if motion == "reduce":
                         self.assertFalse(any("fresh" in r[2] for r in sum(rows.values(), [])))
-                    self.assertEqual({r[3] for r in sum(rows.values(), [])},
-                                     {"rgba(0, 0, 0, 0)"})
+                    self.assertEqual(len({r[3] for r in sum(rows.values(), [])}), 1,
+                                     "a mark fills its row")
             b.page.emulate_media(reduced_motion="no-preference")
             if SHOTS_ON:
                 b.page.wait_for_function("!document.querySelector('#bb-panel [data-fresh]')",
@@ -311,7 +312,7 @@ class BlackboardAndInspectorTest(RenderCase):
             with self.subTest(key=key):
                 b.click_key(board, key)
                 self.assertEqual(b.selection(), {"kind": "key", "board": board, "key": key})
-                self.assertEqual(b.board_row(board, key).bounding_box()["height"], 22,
+                self.assertEqual(b.board_row(board, key).bounding_box()["height"], css_px("--row"),
                                  "a click never expands the row")
                 self.assertEqual(b.blackboard()["selected"], [board, key])
                 got, want = b.inspector(), roles.get((board, key), {})

@@ -162,6 +162,11 @@ def _on(text, note=""):
     return {"state": "on", "text": text, "note": note}
 
 
+# Why the recorder is off, as it and Save say (test_render checks the page says it).
+OFF_TEXT = "Recording off (--record-buffer 0)"
+UNSUPPORTED_TEXT = "Recording needs BehaviorTree.CPP ≥ 4.3.3"
+
+
 def _off(text):
     return {"state": "off", "text": text, "note": ""}
 
@@ -192,8 +197,8 @@ _RECORDER = [
     ("under 1 kB", _mirror(bytes=[300, 100]), "on", True,
      _on("Recording · 10:00 · 4800 transitions · <1 kB")),
     ("1 kB", _mirror(bytes=[400, 100]), "on", True, _on("Recording · 10:00 · 4800 transitions · 1 kB")),
-    ("off", _mirror(), "off", True, _off("Recording off (--record-buffer 0)")),
-    ("unsupported", _mirror(), "unsupported", True, _off("Recording needs BehaviorTree.CPP ≥ 4.3.3")),
+    ("off", _mirror(), "off", True, _off(OFF_TEXT)),
+    ("unsupported", _mirror(), "unsupported", True, _off(UNSUPPORTED_TEXT)),
     ("no mirror yet", None, None, True, _on("Recording · waiting for the robot")),
     ("nothing recorded", _mirror(segments=[], head=None, tMin=None), "on", True,
      _on("Recording · waiting for the robot")),
@@ -210,8 +215,7 @@ _SAVE = [
     ("one run, no size", _mirror(bytes=None), "on", "", True, "Save recording · 10:00 · 1 tree run"),
     ("nothing recorded", _mirror(segments=[], head=None), "on", "", True, "Nothing recorded yet"),
     ("no klein to ask", _RUNS, "on", "", False, "Save needs klein running"),
-    ("off says why", _RUNS, "off", "Recording off (--record-buffer 0)", True,
-     "Recording off (--record-buffer 0)"),
+    ("off says why", _RUNS, "off", OFF_TEXT, True, OFF_TEXT),
     ("an opened file has no Save", _RUNS, "file", "t11.btlog", False, ""),
 ]
 

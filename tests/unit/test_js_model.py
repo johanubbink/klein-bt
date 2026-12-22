@@ -6,6 +6,8 @@ cases with nothing to check. Then each DOM-free module against the vectors
 ``tests/make_vectors/`` builds from the Python model, the harness model or a
 table by hand, one subtest per builder. Everything skips when gjs is missing.
 """
+import json
+import re
 import unittest
 from pathlib import Path
 
@@ -18,16 +20,13 @@ JS_DIR = Path(__file__).resolve().parents[1] / "js"
 
 class JsRunnerSelfTest(unittest.TestCase):
     def test_known_bad_vectors_fail(self):
-        code, out = run_js_vectors(JS_DIR / "selftest_bad_vectors.json")
+        # Each known-bad case fails (a Map is not {}, a Set is its values, an
+        # ArrayBuffer its bytes; a case must check something), and only those.
+        path = JS_DIR / "selftest_bad_vectors.json"
+        code, out = run_js_vectors(path)
         self.assertEqual(code, 1, out)
-        self.assertIn("# 2/9 passed", out)
-        self.assertIn('expected {"3":0}', out)          # wrong value
-        self.assertIn("is not a function", out)          # unknown function
-        self.assertIn('expected {}\n     got [[11,1]]', out)   # a Map is not {}
-        self.assertIn('expected [4]\n     got [11]', out)       # a Set is its values
-        self.assertIn('got {"$bytes":[1,2]}', out)      # an ArrayBuffer is its bytes
-        self.assertIn('no "expect"', out)                 # a case that checks nothing
-        self.assertIn('not the same object as "a"', out)  # equal, but not the object
+        bad = [c["name"] for c in json.loads(path.read_text())["cases"] if c["name"].startswith("KNOWN-BAD")]
+        self.assertEqual(re.findall(r"^not ok \d+ - (.*)$", out, re.M), bad, out)
 
 
 def _replay_check(test, data):

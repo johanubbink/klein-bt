@@ -88,13 +88,8 @@ class SavedRunChecks:
     """Checks a downloaded run against the debug dump fetched just before it."""
 
     def check_saved_run(self, download, state, run_ids, xml):
-        entry, (status, headers, data), (bb_status, bb_headers, sidecar) = download
-        self.assertEqual((status, bb_status), (200, 200))
-        self.assertEqual(headers["Content-Type"], "application/octet-stream")
-        self.assertEqual(headers["Content-Disposition"],
-                         f'attachment; filename="{entry["filename"]}"')
-        self.assertEqual(bb_headers["Content-Disposition"],
-                         f'attachment; filename="{entry["filename"][:-6]}.bb.jsonl"')
+        entry, (status, _headers, data), (bb_status, _bb_headers, sidecar) = download
+        self.assertEqual((status, bb_status), (200, 200))      # the headers: tests/unit/test_save.py
         log = btlog_ref.parse(data)
         self.assertEqual((log.version, log.trailing), (1, 0))
         self.assertEqual(log.xml, xml)

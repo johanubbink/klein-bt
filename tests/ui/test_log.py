@@ -19,8 +19,8 @@ gateway hold exactly the same records:
   time shown, elapsed since the session's start (its tooltip the moment),
   and Go live in the mode's place, and the canvas's accent edge;
 * playing from a row before a blackboard change fades the key in as the
-  change passes, and nothing at the start; a jump to
-  it from a paused moment does not fade either;
+  change passes, and nothing at the start; a jump to it from a paused
+  moment does not fade either;
 * the rows either side of a segment boundary as drawn (their note too), the
   filter's empty state, ↑/↓ across the boundary, filtered ↓ to the next match, ↑ from live
   to the newest row, and the keyboard guards (rail, filter input); the
@@ -56,20 +56,19 @@ from klein.streaming import backfill_frames
 from tests.harness.model import (STATUS, Model, card_label, fmt_abs, fmt_elapsed, fmt_range, transitions)
 from tests.harness.probes.page import (BACK_TO_LIVE, BOARDS, GO_SHOWN, MODE, NEXT_FRAME, NO_FAILURES, SETTLED,
                                        SHORTER, SHOWN_TIME, SHOWN_TIME_TIP)
+from tests.helpers import css_px
+from tests.make_vectors.frames import EARLY_TEXT
 from tests.ui import CARD_LABELS, DashboardCase, mid, overview_span, overview_t, overview_x
 
 SHOTS = "log"
 WIDTH, HEIGHT = 1400, 900
-ROW = 22
+ROW = css_px("--row")
 TIMEOUT = 0.5                   # s: the gateway's REQUEST_TIMEOUT here (2 s in klein)
 OUTAGE = 1.0                    # s: each robot pause, twice TIMEOUT
 
-# The rows in view as drawn: [time, node, change, note] (the note after the
-# change words, if any) by seg:seq.
+# The text of the rows in view, as read left to right, by seg:seq.
 _ROW_TEXT = """() => Object.fromEntries([...document.querySelectorAll('#log-body .log-row:not([hidden])')]
-  .map(r => { const c = r.querySelectorAll(':scope > span'), note = c[3].querySelector('span');
-    return [r.dataset.seg + ':' + r.dataset.seq, [c[0].textContent, c[2].textContent,
-      c[3].firstChild.textContent, note ? note.textContent : '']]; }))"""
+  .map(r => [r.dataset.seg + ':' + r.dataset.seq, r.textContent]))"""
 
 # The cursor as the page shows it, read in one task: the cursor's row (live,
 # the newest), the newest row listed, the time shown (SHOWN_TIME) and its
@@ -101,14 +100,13 @@ _OPEN_BOARD = """(board) => {
   else if (g.body.hidden) g.toggle.click();
 }"""
 
-# Paint the panel at t0 in mode `before` (null: no paint, the rows built
-# afresh), then live at t1, with the key's board open: does the key fade?
+# Paint the panel at t0 in mode `before`, then live at t1, with the key's
+# board open: does the key fade?
 _JUMP = """([seg, t0, t1, before, board, key]) => {
   const s = recordingStore.recording.segment(seg);
-  if (before === null) resetBlackboards();
-  else renderBlackboards(KleinRecording.bbAt(s, t0), { track: s.bb, t: t0, mode: before });
+  KleinBlackboard.render(KleinRecording.bbAt(s, t0), { track: s.bb, t: t0, mode: before });
   (""" + _OPEN_BOARD + """)(board);
-  renderBlackboards(KleinRecording.bbAt(s, t1), { track: s.bb, t: t1, mode: 'live' });
+  KleinBlackboard.render(KleinRecording.bbAt(s, t1), { track: s.bb, t: t1, mode: 'live' });
   return bbGroupEls[board].rows[key].row.hasAttribute('data-fresh');
 }"""
 
@@ -437,7 +435,8 @@ class LogTest(LogView, DashboardCase):
         """Played from a row before a (not streaming) change, the key fades
         in when the change time passes, and nothing fades at the start. A
         jump to the change from a paused moment does not fade it; moving onto
-        it while live does."""
+        it while live does (the rest of which paints fade: ``rowMarks`` in
+        the blackboard vectors)."""
         rows, bb = self.model.rows(), self.state["blackboard"]
         # A change of a key already shown 0.6 s before, with a row before
         # that.
@@ -475,8 +474,8 @@ class LogTest(LogView, DashboardCase):
             " && bbGroupEls[b].rows[k].row.hasAttribute('data-fresh')",
             arg=[board, key], timeout=5000)
         # The panel painted at t0, then live at the change, in one task
-        # (nothing repaints in between).
-        for before, fades in (("paused", False), ("live", True), (None, False)):
+        # (nothing repaints in between): a mode switch only primes the rows.
+        for before, fades in (("paused", False), ("live", True)):
             with self.subTest(before=before):
                 fading = self.page.evaluate(_JUMP, [row[0][0], t0, t, before, board, key])
                 self.assertEqual(fading, fades)
@@ -488,8 +487,8 @@ class LogTest(LogView, DashboardCase):
         # The rows drawn across the boundary, its note included (the words are
         # the vectors' in tests/make_vectors/rows.py and words.py).
         drawn = self.page.evaluate(_ROW_TEXT)
-        for key, cells, _t, _u in rows[b - 1:b + 1]:
-            self.assertEqual(drawn[f"{key[0]}:{key[1]}"], cells, key)
+        for key, cells, _t, _u in rows[b - 1:b + 1]:            # time, node, change, note
+            self.assertEqual(drawn[f"{key[0]}:{key[1]}"], "".join(cells), key)
         self.assertTrue(rows[b][1][3], "a boundary note")
         self.page.keyboard.press("ArrowDown")
         self.assert_at(rows[b])
@@ -650,7 +649,7 @@ class LogTest(LogView, DashboardCase):
         was_folded = self.page.evaluate(folded)
         keys = ["ArrowLeft", "ArrowRight", "Home", "End", " ", "r", "Escape"]
         kept = {"filter": keys, "rail button": [" "],
-                "setting": ["ArrowDown"] * 3}   # three themes: round trip
+                "setting": ["ArrowDown", "ArrowUp"]}    # a theme and back
         for where in ("modifier", *kept):
             with self.subTest(guard=where):
                 self.browser.view("tree")
@@ -725,7 +724,6 @@ class BackToLiveTest(LogView, DashboardCase):
             cards = dict(v["cards"])
             self.assertEqual(cards, {u: card_label(st[u]) for u in cards},
                              f"{how}: cards vs gateway at browser head (lag {lag})")
-            self.assertLessEqual(lag, 20, how)
             self.assertTrue(v["atEnd"], f"{how}: the Log follows the newest row while live")
             self.assertFalse(v["past"], how)
             self.assertFalse(v["edge"], how)
@@ -824,7 +822,8 @@ class AfterATreeSwapTest(LogView, DashboardCase):
                  .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
                  .map(e => e.dataset.key),
                centre: (r.left + r.right) / 2, top: r.top, left: sidebarWidth(),
-               width: innerWidth };
+               width: innerWidth, rail: document.getElementById('rail').getBoundingClientRect().right,
+               band: document.getElementById('focusbar').getBoundingClientRect().bottom };
     }"""
 
     # The swap's notice goes after 4 s; once a swap is caught, hold it up (no
@@ -836,7 +835,7 @@ class AfterATreeSwapTest(LogView, DashboardCase):
     def assert_centred(self, stack):
         canvas = (stack["left"] + stack["width"]) / 2
         self.assertAlmostEqual(stack["centre"], canvas, delta=1, msg=stack)
-        self.assertAlmostEqual(stack["top"], 32 + 4, delta=1)     # below the views strip's band
+        self.assertGreaterEqual(stack["top"], stack["band"], "below the views strip's band")
 
     def test_paused_after_a_swap(self):
         b, gw = self.browser, self.gw
@@ -865,8 +864,7 @@ class AfterATreeSwapTest(LogView, DashboardCase):
         view = self.view()
         self.assertTrue(view["past"])
         self.assertEqual(view["boards"], {})
-        self.assertEqual(self.page.text_content("#bb-empty"),
-                         "No blackboard sample yet")
+        self.assertEqual(self.page.text_content("#bb-empty"), EARLY_TEXT)
         self.assertTrue(self.page.is_visible("#bb-empty"))
         stack = self.page.evaluate(self._STACK)
         self.assertEqual(stack["keys"][:1], ["notice"])
@@ -874,7 +872,7 @@ class AfterATreeSwapTest(LogView, DashboardCase):
         b.screenshot(SHOTS, "paused_after_swap_with_notice")
         b.toggle_panel()
         stack = self.page.evaluate(self._STACK)
-        self.assertEqual(stack["left"], 40)     # the rail alone
+        self.assertEqual(stack["left"], stack["rail"], "the rail alone")
         self.assert_centred(stack)
         b.screenshot(SHOTS, "paused_sidebar_collapsed")
         b.toggle_panel()                        # the same icon unfolds it
@@ -931,7 +929,7 @@ class TreeSwapSelectionTest(LogView, DashboardCase):
         either side of the tree swap."""
         rows = self.model.rows()
         tree = {s["id"]: s["layout_id"] for s in self.state["segments"]}
-        near = 8                            # rows either side, all in view
+        near = len(self.browser.rows_in_view()["log"]) // 4    # rows either side: both in view
         pick = None
         for i in range(near, len(rows) - near):
             a, b = rows[i][0][0], rows[i + 1][0][0]

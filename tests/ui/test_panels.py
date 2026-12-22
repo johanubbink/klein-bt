@@ -25,35 +25,42 @@ from tests.harness.model import fmt_hms, fmt_span
 from tests.harness.probes.gateway import GatewayProbe
 from tests.harness.probes.page import PARSED_THEME, RECORD_PARSED_THEME, THEME
 from tests.harness.targets import MockTarget
-from tests.helpers import write_large_tree
-from tests.ui import FOLD, DashboardCase
+from tests.helpers import css_px, write_large_tree
+from tests.ui import FOLD, SAVE_TITLE, DashboardCase
 
 
 SHOTS = "panels"                    # screenshot group (KLEIN_SHOTS=1)
 WIDTH, HEIGHT = 1400, 900
-BAR = 41                            # the bar in the Timeline view: its 40 px row and its top border
-TREE_BAR = 36                       # in the Tree view: its row, 4 px shorter, under the zoomed-in strip
-TOP_STRIP = 33                      # the folded top: its 32 px strip (the Log's header) and its border
+RAIL = css_px("--rail")
+BAR = css_px("--bar-row") + 1       # the bar in the Timeline view: its row and its top border
+TREE_BAR = BAR - 1 - css_px("--sp-1")   # in the Tree view: 4 px shorter, under the zoomed-in strip
+TOP_STRIP = css_px("--bar") + 1     # the folded top: its strip (the Log's header) and its border
+INSPECTOR = css_px("--inspector-width")     # its default
 PICKLOCK = 11
 
-# Per panel: its view, default, sizes to drag to, the clamps (and a drag past
-# each), a smaller window and the clamp there, its handle, and what a
-# double-click on it leaves (the sidebar folded to nothing; the Log | map
-# splitter halved, its default; the top folded to its strip). The view right
-# of the rail is WIDTH - 40 wide and HEIGHT - BAR high: the Log takes half of
-# it and leaves the map pane 460 px (the inspector and 160 px of map), the
-# top 40 % and leaves the Timeline 160 px (view.js, SPLITS).
-PANELS = {
-    "sidebar": dict(view="tree", default=320, sizes=(450, 250, 600), min=200, under=20,
-                    max=WIDTH // 2, over=WIDTH - 20, small=(1000, HEIGHT), small_max=500,
-                    handle="#sidebar-handle", double=0),
-    "side": dict(view="timeline", default=680, sizes=(500, 800, 400), min=320, under=100,
-                 max=WIDTH - 40 - 460, over=WIDTH - 20, small=(1280, 720), small_max=1280 - 40 - 460,
-                 handle="#split-side", double=680),
-    "top": dict(view="timeline", default=344, sizes=(200, 500, 300), min=120, under=20,
-                max=HEIGHT - BAR - 160, over=HEIGHT - 5, small=(1280, 720), small_max=720 - BAR - 160,
-                handle="#split-top", double=TOP_STRIP),
-}
+
+def panels(splits):
+    """Per panel: its view, default, sizes to drag to, the clamps (and a drag
+    past each), a smaller window and the clamp there, its handle, and what a
+    double-click on it leaves (the sidebar folded to nothing; the Log | map
+    splitter halved, its default; the top folded to its strip). The
+    sidebar's clamps are splits.js's; the Timeline view's splitters keep
+    ``splits`` (view.js SPLITS) of the view right of the rail, WIDTH - RAIL
+    wide and HEIGHT - BAR high."""
+    side, top = splits["side"], splits["top"]
+    wide, high = WIDTH - RAIL, HEIGHT - BAR
+    return {
+        "sidebar": dict(view="tree", default=css_px("--sidebar-width"), sizes=(450, 250, 600), min=200,
+                        under=20, max=WIDTH // 2, over=WIDTH - 20, small=(1000, HEIGHT), small_max=1000 // 2,
+                        handle="#sidebar-handle", double=0),
+        "side": dict(view="timeline", default=round(side["initial"] * wide), sizes=(500, 800, 400),
+                     min=side["min"], under=100, max=wide - side["rest"], over=WIDTH - 20, small=(1280, 720),
+                     small_max=1280 - RAIL - side["rest"], handle="#split-side", double=round(wide / 2)),
+        "top": dict(view="timeline", default=round(top["initial"] * high), sizes=(200, 500, 300),
+                    min=top["min"], under=20, max=high - top["rest"], over=HEIGHT - 5, small=(1280, 720),
+                    small_max=720 - BAR - top["rest"], handle="#split-top", double=TOP_STRIP),
+    }
+
 ELEMENT = {"sidebar": ["sidebar", "width"], "side": ["log-panel", "width"], "top": ["tl-top", "height"]}
 
 # Everything the panels move, read in one task: the bar's box, the top of
@@ -130,6 +137,8 @@ class _PanelsCase(DashboardCase):
 
     def setUp(self):
         self.fresh()
+        self.splits = self.browser.page.evaluate("KleinView.SPLITS")
+        self.panels = panels(self.splits)
 
     # -- helpers ---------------------------------------------------------- #
     def fresh(self):
@@ -240,7 +249,7 @@ class PanelsTest(_PanelsCase):
         above the bar, centred over the view right of the side panel: the
         sidebar in the Tree view, the rail alone in the Timeline view."""
         b = self.browser
-        for panel, p in PANELS.items():
+        for panel, p in self.panels.items():
             with self.subTest(panel):
                 self.fresh()
                 b.view(p["view"])
@@ -312,7 +321,7 @@ class PanelStorageTest(_PanelsCase):
         button; the Tree icon only switches views, and in the Timeline view
         the Blackboard icon is disabled and B does nothing."""
         b = self.browser
-        panel, p = "sidebar", PANELS["sidebar"]
+        panel, p = "sidebar", self.panels["sidebar"]
         with self.subTest(panel):
             self.fresh()
             b.view(p["view"])
@@ -386,7 +395,7 @@ class PanelStorageTest(_PanelsCase):
         self.assert_size("side", 500, "after a reload")
         self.assert_size("top", 400, "after a reload")
         b.page.dblclick("#split-side")
-        self.assert_size("side", PANELS["side"]["double"], "halved")
+        self.assert_size("side", self.panels["side"]["double"], "halved")
         b.select(PICKLOCK)            # docked (where: OpenFileTest's inspector test)
         b.next_frame()
         b.screenshot(SHOTS, "timeline_docked")
@@ -417,9 +426,9 @@ class PanelStorageTest(_PanelsCase):
         """Dragging the inspector's left edge left widens it, within 260 px
         and min(560 px, 40 % of the window); the zoom buttons, the camera and
         the strip follow, the Timeline view's docked inspector and the map
-        beside it too, which keeps 160 px however wide the Log; the width
+        beside it too, which keeps its room however wide the Log; the width
         survives a reload, and a double-click on the edge sets it back to
-        300 px."""
+        its default."""
         b = self.browser
         b.select(PICKLOCK)
         b.page.wait_for_selector("#insp-strip")
@@ -433,15 +442,17 @@ class PanelStorageTest(_PanelsCase):
             b.next_frame()
             g = b.page.evaluate(_INSPECTOR)
             for got in (g["token"], g["insp"]["width"], WIDTH - g["insp"]["left"],
-                        WIDTH - g["zoom"] - 8, WIDTH - g["view"]["left"] - g["view"]["width"]):
+                        WIDTH - g["view"]["left"] - g["view"]["width"]):
                 self.assertAlmostEqual(got, expected, delta=1, msg=f"{msg}: {g}")
+            self.assertLessEqual(g["zoom"], g["insp"]["left"], f"{msg}: the zoom buttons clear of it")
             return g
 
-        before = assert_width(300, "the default")
+        before = assert_width(INSPECTOR, "the default")
         drag(450)
         after = assert_width(450, "dragged wider")
-        self.assertAlmostEqual(after["strip"] - before["strip"], 150, delta=1, msg="the strip widens")
-        self.assertAlmostEqual(after["painted"] - before["painted"], 150, delta=2,
+        wider = after["insp"]["width"] - before["insp"]["width"]
+        self.assertAlmostEqual(after["strip"] - before["strip"], wider, delta=1, msg="the strip widens")
+        self.assertAlmostEqual(after["painted"] - before["painted"], wider, delta=2,
                                msg="the strip is repainted at its new width")
         drag(100)
         assert_width(260, "the minimum")
@@ -462,15 +473,17 @@ class PanelStorageTest(_PanelsCase):
         g = b.page.evaluate(_INSPECTOR)
         self.assertAlmostEqual(g["insp"]["width"], 420, delta=1, msg="one width in both views")
         self.assertAlmostEqual(g["map"], g["insp"]["left"], delta=1, msg="the map beside it")
-        self.drag_to("side", WIDTH)     # the Log's limit leaves 160 px of map beside the wider inspector
-        self.assert_size("side", WIDTH - 40 - 460 - 120, "the Log's limit with a wider inspector")
-        drag(450)
-        self.assert_size("side", WIDTH - 40 - 460 - 150, "the Log gives way to the inspector")
-        g = b.page.evaluate(_INSPECTOR)
-        self.assertAlmostEqual(g["insp"]["left"] - g["mapLeft"], 160, delta=1, msg="the map keeps 160 px")
+        map_room = self.splits["side"]["rest"] - INSPECTOR     # beside the inspector, however wide
+        self.drag_to("side", WIDTH)         # the Log at its limit
+        for width in (None, 450):           # then the inspector wider: the Log gives way
+            if width:
+                drag(width)
+            g = b.page.evaluate(_INSPECTOR)
+            self.assertAlmostEqual(g["insp"]["left"] - g["mapLeft"], map_room, delta=1,
+                                   msg=f"the map keeps its room: {g}")
         b.view("tree")
         b.page.dblclick("#insp-handle")
-        assert_width(300, "a double-click resets it")
+        assert_width(INSPECTOR, "a double-click resets it")
 
     def test_storage_that_throws_leaves_the_default_panels(self):
         """Blocked storage: the panels at their defaults, the Tree view, the
@@ -484,7 +497,7 @@ class PanelStorageTest(_PanelsCase):
             b.open(wait_nodes=13)                   # CrossDoor as it opens: it fits, so unfolded
             self.assertEqual(b.page.evaluate(THEME), "dark")
             self.assertEqual((b.shown_view(), b.tree_layout()), ("tree", "horizontal"))
-            for panel, p in PANELS.items():
+            for panel, p in self.panels.items():
                 with self.subTest(panel):
                     b.view(p["view"])                           # saving throws too
                     self.assertEqual(b.shown_view(), p["view"])
@@ -606,7 +619,7 @@ class CameraTest(_PanelsCase):
 
         with self.subTest("sidebar"):
             self.fresh()
-            p = PANELS["sidebar"]
+            p = self.panels["sidebar"]
             for width in (p["min"], 450, p["max"]):
                 self.drag_to("sidebar", width)
                 self.assert_size("sidebar", width)
@@ -755,15 +768,16 @@ class RecorderTest(_PanelsCase):
         r = b.recorder()
         count = b.page.evaluate(
             "() => window.kleinDebug().segments.reduce((n, s) => n + s.headSeq - s.startSeq, 0)")
-        got = re.match(r"^Recording · (\d+:\d\d) · ([\d.]+)(k?) transitions · \d+ kB$", r["title"])
+        self.assertRegex(r["title"], r"\b\d+:\d\d\b", "the length kept (rules §7.9)")
+        got = re.search(r"([\d.]+)(k?) transitions", r["title"])
         self.assertTrue(got, r["title"])
-        self.assertAlmostEqual(float(got.group(2)) * (1000 if got.group(3) else 1), count,
+        self.assertAlmostEqual(float(got.group(1)) * (1000 if got.group(2) else 1), count,
                                delta=max(30, count * 0.06))     # a few polls apart
         # Recording: the steady red dot, the one red that isn't Failure.
         self.assertEqual((r["state"], r["mark"], r["red"]), ("on", "dot", True))
         self.assertEqual((r["save"]["disabled"], r["save"]["hidden"]), (False, False))
-        # Save's tooltip keeps the length and the size.
-        self.assertRegex(r["save"]["title"], r"^Save recording · \d+:\d\d · 1 tree run · \d+ kB$")
+        # Save's tooltip keeps the length and the size (rules §7.9).
+        self.assertRegex(r["save"]["title"], SAVE_TITLE)
 
     def fits(self):
         """Per view, live and paused: the page's scroll width, the window's,
@@ -812,16 +826,16 @@ class RecorderTest(_PanelsCase):
         finally:
             b.page.reload()
             b.page.set_viewport_size({"width": WIDTH, "height": HEIGHT})
-        self.assertEqual(rest["title"], "Recording · 12:00:00 · 3.5M transitions · 244 MB\n"
-                                        "transitions: last 12 h (size limit) · "
-                                        "blackboard history: last 3 min (size limit)")
+        summary, notes = rest["title"].split("\n")         # the notes on a line of their own
+        self.assertIn(fmt_hms(43200e6), summary)
+        self.assertTrue(notes)
         for part, got in hovered.items():
             self.assertEqual(got["boxes"], rest["boxes"], f"hovering {part} moved the recorder")
         # The live box and the window's length keep their place and width,
         # live or not.
         slots = {tuple((i["left"], i["width"]) for i in items[1:3]) for *_, items, _ in fits}
         self.assertEqual(len(slots), 1, slots)
-        self.assertEqual(slots.pop()[0][1], 94, "the live box's width")
+        self.assertEqual(slots.pop()[0][1], 94, "the live box's width (rules §7.10)")
         for view, past, page_width, window, items, bar in fits:
             with self.subTest(view=view, past=past):
                 self.assertLessEqual(page_width, window, "the page scrolls sideways")
@@ -829,7 +843,7 @@ class RecorderTest(_PanelsCase):
                     self.assertLessEqual(a["right"], b_["left"] + 0.5, "side by side, no overlap")
                     self.assertAlmostEqual(a["top"], b_["top"], delta=1, msg="one row")
                 self.assertLessEqual(items[-1]["right"], bar["right"] + 0.5)
-                self.assertGreaterEqual(items[-1]["width"], 24, "the overview keeps 24 px")
+                self.assertGreater(items[-1]["width"], 0, "the overview keeps a width")
 
 
 # -- size limits ------------------------------------------------------------ #

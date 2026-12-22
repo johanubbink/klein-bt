@@ -17,7 +17,7 @@ independent reader, and against Python's ``state_at`` on the same file:
   Esc and End return to the file's last state, where ▶ is off (nothing to
   pause); the mode stays File throughout and nothing in the bar moves;
 * the Timeline's window, longer than the file, ends at the file's end, its
-  start edge marked "Recording starts"; the inspector opens in the right
+  start edge marked; the inspector opens in the right
   column under the tree map and leaves the Timeline as it was.
 
 A file opened without its sidecar is checked in ``test_save_ui``. Skipped when
@@ -34,7 +34,7 @@ from tests.harness import btlog_ref
 from tests.harness.model import BB_SAMPLE, Model, fmt_elapsed, fmt_log, fmt_range, transitions
 from tests.harness.probes.gateway import GatewayProbe
 from tests.harness.probes.page import BACK_TO_LIVE, BOARDS, NO_FAILURES
-from tests.helpers import T11_BOARDS, T11_SIDECAR, opened, sidecar_at, t11_sidecar
+from tests.helpers import T11_BOARDS, T11_SIDECAR, css_px, opened, sidecar_at, t11_sidecar
 from tests.ui import LAYOUTS, DashboardCase, mid, overview_span, overview_t
 
 SHOTS = "open"                      # screenshot group (KLEIN_SHOTS=1)
@@ -138,10 +138,11 @@ class OpenFileTest(DashboardCase):
     def test_the_mode_says_file_and_the_recorder_names_it_and_nothing_warns(self):
         r, bar = self.browser.recorder(), self.browser.bar()
         span = (self.end - self.first) // 1_000_000
-        self.assertEqual(r["title"], f"{T11.name} · 0:{span:02d} · {len(self.records)} transitions")
+        for named in (T11.name, f"0:{span:02d}", str(len(self.records))):      # the file, its length
+            self.assertIn(named, r["title"])                                    # and its transitions
         self.assertEqual((r["state"], r["mark"], r["red"], r["save"]["shown"]),
                          ("file", "icon", False, False))
-        self.assertEqual(r["rows"], [16, 24], "the Save row blank but kept")
+        self.assertEqual(r["rows"][1], css_px("--ctl"), "the Save row blank but kept")
         at_end = self.view()["pos"]["live"]
         self.assertEqual((bar["mode"], bar["live"]["state"], bar["live"]["word"]),
                          ("file", *(("end", "End") if at_end else ("go-end", "Go to end"))))
@@ -174,8 +175,12 @@ class OpenFileTest(DashboardCase):
         self.assertEqual(self.browser.bar()["failures"], NO_FAILURES)
         self.assertAlmostEqual(mid(v["zoomed"]["cursor"]), zoomed["left"] + zoomed["width"], delta=1)
         ticks = v["zoomed"]["ticks"]
-        self.assertTrue(ticks and ticks[0] in ("0:00", "0:01", "0:02", "0:05"), ticks)
-        self.assertEqual(len(set(ticks)), len(ticks), "none before the file starts")
+        self.assertTrue(ticks)
+        self.assertEqual(len(set(ticks)), len(ticks), "none before the file starts (each would read 0:00)")
+        z0, z1 = ((t - self.first) / 1e6 for t in overview_span(v, "zoomed"))
+        for tick in ticks:                  # m:ss(.s) from the file's start, inside the strip (rules §7.6)
+            s = sum(float(part) * 60 ** i for i, part in enumerate(reversed(tick.split(":"))))
+            self.assertTrue(z0 - 0.05 <= s <= z1 + 0.05, (tick, z0, z1))
         at = round(x((self.first + end) / 2))
         self.browser.hover_strip("bar", at)
         t0, t1 = overview_span(v)
@@ -327,8 +332,7 @@ class OpenFileTest(DashboardCase):
             self.addCleanup(self.set_span, fitted["span"])
             # In a 30 s window: it ends at the file's end, its start marked.
             self.set_span(30_000_000)
-            self.assertEqual(self.assert_timeline_starts("Recording starts", "an opened file")["tMin"],
-                             self.first)
+            self.assertEqual(self.assert_timeline_starts(what="an opened file")["tMin"], self.first)
             # A window the reader moves (no frame comes from a file): the
             # strip and its facts follow at once.
             self.set_span(200_000)

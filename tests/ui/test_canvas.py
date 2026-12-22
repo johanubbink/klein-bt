@@ -1,17 +1,15 @@
 """The canvas under the reader's hands: folds and what they hide, the search
 field's preview, commit and reveal, click and double-click, the camera (wheel,
 zoom buttons, Esc), and V folding down to what ran. Checked in a real browser
-(Playwright) against the mock; skipped when Playwright is missing.
+(Playwright) on played sessions of the mock; skipped when Playwright is missing.
 """
 import math
-import time
 import unittest
 
 from klein import mock_robot
 from tests.harness.model import Model
 from tests.harness.oracles import state_matches
-from tests.harness.probes.gateway import GatewayProbe
-from tests.harness.targets import MockTarget
+from tests.harness.targets import ReplaySite
 from tests.ui import FOLD, FOLD_MARKERS, TOGGLE_BOX, RenderCase, find_with_path, folded_view
 
 SHOTS = "render"                    # screenshot group (KLEIN_SHOTS=1)
@@ -24,7 +22,9 @@ _FOLD = "(" + FOLD + ")({uid})"
 
 class CanvasTest(RenderCase):
     """The canvas in the hand: folds and their marks, the search, the
-    selection, the wheel and the zoom buttons, and V."""
+    selection, the wheel and the zoom buttons, and V. On played sessions."""
+
+    REPLAY = {"seconds": 120, "warm": 7.6, "tree": mock_robot.CROSSDOOR}
 
     def test_a_fold_marks_what_it_hides_and_unfolding_shows_it_at_once(self):
         """A folded card's toggle says +N for every node it hides, ringed in
@@ -46,14 +46,10 @@ class CanvasTest(RenderCase):
                                      timeout=5000)
             self.assertEqual(len(b.nodes()), 1)
             # Wait while folded until something inside it has changed.
-            deadline = time.monotonic() + 10
-            while time.monotonic() < deadline:
-                now = b.klein_debug()["displayed"]
-                if any(now[str(uid)] != s for uid, s in hidden.items()):
-                    break
-                b.page.wait_for_timeout(100)
-            else:
-                self.fail("nothing changed inside the folded tree")
+            b.page.wait_for_function(
+                "(h) => Object.entries(h).some(([uid, s]) =>"
+                " JSON.stringify(kleinDebug().displayed[uid]) !== JSON.stringify(s))",
+                arg={str(uid): s for uid, s in hidden.items()})
             self.assert_fold_markers({root: 12}, "a hidden node changed")
             snap = b.snapshot(_FOLD.format(uid=root))       # unfold, read in the same task
             self.assertEqual(len(snap["nodes"]), 13)
@@ -322,7 +318,7 @@ class CanvasTest(RenderCase):
         for key in ("[", "[", "]"):
             self.assertTrue(b.key_acted(key), key)
             stops.append(b.page.evaluate(pos))
-        changes = Model(gw.require_debug_state()).changes(seg, 11)
+        changes = Model(gw.recording.debug_dump()).changes(seg, 11)
         first = max(c for c in changes if c < start)
         second = max(c for c in changes if c < first)
         self.assertEqual(stops, [[seg, first, "paused"], [seg, second, "paused"],
@@ -483,8 +479,7 @@ class CanvasTest(RenderCase):
         the drive to the shelf, V opens less: what ran in that window
         (Model.ran_in). The recording alone is enough: on a redrawn tree
         with nothing painted, V does the same."""
-        with MockTarget(tree="nested") as robot, \
-             GatewayProbe(robot.port, poll_interval=0.05, debug=True) as gw:
+        with ReplaySite(seconds=60, warm=5, tree=mock_robot.NESTED) as gw:
             b = self._open(gw, "recording", unfold=False)
             b.wait_for_nodes(1)
             layout = b.page.evaluate("() => rootNodeSnapshot.data")
@@ -528,14 +523,17 @@ class CanvasTest(RenderCase):
         self._v_twice(b, cards, folds, camera, "live")
         # Paused while the robot drives to the shelf (MoveTo running), a
         # 200 ms window round it: less ran there.
-        model = Model(gw.require_debug_state())
+        model = Model(gw.recording.debug_dump())
         seg = max(model.segments)
         start, records = model.segments[seg]
+        played = b.page.evaluate("kleinDebug().segments.at(-1).headSeq")    # the session plays on
         drives = [(q, t) for q, (t, uid, status) in enumerate(records, start["start_seq"] + 1)
-                  if uid == 6 and status == 1]
+                  if uid == 6 and status == 1 and q <= played]
         seq, t = drives[len(drives) // 2]           # one well inside what is kept
-        b.page.evaluate("([seg, seq, t]) => { seek(KleinCursor.pause(seg, seq));"
-                        " KleinWindow.set(t + 100000, 200000); }", [seg, seq, t])
+        # Paused, then the window set: a render applies the seek first.
+        b.page.evaluate("([seg, seq]) => seek(KleinCursor.pause(seg, seq))", [seg, seq])
+        b.next_frame()
+        b.page.evaluate("(t) => KleinWindow.set(t + 100000, 200000)", t)
         b.settle()
         window = b.page.evaluate("strips.zoomed.range()")
         self.assertEqual(window, [t - 100_000, t + 100_000])

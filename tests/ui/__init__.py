@@ -463,23 +463,27 @@ def find_with_path(layout, uid, path=()):
 
 
 class RenderCase(DashboardCase):
-    """The live checks share one recording mock and gateway (``shared()``, fast
-    poll); the checks that need another set-up start their own."""
+    """The checks share one recording mock and gateway, or a played session
+    (``shared()``, fast poll); the checks that need another set-up start
+    their own."""
 
     GATEWAY = {"poll_interval": 0.05, "debug": True}
     VIEWPORT = (1680, 1000)     # the camera's 0.8 scale shows the whole CrossDoor tree
     OPEN = None
 
     def shared(self):
-        return contextlib.nullcontext(self.gw)
+        return contextlib.nullcontext(self.site or self.gw)
 
     def _open(self, gw, source, unfold=True):
+        """The dashboard of ``gw`` (a gateway or a ``ReplaySite``: it plays no
+        status frames), live in the Tree view showing ``source``."""
         b = self.browser
         b.base_url = gw.url
         b.open(wait_nodes=1, unfold=unfold)
         b.view("tree")                  # a test before may have left the Timeline view
         b.wait_connected()
-        b.wait_for_status_frames(3)
+        if not isinstance(gw, ReplaySite):
+            b.wait_for_status_frames(3)
         b.page.wait_for_function(
             f"window.kleinDebug().displaySource === '{source}'", timeout=10000)
         return b
